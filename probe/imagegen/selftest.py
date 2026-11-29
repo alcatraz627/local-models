@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -70,6 +71,13 @@ got = verdict("count", touching, color="red", n=5)
 check("count: six dots, two of them touching, never pass as five", got["pass"] is not True, got["detail"])
 check("count: and as six they are 'cannot tell', with a range", verdict("count", touching, color="red", n=6)["pass"] is None)
 check("count: ten wanted is outside the range, so it fails", verdict("count", touching, color="red", n=10)["pass"] is False)
+unequal = picture("unequal", lambda d: [d.ellipse((x, y, x + s, y + s), fill=RED)
+                                        for x, y, s in ((20, 20, 60), (130, 30, 44), (230, 40, 46), (40, 170, 80), (250, 180, 56))])
+got = verdict("count", unequal, color="red", n=5)
+check("count: five separate dots of unequal size are five, not 'cannot tell'", got["pass"] is True, got["detail"])
+side_by_side = picture("sidebyside", lambda d: ([d.rectangle((20 + 90 * i, 40, 80 + 90 * i, 100), fill=BLUE) for i in range(3)],
+                                                d.rectangle((60, 180, 180, 240), fill=BLUE)))
+check("count: two squares that share an edge are not passed off as one", verdict("count", side_by_side, color="blue", n=4)["pass"] is None)
 azure = picture("azure", lambda d: [d.rectangle((40 + 110 * i, 110, 120 + 110 * i, 190), fill=(61, 167, 242)) for i in range(3)])
 check("count: sky-blue squares count as blue", verdict("count", azure, color="blue", n=3)["pass"] is True,
       verdict("count", azure, color="blue", n=3)["detail"])
@@ -323,6 +331,10 @@ check("harness: the run leaves a summary", (run_dir / "summary.md").is_file() an
 if rows:
     other = TMP / "run2"
     shutil.copytree(run_dir, other)
+    moved = harness.read_rows(other)
+    check("harness: a copied run points at its own images, not the original's",
+          all(r["image"].startswith(str(other.resolve())) and pathlib.Path(r["image"]).is_file() for r in moved.values()),
+          [r["image"] for r in moved.values()][:1])
     flipped_rows = list(rows.values())
     flipped_rows[0] = dict(flipped_rows[0], status="pass")
     (other / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in flipped_rows))
@@ -347,6 +359,20 @@ check("harness: a render that failed to run is reported on the next run, not pas
       "failed to run" in again.stdout and "--retry-errors" in again.stdout, again.stdout[:300])
 retry = subprocess.run(err_cmd + ["--retry-errors"], capture_output=True, text=True)
 check("harness: --retry-errors draws it again", "1 to do" in retry.stdout, retry.stdout[:200])
+
+# a render that runs past its time limit is stopped whole, model and all
+marker = f"imagegen-selftest-orphan-{os.getpid()}"
+shell = f"/bin/sleep 60 {marker} 2>/dev/null & /bin/sleep 60"        # a shell that starts a child, as `lm imagine` starts the model
+took = time.time()
+code, _, why, _, _ = harness.timed(["/bin/sh", "-c", shell], {}, limit=1)
+left = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout.split()
+check("timeout: a run past its limit comes back as 124, promptly", code == 124 and time.time() - took < 20, f"{code} {why}")
+check("timeout: and nothing it started is left running", not left, left)
+for pid in left:
+    os.kill(int(pid), 9)
+quick = harness.timed(["/bin/sh", "-c", "echo done"], {}, limit=20)
+check("timeout: a run inside its limit returns its output and a peak-memory figure",
+      quick[0] == 0 and quick[1].strip() == "done" and quick[4] is not None, quick)
 
 # `lm imagine` keeps a test run out of the person's history
 probe_history = TMP / "history.jsonl"

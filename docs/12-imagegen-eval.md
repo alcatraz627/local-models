@@ -89,7 +89,7 @@ The line each of these comes from is under Sources.
 
 ## The tasks
 
-33 tasks in ten classes. A stack is one tool with one group of settings, for example the studio with klein at 4 steps.
+37 tasks in 13 classes. A stack is one tool with one group of settings, for example the studio with klein at 4 steps.
 
 | Class | Tasks | What a person asked for | How it is checked |
 |---|---|---|---|
@@ -105,8 +105,11 @@ The line each of these comes from is under Sources.
 | multi | M1, M2 | an object from one photo placed in another | the scene's edges kept, the object's colour present |
 | loose | L1 | a watercolour of a photo | the photo's edges kept, most pixels changed |
 | repeat | C1 | the same request and seed twice | identical pixels |
+| reworded | A2w, A3w, N1w, X3w | four of the tasks above, with the prompt rewritten by hand | the same check as the task it rewords |
 
-The exact prompts, boxes and limits are in `probe/imagegen/tasks.json`.
+The exact prompts, boxes and limits are in `probe/imagegen/tasks.json`. The ids are what `run.py --tasks` takes.
+
+The reworded tasks try a prompt fix before anyone builds it. Where the reworded prompt does better, a rewrite rule in the tools could do the same for every prompt of that kind.
 
 ### Why the prompts look the way they do
 
@@ -144,7 +147,31 @@ Rules that follow:
 
 The measurements are the repo's own instruments: the `see count` measurer in `lib/measure.py`, and `mac-ocr`, which `see --ocr` wraps. They are called directly so a run of 160 images does not fill the `see` history.
 
-The selftest holds each check to both sides: a picture it must pass and one it must fail. Three were also broken on purpose and seen to turn red: the marked-area leak check, the rule that keeps a model's read from giving a plain pass, and the history setting.
+The selftest holds each check to both sides: a picture it must pass and one it must fail.
+
+A second agent then tried to break the checks and found nine ways to get a wrong pass. Each is closed and has its own picture in the selftest:
+
+- two shapes that touch, counted as one
+- a marked-area edit whose margin was painted over
+- an object "removed" by recolouring it
+- a sign that says more than the words asked for
+- a faint tint over a whole edited image
+- a coloured backdrop taken for a missing object
+- an object near the middle taken for one in a corner
+- a sky blue that was named gray
+- a person's verdict carried over to a new image
+
+Twelve guards were also broken on purpose, one at a time, and each turned its own check red.
+
+### Where the first run corrected the checks
+
+Two checks failed good images in the first run, and one passed a bad read. All three were found by opening the images.
+
+| What the image showed | What the check said | Change |
+|---|---|---|
+| a red cube left of a blue sphere, joined by one soft shadow | no red object, no blue object | objects are found by colour, not by standing out from the background |
+| a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
+| a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
 
 ## How a round works
 
@@ -155,13 +182,44 @@ The selftest holds each check to both sides: a picture it must pass and one it m
 
 A change to a check is not a change to the tools. After editing `checks.py`, run `rescore` on the old run first, so both runs are scored the same way.
 
+## First baseline, 2026-11-29
+
+171 renders, 169 of them drawn. The run is kept in `probe/runs/imagegen/baseline1/` in the main checkout, and its `summary.md` has every row.
+
+| What was asked | klein, 4 steps, usable seeds | Note |
+|---|---|---|
+| 3 shapes | 3 of 3 | |
+| 5 shapes | 0 of 3 | drew 6, 4 and 7 |
+| 8 shapes | 0 of 3 | drew 4 every time |
+| left and right, corners, above | 9 of 9 | |
+| one word of text, a price | 6 of 6 | |
+| three words of text | 1 of 3 | "DALY" for "DAILY"; 3 of 3 at 8 steps |
+| a headline with a small subtitle | 0 of 3 | 0 of 10 across every klein stack |
+| no people and no cars | 1 of 3 by a model's read | parked cars appear |
+| recolour, add, remove, make it night | 12 of 12, two of them by a model's read | |
+| the same on a 2048 pixel photo | 0 of 1 | comes back at 1024 |
+| a marked area | 5 of 5 | 0 pixels changed outside the area and its margin |
+| two photos combined | 4 of 4 | the teapot took the mug's place |
+| a watercolour of a photo, by a loose start | 0 of 1 by a model's read | came back as a photo |
+| a hand, two people | waits for a person | both hands have the wrong number of fingers |
+
+What one setting changed, over the same task and seed:
+
+| Setting | Renders it fixed | Renders it broke | Pairs |
+|---|---|---|---|
+| 8 steps in place of 4 | 1 | 0 | 12 |
+| Improve my prompt | 3 | 0 | 26 |
+| `--enhance` | 2 | 3 | 24 |
+
+Qwen-Image drew nothing. Two renders gave no image in 30 minutes each, and a third was stopped by the memory guard 15 seconds in, at 33 GB, with the desktop in ordinary use.
+
 ## What it does not cover yet
 
 - The cloud models and drawing on another machine. The owner left them out of this round.
 - The studio's page. The eval drives the command line, which sends the same request.
 - Looks. Beyond the person's slot on eight renders, nothing judges whether an image is good.
 - Faces staying the same person across an edit.
-- Qwen-Image on every task. At about five minutes a render the baseline gives it four.
+- Qwen-Image. The baseline planned four renders of it and none finished, so nothing here says how well it draws.
 - Sizes other than 1024 by 1024 and 1024 by 768.
 
 ## Sources
@@ -172,6 +230,9 @@ A change to a check is not a change to the tools. After editing `checks.py`, run
 | mflux versions | the `dist-info` folder in each environment |
 | The klein program's options | `mflux-generate-flux2 --help`, `mflux-generate-flux2-edit --help` |
 | Efficacy as the measure | owner |
+| Baseline figures | `probe/runs/imagegen/baseline1/summary.md` and `results.jsonl` |
+| The memory guard stopping Qwen-Image | `zrecover log`, the line at 2026-11-30T03:15:05 |
+| The nine wrong passes | `.claude/output/20261129-1700-imagegen-eval/sonnet-checks-review.md` |
 | `lm imagine` models and default steps | `bin/imagine:33` to `:47`; the klein line is `:43` |
 | `--enhance`, its 20 second limit and its silent fallback | `bin/imagine:105`, `:113`, `:117` |
 | `--neg` kept only for Qwen-Image and dev | `bin/imagine:420` |

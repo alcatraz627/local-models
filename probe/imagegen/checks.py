@@ -184,6 +184,24 @@ def source_of(ctx, ref="source"):
 
 # The checks. Each returns (pass, detail).
 
+def looks_joined(obj):
+    """Whether a large patch has the outline of two shapes stuck together, not of one big shape.
+
+    One big circle or square fills its own outline and is about as wide as it is tall. Two
+    that touch leave a notch between them, or make a patch twice as long as it is wide.
+    """
+    from scipy.spatial import ConvexHull
+    _, _, bw, bh = obj["bbox"]
+    if max(bw, bh) > 1.6 * min(bw, bh):
+        return True
+    ys, xs = np.nonzero(obj["mask"])
+    try:
+        hull = ConvexHull(np.column_stack([xs, ys])).volume       # in two dimensions, `volume` is the area
+    except Exception:                                             # too few points for an outline
+        return True
+    return obj["area"] / max(hull, 1.0) < 0.93
+
+
 def check_count(image, p, ctx):
     """Exactly N objects of one colour on a plain background, counted by measurement."""
     arr = measure.load(image)
@@ -196,7 +214,7 @@ def check_count(image, p, ctx):
     if n >= 2:
         areas = sorted(o["area"] for o in mine)
         usual = float(np.median(areas)) if n >= 3 else float(areas[0])
-        joined = [a for a in areas if a > JOINED_AREA_X * usual]
+        joined = [o["area"] for o in mine if o["area"] > JOINED_AREA_X * usual and looks_joined(o)]
         if joined:
             # Two shapes that touch are one patch of about twice the area, so the count has a range, not a value.
             hi = n - len(joined) + sum(max(2, int(round(a / usual))) for a in joined)

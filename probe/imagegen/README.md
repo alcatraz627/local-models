@@ -47,10 +47,13 @@ Stopping and starting:
 - `--max-minutes` and `--max-renders` stop it cleanly on purpose.
 - `--retry-errors` draws again the renders that failed to run. Without it they stay as they are.
 
+A run folder can be moved or copied. Its rows name their images relative to the folder. The first baseline is kept in the main checkout at `probe/runs/imagegen/baseline1/`.
+
 Memory:
 
 - It draws one image at a time.
-- It refuses to start while another `mflux-generate` process is alive.
+- Before every render it checks that no other `mflux-generate` process is alive, and stops if one is.
+- A render that gives no image in 30 minutes is stopped, along with the model it started.
 - A real run loads the image models: 8 GB for klein, about 40 GB for Qwen-Image. That is why it is never part of `scripts/verify.sh`.
 
 In a git worktree the two Python environments are missing, and the harness says so. Link them once from the main checkout:
@@ -120,6 +123,7 @@ Add an object to `tasks` in `tasks.json`.
 | `hue` | the share of a region in one colour family, with a floor or a ceiling | measured |
 | `preserve` | how much changed outside the boxes an edit was allowed to touch | measured |
 | `changed` | that an edit changed its target at all | measured |
+| `calm` | that a removed object left a patch with far fewer edges | measured |
 | `exact_outside` | zero changed pixels outside a marked area and its margin | measured |
 | `structure` | the result keeps a source's layout of edges | measured |
 | `luma` | the image got darker or lighter by a set amount | measured |

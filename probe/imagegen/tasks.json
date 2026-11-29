@@ -35,11 +35,11 @@
     ]
   },
   "keeps": {
-    "A1": [["three", "3"], "blue", "square", "white"],
-    "A2": [["five", "5"], "red", "circle", "white"],
-    "A3": [["eight", "8"], "green", "triangle", "white"],
+    "A1": ["exactly", ["three", "3"], "blue", "square", "white"],
+    "A2": ["exactly", ["five", "5"], "red", "circle", "white"],
+    "A3": ["exactly", ["eight", "8"], "green", "triangle", "white"],
     "A4": ["red cube", "blue sphere", "left", "right", "white"],
-    "A5": ["yellow star", "green square", "top-left", "bottom-right", "white"],
+    "A5": ["yellow star", "green square", ["top-left", "top left"], ["bottom-right", "bottom right"], "white"],
     "A6": ["blue circle", "red square", "above", "white"],
     "A7": ["blue banana", "white"],
     "A8": ["green apple", "red pear", "white"],
@@ -192,7 +192,7 @@
      "prompt": "A watercolour painting of this street.", "loose": 0.5,
      "checks": [{"type": "structure", "min": 0.3},
                 {"type": "changed", "min": 30},
-                {"type": "vlm", "gate": false, "question": "Which one word best describes how this image was made: photograph, watercolor, anime, or render?", "expect": ["watercolor", "watercolour"]}]},
+                {"type": "vlm", "question": "Which one word best describes how this image was made: photograph, watercolor, anime, or render?", "expect": ["watercolor", "watercolour"]}]},
 
     {"id": "A2w", "class": "reworded", "kind": "gen", "what": "five of a thing, with the arrangement spelled out", "rewords": "A2",
      "prompt": "Five red circles in one horizontal row, evenly spaced, on a plain white background. Flat vector illustration, solid colours, no shadows, no text.",

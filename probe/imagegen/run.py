@@ -26,6 +26,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -111,20 +112,35 @@ def plan(spec, args):
 
 # Results: one JSON row per render, the newest row for a key wins.
 
+def _paths(row, fn):
+    """A copy of a row with `fn` applied to every file it names."""
+    out = dict(row)
+    for key in ("image", "image_b"):
+        if out.get(key):
+            out[key] = fn(out[key])
+    if out.get("sources_used"):
+        out["sources_used"] = [fn(p) for p in out["sources_used"]]
+    return out
+
+
 def read_rows(run_dir):
+    """Every render's newest row. Files are stored relative to the run folder, so a run can be moved or copied."""
     rows = {}
     path = run_dir / "results.jsonl"
+    home = run_dir.resolve()
     if path.is_file():
         for line in path.read_text().splitlines():
             if line.strip():
-                row = json.loads(line)
+                row = _paths(json.loads(line), lambda p: p if os.path.isabs(p) else str(home / p))
                 rows[row["key"]] = row
     return rows
 
 
 def write_row(run_dir, row):
+    home = run_dir.resolve()
+    inside = lambda p: os.path.relpath(p, home) if pathlib.Path(p).resolve().is_relative_to(home) else p
     with open(run_dir / "results.jsonl", "a") as fh:
-        fh.write(json.dumps(row) + "\n")
+        fh.write(json.dumps(_paths(row, inside)) + "\n")
 
 
 def image_sha(path):
@@ -163,16 +179,34 @@ def run_path(name):
 
 # Drawing.
 
-def timed(cmd, env):
-    """Run one command under /usr/bin/time and return (exit code, stdout, stderr, seconds, peak GB)."""
+def drawing_now():
+    """The command line of an image model that is drawing right now, or "" when none is."""
+    return subprocess.run(["pgrep", "-fl", "mflux-generate"], capture_output=True, text=True).stdout.strip()
+
+
+def timed(cmd, env, limit=RENDER_TIMEOUT_S):
+    """Run one command under /usr/bin/time and return (exit code, stdout, stderr, seconds, peak GB).
+
+    The command runs in its own process group, and a run that passes the time limit
+    has the whole group stopped. A render is a shell that starts the model as its
+    child; stopping only the shell would leave a 40 GB model drawing behind the next one.
+    """
     started = time.time()
+    proc = subprocess.Popen(["/usr/bin/time", "-l", *cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env={**os.environ, **env}, start_new_session=True)
     try:
-        out = subprocess.run(["/usr/bin/time", "-l", *cmd], capture_output=True, text=True,
-                             env={**os.environ, **env}, timeout=RENDER_TIMEOUT_S)
+        stdout, stderr = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
-        return 124, "", f"no result after {RENDER_TIMEOUT_S} s", time.time() - started, None
-    peak = re.search(r"(\d+)\s+maximum resident set size", out.stderr)
-    return (out.returncode, out.stdout, out.stderr, time.time() - started,
+        for sig, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+            try:
+                os.killpg(proc.pid, sig)
+                proc.communicate(timeout=grace)
+                break
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                continue
+        return 124, "", f"no result after {limit} s", time.time() - started, None
+    peak = re.search(r"(\d+)\s+maximum resident set size", stderr)
+    return (proc.returncode, stdout, stderr, time.time() - started,
             round(int(peak.group(1)) / 2**30, 1) if peak else None)
 
 
@@ -319,7 +353,7 @@ def prompt_keeps(wanted, prompt):
 
 def preflight(spec, jobs):
     """Stop before loading anything when a render could not run, and say how to fix it."""
-    busy = subprocess.run(["pgrep", "-fl", "mflux-generate"], capture_output=True, text=True).stdout.strip()
+    busy = drawing_now()
     if busy:
         sys.exit(f"run.py: an image model is already drawing, and two at once can exhaust memory:\n  {busy}")
     paths = {spec["stacks"][j["stack"]]["path"] for j in jobs}
@@ -364,6 +398,9 @@ def cmd_run(args):
             break
         if args.max_renders and made >= args.max_renders:
             print(f"stopped after {made} renders; run the same command again to continue")
+            break
+        if not args.fake and drawing_now():      # asked before every render, not only the first
+            print(f"stopped: an image model is still drawing, and two at once can exhaust memory:\n  {drawing_now()}")
             break
         got = draw(spec, job, run_dir, args.fake)
         row = {"key": job["key"], "task": job["task"]["id"], "class": job["task"]["class"], "stack": job["stack"],
