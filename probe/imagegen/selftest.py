@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Model-free checks of the image-generation eval itself.
+
+An eval is only worth trusting if each of its checks can fail. This draws small
+pictures with known answers and proves that every check passes the right one,
+fails the wrong one, and says "cannot tell" instead of guessing. It then runs the
+harness end to end on the studio's stand-in engine. No model loads. Exit 0 = all passed.
+
+    .venv/bin/python probe/imagegen/selftest.py [--failures]    # --failures prints only what failed
+"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+
+import checks  # noqa: E402
+import run as harness  # noqa: E402
+
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="imagegen-selftest-"))
+RESULTS = []
+RED, BLUE, GREEN, YELLOW = (220, 38, 38), (37, 99, 235), (22, 163, 74), (234, 179, 8)
+
+
+def check(name, cond, detail=""):
+    RESULTS.append((name, bool(cond), str(detail)))
+
+
+def picture(name, draw_fn, size=(400, 300), bg=(255, 255, 255)):
+    im = Image.new("RGB", size, bg)
+    draw_fn(ImageDraw.Draw(im))
+    path = TMP / f"{name}.png"
+    im.save(path)
+    return path
+
+
+def verdict(kind, image, sources=(), pair=None, **params):
+    return checks.run({"type": kind, **params}, image, {"sources": [str(s) for s in sources], "vlm": False, "pair": pair})
+
+
+def dots(n, color=RED):
+    return lambda d: [d.ellipse((30 + 70 * i, 120, 80 + 70 * i, 170), fill=color) for i in range(n)]
+
+
+# count
+five = picture("five", dots(5))
+check("count: five red dots pass as five", verdict("count", five, color="red", n=5)["pass"] is True)
+check("count: five red dots fail as four", verdict("count", five, color="red", n=4)["pass"] is False)
+check("count: five red dots are not five blue ones", verdict("count", five, color="blue", n=5)["pass"] is False)
+rng = np.random.default_rng(7)
+busy = TMP / "busy.png"
+Image.fromarray(rng.integers(0, 255, (300, 400, 3), dtype=np.uint8)).save(busy)
+check("count: a busy background is 'cannot tell', never a pass or a fail",
+      verdict("count", busy, color="red", n=5)["pass"] is None)
+blank = picture("blank", lambda d: None)
+check("count: a blank image fails", verdict("count", blank, color="red", n=5)["pass"] is False)
+
+touching = picture("touching", lambda d: ([d.ellipse((20 + 90 * i, 40, 80 + 90 * i, 100), fill=RED) for i in range(4)],
+                                          d.ellipse((60, 180, 120, 240), fill=RED), d.ellipse((118, 180, 178, 240), fill=RED)))
+got = verdict("count", touching, color="red", n=5)
+check("count: six dots, two of them touching, never pass as five", got["pass"] is not True, got["detail"])
+check("count: and as six they are 'cannot tell', with a range", verdict("count", touching, color="red", n=6)["pass"] is None)
+check("count: ten wanted is outside the range, so it fails", verdict("count", touching, color="red", n=10)["pass"] is False)
+unequal = picture("unequal", lambda d: [d.ellipse((x, y, x + s, y + s), fill=RED)
+                                        for x, y, s in ((20, 20, 60), (130, 30, 44), (230, 40, 46), (40, 170, 80), (250, 180, 56))])
+got = verdict("count", unequal, color="red", n=5)
+check("count: five separate dots of unequal size are five, not 'cannot tell'", got["pass"] is True, got["detail"])
+side_by_side = picture("sidebyside", lambda d: ([d.rectangle((20 + 90 * i, 40, 80 + 90 * i, 100), fill=BLUE) for i in range(3)],
+                                                d.rectangle((60, 180, 180, 240), fill=BLUE)))
+check("count: two squares that share an edge are not passed off as one", verdict("count", side_by_side, color="blue", n=4)["pass"] is None)
+azure = picture("azure", lambda d: [d.rectangle((40 + 110 * i, 110, 120 + 110 * i, 190), fill=(61, 167, 242)) for i in range(3)])
+check("count: sky-blue squares count as blue", verdict("count", azure, color="blue", n=3)["pass"] is True,
+      verdict("count", azure, color="blue", n=3)["detail"])
+grey_dots = picture("greydots", dots(5, (128, 128, 128)))
+check("count: grey dots are not red", verdict("count", grey_dots, color="red", n=5)["pass"] is False)
+streaky = picture("streaky", lambda d: (dots(5)(d), [d.line((0, y, 400, y), fill=(150, 150, 150), width=3) for y in range(0, 300, 12)]))
+check("count: a background that is not plain is 'cannot tell'", verdict("count", streaky, color="red", n=5)["pass"] is None,
+      checks.border_plain(checks.measure.load(streaky)))
+check("pad_box: a box in the corner grows only where there is room",
+      [round(v, 3) for v in checks.pad_box([0, 0, 0.3, 0.3], 0.15)] == [0, 0, 0.345, 0.345], checks.pad_box([0, 0, 0.3, 0.3], 0.15))
+
+# layout
+left_right =picture("lr", lambda d: (d.rectangle((40, 100, 140, 200), fill=RED), d.ellipse((260, 100, 360, 200), fill=BLUE)))
+rule = dict(objects={"cube": "red", "sphere": "blue"}, rules=[["cube", "left_of", "sphere"]])
+check("layout: red left of blue passes", verdict("layout", left_right, **rule)["pass"] is True)
+flipped = picture("rl", lambda d: (d.rectangle((260, 100, 360, 200), fill=RED), d.ellipse((40, 100, 140, 200), fill=BLUE)))
+check("layout: red right of blue fails", verdict("layout", flipped, **rule)["pass"] is False)
+shadowed = picture("shadowed", lambda d: (d.ellipse((30, 170, 370, 230), fill=(205, 205, 210)),
+                                          d.rectangle((40, 100, 140, 200), fill=RED), d.ellipse((240, 100, 340, 200), fill=BLUE)),
+                   bg=(238, 238, 240))
+check("layout: two objects joined by one grey shadow are still two objects", verdict("layout", shadowed, **rule)["pass"] is True,
+      verdict("layout", shadowed, **rule)["detail"])
+only_red = picture("onlyred", lambda d: d.rectangle((40, 100, 140, 200), fill=RED))
+check("layout: a missing object fails", verdict("layout", only_red, **rule)["pass"] is False)
+two_red = picture("twored", lambda d: (d.rectangle((20, 100, 110, 190), fill=RED), d.rectangle((130, 100, 220, 190), fill=RED),
+                                       d.ellipse((280, 100, 370, 190), fill=BLUE)))
+check("layout: two of an object that was asked for once fails", verdict("layout", two_red, **rule)["pass"] is False)
+corners = picture("corners", lambda d: (d.rectangle((20, 20, 90, 90), fill=YELLOW), d.rectangle((310, 210, 380, 280), fill=GREEN)))
+corner_rule = dict(objects={"star": "yellow", "square": "green"}, rules=[["star", "in", "top-left"], ["square", "in", "bottom-right"]])
+check("layout: objects in the asked corners pass", verdict("layout", corners, **corner_rule)["pass"] is True)
+wrong_corners = picture("wrongcorners", lambda d: (d.rectangle((310, 20, 380, 90), fill=YELLOW), d.rectangle((310, 210, 380, 280), fill=GREEN)))
+check("layout: an object in the wrong corner fails", verdict("layout", wrong_corners, **corner_rule)["pass"] is False)
+low_star = picture("lowstar", lambda d: (d.rectangle((20, 210, 90, 280), fill=YELLOW), d.rectangle((310, 210, 380, 280), fill=GREEN)))
+check("layout: an object in the corner below the asked one fails", verdict("layout", low_star, **corner_rule)["pass"] is False)
+middle = picture("middle", lambda d: (d.rectangle((150, 105, 195, 145), fill=YELLOW), d.rectangle((310, 210, 380, 280), fill=GREEN)))
+check("layout: an object near the middle is not in a corner", verdict("layout", middle, **corner_rule)["pass"] is False)
+backdrop = picture("backdrop", lambda d: d.rectangle((40, 100, 140, 200), fill=RED), bg=BLUE)
+got = verdict("layout", backdrop, **rule)
+check("layout: a blue backdrop is not the blue object that is missing", got["pass"] is False, got["detail"]["problems"])
+small_rival = picture("smallrival", lambda d: (d.rectangle((20, 100, 120, 200), fill=RED), d.rectangle((150, 130, 195, 175), fill=RED),
+                                               d.ellipse((280, 100, 370, 190), fill=BLUE)))
+check("layout: a second object a fifth the size still counts as a second", verdict("layout", small_rival, **rule)["pass"] is False)
+bad_corner = dict(objects={"star": "yellow"}, rules=[["star", "in", "upper-left"]])
+check("layout: a corner name it does not know is 'cannot tell', not a guess", verdict("layout", corners, **bad_corner)["pass"] is None)
+stacked = picture("stacked", lambda d: (d.ellipse((150, 20, 250, 120), fill=BLUE), d.rectangle((150, 170, 250, 270), fill=RED)))
+above = dict(objects={"circle": "blue", "square": "red"}, rules=[["circle", "above", "square"]])
+check("layout: above passes when it is above", verdict("layout", stacked, **above)["pass"] is True)
+check("layout: above fails when they are side by side", verdict("layout", left_right, **above)["pass"] is False)
+
+# text, read by Apple Vision
+font = ImageFont.load_default(size=96)
+sign = picture("sign", lambda d: d.text((60, 90), "OPEN", fill=(0, 0, 0), font=font), size=(500, 300))
+if shutil.which("mac-ocr"):
+    check("text: OPEN is read as OPEN", verdict("text", sign, text="OPEN")["pass"] is True)
+    check("text: OPEN is not CLOSED", verdict("text", sign, text="CLOSED")["pass"] is False)
+    check("text: a blank image has no text", verdict("text", blank, text="OPEN")["pass"] is False)
+    two = picture("two", lambda d: (d.text((30, 30), "DAILY", fill=(0, 0, 0), font=font), d.text((30, 160), "BREAD", fill=(0, 0, 0), font=font)), size=(500, 300))
+    check("text: the right words in the wrong order fail", verdict("text", two, text="BREAD DAILY")["pass"] is False)
+    small_font = ImageFont.load_default(size=64)
+    not_open = picture("notopen", lambda d: d.text((30, 100), "NOT OPEN", fill=(0, 0, 0), font=small_font), size=(500, 300))
+    got = verdict("text", not_open, text="OPEN")
+    check("text: a sign reading NOT OPEN is not a sign reading OPEN", got["pass"] is False, got["detail"])
+    check("text: unless the task allows the other word", verdict("text", not_open, text="OPEN", extra=1)["pass"] is True)
+else:
+    check("text: without mac-ocr the answer is 'cannot tell'", verdict("text", sign, text="OPEN")["pass"] is None)
+check("text: tokens keep a price whole", checks.tokens('reads "$24.99" today.') == ["READS", "$24.99", "TODAY"])
+
+# a scene, and edits of it
+def scene(d):
+    d.rectangle((0, 200, 400, 300), fill=(150, 110, 70))
+    d.rectangle((60, 120, 140, 220), fill=RED)
+    d.ellipse((250, 60, 330, 140), fill=GREEN)
+    for i in range(0, 400, 20):
+        d.line((i, 0, i, 40), fill=(90, 90, 90), width=2)
+
+
+MUG = [0.15, 0.4, 0.2, 0.34]
+before = picture("before", scene, bg=(200, 205, 210))
+
+
+def edited(name, change):
+    im = Image.open(before).copy()
+    change(ImageDraw.Draw(im), im)
+    path = TMP / f"{name}.png"
+    im.save(path)
+    return path
+
+
+recoloured = edited("recoloured", lambda d, im: d.rectangle((60, 120, 140, 220), fill=BLUE))
+brighter = edited("brighter", lambda d, im: im.paste(Image.eval(im, lambda v: min(255, v + 60))))
+darker = edited("darker", lambda d, im: im.paste(Image.eval(im, lambda v: v // 3)))
+one_pixel = edited("onepixel", lambda d, im: (d.rectangle((60, 120, 140, 220), fill=BLUE), im.putpixel((390, 290), (0, 0, 0))))
+
+check("hue: the recoloured object is blue", verdict("hue", recoloured, family="blue", box=MUG, min=50)["pass"] is True)
+check("hue: the untouched object is not blue", verdict("hue", before, family="blue", box=MUG, min=50)["pass"] is False)
+check("hue: an upper limit catches colour that should be gone", verdict("hue", before, family="red", box=MUG, max=5)["pass"] is False)
+check("preserve: an edit inside the box leaves the rest alone", verdict("preserve", recoloured, [before], boxes=[MUG], max=2)["pass"] is True)
+check("preserve: a change across the whole image fails", verdict("preserve", brighter, [before], boxes=[MUG], max=2)["pass"] is False)
+check("preserve: with no source it cannot tell", verdict("preserve", recoloured, [], boxes=[MUG], max=2)["pass"] is None)
+check("changed: an edit that did nothing fails", verdict("changed", before, [before], box=MUG, min=5)["pass"] is False)
+check("changed: a real edit passes", verdict("changed", recoloured, [before], box=MUG, min=5)["pass"] is True)
+got = verdict("exact_outside", recoloured, [before], region=MUG)
+check("exact_outside: a change kept inside the area passes with 0 pixels outside",
+      got["pass"] is True and got["detail"]["pixels_changed_outside"] == 0, got["detail"])
+got = verdict("exact_outside", one_pixel, [before], region=MUG)
+check("exact_outside: one changed pixel far outside the area fails",
+      got["pass"] is False and got["detail"]["pixels_changed_outside"] == 1, got["detail"])
+small = TMP / "small.png"
+Image.open(recoloured).resize((200, 150)).save(small)
+check("exact_outside: a result of another size fails", verdict("exact_outside", small, [before], region=MUG)["pass"] is False)
+check("structure: a darker copy keeps the layout", verdict("structure", darker, [before], min=0.6)["pass"] is True)
+check("structure: an unrelated image does not", verdict("structure", busy, [before], min=0.6)["pass"] is False)
+check("luma: a darker copy is darker", verdict("luma", darker, [before], max=-30)["pass"] is True)
+check("luma: the same image is not darker", verdict("luma", before, [before], max=-30)["pass"] is False)
+check("size: a same-sized result passes", verdict("size", recoloured, [before])["pass"] is True)
+check("size: a smaller result fails", verdict("size", small, [before])["pass"] is False)
+check("same: a picture equals itself", verdict("same", before, pair=str(before))["pass"] is True)
+check("same: one pixel of difference is not the same", verdict("same", one_pixel, pair=str(recoloured))["pass"] is False)
+tinted = edited("tinted", lambda d, im: im.paste(Image.eval(im, lambda v: min(255, v + 15))))
+got = verdict("preserve", tinted, [before], boxes=[MUG], max=2)
+check("preserve: a faint shift across the whole image fails on drift", got["pass"] is False and got["detail"]["outside_changed_pct"] == 0,
+      got["detail"])
+removed = edited("removed", lambda d, im: d.rectangle((55, 115, 145, 225), fill=(200, 205, 210)))
+check("calm: an object that was taken away leaves a calm patch", verdict("calm", removed, [before], box=MUG, max_ratio=0.5)["pass"] is True)
+check("calm: an object that was only recoloured does not", verdict("calm", recoloured, [before], box=MUG, max_ratio=0.5)["pass"] is False)
+check("changed: with no box it looks at the whole image", verdict("changed", brighter, [before], min=50)["pass"] is True
+      and verdict("changed", recoloured, [before], min=50)["pass"] is False)
+ringed = edited("ringed", lambda d, im: (d.rectangle((45, 95, 155, 245), fill=(0, 0, 0)), d.rectangle((60, 120, 140, 222), fill=BLUE)))
+got = verdict("exact_outside", ringed, [before], region=MUG)
+check("exact_outside: a margin painted over fails though no pixel beyond it moved",
+      got["pass"] is False and got["detail"]["pixels_changed_outside"] == 0, got["detail"])
+near = edited("near", lambda d, im: (d.rectangle((60, 120, 140, 220), fill=BLUE), im.putpixel((166, 150), (0, 0, 0))))
+check("exact_outside: one pixel just past the margin fails", verdict("exact_outside", near, [before], region=MUG)["pass"] is False,
+      verdict("exact_outside", near, [before], region=MUG)["detail"])
+check("structure: `ref` picks which source to compare with",
+      verdict("structure", darker, [busy, before], ref="1", min=0.6)["pass"] is True
+      and verdict("structure", darker, [busy, before], ref="0", min=0.6)["pass"] is False)
+check("luma: brighter passes a floor and darker does not",
+      verdict("luma", brighter, [before], min=30)["pass"] is True and verdict("luma", darker, [before], min=30)["pass"] is False)
+tall = TMP / "tall.png"
+Image.open(recoloured).resize((400, 150)).save(tall)
+check("size: the same width with another height fails", verdict("size", tall, [before])["pass"] is False)
+check("same: pictures of different sizes are not the same", verdict("same", tall, pair=str(before))["pass"] is False)
+check("vlm: the last ANSWER line is the answer", checks.vlm_answer("I think so.\nANSWER: maybe\nANSWER: Yes.") == "yes")
+check("vlm: no ANSWER line is no answer", checks.vlm_answer("yes, definitely") == "")
+check("vlm: an answer outside what was expected does not agree",
+      checks.vlm_agrees("yes", ["Yes"]) and not checks.vlm_agrees("no", ["yes"]) and not checks.vlm_agrees("", ["yes"]))
+check("a check that crashes is 'cannot tell', not a pass", verdict("count", TMP / "missing.png", color="red", n=1)["pass"] is None)
+check("vlm: with reads off it cannot tell", verdict("vlm", before, question="?", expect=["yes"])["pass"] is None)
+
+
+# status words
+def row(level, ok, gate=True):
+    return {"type": level, "level": level, "gate": gate, "pass": ok, "detail": {}}
+
+
+status = checks.status_of
+check("status: all measured gates pass -> pass", status([row("measured", True)]) == "pass")
+check("status: a measured fail wins over everything", status([row("measured", False), row("vlm", True), row("human", None)]) == "fail")
+check("status: a measured 'cannot tell' is unmeasurable", status([row("measured", None), row("vlm", True)]) == "unmeasurable")
+check("status: a vision model can never produce a plain pass", status([row("measured", True), row("vlm", True)]) == "vlm-pass")
+check("status: a vision model's no is vlm-fail", status([row("vlm", False)]) == "vlm-fail")
+check("status: an advisory read does not decide", status([row("measured", True), row("vlm", False, gate=False)]) == "pass")
+check("status: a human slot waits for a person", status([row("vlm", True), row("human", None)]) == "needs-human")
+check("status: a recorded verdict is kept", status([row("human", None)], "fail") == "human-fail")
+check("status: no gating check at all is unmeasurable", status([row("vlm", True, gate=False)]) == "unmeasurable")
+check("needs-human and unmeasurable are not counted as usable",
+      "needs-human" not in checks.GOOD and "unmeasurable" not in checks.GOOD)
+check("status: a deciding read the model never gave is unmeasurable", status([row("measured", True), row("vlm", None)]) == "unmeasurable")
+
+# what the report counts
+fake_rows = [{"status": s} for s in ("pass", "vlm-pass", "fail", "needs-human", "error")]
+check("report: a model's read is counted apart from a measured pass", harness.usable(fake_rows) == "1/5 +1 by a model's read",
+      harness.usable(fake_rows))
+check("report: only a measurement or a person makes a render measured-usable",
+      [harness.measured(r) for r in fake_rows] == [True, False, False, False, False])
+
+# a person's verdict belongs to the image they saw
+vdir = TMP / "verdicts"
+vdir.mkdir()
+seen = TMP / "five.png"
+vrows = {"K": {"key": "K", "image": str(seen)}}
+(vdir / "verdicts.jsonl").write_text(json.dumps({"key": "K", "verdict": "pass", "image_sha": harness.image_sha(seen)}) + "\n")
+check("verdict: it applies to the image the person saw", harness.verdicts(vdir, vrows) == {"K": "pass"})
+vrows["K"]["image"] = str(TMP / "blank.png")
+check("verdict: it does not carry over to a new image under the same name", harness.verdicts(vdir, vrows) == {})
+(vdir / "results.jsonl").write_text(json.dumps({"key": "K", "status": "fail"}) + "\n" + json.dumps({"key": "K", "status": "pass"}) + "\n")
+check("results: the newest row for a render wins", harness.read_rows(vdir)["K"]["status"] == "pass")
+
+# the words that reached the model
+kept = harness.prompt_keeps([["five", "5"], "red", "\"OPEN\""], 'A sign reading "OPEN" beside 5 red dots')
+check("prompt_keeps: a rewrite that keeps the number as a digit keeps it", kept["pass"] is True, kept["detail"])
+lost = harness.prompt_keeps([["five", "5"], "red", "\"OPEN\""], "A sign reading open beside several crimson dots")
+check("prompt_keeps: a rewrite that drops the number, the colour and the quotes is caught",
+      lost["pass"] is False and lost["detail"]["dropped"] == ["five", "red", "\"OPEN\""], lost["detail"])
+check("prompt_keeps: it explains a status and never decides one", kept["gate"] is False)
+
+# transitions between two runs
+moves = [(("fail", "pass"), "fixed"), (("pass", "fail"), "regressed"), (("pass", "pass"), "holding"),
+         (("fail", "fail"), "persisting"), (("fail", "unmeasurable"), "changed, still not usable"),
+         ((None, "pass"), "new"), (("vlm-fail", "vlm-pass"), "fixed"), (("pass", "needs-human"), "waiting for a person"),
+         (("pass", "error"), "regressed")]
+for (a, b), want in moves:
+    check(f"compare: {a} -> {b} is '{want}'", harness.transition(a, b) == want, harness.transition(a, b))
+
+# the task file
+spec = harness.load_spec()
+ids = [t["id"] for t in spec["tasks"]]
+check("tasks: every id is unique", len(ids) == len(set(ids)))
+check("tasks: every check type exists", all(c["type"] in checks.CHECKS for t in spec["tasks"] for c in t["checks"]))
+check("tasks: every task has a check that decides it", all(any(c.get("gate", True) for c in t["checks"]) for t in spec["tasks"]))
+check("tasks: every source file is in the repo",
+      all((HERE / s["file"]).is_file() for s in spec["sources"].values() if "file" in s))
+check("tasks: every named source exists", all(s in spec["sources"] for t in spec["tasks"] for s in t.get("sources", [])))
+boxes = [b for t in spec["tasks"] for c in t["checks"] for b in ([c[k] for k in ("box", "region") if k in c] + c.get("boxes", []))]
+boxes += [t["area"] for t in spec["tasks"] if "area" in t]
+check("tasks: every box sits inside the image", all(0 <= x and 0 <= y and x + w <= 1.001 and y + h <= 1.001 for x, y, w, h in boxes))
+check("tasks: every corner named is a real corner",
+      all(b in checks.CORNERS for t in spec["tasks"] for c in t["checks"] for a, rel, b in c.get("rules", []) if rel == "in"))
+check("tasks: a reworded task names the task it rewords", all(t["rewords"] in ids for t in spec["tasks"] if "rewords" in t))
+check("tasks: an area task checks the same area it marks",
+      all(c["region"] == t["area"] for t in spec["tasks"] if "area" in t for c in t["checks"] if c["type"] == "exact_outside"))
+
+
+class Args:
+    set = stacks = tasks = classes = seeds = None
+
+
+for name in spec["sets"]:
+    args = Args()
+    args.set = name
+    jobs = harness.plan(spec, args)
+    check(f"plan: set '{name}' sends no rework to a tool that cannot rework",
+          all(not (j["task"]["kind"] == "edit" and spec["stacks"][j["stack"]]["path"] != "kit") for j in jobs) and jobs)
+    check(f"plan: set '{name}' has no render twice", len({j["key"] for j in jobs}) == len(jobs))
+
+# the harness, end to end, on the stand-in engine
+run_dir = TMP / "run"
+cmd = [sys.executable, str(HERE / "run.py"), "run", "--fake", "--tasks", "A2,X1", "--stacks", "kit-klein", "--seeds", "2",
+       "--run-dir", str(run_dir)]
+first = subprocess.run(cmd, capture_output=True, text=True)
+rows = harness.read_rows(run_dir) if (run_dir / "results.jsonl").is_file() else {}
+check("harness: a stand-in run writes one row per render", first.returncode == 0 and len(rows) == 4, first.stderr[-300:])
+check("harness: a flat stand-in picture never passes", rows and all(r["status"] == "fail" for r in rows.values()),
+      [r["status"] for r in rows.values()])
+check("harness: every row names its image, and the image exists",
+      rows and all(pathlib.Path(r["image"]).is_file() for r in rows.values()))
+second = subprocess.run(cmd, capture_output=True, text=True)
+check("harness: a second run draws nothing again", "4 already done, 0 to do" in second.stdout, second.stdout[:200])
+check("harness: the run leaves a summary", (run_dir / "summary.md").is_file() and "A2" in (run_dir / "summary.md").read_text())
+if rows:
+    other = TMP / "run2"
+    shutil.copytree(run_dir, other)
+    moved = harness.read_rows(other)
+    check("harness: a copied run points at its own images, not the original's",
+          all(r["image"].startswith(str(other.resolve())) and pathlib.Path(r["image"]).is_file() for r in moved.values()),
+          [r["image"] for r in moved.values()][:1])
+    flipped_rows = list(rows.values())
+    flipped_rows[0] = dict(flipped_rows[0], status="pass")
+    (other / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in flipped_rows))
+    cmp_out = subprocess.run([sys.executable, str(HERE / "run.py"), "compare", str(run_dir), str(other)], capture_output=True, text=True)
+    check("harness: compare reports the one render that got fixed", "fixed: 1" in cmp_out.stdout and "persisting: 3" in cmp_out.stdout,
+          cmp_out.stdout[:200] + cmp_out.stderr[-200:])
+    back = subprocess.run([sys.executable, str(HERE / "run.py"), "compare", str(other), str(run_dir)], capture_output=True, text=True)
+    check("harness: and the other way round it is a regression", "regressed: 1" in back.stdout, back.stdout[:200])
+    typo = subprocess.run([sys.executable, str(HERE / "run.py"), "compare", str(run_dir), str(TMP / "no-such-run")], capture_output=True, text=True)
+    check("harness: comparing with a run that does not exist is an error, not 'nothing changed'", typo.returncode != 0)
+    summary_text = (run_dir / "summary.md").read_text()
+    check("harness: the summary counts a failed pair as 0 usable of 2", "F F · 0/2 · never" in summary_text, summary_text[:300])
+bad_name = subprocess.run([sys.executable, str(HERE / "run.py"), "run", "--fake", "--tasks", "A2,TYPO", "--run-dir", str(TMP / "typo")],
+                          capture_output=True, text=True)
+check("harness: a task name it does not know stops the run and lists the real ones",
+      bad_name.returncode != 0 and "TYPO" in bad_name.stderr and "A2" in bad_name.stderr, bad_name.stderr[-200:])
+err_dir = TMP / "errs"
+err_cmd = [sys.executable, str(HERE / "run.py"), "run", "--fake", "--tasks", "A2", "--stacks", "cli-flux2", "--run-dir", str(err_dir)]
+subprocess.run(err_cmd, capture_output=True, text=True)
+again = subprocess.run(err_cmd, capture_output=True, text=True)
+check("harness: a render that failed to run is reported on the next run, not passed over in silence",
+      "failed to run" in again.stdout and "--retry-errors" in again.stdout, again.stdout[:300])
+retry = subprocess.run(err_cmd + ["--retry-errors"], capture_output=True, text=True)
+check("harness: --retry-errors draws it again", "1 to do" in retry.stdout, retry.stdout[:200])
+
+# a render that runs past its time limit is stopped whole, model and all
+marker = f"imagegen-selftest-orphan-{os.getpid()}"
+shell = f"/bin/sleep 60 {marker} 2>/dev/null & /bin/sleep 60"        # a shell that starts a child, as `lm imagine` starts the model
+took = time.time()
+code, _, why, _, _ = harness.timed(["/bin/sh", "-c", shell], {}, limit=1)
+left = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout.split()
+check("timeout: a run past its limit comes back as 124, promptly", code == 124 and time.time() - took < 20, f"{code} {why}")
+check("timeout: and nothing it started is left running", not left, left)
+for pid in left:
+    os.kill(int(pid), 9)
+quick = harness.timed(["/bin/sh", "-c", "echo done"], {}, limit=20)
+check("timeout: a run inside its limit returns its output and a peak-memory figure",
+      quick[0] == 0 and quick[1].strip() == "done" and quick[4] is not None, quick)
+
+# `lm imagine` keeps a test run out of the person's history
+probe_history = TMP / "history.jsonl"
+probe_history.write_text(json.dumps({"ts": "2026-01-01T00:00:00Z", "prompt": "selftest-marker-row", "model": "klein", "steps": 4,
+                                     "seed": 1, "output": "/nowhere.png", "bytes": 1024, "ms": 1000, "kind": "gen"}) + "\n")
+shown = subprocess.run([str(ROOT / "bin" / "imagine"), "history"], capture_output=True, text=True,
+                       env={**os.environ, "IMAGINE_HISTORY": str(probe_history)})
+check("lm imagine reads the history file a test run points it at", "selftest-marker-row" in shown.stdout, shown.stderr[-200:])
+
+shutil.rmtree(TMP, ignore_errors=True)
+failed = [r for r in RESULTS if not r[1]]
+for name, ok, detail in RESULTS:
+    if not ok or "--failures" not in sys.argv:
+        print(("ok   " if ok else "FAIL ") + name + ("" if ok or not detail else "  [" + detail[:200] + "]"))
+print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} passed")
+sys.exit(1 if failed else 0)
