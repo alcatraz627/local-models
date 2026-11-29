@@ -38,7 +38,8 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--text); display: grid; grid-template-rows: auto minmax(0, 1fr);
+  /* One column no wider than the window, so a long title can never widen the page. */
+  body { background: var(--bg); color: var(--text); display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
          font: var(--fs)/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; }
   svg.i { width: var(--i); height: var(--i); flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
           stroke-linecap: round; stroke-linejoin: round; }
@@ -116,10 +117,11 @@
   /* A thread's name shows beside the rail, in a layer of its own: the rail scrolls, and a tip inside it would be cut off. */
   .tip-side [data-tip]::after { display: none; }
   #railTip { position: fixed; z-index: 60; max-width: 17em; padding: .45em .6em; background: var(--text); color: var(--bg);
-             border-radius: 7px; font-size: .87em; line-height: 1.35; pointer-events: none; transform: translateY(-50%); }
+             border-radius: 7px; font-size: .87em; line-height: 1.35; pointer-events: none; transform: translateY(-50%);
+             display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   #railTip[hidden] { display: none; }
 
-  header .head { display: flex; align-items: center; gap: .4em; min-width: 0; margin-left: .8em; }
+  header .head { display: flex; align-items: center; gap: .4em; min-width: 0; margin-left: .8em; flex: 1 1 0; }
   /* A long title stops at one line here; the whole of it is in the tooltip and the rename box. */
   .head h2 { margin: 0; font-size: 1em; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head .count { color: var(--soft); font-size: .93em; white-space: nowrap; }
@@ -167,7 +169,9 @@
   .actions:empty { display: none; }
   .actions .menu { left: auto; right: 0; top: calc(100% + 6px); }
   .actions > [data-tip]::after { left: auto; right: 0; }
-  .mode [aria-disabled=true], #addPhoto[aria-disabled=true] { opacity: .55; cursor: default; }
+  .mode [aria-disabled=true] { opacity: .55; cursor: default; }
+  /* Only the icon dims, so the button's tooltip stays solid and readable. */
+  #addPhoto[aria-disabled=true] { cursor: default; } #addPhoto[aria-disabled=true] svg { opacity: .45; }
   .starred { color: var(--star); } .starred svg { fill: currentColor; }
   .say { background: var(--sunk); border-radius: 8px; padding: .45em .65em; font-size: .9em; margin: 0; }
   details summary { cursor: pointer; color: var(--soft); font-size: .86em; }
@@ -210,8 +214,11 @@
   .foot .job .state { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .92em; }
   .foot .stop-all { flex: none; align-self: center; white-space: nowrap; }
   .foot .job[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
-  #fail { flex: 0 0 min(30em, 50%); }
-  .foot .line { max-width: 50%; }
+  /* The strip gives way first; progress keeps room for one whole card and its Stop, the failure for its words. */
+  #fail { flex: 1 1 18em; min-width: 14em; max-width: 34em; }
+  .foot .line { min-width: min(18.5em, 45%); }
+  /* A failure is two lines, each cut with an ellipsis; the whole text is in its tooltip. */
+  #fail .words strong, #fail .words .fix { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A failure is one tile high like everything else in the band, so it never moves the image. Long words scroll inside it. */
   #fail .notice { padding: .35em .6em; display: flex; align-items: center; gap: .8em; height: calc(var(--control) * 1.7); }
   #fail .notice .words { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; }
@@ -474,7 +481,9 @@ let ready = null;            // an image that landed and was not shown, offered 
 let armedThread = null;      // a thread whose delete has been pressed once and waits for the second press
 let keyFor = null;           // a cloud model whose saved key the reader asked to change
 let keyNote = '';            // a short confirmation after a key is saved or forgotten
-let failCount = 0;           // failures announced since the failure notice was last empty
+let checkFor = null;         // the image the "Check what changed" measurement on screen belongs to
+let offlineShown = false;   // the "kit is not running" notice is up, to be cleared when it answers again
+let failCount = 0;          // failures announced since the failure notice was last empty
 const jobWords = new Map(); // request id -> the words it was sent with, to put back if it fails
 let railSeen;                // the thread the rail last scrolled to
 let shelfSeen = null;      // the image the strip last scrolled to, so it scrolls once per new choice, not every redraw
@@ -548,11 +557,14 @@ function renderModels() {
   const m = currentModel();
   // The panel: every model, what state it is in, and where it draws. Picking one sets the select above.
   // A cloud model's description already says where it runs, so only a missing key is added to it.
+  // A machine picked under Runs on draws the local models, so their rows say so instead of judging this computer,
+  // with the same rule as blocked() and the model button.
   const status = x => x.cloud ? (x.ready ? '' : `Needs a key from ${x.who}. `)
+    : elsewhere() ? `Draws on ${$('where').value}. `
     : (!x.engine_ok ? 'Cannot run on this computer' : !x.ram_ok ? `Needs ${x.min_ram_gb} GB of memory` : !x.ready ? `Not downloaded (${x.disk_gb} GB)` : 'Runs on this computer') + '. ';
   if (put($('modelList'), `<h2>Model for a new image</h2>` + state.models.map(x =>
       `<button type="button" class="model-row" data-m="${x.id}" aria-pressed="${x.id === m.id}">
-        <span class="dot${(x.cloud ? x.ready : x.ready && x.ram_ok && x.engine_ok) ? '' : ' off'}"></span>
+        <span class="dot${blocked(x) ? ' off' : ''}"></span>
         <span><span class="name">${esc(x.name)}</span><span class="hint">${esc(status(x))}${esc(x.blurb)}</span></span></button>`).join('')
       + `<p class="hint">A change to an image uses the model that made it.</p>`
       + state.models.filter(x => x.cloud && x.ready).map(x =>
@@ -585,9 +597,13 @@ function renderSetup() {
   else if (m.cloud) html = keyNote ? `<div class="notice">${esc(keyNote)}</div>` : '';
   else if (!m.engine_ok) {
     // This computer cannot run the chosen model. Say why, and what does work here.
-    const others = state.models.filter(x => x.cloud).map(x => x.name).join(' or ');
+    const others = state.models.filter(x => x.cloud).map(x => x.name).join(' or '), sub = subject();
+    // A change always uses the image's own model, so picking another model cannot help it; say what can.
+    const instead = sub
+      ? `Image ${sub.id} was made with ${m.name}, so it cannot be changed here. Use it as a source (More, then Use as source) and pick ${others}, or press New image${state.servers.length ? ', or choose another machine under Runs on' : ''}.`
+      : `You can still make images here: pick ${others} in the model picker beside the main button${state.servers.length ? ', or choose another machine under Runs on' : ''}.`;
     html = `<div class="notice bad"><strong>${esc(m.name)} cannot run on this computer</strong>${esc(m.engine_fix)}
-      <div style="margin-top:6px">You can still make images here: pick ${esc(others)} in the model picker beside the main button${state.servers.length ? ', or choose another machine under Runs on' : ''}.</div></div>`;
+      <div style="margin-top:6px">${esc(instead)}</div></div>`;
   } else if (!m.ram_ok) html = `<div class="notice bad"><strong>${esc(m.name)} is too large for this computer</strong>It needs ${m.min_ram_gb} GB of memory and this computer has ${state.ram_gb} GB. Pick another model in the model picker beside the main button.</div>`;
   else if (!m.ready && !downloading) html = `<div class="notice"><strong>${esc(m.name)} is not downloaded yet</strong>${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb ? `, and ${m.have_gb} GB is already here` : ''}.
       <div class="row"><button type="button" class="primary" id="dl">${icon('down')}Download ${m.disk_gb} GB</button></div></div>`;
@@ -699,7 +715,10 @@ function railTip(ev) {
   const b = ev.target.closest && ev.target.closest('#threads [data-tip]'), tip = $('railTip');
   if (!b || !wideRail.matches || (ev.type === 'focusin' && !b.matches(':focus-visible'))) { tip.hidden = true; return; }
   const r = b.getBoundingClientRect();
-  tip.textContent = b.dataset.tip; tip.style.left = (r.right + 10) + 'px'; tip.style.top = (r.top + r.height / 2) + 'px'; tip.hidden = false;
+  // Three lines at most, and kept inside the window even for the first or last tile.
+  tip.textContent = b.dataset.tip; tip.style.left = (r.right + 10) + 'px'; tip.hidden = false;
+  const half = tip.offsetHeight / 2;
+  tip.style.top = Math.min(innerHeight - half - 6, Math.max(half + 6, r.top + r.height / 2)) + 'px';
 }
 $('threads').addEventListener('pointerover', railTip);
 $('threads').addEventListener('focusin', railTip);
@@ -810,30 +829,34 @@ function renderProgress() {
       : known ? `Step ${j.step} of ${j.total}` : j.where ? `On ${j.where}` : 'Loading the model';
     el.querySelector('.state').textContent = what + (j.state === 'running' ? ` · ${j.elapsed} s` : '');
   });
-  // Two or more requests get one Stop all, with the same press-twice confirm as a single Stop.
-  if (jobs.length >= 2) {
+  // Two or more image requests get one Stop all, with the same press-twice confirm as a single Stop.
+  // A model download is left out: stopping 16 GB of progress should take its own press.
+  const renders = jobs.filter(j => j.kind !== 'download');
+  if (renders.length >= 2) {
     seen.add('stopAll');
     let all = $('stopAll');
     if (!all) {
       all = document.createElement('button'); all.type = 'button'; all.id = 'stopAll'; box.prepend(all);
       all.onclick = () => {
         if (armedStop !== 'all') { armedStop = 'all'; renderProgress(); return; }
-        armedStop = null; Promise.all(live().map(j => api('/api/stop', {job: j.id}))).then(() => refresh());
+        armedStop = null; Promise.all(live().filter(j => j.kind !== 'download').map(j => api('/api/stop', {job: j.id}))).then(() => refresh());
       };
     }
-    const armed = armedStop === 'all', say = armed ? `Confirm stop all ${jobs.length}` : `Stop all ${jobs.length}`;
+    const armed = armedStop === 'all', say = armed ? `Confirm stop all ${renders.length}` : `Stop all ${renders.length}`;
     if (all.dataset.say !== say) { all.dataset.say = say; all.className = 'stop stop-all' + (armed ? ' armed' : ''); all.innerHTML = icon('stop') + esc(say); }
   }
   [...box.children].forEach(el => { if (!seen.has(el.id)) el.remove(); });
+  // An empty new thread's stage follows its request from waiting to drawing.
+  if (!entry() && ($('stage').dataset.word || '') !== newThreadWord()) renderResult();
   // A failure is said as soon as it happens, even while other requests still run, and the words that
   // request was sent with come back to the box when the box is empty.
   const failed = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
   if (failed && failed.id !== showError.seen) {
     // Failures that arrive while one is still on screen are counted, so none goes unmentioned.
-    const stacked = $('fail').innerHTML ? (failCount || 1) + 1 : 1;
+    const stacked = $('fail').innerHTML && failCount ? failCount + 1 : 1;
     showError.seen = failed.id;
     const what = failed.label ? `“${failed.label.slice(0, 40)}${failed.label.length > 40 ? '…' : ''}” failed` : 'A request failed';
-    showError({ok: false, ...failed.error, message: `${stacked > 1 ? `${stacked} requests failed. The last, ` : ''}${what}: ${failed.error.message}`});
+    showError({ok: false, ...failed.error, message: `${stacked > 1 ? `${stacked} requests failed. The last, ` : ''}${what}: ${failed.error.message}`}, true);
     failCount = stacked;
     const sentWith = jobWords.get(failed.id);
     if (sentWith && sentWith.words && !$('prompt').value) { $('prompt').value = sentWith.words; view.fresh = sentWith.fresh; }
@@ -841,10 +864,15 @@ function renderProgress() {
   }
 }
 
-function showError(res) {
-  if (res && res.ok === false)
-    put($('fail'), `<div class="notice bad"><div class="words"><strong>${esc(res.message)}</strong>${esc(res.fix || '')}</div><button type="button" id="failClose">${icon('x')}Dismiss</button></div>`)
-      && ($('failClose').onclick = () => { put($('fail'), ''); failCount = 0; });
+// `fromJob` marks a request that failed while drawing; only those are counted together. Any other
+// message (a refused file, a bad option) replaces the notice and starts the count again.
+function showError(res, fromJob) {
+  if (res && res.ok === false) {
+    if (!fromJob) failCount = 0;
+    offlineShown = res.code === 'offline';
+    put($('fail'), `<div class="notice bad" title="${esc(res.message + (res.fix ? ' ' + res.fix : ''))}"><div class="words"><strong>${esc(res.message)}</strong><span class="fix">${esc(res.fix || '')}</span></div><button type="button" id="failClose">${icon('x')}Dismiss</button></div>`)
+      && ($('failClose').onclick = () => { put($('fail'), ''); failCount = 0; offlineShown = false; });
+  }
   return res;
 }
 
@@ -852,16 +880,27 @@ function markStyle() {
   return view.mark ? `left:${view.mark[0] * 100}%;top:${view.mark[1] * 100}%;width:${view.mark[2] * 100}%;height:${view.mark[3] * 100}%` : '';
 }
 
+// For a new thread whose first request is out: "Drawing" while it runs, "Waiting to draw" while it is queued,
+// and nothing once it is done or gone.
+function newThreadWord() {
+  if (!lastSent || lastSent.thread !== view.thread) return '';
+  const mine = live().filter(j => lastSent.ids.includes(j.id));
+  return !mine.length ? '' : mine.some(j => j.state === 'running') ? 'Drawing' : 'Waiting to draw';
+}
+
 function renderResult() {
   const held = focusIn('#detail, #actions, #head, #shelf');
   const rows = view.thread ? inThread(view.thread) : [], e = rows.find(h => h.id === view.selected) || rows[rows.length - 1];
   view.selected = e ? e.id : null;
+  // A measurement belongs to the image it measured; any other image on screen, however it got there, shows none.
+  if (checkSay && (!e || checkFor !== e.id)) { checkSay = ''; checkFor = null; }
   if (!e) {
     // A new thread whose first image is on its way says so, instead of asking for the press just made.
-    const live_ = live().map(j => j.id), drawing = lastSent && lastSent.thread === view.thread && lastSent.ids.some(id => live_.includes(id));
-    $('head').innerHTML = `<h2>${drawing ? 'A new thread, drawing' : state.history.length ? 'A new thread' : 'Your images'}</h2>`;
+    const word = newThreadWord(), drawing = !!word;
+    $('head').innerHTML = `<h2>${drawing ? `A new thread, ${word === 'Drawing' ? 'drawing' : 'waiting its turn'}` : state.history.length ? 'A new thread' : 'Your images'}</h2>`;
+    $('stage').dataset.word = word;
     $('stage').innerHTML = drawing
-      ? `<div class="empty drawing"><div class="bar wait"><i></i></div><div><strong>Drawing “${esc(lastSent.words.slice(0, 120))}${lastSent.words.length > 120 ? '…' : ''}”</strong><br>It appears here when it is done. Its progress is at the bottom of the page.</div></div>`
+      ? `<div class="empty drawing"><div class="bar wait"><i></i></div><div><strong>${word} “${esc(lastSent.words.slice(0, 120))}${lastSent.words.length > 120 ? '…' : ''}”</strong><br>It appears here when it is done. Its progress is at the bottom of the page.</div></div>`
       : `<div class="empty">${icon('image')}<div>${state.history.length
       ? 'Write what you want in the box below and press Make image. It starts a new thread.'
       : 'Your images appear here. Write what you want in the box below and press Make image.'}</div></div>`;
@@ -938,7 +977,7 @@ function renderResult() {
   on('refine', () => { moreOpen = false; view.sameStart = true; view.mark = null; view.marking = false; view.fresh = false; renderResult(); $('prompt').focus(); });
   on('markBtn', () => { if (view.mark || view.marking) { view.mark = null; view.marking = false; } else { view.marking = true; view.comparing = false; view.sameStart = false; } renderResult(); });
   on('compare', () => { view.comparing = !view.comparing; view.mark = null; view.marking = false; renderResult(); });
-  on('check', async () => { const r = await api('/api/check', {id: e.id}); checkSay = r.ok ? 'Measured: ' + r.words : r.message + ' ' + (r.fix || ''); moreOpen = false; renderResult(); });
+  on('check', async () => { const r = await api('/api/check', {id: e.id}); checkSay = r.ok ? 'Measured: ' + r.words : r.message + ' ' + (r.fix || ''); checkFor = e.id; moreOpen = false; renderResult(); });
   on('more', () => { moreOpen = !moreOpen; armedDelete = null; closePops(); renderResult(); $('more').focus(); });
   $('detail').querySelectorAll('button[data-src]').forEach(b => b.onclick = () => {
     view.viewSource = {ref: e.sources[+b.dataset.src], url: e.source_urls[+b.dataset.src]}; view.mark = null; view.marking = false; view.comparing = false; view.sameStart = false; view.fresh = false; moreOpen = false; renderResult(); });
@@ -1086,7 +1125,11 @@ async function refresh(force) {
   const next = await api('/api/state');
   if (!next.ok) { showError(next); return; }
   const first = !state; state = next;
+  if (offlineShown) { put($('fail'), ''); offlineShown = false; }      // the kit answers again
   if (first) {
+    // Failures from before this page opened were told to whoever was here then; a reload does not repeat them.
+    const old = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
+    if (old) showError.seen = old.id;
     $('style').innerHTML = '<option value="">None</option>' + state.styles.map(s => `<option>${s}</option>`).join('');
     loadDraft();
   }
@@ -1181,8 +1224,9 @@ $('prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaK
 // Back to the open image: the words are about it again.
 $('modeChange').onclick = () => {
   if ($('modeChange').getAttribute('aria-disabled') === 'true') return;
-  view.fresh = false; if (entry()) renderResult(); else renderSources(); $('prompt').focus(); };
-$('subjectClear').onclick = () => { view.fresh = true; view.mark = null; view.marking = false; view.sameStart = false; if (entry()) renderResult(); else renderSources(); $('prompt').focus(); };
+  view.fresh = false; if (entry()) renderResult(); else renderSources(); renderSetup(); $('prompt').focus(); };
+// The notice at the top follows the model that will draw, so it changes with the mode at once, not on the next refresh.
+$('subjectClear').onclick = () => { view.fresh = true; view.mark = null; view.marking = false; view.sameStart = false; if (entry()) renderResult(); else renderSources(); renderSetup(); $('prompt').focus(); };
 $('model').onchange = () => { renderModels(); renderSetup(); renderProgress(); if (entry()) renderResult(); else renderSources(); };
 $('where').onchange = () => { renderModels(); renderSetup(); renderProgress(); if (entry()) renderResult(); else renderSources(); };
 $('tries').onchange = renderSources;
