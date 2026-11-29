@@ -840,7 +840,7 @@ class DiffusersEngine:
         if card_plan(here["gpu_gb"], 0) is None:
             return False, ("This engine needs an NVIDIA graphics card with 12 GB of memory or more"
                            + (f"; this one has {here['gpu_gb']} GB." if here["gpu_gb"] else ", and none was found.")
-                           + " Use a machine that can draw for this one: ./imagine servers")
+                           + " Use another machine that can draw: pick it under Runs on, beside the main button (in a terminal: ./imagine servers)")
         if not any((BIN.parent / "lib").glob("python*/site-packages/diffusers")):
             return False, "Run: ./install.sh"
         return True, ""
@@ -863,7 +863,7 @@ class FakeEngine:
     def ready(self):
         if Settings.fake_no_engine:         # lets the screen check show a computer that cannot draw by itself
             return False, ("This engine needs an NVIDIA graphics card with 12 GB of memory or more; this one has 8 GB. "
-                           "Use a machine that can draw for this one: ./imagine servers")
+                           "Use another machine that can draw: pick it under Runs on, beside the main button (in a terminal: ./imagine servers)")
         return True, ""
 
     def run(self, p, out, on_step, should_stop):

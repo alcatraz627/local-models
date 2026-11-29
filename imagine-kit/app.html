@@ -14,7 +14,7 @@
     --bg: #1c1c1e; --panel: #252527; --sunk: #303033; --line: #3e3e42; --table: #131314;
     --text: #ececee; --soft: #a4a4aa; --accent: #f2b84b; --accent-ink: #1b1608; --accent-line: #f2b84b;
     --bad: #ff8a80; --bad-bg: #3a2120; --good: #86c995; --star: #f2b84b;
-    --fs: 15px; --control: 36px; --i: 18px; --rail: 232px; --radius: 9px;
+    --fs: 15px; --control: 36px; --i: 18px; --radius: 9px;
     color-scheme: dark;
   }
   @media (prefers-color-scheme: light) {
@@ -32,8 +32,8 @@
     color-scheme: light;
   }
   /* Three text sizes over one set of tokens. Text steps most, icons less, controls least. */
-  :root[data-size="md"] { --fs: 17.5px; --control: 40px; --i: 20.5px; --rail: 262px; }
-  :root[data-size="lg"] { --fs: 20.5px; --control: 44px; --i: 23.5px; --rail: 296px; }
+  :root[data-size="md"] { --fs: 17.5px; --control: 40px; --i: 20.5px; }
+  :root[data-size="lg"] { --fs: 20.5px; --control: 44px; --i: 23.5px; }
 
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -49,6 +49,11 @@
   button:hover, a.btn:hover { background: var(--sunk); }
   button:focus-visible, a.btn:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, .drop:focus-visible {
     outline: 2px solid var(--accent-line); outline-offset: 2px; }
+  /* In the rail and the strip the amber ring means "open", so keyboard focus there is a second ring in the text
+     colour, outside it. A tile that is both open and focused shows both. */
+  .threads button:focus-visible, .shelf button:focus-visible { outline: 0; box-shadow: 0 0 0 5px var(--bg), 0 0 0 7px var(--text); }
+  .threads button[aria-current=true]:focus-visible, .shelf button[aria-current=true]:focus-visible { outline: 2px solid var(--accent-line); }
+  ::placeholder { color: var(--soft); opacity: 1; }
   button.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 1.1em; }
   button.primary:hover { background: var(--accent); filter: brightness(1.07); }
   /* The main button goes quiet when the model it would use cannot draw; the line under the box says why. */
@@ -99,10 +104,10 @@
 
   /* Canvas: the image owns the window. Threads are pictures down the left, the thread's images a film
      strip along the foot, and the writing box a card on the canvas just above the strip. */
-  .shell { display: grid; grid-template-columns: 76px minmax(0, 1fr); min-height: 0; }
+  .shell { display: grid; grid-template-columns: calc(var(--control) * 2.1) minmax(0, 1fr); min-height: 0; }
   .rail { border-right: 1px solid var(--line); padding: 10px 0; overflow: auto; }
   .threads { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .threads button { width: 50px; height: 50px; padding: 0; justify-content: center; border-radius: 10px; flex: none; outline-offset: 2px; }
+  .threads button { width: calc(var(--control) * 1.4); height: calc(var(--control) * 1.4); padding: 0; justify-content: center; border-radius: 10px; flex: none; outline-offset: 2px; }
   .threads button[aria-current=true] { outline: 2px solid var(--accent-line); }
   .threads img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; background: var(--sunk); }
   .threads .new { border: 1.5px dashed var(--line); color: var(--soft); }
@@ -115,7 +120,8 @@
   #railTip[hidden] { display: none; }
 
   header .head { display: flex; align-items: center; gap: .4em; min-width: 0; margin-left: .8em; }
-  .head h2 { margin: 0; font-size: 1em; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  /* A long title stops at one line here; the whole of it is in the tooltip and the rename box. */
+  .head h2 { margin: 0; font-size: 1em; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head .count { color: var(--soft); font-size: .93em; white-space: nowrap; }
   .head input { min-width: 18em; }
 
@@ -161,7 +167,7 @@
   .actions:empty { display: none; }
   .actions .menu { left: auto; right: 0; top: calc(100% + 6px); }
   .actions > [data-tip]::after { left: auto; right: 0; }
-  .mode [aria-disabled=true] { opacity: .55; cursor: default; }
+  .mode [aria-disabled=true], #addPhoto[aria-disabled=true] { opacity: .55; cursor: default; }
   .starred { color: var(--star); } .starred svg { fill: currentColor; }
   .say { background: var(--sunk); border-radius: 8px; padding: .45em .65em; font-size: .9em; margin: 0; }
   details summary { cursor: pointer; color: var(--soft); font-size: .86em; }
@@ -192,7 +198,8 @@
      strip of images scrolls; progress and failures keep their place in view however long the thread is. */
   .foot { display: flex; align-items: center; gap: 8px; padding: 10px 18px 12px; border-top: 1px solid var(--line); background: var(--bg);
           overflow: hidden; flex: none; min-height: calc(var(--control) * 1.7 + 22px); }
-  .foot .shelf { flex: 0 1 auto; min-width: calc(var(--control) * 3); overflow-x: auto; scrollbar-width: thin; }
+  .foot .shelf { flex: 0 1 auto; min-width: calc(var(--control) * 3); overflow-x: auto; scrollbar-width: thin;
+                 padding: 8px; margin: -8px 0 -8px -8px; }   /* room inside the scroller for the focus ring */
   .line { display: flex; gap: 8px; flex: 0 1 auto; min-width: 0; overflow-x: auto; }
   .line:empty, #fail:empty { display: none; }
   .foot .job { width: 17em; height: calc(var(--control) * 1.7); flex: none; padding: .35em .55em; gap: .3em; align-content: center;
@@ -431,7 +438,9 @@
     </form>
     <div class="foot">
       <div class="shelf tip-up" id="shelf" aria-label="Images in this thread"></div>
-      <div id="progress" class="line" role="status" aria-live="polite"></div>
+      <!-- Not a live region: its seconds tick every second, and a screen reader would read every tick.
+           Landings are announced by #ready, failures by #fail. -->
+      <div id="progress" class="line" aria-label="Requests in progress"></div>
       <div id="fail" role="alert"></div>
     </div>
   </main>
@@ -503,12 +512,19 @@ function subject() { const e = entry(); return e && (view.mark || view.marking |
 
 // A draft survives a reload: the prompt, the style and the source images in the box.
 function saveDraft() {
-  try { localStorage.setItem('imagine-kit-draft', JSON.stringify({prompt: $('prompt').value, style: $('style').value, sources, use})); } catch {}
+  // The draft keeps what its words were about, so a reload never turns words for a new image into a change.
+  let about = null; try { const sub = state && subject(); about = sub ? sub.id : null; } catch {}
+  try { localStorage.setItem('imagine-kit-draft', JSON.stringify({prompt: $('prompt').value, style: $('style').value, sources, use, about})); } catch {}
 }
 function loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem('imagine-kit-draft') || '{}');
-    if (d.prompt) $('prompt').value = d.prompt;
+    if (d.prompt) {
+      $('prompt').value = d.prompt;
+      // Words about an image reopen that image; any other words come back as a new image.
+      const was = d.about != null && state.history.find(h => h.id === d.about);
+      if (was) { view.thread = was.thread; view.selected = was.id; } else view.fresh = true;
+    }
     if (d.style) $('style').value = d.style;
     // A source saved in a draft may have been deleted since; only the ones still here come back.
     const known = new Set([...state.library.map(f => f.ref), ...state.history.map(h => '#' + h.id), ...state.history.flatMap(h => h.sources)]);
@@ -600,6 +616,8 @@ function blocked(m) {
   if (elsewhere()) return '';
   return !m.engine_ok ? 'this computer cannot run it.' : !m.ram_ok ? 'it is too large for this computer.' : !m.ready ? 'it is not downloaded yet.' : '';
 }
+// "Yet" only when the reader can fix it here (a key, a download); a computer that will never run it is "here".
+function cannotSay(m) { return !m.cloud && !elsewhere() && (!m.engine_ok || !m.ram_ok) ? `${m.name} cannot draw here` : `${m.name} cannot draw yet`; }
 // The model button beside the main button names the model that will draw and where it draws, so nothing
 // leaves the computer unannounced. Its tooltip says it in full.
 function renderWhereSay() {
@@ -608,8 +626,8 @@ function renderWhereSay() {
   // model it uses is a second hop. Both are named, so the label never names the wrong place.
   const where = elsewhere() ? (m.cloud ? `on ${$('where').value}, then ${m.who}` : `on ${$('where').value}`)
     : m.cloud ? `sent to ${m.who}` : 'on this computer';
-  put($('whereSay'), why ? `${esc(m.name)} · cannot draw yet` : `${esc(m.name)} · ${esc(where)}`);
-  $('modelBtn').dataset.tip = why ? `${m.name} cannot draw yet: ${why}`
+  put($('whereSay'), why ? esc(cannotSay(m)).replace(`${esc(m.name)} `, `${esc(m.name)} · `) : `${esc(m.name)} · ${esc(where)}`);
+  $('modelBtn').dataset.tip = why ? `${cannotSay(m)}: ${why}`
     : elsewhere() && m.cloud ? `Your words and source images go to ${$('where').value}, which sends them to ${m.who} to be drawn.`
     : elsewhere() ? `Your words and source images go to ${$('where').value} to be drawn.`
     : m.cloud ? `Your words and source images go to ${m.who} to be drawn. Nothing else leaves this computer.`
@@ -743,6 +761,11 @@ function renderSources() {
     const used = new Set(sources.map(s => s.ref)), rest = state.library.filter(f => !used.has(f.ref));
     $('libraryWrap').hidden = rest.length === 0 || sources.length >= 4;
     $('drop').hidden = sources.length >= 4;
+    // At four, the add button says why it does nothing instead of opening an empty panel.
+    const full = sources.length >= 4;
+    $('addPhoto').setAttribute('aria-disabled', String(full));
+    $('addPhoto').dataset.tip = full ? 'Four source images is the most a request can take. Remove one to add another.'
+      : 'Add up to four images to rework or combine. You can also drop or paste one anywhere on this page.';
     $('library').innerHTML = rest.map(f => `<button type="button" data-ref="${esc(f.ref)}" data-url="${esc(f.url)}" aria-label="Add this image as a source"><img src="${f.url}" alt="" loading="lazy"></button>`).join('');
     $('library').querySelectorAll('button').forEach(b => b.onclick = () => {
       if (sources.length < 4) { sources.push({ref: b.dataset.ref, url: b.dataset.url}); closePops(); renderSources(); $('prompt').focus(); } });
@@ -848,11 +871,11 @@ function renderResult() {
   // A name being typed is the reader's: the title row is built once when renaming starts and left alone after.
   if (!(view.renaming && $('title'))) {
     $('head').innerHTML = view.renaming
-      ? `<input type="text" id="title" aria-label="Thread name" value="${esc(threadTitle(view.thread))}"><button type="button" class="primary" id="saveTitle">${icon('check')}Save name</button>`
-      : `<h2>${esc(threadTitle(view.thread))}</h2><span class="count">· ${rows.length} image${rows.length > 1 ? 's' : ''}</span>
+      ? `<input type="text" id="title" aria-label="Thread name" maxlength="80" placeholder="Leave empty to use the first prompt" value="${esc(threadTitle(view.thread).slice(0, 80))}"><button type="button" class="primary" id="saveTitle">${icon('check')}Save name</button>`
+      : `<h2 title="${esc(threadTitle(view.thread))}">${esc(threadTitle(view.thread))}</h2><span class="count">· ${rows.length} image${rows.length > 1 ? 's' : ''}</span>
          <button type="button" id="rename" class="icon-only" aria-label="Rename this thread" data-tip="Rename this thread">${icon('pencil')}</button>
          ${armedThread === view.thread
-           ? `<button type="button" id="delThread" class="armed">${icon('trash')}Delete all ${rows.length} image${rows.length > 1 ? 's' : ''}</button>`
+           ? `<button type="button" id="delThread" class="armed">${icon('trash')}${rows.length > 1 ? `Delete the thread and its ${rows.length} images` : 'Delete the thread and its image'}</button>`
            : `<button type="button" id="delThread" class="icon-only" aria-label="Delete this thread" data-tip="Delete this thread and its images">${icon('trash')}</button>`}`;
     // Deleting a thread takes two presses; the second names how many images go.
     if ($('delThread')) $('delThread').onclick = async () => {
@@ -873,7 +896,7 @@ function renderResult() {
   const base = e.source_urls[0], shown = view.viewSource ? view.viewSource.url : view.comparing && base ? base : e.url;
   // A drag in progress owns the stage; rebuilding it would cut the drag.
   if (!dragging) {
-    $('stage').innerHTML = `<div class="frame${view.marking ? ' marking' : ''}" id="frame"><img src="${shown}" alt="${esc(e.prompt)}" draggable="false">${view.mark ? `<div class="mark" style="${markStyle()}"></div>` : ''}${
+    $('stage').innerHTML = `<div class="frame${view.marking || view.mark ? ' marking' : ''}" id="frame"><img src="${shown}" alt="${esc(e.prompt)}" draggable="false">${view.mark ? `<div class="mark" style="${markStyle()}"></div>` : ''}${
       view.viewSource ? `<span class="tag">A source of image ${e.id}</span>` : view.comparing && base ? `<span class="tag">Before: the first source of image ${e.id}</span>` : ''}</div>`;
     wireMarking();
   }
@@ -940,13 +963,14 @@ function renderResult() {
 // Marking an area: press, drag and let go on the image. The box is kept as shares of the image, so it fits any size.
 function wireMarking() {
   const frame = $('frame');
-  if (!frame || !view.marking) return;
-  let from = null;
+  // While marking, and while an area is marked, a drag draws a box: a new drag replaces the old one.
+  if (!frame || !(view.marking || view.mark)) return;
+  let from = null, before = null;
   const at = ev => { const r = frame.getBoundingClientRect();
     return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))]; };
   const box = to => [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
   frame.onpointerdown = ev => {
-    from = at(ev); dragging = true;
+    from = at(ev); before = view.mark; dragging = true;
     try { frame.setPointerCapture(ev.pointerId); } catch {}      // keeps the drag alive when it leaves the image
     ev.preventDefault();
   };
@@ -959,8 +983,10 @@ function wireMarking() {
   };
   frame.onpointerup = ev => {
     if (!from) return;
-    const got = box(at(ev)); from = null; view.marking = false; dragging = false;
-    view.mark = got[2] >= 0.03 && got[3] >= 0.03 ? got : null;      // a click or a sliver is not an area
+    const got = box(at(ev)), big = got[2] >= 0.03 && got[3] >= 0.03; from = null; dragging = false;
+    // A click or a sliver is not an area. It keeps the area already marked, or stays in marking mode,
+    // instead of quietly leaving it.
+    view.mark = big ? got : before; view.marking = !view.mark;
     renderResult(); if (view.mark) $('prompt').focus();
   };
 }
@@ -996,7 +1022,7 @@ async function change(e, words) {
 async function follow(kind, id, words, count) {
   // Try again draws with the image's own model, so it obeys the same "cannot draw" rule as the main button.
   const made = state.history.find(h => h.id === id), m = made && state.models.find(x => x.id === made.model), why = m && blocked(m);
-  if (why) return showError({ok: false, message: `${m.name} cannot draw yet`, fix: why[0].toUpperCase() + why.slice(1)});
+  if (why) return showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
   sent(await api('/api/generate', {follow: kind, id, change: words || '', count: count || 1, server: $('where').value}), kind === 'refine' ? words : undefined);
 }
 
@@ -1024,7 +1050,7 @@ const OPTION_RULE = {width: ['Width', '256 to 2048, in steps of 16'], height: ['
 function submit() {
   const sub = subject(), m = drawer(), why = blocked(m);
   // Nothing is sent to a model that cannot draw; the page says what it needs instead.
-  if (why) return showError({ok: false, message: `${m.name} cannot draw yet`, fix: why[0].toUpperCase() + why.slice(1)});
+  if (why) return showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
   // An option out of range opens Options at that field and says what it accepts, even with the panel closed.
   const bad = !sub && Object.keys(OPTION_RULE).find(id => $(id).value !== '' && !$(id).checkValidity());
   if (bad) {
@@ -1037,10 +1063,19 @@ function submit() {
 }
 
 async function addFiles(files) {
-  for (const f of [...files].slice(0, 4 - sources.length)) {
+  // Some systems leave a file's type empty, so a picture extension counts too.
+  const isImage = f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif|avif)$/i.test(f.name || '');
+  const all = [...files], images = all.filter(isImage), room = 4 - sources.length;
+  for (const f of images.slice(0, room)) {
     const res = showError(await api('/api/upload', undefined, f, {'X-Filename': encodeURIComponent(f.name || 'pasted.png')}));
     if (res.ok) sources.push({ref: res.source, url: res.url});
   }
+  // Nothing is dropped without a word: files that are not images, and images past the fourth.
+  const notImages = all.length - images.length, over = Math.max(0, images.length - room);
+  if (notImages || over) showError({ok: false,
+    message: [notImages ? `${notImages === 1 ? 'That file is' : `${notImages} files are`} not an image` : '', over ? `only four images fit, so ${over} ${over === 1 ? 'was' : 'were'} left out` : '']
+      .filter(Boolean).join(', and ').replace(/^./, c => c.toUpperCase()) + '.',
+    fix: notImages ? 'Use a photo or picture file, such as JPEG or PNG.' : 'Remove one from the writing box to add another.'});
   view.mark = null; view.marking = false; view.sameStart = false; closePops();
   if (state && entry()) renderResult(); else renderSources();
 }
@@ -1116,6 +1151,7 @@ function closePops(except) {
 }
 // One thing is open at a time: a panel opening closes the others and the More menu.
 POPS.forEach(([b, p]) => $(b).onclick = () => {
+  if ($(b).getAttribute('aria-disabled') === 'true') return;      // its tooltip says why
   const open = $(p).hidden; closePops(); $(p).hidden = !open; $(b).setAttribute('aria-expanded', String(open));
   if (moreOpen && state && entry()) { moreOpen = false; armedDelete = null; renderResult(); } });
 // A press outside an open panel or menu closes it.
@@ -1162,8 +1198,8 @@ $('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 // An image can be dropped or pasted anywhere on the page, not only on the box in the Add a photo panel.
 ['dragover', 'dragenter'].forEach(t => document.addEventListener(t, e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); document.body.classList.add('dragging'); } }));
 ['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { if (t === 'drop') e.preventDefault(); document.body.classList.remove('dragging'); }));
-document.addEventListener('drop', e => { const f = [...(e.dataTransfer?.files || [])].filter(x => x.type.startsWith('image/')); if (f.length) addFiles(f); });
-document.addEventListener('paste', e => { const f = [...e.clipboardData.files].filter(x => x.type.startsWith('image/')); if (f.length) addFiles(f); });
+document.addEventListener('drop', e => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) addFiles(f); });
+document.addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length) addFiles(f); });
 $('improve').onclick = async () => {
   const before = beforeImprove ?? $('prompt').value;
   $('improveSay').textContent = 'Rewriting your words';
