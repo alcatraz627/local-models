@@ -121,12 +121,12 @@ What has run for real and what has not:
 | Marked-area change on the M5 Pro | yes, 18 s, and nothing outside the area changed |
 | Queue of three requests through the page's own calls | yes |
 | Google's image model | yes, a rework in 6 s |
-| OpenAI's image model | no, this machine has no key for it |
+| OpenAI's image model | yes on 2026-11-23, through the command line: a new image in 31 s, a rework in 18 s. Not yet through the page |
 
 Still to do:
 
 - A run on a real Windows machine. The WSL steps are written in `imagine-kit/README.md` and are untested.
-- A run of OpenAI's image model with a real key. No OpenAI API key is stored on this machine (checked 2026-11-23); the owner has to create one.
+- OpenAI's image model through the page's key box. The command line path ran with a key from the Keychain service `openai-api`; keep test use of that key small (owner, 2026-11-23).
 - A model's reading of a change, through `lm see`. Today the Check button only measures.
 - The kit's own guide, which does not yet describe threads, areas, cloud models or Linux.
 - A run on a card with 20 GB or more, where the kit loads the full model. That path is written and has not run.

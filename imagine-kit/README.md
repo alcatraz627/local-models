@@ -68,7 +68,7 @@ Untested. The steps inside Ubuntu are the Linux path, which was run on Ubuntu 24
 | Option | Setup | Cost and data |
 |---|---|---|
 | Gemini image | Pick it in the model menu, paste a key from https://aistudio.google.com/apikey | Billed per image to the key's owner; prompt and source images go to Google |
-| GPT image | Pick it in the model menu, paste a key from https://platform.openai.com/api-keys | Same, to OpenAI. Not yet run against the live API |
+| GPT image | Pick it in the model menu, paste a key from https://platform.openai.com/api-keys | Same, to OpenAI. Run on 2026-11-23: a new image in 31 s, a rework in 18 s |
 | Remote machine | Owner runs `lm net serve` and `lm net approve NAME`; you run `./imagine server add NAME ADDRESS` | Prompt and source images go to that machine; needs network reach (LAN or Tailscale) |
 
 Keys: `GEMINI_API_KEY`, `OPENAI_API_KEY`, or the app's key box (stored in `data/keys.json`, mode 600). A remote machine appears under **Runs on**.
@@ -158,7 +158,7 @@ Edit instructions: state the change, where, and what stays. One change per instr
 | Gemini image | Edit in 6 s |
 | Remote render | Loopback only, one Mac |
 
-Untested: Windows, 16 GB Mac, NVIDIA 20 GB+, GPT image, remote render between two machines.
+Untested: Windows, 16 GB Mac, NVIDIA 20 GB+, remote render between two machines.
 
 ## Built on
 
