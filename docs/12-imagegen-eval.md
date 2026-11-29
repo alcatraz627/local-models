@@ -1,0 +1,186 @@
+---
+reader: the owner deciding what to fix in the image tools, or an agent extending the eval
+---
+
+# Image generation eval
+
+This is the design of the eval for the local image tools, `lm imagine` and the studio (`lm studio`). It says what the tools can do today, what the eval asks of them, and how each answer is checked. The eval exists to be run again after every change, so a change shows up as named tasks that got fixed or broke.
+
+How to run it is in `probe/imagegen/README.md`.
+
+## What it measures
+
+The owner's measure is result per unit of their effort, counting rework. An image that takes three tries costs more than a slower one that lands first time.
+
+So the eval reports two things for every task:
+
+- **Usable.** How many seeds gave an image that did what was asked. One seed is one try.
+- **Seconds per usable image.** The median render time, times the tries it took to get one.
+
+It reports no single score. A total stops moving once most tasks pass, while the hard ones stay broken.
+
+## What is installed
+
+Measured from the caches on 2026-11-29, not taken from the docs.
+
+| Model | On disk | Reached by | Can rework a source |
+|---|---|---|---|
+| FLUX.2 klein 4B | 15 GB | `lm imagine -m flux2`, studio default | yes, studio only |
+| Qwen-Image | 49 GB | `lm imagine` default, studio `--model qwen` | no |
+
+Not installed: FLUX.1 schnell and dev. `lm imagine -m schnell` refuses with the download command.
+
+The two tools share the weights and nothing else.
+
+| | `lm imagine` (`bin/imagine`) | Studio (`imagine-kit/kit.py`) |
+|---|---|---|
+| mflux version | 0.19.0 | 0.18.0 |
+| Default model | Qwen-Image, 20 steps, guidance 4 | klein, 4 steps |
+| klein steps | 8 | 4 |
+| Prompt rewrite | `--enhance` | `improve`, the Improve my prompt button |
+| Rework from an instruction | no | yes |
+| Marked area, combined sources | no | yes |
+
+## The settings a person can turn
+
+### lm imagine
+
+| Setting | What it does |
+|---|---|
+| `-m` | picks the model and its default steps |
+| `--enhance` | a small language model rewrites the idea first |
+| `--style` | adds a fixed list of style words |
+| `--steps`, `--guidance`, `--seed`, `-W`, `-H`, `--quant` | passed to mflux |
+| `--neg` | a negative prompt, kept only for Qwen-Image and dev |
+| `--from`, `--strength` | start from an image and drift from it |
+| `refine N` | same seed, the prompt plus a few words |
+| `critique` | a vision model's opinion of a result |
+
+Three things about these are easy to miss.
+
+- `--enhance` gives up after 20 seconds and then draws the original words with no notice.
+- `--neg` is dropped for klein, though the klein program accepts a negative prompt.
+- klein has no download check. The check that refuses a half-downloaded model needs a repo name, and the klein line sets none.
+
+### Studio
+
+| Setting | What it does |
+|---|---|
+| `--model` | klein or Qwen-Image |
+| `--from`, up to four | rework the sources from an instruction |
+| `--loose` | start from one source and drift |
+| `--area` | keep a change inside a box |
+| `--style` | adds one style sentence, never on a rework |
+| `--steps`, `--seed`, `--size` | passed to mflux |
+| `improve` | a language model, or a template, rewrites the words |
+| `check N` | the share of pixels a rework changed |
+
+Things to know:
+
+- A rework comes back at 1024 pixels on its long side, whatever the source's size.
+- A marked area is cut out with a 25% margin, reworked alone and blended back. The model never sees the rest.
+- `improve` runs at temperature 0.4, so the same idea is rewritten differently each time.
+- The command line has no guidance and no negative prompt.
+- Only klein can rework. Qwen-Image has no edit program set.
+
+Neither tool looks at its own result. `critique` and `check` run only when asked, and nothing retries.
+
+The line each of these comes from is under Sources.
+
+## The tasks
+
+33 tasks in ten classes. A stack is one tool with one group of settings, for example the studio with klein at 4 steps.
+
+| Class | Tasks | What a person asked for | How it is checked |
+|---|---|---|---|
+| count | A1 to A3 | exactly 3, 5 and 8 shapes of one colour | objects counted by pixel measurement |
+| layout | A4 to A6 | left and right, opposite corners, above and below | the centre of each coloured object |
+| color | A7, A8 | a blue banana; a green apple beside a red pear | share of the frame in each colour family |
+| negation | N1 | a street with no people and no cars | a vision model's read |
+| text | X1 to X4 | one word, three words, a headline with a subtitle, a price | Apple Vision reads the words |
+| style | ST1 to ST3 | the watercolour, anime and photo styles | a vision model's read, then a person |
+| people | P1, P2 | an open hand; two people shaking hands | a person |
+| edit | E1 to E7 | recolour, add, remove, make it night, a large photo | colour inside the object's box, change outside it |
+| area | R1 to R4 | a change kept inside a marked box | zero changed pixels outside the box and its margin |
+| multi | M1, M2 | an object from one photo placed in another | the scene's edges kept, the object's colour present |
+| loose | L1 | a watercolour of a photo | the photo's edges kept, most pixels changed |
+| repeat | C1 | the same request and seed twice | identical pixels |
+
+The exact prompts, boxes and limits are in `probe/imagegen/tasks.json`.
+
+### Why the prompts look the way they do
+
+The adherence prompts ask for flat shapes on a plain white background. That is what lets a script count and place the objects. A photo of five apples would need a model to count them, and a model's count is not evidence.
+
+The edit tasks start from four fixed photos in `probe/imagegen/sources/`. klein drew them once. Each has one object of a colour nothing else in the photo has, so its box and its colour can be measured before and after.
+
+### What one setting changes
+
+Some stacks differ from another in one setting. The report pairs them and counts the renders that setting fixed and broke.
+
+| Pair | The one difference |
+|---|---|
+| `kit-klein` and `kit-klein-s8` | 8 steps in place of 4 |
+| `kit-klein` and `kit-klein-improve` | Improve my prompt |
+| `cli-flux2` and `cli-flux2-enhance` | `--enhance` |
+| `kit-klein` and `cli-qwen` | Qwen-Image in place of klein |
+
+## How an answer is trusted
+
+Model confidence is never a check. Each check has one of three levels, and the level decides which status a render can get.
+
+| Level | What it is | Best status it can give |
+|---|---|---|
+| measured | pixel counts, pixel differences, colour shares, Apple Vision text | `pass` |
+| a model's read | one closed question to the local vision model | `vlm-pass` |
+| a person | a recorded verdict | `human-pass` |
+
+Rules that follow:
+
+- A measured failure always wins.
+- A measurement that cannot read an image gives `unmeasurable`. It never counts as usable.
+- A task with a person's slot stays `needs-human` until someone looks.
+- A crash inside a check is "cannot tell", not a failed image.
+
+The measurements are the repo's own instruments: the `see count` measurer in `lib/measure.py`, and `mac-ocr`, which `see --ocr` wraps. They are called directly so a run of 160 images does not fill the `see` history.
+
+The selftest holds each check to both sides: a picture it must pass and one it must fail. Three were also broken on purpose and seen to turn red: the marked-area leak check, the rule that keeps a model's read from giving a plain pass, and the history setting.
+
+## How a round works
+
+1. Run the baseline set and keep its folder.
+2. Change one thing in the tools.
+3. Run the same set under a new name.
+4. `run.py compare OLD NEW` names every render that was fixed, regressed, or stayed broken.
+
+A change to a check is not a change to the tools. After editing `checks.py`, run `rescore` on the old run first, so both runs are scored the same way.
+
+## What it does not cover yet
+
+- The cloud models and drawing on another machine. The owner left them out of this round.
+- The studio's page. The eval drives the command line, which sends the same request.
+- Looks. Beyond the person's slot on eight renders, nothing judges whether an image is good.
+- Faces staying the same person across an edit.
+- Qwen-Image on every task. At about five minutes a render the baseline gives it four.
+- Sizes other than 1024 by 1024 and 1024 by 768.
+
+## Sources
+
+| Fact | From |
+|---|---|
+| Installed models and sizes | `du -sh` on the two cache folders under `~/.cache/huggingface/hub` |
+| mflux versions | the `dist-info` folder in each environment |
+| The klein program's options | `mflux-generate-flux2 --help`, `mflux-generate-flux2-edit --help` |
+| Efficacy as the measure | owner |
+| `lm imagine` models and default steps | `bin/imagine:33` to `:47`; the klein line is `:43` |
+| `--enhance`, its 20 second limit and its silent fallback | `bin/imagine:105`, `:113`, `:117` |
+| `--neg` kept only for Qwen-Image and dev | `bin/imagine:420` |
+| `refine` adds words to the same seed | `bin/imagine:390` |
+| Studio models, steps and the missing Qwen edit program | `imagine-kit/kit.py:64` to `:85` |
+| A rework's size follows a 1024 long side | `imagine-kit/kit.py:451`, `:551` |
+| `improve` and its temperature | `imagine-kit/kit.py:477`, `:490` |
+| No style sentence on a rework | `imagine-kit/kit.py:557` |
+| The marked area and its margin | `imagine-kit/kit.py:645`, `:658` |
+| `check` and its threshold | `imagine-kit/kit.py:692`, `:707` |
+
+Reviewed 2026-11-29.

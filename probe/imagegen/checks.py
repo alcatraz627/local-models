@@ -45,8 +45,18 @@ MIN_SAT, MIN_VAL = 0.35, 0.2
 # A pixel counts as changed when any channel moved by more than this, after a light blur
 # that removes the fine noise every pass through an image model adds.
 CHANGE_TOL = 20
+# How far the untouched part of an edit may drift on average, in levels of 0 to 255.
+# klein redraws the whole image, and its good edits measured 3.5 to 7.6.
+DRIFT_MAX = 10
 # Share of the frame's edge that must be one colour before objects can be told from background.
 PLAIN_BORDER = 0.85
+# An object this many times the usual area is probably two shapes that touch.
+JOINED_AREA_X = 1.4
+# A single coloured patch larger than this share of the frame is a backdrop, not an object.
+BACKDROP_SHARE = 0.4
+# An object is "in a corner" when its centre is this close to it. The frame's centre is 0.71 away.
+CORNERS = {"top-left": (0, 0), "top-right": (1, 0), "bottom-left": (0, 1), "bottom-right": (1, 1)}
+CORNER_REACH = 0.45
 
 
 def load_rgb(path):
@@ -61,8 +71,10 @@ def box_px(box, width, height):
 
 
 def pad_box(box, pad):
+    """The box grown by a share of its own size on every side, kept inside the image."""
     x, y, w, h = box
-    return [max(0.0, x - w * pad), max(0.0, y - h * pad), min(1.0, w * (1 + 2 * pad)), min(1.0, h * (1 + 2 * pad))]
+    x0, y0 = max(0.0, x - w * pad), max(0.0, y - h * pad)
+    return [x0, y0, min(1.0, x + w * (1 + pad)) - x0, min(1.0, y + h * (1 + pad)) - y0]
 
 
 def hue_sat_val(arr):
@@ -84,6 +96,18 @@ def family_mask(arr, family):
     return mask & (sat > MIN_SAT) & (val > MIN_VAL)
 
 
+def family_of(rgb):
+    """The colour family one colour belongs to, or black, white or gray when it is not clearly coloured.
+
+    The `see count` measurer names colours by the nearest of nine fixed swatches, and it calls
+    a sky blue gray. Sorting by hue gives the answer a person would.
+    """
+    hue, sat, val = (float(v[0, 0]) for v in hue_sat_val(np.asarray(rgb, dtype=float).reshape(1, 1, 3)))
+    if sat <= MIN_SAT or val <= MIN_VAL:
+        return "black" if val < 0.25 else "white" if val > 0.8 else "gray"
+    return next(name for name, spans in FAMILIES.items() if any(lo <= hue < hi for lo, hi in spans))
+
+
 def border_plain(arr):
     """Share of the frame's edge pixels that match its most common edge colour."""
     edge = measure.border_pixels(arr).astype(float)
@@ -98,7 +122,7 @@ def objects(arr):
     h, w = arr.shape[:2]
     found, _ = measure.segment(arr, max(measure.default_min_area(arr), int(0.0005 * h * w)))
     for o in found:
-        o["color"] = measure.name_color(o["rgb"])
+        o["color"] = family_of(o["rgb"])
         x, y, bw, bh = o["bbox"]
         o["cx"], o["cy"], o["share"] = (x + bw / 2) / w, (y + bh / 2) / h, o["area"] / (h * w)
     return found, None
@@ -138,11 +162,18 @@ def pct(mask, within):
 
 
 def edge_grid(arr, cells=24):
-    """How much edge there is in each cell of a coarse grid: the image's layout, without its colours."""
-    gray = np.asarray(Image.fromarray(arr).convert("L").resize((cells * 8, cells * 8), Image.LANCZOS)).astype(float)
-    gy, gx = np.gradient(gray)
+    """Where the edges are, on a coarse grid: the image's layout, without its colours or its lighting.
+
+    An edge is a pixel that stands out from its own neighbourhood, so a scene still
+    matches itself after it is made dark. Measured on the street photo and its night
+    edit this gives 0.64 to 0.67, against 0.09 or less between unrelated photos.
+    """
+    side = cells * 16
+    gray = np.asarray(Image.fromarray(arr).convert("L").resize((side, side), Image.LANCZOS)).astype(float)
+    gy, gx = np.gradient(measure.ndimage.gaussian_filter(gray, 1.0))
     mag = np.hypot(gx, gy)
-    return mag.reshape(cells, 8, cells, 8).mean(axis=(1, 3))
+    stands_out = mag / (measure.ndimage.gaussian_filter(mag, 12) + 1.0) > 1.6
+    return stands_out.reshape(cells, 16, cells, 16).mean(axis=(1, 3))
 
 
 def source_of(ctx, ref="source"):
@@ -159,33 +190,62 @@ def check_count(image, p, ctx):
     objs, why = objects(arr)
     if objs is None:
         return None, {"why": why}
+    mine = [o for o in objs if not p.get("color") or o["color"] == p["color"]]
+    n = len(mine)
+    detail = {"want": p["n"], "counted": n, "objects_of_any_colour": len(objs)}
+    if n >= 2:
+        areas = sorted(o["area"] for o in mine)
+        usual = float(np.median(areas)) if n >= 3 else float(areas[0])
+        joined = [a for a in areas if a > JOINED_AREA_X * usual]
+        if joined:
+            # Two shapes that touch are one patch of about twice the area, so the count has a range, not a value.
+            hi = n - len(joined) + sum(max(2, int(round(a / usual))) for a in joined)
+            detail.update(range=[n, hi], why=f"{len(joined)} object(s) are much larger than the rest and may be shapes that touch")
+            return (None if n <= p["n"] <= hi else False), detail
+    return n == p["n"], detail
+
+
+def colour_blobs(arr, family):
+    """Connected patches of one colour family, largest first, each at least half a percent of the frame.
+
+    Objects are found by their colour, not by standing out from the background, because a
+    rendered object casts a soft shadow that joins it to its neighbour.
+    """
     h, w = arr.shape[:2]
-    res = measure.job_count(arr, p.get("color"), max(measure.default_min_area(arr), int(0.0005 * h * w)), False)
-    detail = {"want": p["n"], "counted": res["answer"], "objects_of_any_colour": len(objs), "why": res["why"]}
-    if res["ambiguous"]:
-        lo, hi = res["range"]
-        detail["range"] = [lo, hi]
-        return (None if lo <= p["n"] <= hi else False), detail
-    return res["answer"] == p["n"], detail
+    lab, n = measure.ndimage.label(family_mask(arr, family))
+    if not n:
+        return []
+    areas = np.bincount(lab.ravel(), minlength=n + 1)
+    out = []
+    for i, sl in enumerate(measure.ndimage.find_objects(lab), start=1):
+        if sl is None or areas[i] < 0.005 * h * w:
+            continue
+        ys, xs = np.nonzero(lab[sl] == i)
+        out.append({"color": family, "area": int(areas[i]), "share": areas[i] / (h * w),
+                    "cx": (sl[1].start + xs.mean()) / w, "cy": (sl[0].start + ys.mean()) / h})
+    return sorted(out, key=lambda o: -o["area"])
 
 
 def check_layout(image, p, ctx):
     """Named coloured objects sit where the prompt put them: left of, above, or in a corner."""
     arr = measure.load(image)
-    objs, why = objects(arr)
-    if objs is None:
-        return None, {"why": why}
-    picked, problems = {}, []
+    picked, problems, objs = {}, [], []
     for name, color in p["objects"].items():
-        same = sorted((o for o in objs if o["color"] == color and o["share"] >= 0.005), key=lambda o: -o["area"])
+        same = colour_blobs(arr, color)
+        objs += same
         if not same:
             problems.append(f"no {color} object")
             continue
+        if same[0]["share"] > BACKDROP_SHARE:
+            problems.append(f"{color} covers {same[0]['share']:.0%} of the frame, so it is a backdrop and not an object")
+            continue
         picked[name] = same[0]
-        rivals = [o for o in same[1:] if o["area"] >= 0.25 * same[0]["area"]]
+        rivals = [o for o in same[1:] if o["area"] >= 0.1 * same[0]["area"]]
         if rivals and p.get("one_each", True):
             problems.append(f"{1 + len(rivals)} {color} objects, wanted one")
     for a, rel, b in p.get("rules", []):
+        if rel == "in" and b not in CORNERS:
+            raise ValueError(f"unknown corner {b!r}; use one of {', '.join(CORNERS)}")
         if a not in picked or (rel != "in" and b not in picked):
             continue
         oa = picked[a]
@@ -193,10 +253,8 @@ def check_layout(image, p, ctx):
             problems.append(f"{a} is not left of {b}")
         elif rel == "above" and not oa["cy"] < picked[b]["cy"] - 0.05:
             problems.append(f"{a} is not above {b}")
-        elif rel == "in":
-            want_x, want_y = ("left" in b, "top" in b)
-            if (oa["cx"] < 0.5) != want_x or (oa["cy"] < 0.5) != want_y:
-                problems.append(f"{a} is not in the {b}")
+        elif rel == "in" and np.hypot(oa["cx"] - CORNERS[b][0], oa["cy"] - CORNERS[b][1]) > CORNER_REACH:
+            problems.append(f"{a} is not in the {b} corner")
     return not problems, {"problems": problems, "objects": public(objs)}
 
 
@@ -225,9 +283,11 @@ def check_text(image, p, ctx):
             at = got.index(word, at) + 1
         else:
             missing.append(word)
-    extra = len(got) - (len(want) - len(missing))
-    return not missing, {"want": p["text"], "read": read, "missing": missing, "other_words": max(0, extra),
-                         "exact": " ".join(want) in " ".join(got)}
+    extra = max(0, len(got) - (len(want) - len(missing)))
+    whole = f" {' '.join(want)} " in f" {' '.join(got)} "
+    # The words must stand together, and a sign that also says something else is a different sign.
+    ok = not missing and whole and extra <= p.get("extra", 0)
+    return ok, {"want": p["text"], "read": read, "missing": missing, "other_words": extra, "together": whole}
 
 
 def check_hue(image, p, ctx):
@@ -248,7 +308,32 @@ def check_preserve(image, p, ctx):
     changed = changed_mask(before, after)
     outside = ~box_mask(changed.shape, [pad_box(b, p.get("pad", 0.15)) for b in p.get("boxes", [])])
     share = pct(changed, outside)
-    return share <= p["max"], {"outside_changed_pct": share, "max": p["max"], "source_resized": resized}
+    soft = lambda im: np.asarray(im.filter(ImageFilter.GaussianBlur(1.5))).astype(int)
+    drift = float(np.abs(soft(before) - soft(after)).max(-1)[outside].mean()) if outside.any() else 0.0
+    # Two limits: no patch may change visibly, and the whole may not drift (a tint or a
+    # brightness shift moves every pixel a little and trips no per-pixel limit).
+    ok = share <= p["max"] and drift <= p.get("drift_max", DRIFT_MAX)
+    return ok, {"outside_changed_pct": share, "max": p["max"], "outside_mean_shift": round(drift, 2),
+                "drift_max": p.get("drift_max", DRIFT_MAX), "source_resized": resized}
+
+
+def check_calm(image, p, ctx):
+    """An object was really taken away: the place it stood has far fewer edges than before."""
+    source = source_of(ctx)
+    if not source:
+        return None, {"why": "no source image to compare with"}
+    before, after, _ = before_after(image, source)
+
+    def edges(im):
+        gray = np.asarray(im.convert("L")).astype(float)
+        gy, gx = np.gradient(measure.ndimage.gaussian_filter(gray, 1.5))
+        x0, y0, x1, y1 = box_px(p["box"], im.width, im.height)
+        return float((np.hypot(gx, gy)[y0:y1, x0:x1] > 6).mean())
+
+    was, now = edges(before), edges(after)
+    ratio = now / was if was else 1.0
+    return ratio <= p["max_ratio"], {"edges_before": round(was, 3), "edges_after": round(now, 3),
+                                     "ratio": round(ratio, 2), "max_ratio": p["max_ratio"]}
 
 
 def check_changed(image, p, ctx):
@@ -277,14 +362,23 @@ def check_exact_outside(image, p, ctx):
     x, y, bw, bh = p["region"]
     margin = p.get("margin", 0.25)
     cut = np.zeros((h, w), bool)
-    # Two pixels of slack, so a rounding difference at the cut's edge is not reported as a leak.
-    cut[max(0, int((y - bh * margin) * h) - 2):min(h, int((y + bh * (1 + margin)) * h) + 3),
-        max(0, int((x - bw * margin) * w) - 2):min(w, int((x + bw * (1 + margin)) * w) + 3)] = True
+    # One pixel of slack, so a rounding difference at the cut's edge is not reported as a leak.
+    cut[max(0, int((y - bh * margin) * h) - 1):min(h, int((y + bh * (1 + margin)) * h) + 2),
+        max(0, int((x - bw * margin) * w) - 1):min(w, int((x + bw * (1 + margin)) * w) + 2)] = True
     area = box_mask(after.shape, [p["region"]])
     leaked = int(differs[~cut].sum())
     visible = changed_mask(Image.fromarray(before), Image.fromarray(after))
-    return leaked == 0, {"pixels_changed_outside": leaked, "margin_changed_pct": pct(visible, cut & ~area),
-                         "area_changed_pct": pct(visible, area)}
+    # The new piece is blended in with a soft edge about 6% of the box's short side wide, so a
+    # band twice that around the box may change. Past the band, a visible change in the margin
+    # means the edit spilled out of the box the person drew.
+    x0, y0, x1, y1 = box_px(p["region"], w, h)
+    band = int(0.12 * min(x1 - x0, y1 - y0)) + 2
+    blend = np.zeros((h, w), bool)
+    blend[max(0, y0 - band):y1 + band, max(0, x0 - band):x1 + band] = True
+    ring = pct(visible, cut & ~blend)
+    ok = leaked == 0 and ring <= p.get("margin_max", 5)
+    return ok, {"pixels_changed_outside": leaked, "margin_changed_pct": ring, "margin_max": p.get("margin_max", 5),
+                "area_changed_pct": pct(visible, area)}
 
 
 def check_structure(image, p, ctx):
@@ -343,13 +437,21 @@ def check_vlm(image, p, ctx):
     if not reply.get("ok"):
         return None, {"why": "the vision read failed", "code": reply.get("code")}
     text = reply.get("text", "")
-    said = re.findall(r"ANSWER:\s*([^\n]+)", text)
-    answer = re.sub(r"[^a-z0-9]", "", said[-1].lower()) if said else ""
+    answer = vlm_answer(text)
     if not answer:
         return None, {"why": "the model gave no ANSWER line", "reply": text[-300:]}
-    wanted = [re.sub(r"[^a-z0-9]", "", str(w).lower()) for w in p["expect"]]
-    return answer in wanted, {"question": p["question"], "answer": answer, "expect": p["expect"],
-                              "model": reply.get("model")}
+    return vlm_agrees(answer, p["expect"]), {"question": p["question"], "answer": answer, "expect": p["expect"],
+                                             "model": reply.get("model")}
+
+
+def vlm_answer(text):
+    """The one word on a reply's last ANSWER line, lower-cased, or "" when there is none."""
+    said = re.findall(r"ANSWER:\s*([^\n]+)", text)
+    return re.sub(r"[^a-z0-9]", "", said[-1].lower()) if said else ""
+
+
+def vlm_agrees(answer, expect):
+    return answer in [re.sub(r"[^a-z0-9]", "", str(w).lower()) for w in expect]
 
 
 def check_human(image, p, ctx):
@@ -359,7 +461,7 @@ def check_human(image, p, ctx):
 
 CHECKS = {
     "count": check_count, "layout": check_layout, "text": check_text, "hue": check_hue,
-    "preserve": check_preserve, "changed": check_changed, "exact_outside": check_exact_outside,
+    "preserve": check_preserve, "changed": check_changed, "calm": check_calm, "exact_outside": check_exact_outside,
     "structure": check_structure, "luma": check_luma, "size": check_size, "same": check_same,
     "vlm": check_vlm, "human": check_human,
 }
@@ -408,9 +510,3 @@ def status_of(results, verdict=None):
 
 
 GOOD = ("pass", "vlm-pass", "human-pass")
-
-
-def dhash(path, size=8):
-    """A 64-bit fingerprint of an image's coarse shape, for telling how different two renders are."""
-    im = np.asarray(Image.open(path).convert("L").resize((size + 1, size), Image.LANCZOS)).astype(int)
-    return (im[:, 1:] > im[:, :-1]).ravel()

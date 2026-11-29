@@ -71,12 +71,22 @@ def fits(task, stack_name, stack):
 def plan(spec, args):
     """The renders to do, in order: a list of {key, task, stack, seed}."""
     if args.set:
+        if args.tasks or args.classes or args.stacks:
+            sys.exit("run.py: give --set, or --tasks/--classes/--stacks, not both")
         entries = spec["sets"][args.set]
     else:
         entries = [{"stacks": args.stacks.split(",") if args.stacks else ["kit-klein"],
                     "tasks": args.tasks.split(",") if args.tasks else None,
                     "classes": args.classes.split(",") if args.classes else None,
                     "seeds": args.seeds or 1}]
+        known = (("stack", entries[0]["stacks"], spec["stacks"]), ("task", entries[0]["tasks"] or [], spec["by_id"]),
+                 ("class", entries[0]["classes"] or [], {t["class"] for t in spec["tasks"]}))
+        for what, asked, real in known:
+            wrong = [a for a in asked if a not in real]
+            if wrong:
+                sys.exit(f"run.py: no {what} called {', '.join(wrong)}. There are: {', '.join(sorted(real))}")
+        if args.seeds and args.seeds > len(spec["seeds"]):
+            sys.exit(f"run.py: tasks.json has {len(spec['seeds'])} seeds; add more there to use {args.seeds}")
     jobs, seen = [], set()
     for entry in entries:
         for stack_name in entry["stacks"]:
@@ -117,14 +127,26 @@ def write_row(run_dir, row):
         fh.write(json.dumps(row) + "\n")
 
 
-def verdicts(run_dir):
+def image_sha(path):
+    p = pathlib.Path(path or "")
+    return hashlib.sha1(p.read_bytes()).hexdigest()[:16] if p.is_file() else ""
+
+
+def verdicts(run_dir, rows):
+    """What a person said about each render: {key: "pass" or "fail"}.
+
+    A verdict belongs to the image the person looked at. When a render is drawn again
+    its old verdict no longer applies, and the new image waits for a person.
+    """
     found = {}
     path = run_dir / "verdicts.jsonl"
     if path.is_file():
         for line in path.read_text().splitlines():
             if line.strip():
-                row = json.loads(line)
-                found[row["key"]] = row
+                said = json.loads(line)
+                row = rows.get(said["key"])
+                if row and said.get("image_sha") == image_sha(row.get("image")):
+                    found[said["key"]] = said["verdict"]
     return found
 
 
@@ -172,15 +194,17 @@ def improved(spec, task, run_dir, env):
     """The task's prompt after the studio's Improve my prompt, asked once per task and then reused."""
     path = run_dir / "improved.json"
     kept = json.loads(path.read_text()) if path.is_file() else {}
-    if task["id"] not in kept:
+    # Keyed by the words themselves, so an edited prompt is rewritten again.
+    key = task["id"] + ":" + hashlib.sha1((task["kind"] + task["prompt"]).encode()).hexdigest()[:10]
+    if key not in kept:
         cmd = [str(KIT), "improve", task["prompt"]] + (["--edit"] if task["kind"] == "edit" else [])
         out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **env}, timeout=180)
         if out.returncode or not out.stdout.strip():
             return None, f"improve failed: {out.stderr.strip()[-200:]}"
         by = re.search(r"written by (.+?)\)", out.stderr)
-        kept[task["id"]] = {"prompt": out.stdout.strip(), "by": by.group(1) if by else "unknown"}
+        kept[key] = {"prompt": out.stdout.strip(), "by": by.group(1) if by else "unknown"}
         path.write_text(json.dumps(kept, indent=2) + "\n")
-    return kept[task["id"]], None
+    return kept[key], None
 
 
 def draw_kit(spec, job, run_dir, out, fake):
@@ -259,19 +283,38 @@ def score(spec, row, vlm, verdict=None):
     if row.get("error"):
         row["checks"], row["status"] = [], "error"
         return row
-    task = spec["by_id"][row["task"]]
+    task = spec["by_id"].get(row["task"])
+    if task is None:                 # the task was removed from tasks.json; keep the row as it was scored
+        return row
     ctx = {"sources": row.get("sources_used") or [], "vlm": vlm, "pair": row.get("image_b")}
-    old = {c["type"] + json.dumps(c["detail"].get("question", "")): c for c in row.get("checks", [])}
+    old = {c["detail"].get("question"): c for c in row.get("checks", []) if c["type"] == "vlm"}
     results = []
     for check in task["checks"]:
-        if check["type"] == "vlm" and not vlm:           # keep an earlier model read when reads are off
-            kept = old.get("vlm" + json.dumps(check["question"]))
-            if kept and kept["pass"] is not None:
-                results.append(kept)
-                continue
+        kept = old.get(check.get("question")) if check["type"] == "vlm" and not vlm else None
+        if kept and kept["detail"].get("answer"):
+            # Reads are off: keep the model's earlier answer, and judge it by today's task file.
+            answer = kept["detail"]["answer"]
+            results.append({"type": "vlm", "level": "vlm", "gate": check.get("gate", True),
+                            "pass": checks.vlm_agrees(answer, check["expect"]),
+                            "detail": {**kept["detail"], "expect": check["expect"]}})
+            continue
         results.append(checks.run(check, row["image"], ctx))
+    if row["task"] in spec.get("keeps", {}):
+        results.append(prompt_keeps(spec["keeps"][row["task"]], row.get("prompt_used", "")))
     row["checks"], row["status"] = results, checks.status_of(results, verdict)
     return row
+
+
+def prompt_keeps(wanted, prompt):
+    """Whether the words actually sent to the model still say what the task asked for.
+
+    A rewrite can drop the number or the quoted text, and then a wrong image is the
+    rewrite's doing, not the image model's. This never decides a status; it explains one.
+    """
+    low = prompt.lower()
+    dropped = [w if isinstance(w, str) else w[0] for w in wanted
+               if not any(alt.lower() in low for alt in ([w] if isinstance(w, str) else w))]
+    return {"type": "prompt_keeps", "level": "measured", "gate": False, "pass": not dropped, "detail": {"dropped": dropped}}
 
 
 def preflight(spec, jobs):
@@ -299,6 +342,13 @@ def cmd_run(args):
     done = read_rows(run_dir) if not args.fresh else {}
     todo = [j for j in jobs if j["key"] not in done or (args.retry_errors and done[j["key"]]["status"] == "error")]
     print(f"run {run_dir.name}: {len(jobs)} renders planned, {len(jobs) - len(todo)} already done, {len(todo)} to do")
+    kept = [done[j["key"]] for j in jobs if j["key"] in done and j not in todo]
+    errors = sum(1 for r in kept if r["status"] == "error")
+    if errors:
+        print(f"  {errors} of the done renders failed to run and were not drawn again; add --retry-errors to draw them")
+    stale = sum(1 for r in kept if r.get("spec") != spec["sha"])
+    if stale:
+        print(f"  {stale} of the done renders were scored under an older tasks.json; run `rescore` to bring them up to date")
     if args.dry_run:
         for job in todo:
             stack = spec["stacks"][job["stack"]]
@@ -331,10 +381,11 @@ def cmd_run(args):
 def cmd_rescore(args):
     spec = load_spec()
     run_dir = run_path(args.run)
-    rows, said = read_rows(run_dir), verdicts(run_dir)
+    rows = read_rows(run_dir)
+    said = verdicts(run_dir, rows)
     for row in rows.values():
         before = row.get("status")
-        score(spec, row, vlm=args.vlm, verdict=said.get(row["key"], {}).get("verdict"))
+        score(spec, row, vlm=args.vlm, verdict=said.get(row["key"]))
         row["spec"] = spec["sha"]
         write_row(run_dir, row)
         if before != row["status"]:
@@ -347,8 +398,12 @@ def cmd_verdict(args):
     rows = read_rows(run_dir)
     if args.key not in rows:
         sys.exit(f"run.py: no render called {args.key} in {run_dir.name}")
+    if not any(c["level"] == "human" for c in rows[args.key].get("checks", [])):
+        sys.exit(f"run.py: {args.key} has no slot for a person, so a verdict would change nothing. "
+                 "Its status comes from its measurements.")
     with open(run_dir / "verdicts.jsonl", "a") as fh:
         fh.write(json.dumps({"key": args.key, "verdict": args.verdict, "note": args.note or "",
+                             "image_sha": image_sha(rows[args.key].get("image")),
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
     row = score(load_spec(), rows[args.key], vlm=False, verdict=args.verdict)
     write_row(run_dir, row)
@@ -377,12 +432,21 @@ def why_failed(row):
     return "; ".join(out)
 
 
-def variety(rows):
-    """The smallest shape difference between any two seeds of one request, 0 to 64. 0 means the same picture."""
-    prints = [checks.dhash(r["image"]) for r in rows if r.get("image") and pathlib.Path(r["image"]).is_file()]
-    if len(prints) < 2:
-        return None
-    return min(int((a != b).sum()) for a, b in itertools.combinations(prints, 2))
+def measured(row):
+    """Usable on evidence a person can check: a measurement, or a person's own verdict."""
+    return row["status"] in ("pass", "human-pass")
+
+
+def usable(mine):
+    """A count like `2/3`, with a model's reads kept apart: `1/3 +1 by a model's read`."""
+    by_model = sum(r["status"] == "vlm-pass" for r in mine)
+    return f"{sum(measured(r) for r in mine)}/{len(mine)}" + (f" +{by_model} by a model's read" if by_model else "")
+
+
+def same_picture(rows):
+    """True when two seeds of one request gave the very same pixels, so trying again cannot help."""
+    files = [r["image"] for r in rows if r.get("image") and pathlib.Path(r["image"]).is_file()]
+    return any(checks.check_same(a, {}, {"pair": b})[0] for a, b in itertools.combinations(files, 2))
 
 
 def report(run_dir, quiet=False):
@@ -401,16 +465,19 @@ def report(run_dir, quiet=False):
          "read the image, Vp and Vf a vision model's read (not a measurement), H waiting for a person, "
          "Hp and Hf a person's verdict, E the render failed.", ""]
 
-    L += ["## Stacks", "", "| Stack | What | Renders | Median seconds | Peak memory, GB |", "|---|---|---|---|---|"]
+    L += ["## Stacks", "", "| Stack | What | Drawn | Failed to run | Median seconds | Peak memory, GB |", "|---|---|---|---|---|---|"]
     for s in stacks:
         mine = [r for r in rows if r["stack"] == s and not r.get("error")]
+        failed = sum(1 for r in rows if r["stack"] == s and r.get("error"))
         secs = [r["secs"] for r in mine]
         peaks = [r["peak_gb"] for r in mine if r.get("peak_gb")]
-        L.append(f"| {s} | {spec['stacks'][s].get('what', '')} | {len(mine)} | "
-                 f"{statistics.median(secs):.0f} | {max(peaks) if peaks else '?'} |" if mine else f"| {s} | | 0 | | |")
+        L.append(f"| {s} | {spec['stacks'][s].get('what', '')} | {len(mine)} | {failed} | "
+                 f"{statistics.median(secs):.0f} | {max(peaks) if peaks else '?'} |" if mine
+                 else f"| {s} | {spec['stacks'][s].get('what', '')} | 0 | {failed} | | |")
 
-    L += ["", "## Tasks", "", "Each cell is one status per seed. `usable` is how many seeds gave a usable image, and "
-          "`s per usable` is the render time a person spends to get one, counting the failed tries.", "",
+    L += ["", "## Tasks", "", "Each cell holds one status per seed, then how many seeds gave a usable image, then the "
+          "render seconds a person spends to get one, counting the failed tries. A usable image that only a vision "
+          "model vouched for is counted apart.", "",
           "| Task | Class | What | " + " | ".join(stacks) + " |", "|---|---|---|" + "---|" * len(stacks)]
     summary = {"run": run_dir.name, "spec": spec["sha"], "tasks": {}}
     for t in tasks:
@@ -424,10 +491,11 @@ def report(run_dir, quiet=False):
             ok = sum(good(r) for r in mine)
             secs = [r["secs"] for r in mine if r.get("secs") is not None]
             per = f"{statistics.median(secs) * len(mine) / ok:.0f} s" if ok and secs else "never"
-            cells.append(f"{cell(mine)} · {ok}/{len(mine)} · {per}")
+            cells.append(f"{cell(mine)} · {usable(mine)} · {per}")
             summary["tasks"].setdefault(t, {})[s] = {"statuses": [r["status"] for r in mine], "usable": ok,
+                                                      "usable_measured": sum(measured(r) for r in mine),
                                                       "seeds": len(mine), "first_try": good(mine[0]),
-                                                      "variety": variety(mine)}
+                                                      "same_picture": same_picture(mine)}
         L.append(f"| {t} | {task['class']} | {task['what']} | " + " | ".join(cells) + " |")
 
     L += ["", "## By class", "", "Tasks whose first seed was usable, out of the tasks tried. A count of tasks, "
@@ -437,7 +505,7 @@ def report(run_dir, quiet=False):
         cells = []
         for s in stacks:
             firsts = [by(t, s)[0] for t in tasks if spec["by_id"].get(t, {}).get("class") == klass and by(t, s)]
-            cells.append(f"{sum(good(r) for r in firsts)}/{len(firsts)}" if firsts else "")
+            cells.append(usable(firsts) if firsts else "")
         L.append(f"| {klass} | " + " | ".join(cells) + " |")
 
     L += ["", "## One setting changed", "", "The same task and seed drawn two ways. `only A` and `only B` are the "
@@ -447,13 +515,41 @@ def report(run_dir, quiet=False):
     for a, b, what in PAIRS:
         both = [(table[k], table[k.replace(f"__{a}__", f"__{b}__")]) for k in table
                 if f"__{a}__" in k and k.replace(f"__{a}__", f"__{b}__") in table]
-        both = [(x, y) for x, y in both if "human" not in x["status"] and "human" not in y["status"]]
+        skip = ("needs-human", "human-pass", "human-fail", "error")     # neither says what the setting did
+        both = [(x, y) for x, y in both if x["status"] not in skip and y["status"] not in skip]
         if both:
             n = lambda fa, fb: sum(1 for x, y in both if good(x) == fa and good(y) == fb)
             L.append(f"| {a} | {b} | {what} | {n(True, True)} | {n(True, False)} | {n(False, True)} | {n(False, False)} |")
             summary.setdefault("pairs", {})[f"{a} vs {b}"] = {
                 "only_a": [x["key"] for x, y in both if good(x) and not good(y)],
                 "only_b": [y["key"] for x, y in both if good(y) and not good(x)]}
+
+    reworded = [t for t in tasks if spec["by_id"].get(t, {}).get("rewords") in tasks]
+    if reworded:
+        L += ["", "## The same ask, worded another way", "", "A person rewrote the prompt by hand. Where the reworded "
+              "task does better, a rewrite rule could do the same without them.", "",
+              "| Asked | Reworded | Stack | Usable as asked | Usable reworded |", "|---|---|---|---|---|"]
+        for t in reworded:
+            first = spec["by_id"][t]["rewords"]
+            for s in stacks:
+                a, b = by(first, s), by(t, s)
+                if a and b:
+                    L.append(f"| {first} | {t}: {spec['by_id'][t]['what']} | {s} | {usable(a)} | {usable(b)} |")
+
+    rewritten = [s for s in stacks if spec["stacks"][s].get("improve") or spec["stacks"][s].get("enhance")]
+    if rewritten:
+        L += ["", "## What the rewrite sent to the model", "", "`Dropped` lists words from the task that the rewritten "
+              "prompt no longer has. `Same as typed` means the rewrite did not happen.", "",
+              "| Task | Stack | Dropped | The prompt that was drawn |", "|---|---|---|---|"]
+        for t in tasks:
+            for s in rewritten:
+                mine = by(t, s)
+                if not mine or not mine[0].get("prompt_used"):
+                    continue
+                kept = next((c for c in mine[0]["checks"] if c["type"] == "prompt_keeps"), None)
+                dropped = ", ".join(kept["detail"]["dropped"]) if kept else ""
+                same = mine[0]["prompt_used"].strip() == spec["by_id"][t]["prompt"].strip()
+                L.append(f"| {t} | {s} | {dropped} | {'Same as typed' if same else mine[0]['prompt_used'].replace('|', '/')} |")
 
     bad = sorted((r for r in rows if r["status"] in ("fail", "vlm-fail", "error", "unmeasurable", "human-fail")),
                  key=lambda r: (order.get(r["task"], 999), r["stack"], r["seed"]))
@@ -470,7 +566,8 @@ def report(run_dir, quiet=False):
             ask = next((c["detail"].get("ask", "") for c in r["checks"] if c["level"] == "human"), "")
             L.append(f"| {r['key']} | {ask} | {r['image']} |")
 
-    same = [(t, s) for t in tasks for s in stacks if summary["tasks"].get(t, {}).get(s, {}).get("variety") == 0]
+    same = [(t, s) for t in tasks for s in stacks
+            if summary["tasks"].get(t, {}).get(s, {}).get("same_picture") and spec["by_id"].get(t, {}).get("kind") != "repeat"]
     if same:
         L += ["", "## Seeds that gave the same picture", "",
               "Trying again cannot help here: " + ", ".join(f"{t} on {s}" for t, s in same) + "."]
@@ -496,6 +593,8 @@ def transition(a, b):
         return "holding"
     if gb:
         return "fixed"
+    if b == "needs-human":               # nothing broke; a person has not looked at the new image
+        return "waiting for a person"
     if ga:
         return "regressed"
     return "persisting" if a == b else "changed, still not usable"
@@ -503,6 +602,9 @@ def transition(a, b):
 
 def cmd_compare(args):
     a, b = read_rows(run_path(args.a)), read_rows(run_path(args.b))
+    for name, rows in ((args.a, a), (args.b, b)):
+        if not rows:
+            sys.exit(f"run.py: no results in {run_path(name)}; check the run's name")
     spec_a, spec_b = {r["spec"] for r in a.values()}, {r["spec"] for r in b.values()}
     if spec_a != spec_b:
         print(f"note: the two runs used different task sets ({sorted(spec_a)} and {sorted(spec_b)}); "
@@ -511,7 +613,8 @@ def cmd_compare(args):
     for key in sorted(set(a) | set(b)):
         word = transition(a.get(key, {}).get("status"), b.get(key, {}).get("status"))
         words.setdefault(word, []).append(key)
-    for word in ("fixed", "regressed", "changed, still not usable", "persisting", "holding", "new", "dropped"):
+    for word in ("fixed", "regressed", "changed, still not usable", "waiting for a person", "persisting", "holding",
+                 "new", "dropped"):
         keys = words.get(word, [])
         print(f"{word}: {len(keys)}")
         if word in ("fixed", "regressed", "changed, still not usable") or (args.all and keys):

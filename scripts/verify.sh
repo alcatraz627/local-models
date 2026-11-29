@@ -57,6 +57,17 @@ echo "── imagine-kit: the standalone image kit (stand-in engine, no model) �
 kit_py=python3; [ -x imagine-kit/.venv/bin/python ] && kit_py=imagine-kit/.venv/bin/python
 if kit_out="$("$kit_py" -W ignore imagine-kit/tests/test_kit.py 2>&1)"; then ok "imagine-kit: $(printf '%s' "$kit_out" | rg -o 'Ran [0-9]+ tests' | tail -n 1), all passed"; else bad "imagine-kit tests: $(printf '%s' "$kit_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 
+echo "── image eval: its checks can fail, and its harness resumes (stand-in engine, no model) ──"
+# The eval itself (probe/imagegen/run.py run) loads the image models and takes most of an
+# hour, so it is run by hand. This only proves the scorers and the harness still work.
+IE="$(./.venv/bin/python probe/imagegen/selftest.py 2>&1)"; ierc=$?
+if [ "$ierc" -eq 0 ]; then
+  ok "image eval selftest: $(printf '%s' "$IE" | tail -1)"
+else
+  bad "image eval selftest, failing checks:"
+  printf '%s\n' "$IE" | awk '/FAIL/ {print "       " $0}'
+fi
+
 echo "── memory room: a big model gets a zrecover grant before it loads (no model loaded) ──"
 # Without the grant zrecover stops the code model mid-load at its 20 GB cap and
 # the caller only sees a refused connection.
