@@ -571,7 +571,9 @@ def plan(req):
         "prompt": prompt, "style": style, "full_prompt": compose_prompt(prompt, style),
         "model": key, "mode": mode, "sources": sources,
         "strength": float(req.get("strength") or 0.5),
-        "steps": int(req.get("steps") or m["steps"]),
+        # Quoted words need more steps on klein: short text came out on 1 of 3 seeds at 4 steps
+        # and 3 of 3 at 8 (docs/12-imagegen-eval.md, task X2). Only when no steps were asked for.
+        "steps": int(req.get("steps") or (max(m["steps"], 8) if key == "klein" and re.search(r'["“][^"”]+["”]', prompt) else m["steps"])),
         "guidance": req.get("guidance") if req.get("guidance") is not None else m["guidance"],
         "width": int(req.get("width") or default_w), "height": int(req.get("height") or default_h),
         "quant": int(req.get("quant") or (4 if tight else 8)),

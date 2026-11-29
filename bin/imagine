@@ -109,7 +109,15 @@ enhance_prompt() {
   # server's KEEP_ALIVE=0 and would silently un-pin a `warm on` model. Same
   # guard as q: already resident -> keep resident; else load-and-unload.
   if ollama_resident "$model"; then keep=-1; else keep=0; fi
-  sys="You are an image-generation prompt engineer. Rewrite the idea as ONE detailed prompt for a diffusion model: subject, composition, lighting, style, lens, mood. Output ONLY the prompt — no preamble, no quotes, under 60 words."
+  # Measured on 2026-11-29 (docs/12-imagegen-eval.md): the old instruction asked for "no quotes"
+  # and mood words, and it broke 3 of 8 text prompts while fixing none. These rules keep what the
+  # person asked for exactly and only add what is missing.
+  sys="You rewrite a short idea into one prompt for an image model. Rules:
+1. Keep every quoted text, number, colour, count and position from the idea exactly as written. Quoted words stay inside double quotes, letter for letter.
+2. For a count of objects, say how they are arranged, for example \"five red circles in a single row, evenly spaced\".
+3. Add only what the idea leaves open: the setting, the composition, the light, the kind of picture. Never add objects, people or words the idea did not ask for.
+4. When the idea contains quoted text, keep the rest plain: no mood words, and say the text is large and clearly legible.
+5. Write plain sentences, under 70 words. Output only the prompt."
   out=$(curl -s --max-time 20 "$OLLAMA_HOST/api/chat" \
     -d "$(jq -n --arg m "$model" --arg s "$sys" --arg u "$idea" --argjson k "$keep" \
       '{model:$m, messages:[{role:"system",content:$s},{role:"user",content:$u}], think:false, stream:false, keep_alive:$k, options:{temperature:0}}')" \
@@ -118,10 +126,10 @@ enhance_prompt() {
 }
 
 show_help() {
-  local d="${IMAGINE_MODEL:-qwen}"   # whichever model config.sh makes the default
+  local d="${IMAGINE_MODEL:-flux2}"   # whichever model config.sh makes the default
   printf '%s%simagine%s %s— draw an image on this Mac'"'"'s GPU, offline and free (default model: %s)%s\n' "$Bd" "$C" "$Rs" "$Dm" "$d" "$Rs"
   _sec USAGE
-  _cmd 'lm imagine "<prompt>"'      'generate with the default model (qwen takes about 1-2 minutes)'
+  _cmd 'lm imagine "<prompt>"'      'generate with the default model (flux2 takes 10-20 seconds)'
   _cmd 'lm imagine refine N "delta"' 'keep the look of entry N and change the prompt a little'
   _cmd 'lm imagine vary N'          'same prompt as entry N, new roll of the dice'
   _cmd 'lm imagine history, show N' 'recent images, numbered (★ = starred) · one in full'
@@ -129,7 +137,7 @@ show_help() {
   _sec EXAMPLES
   _ex 'lm imagine "a neon city at night, rain"' ''
   _ex 'lm imagine --enhance "tired developer at 3am"' '# a model writes a richer prompt first'
-  _ex 'lm imagine -m qwen "a sign reading OPEN"' '# qwen and dev draw legible text'
+  _ex 'lm imagine "a sign reading \"OPEN\""' '# one short quoted line is drawn and checked'
   _ex 'lm imagine refine 12 "warmer light"' '# steer entry 12 without losing it'
   _more
   _cmd 'lm imagine redo N'          're-run entry N exactly'
@@ -144,7 +152,7 @@ show_help() {
   _opt '-e, --enhance'      'a model rewrites your idea into a rich prompt (smart default)'
   _opt '--from IMG [--strength X]' 'img2img: start from an input image (X=0..1, default 0.5)'
   _opt '--style NAME'       'photo | cinematic | anime | watercolor | 3d | cyberpunk'
-  _opt '-s, --steps N'      'denoising steps (model-aware default: schnell 4, qwen ~20)'
+  _opt '-s, --steps N'      'denoising steps (model-aware default: flux2 8, schnell 4, qwen 20)'
   _opt '--neg "..."'        'negative prompt (dev/qwen only, ignored with a warning elsewhere)'
   _opt '--guidance N'       'prompt adherence (dev/qwen; model default applied)'
   _opt '--seed N'           'reproducibility (default: random, always recorded)'
@@ -156,8 +164,8 @@ show_help() {
   _opt '--open / --no-open' 'force/suppress auto-open (default: open only on a TTY)'
   _sec MODELS
   _opt "schnell$([ "$d" = schnell ] && echo '  (default)')"  'fast ~46s · great light · weak text/coherence'
-  _opt "flux2$([ "$d" = flux2 ] && echo '  (default)')"     'newer · better coherence · 4B, mid download'
-  _opt "qwen$([ "$d" = qwen ] && echo '  (default)')"       'legible text · strongest overall · ~1-2 min'
+  _opt "flux2$([ "$d" = flux2 ] && echo '  (default)')"     'FLUX.2 klein 4B · 10-20 s · layout, colour, one-line text, edits'
+  _opt "qwen$([ "$d" = qwen ] && echo '  (default)')"       'needs ~44 GB free · refuses to start without it · minutes'
   _opt "dev$([ "$d" = dev ] && echo '  (default)')"         'high quality · gated · non-commercial · slow'
   _note 'default: config.sh IMAGINE_MODEL · per-call: -m <name> · first use downloads weights'
   _sec NOTES
@@ -345,7 +353,7 @@ case "${1:-}" in
                      VERB="$1"; shift ;;
 esac
 
-MODEL="${IMAGINE_MODEL:-schnell}"; STEPS=""; GUIDANCE=""; QUANT=8; OUT=""; SEED=""
+MODEL="${IMAGINE_MODEL:-flux2}"; STEPS=""; GUIDANCE=""; QUANT=8; OUT=""; SEED=""
 STEPWISE=false; WIDTH=1024; HEIGHT=1024; FROM=""; STRENGTH=0.5; STYLE=""; ENHANCE=false; NEG=""
 PARENT=""; KIND="gen"; USER_SEED=false
 AUTO_OPEN=auto   # auto = open only on a TTY; --open/--no-open force it
@@ -426,6 +434,7 @@ fi
 
 mkdir -p "$DIR/outputs"
 [ -n "$OUT" ]  || OUT="$DIR/outputs/img-$(date +%s).png"
+SEED_GIVEN=false; [ -n "$SEED" ] && SEED_GIVEN=true
 [ -n "$SEED" ] || SEED=$(( RANDOM * 32768 + RANDOM ))
 
 EXTRA=()
@@ -453,9 +462,24 @@ GUID_ARGS=(); [ -n "$GUIDANCE" ] && GUID_ARGS=(--guidance "$GUIDANCE")
 # a grant the render dies seconds after the weights load. The grant names this
 # run's seed, is taken back on exit, and expires by itself if we never get there.
 # It lifts the size cap only: zrecover still sheds us if the Mac runs out of memory.
+# A model larger than the memory free right now does not finish: on 2026-11-29 qwen
+# ran 30 minutes with no image twice, and zrecover stopped it a third time at 33 GB.
+# So it refuses in a second, with a sentence, instead. IMAGINE_SKIP_MEM_CHECK=1 overrides.
+if [ "$GRANT_GB" -gt 32 ] && [ "${IMAGINE_SKIP_MEM_CHECK:-0}" != "1" ]; then
+  # macOS's own free figure, which counts memory it can reclaim at once; `vm_stat` pages undercount it.
+  FREE_GB=$(memory_pressure 2>/dev/null | awk -v total="$(sysctl -n hw.memsize)" '/free percentage/ {gsub(/%/, "", $NF); printf "%d", total * $NF / 100 / 1073741824}')
+  if [ "${FREE_GB:-0}" -lt "$GRANT_GB" ]; then
+    printf '%simagine: %s needs about %s GB of free memory, and this Mac has %s GB free now.%s\n' "$eRed" "$MODEL" "$GRANT_GB" "$FREE_GB" "$eRs" >&2
+    printf '  Close some apps and try again, or use the default: lm imagine -m flux2 "..." (10-20 s).\n' >&2
+    printf '  (Override: IMAGINE_SKIP_MEM_CHECK=1)\n' >&2
+    exit 13
+  fi
+fi
+
 ZGRANT=""
 if command -v zrecover >/dev/null 2>&1; then
-  ZGRANT=$(zrecover allow --match "$(basename "$BIN") .*--seed $SEED( |\$)" --gb "$GRANT_GB" \
+  # Matched on the output file, unique to this run, so a redraw with a new seed stays covered.
+  ZGRANT=$(zrecover allow --match "$(basename "$BIN") .*--output .*$(basename "$OUT")" --gb "$GRANT_GB" \
              --for 45m --note "imagine $MODEL" --json 2>/dev/null | jq -r '.id // empty' 2>/dev/null) || ZGRANT=""
   if [ -n "$ZGRANT" ]; then
     trap 'zrecover revoke "$ZGRANT" >/dev/null 2>&1 || true' EXIT
@@ -467,9 +491,23 @@ fi
 t0=$(date +%s)
 # Cap MLX's buffer cache: left alone it kept freed buffers and pushed qwen from
 # about 36 GB of real use to 49 GB by the final decode, past any grant zrecover gives.
-if "$BIN" "${MODEL_ARGS[@]}" --mlx-cache-limit-gb "${IMAGINE_MLX_CACHE_GB:-4}" --steps "$STEPS" --quantize "$QUANT" --seed "$SEED" \
-     --width "$WIDTH" --height "$HEIGHT" --metadata "${GUID_ARGS[@]}" "${EXTRA[@]}" \
-     --prompt "$PROMPT" --output "$OUT"; then rc=0; else rc=$?; fi
+# Quoted words in the prompt are read back from the result with Apple Vision (lib/text-check.py).
+# When one is missing and no seed was asked for, the image is drawn again with a new seed, up to
+# IMAGINE_TEXT_TRIES times (default 3): on 2026-11-29 klein spelled short lettering right on most
+# seeds but not all. With --seed the check only reports, so a rerun stays exact.
+TEXT_CHECK=""; attempt=1; tries=1
+case "$PROMPT" in *\"*\"*|*“*”*) HAS_QUOTE=true ;; *) HAS_QUOTE=false ;; esac
+$HAS_QUOTE && ! $SEED_GIVEN && tries="${IMAGINE_TEXT_TRIES:-3}"
+while :; do
+  if "$BIN" "${MODEL_ARGS[@]}" --mlx-cache-limit-gb "${IMAGINE_MLX_CACHE_GB:-4}" --steps "$STEPS" --quantize "$QUANT" --seed "$SEED" \
+       --width "$WIDTH" --height "$HEIGHT" --metadata "${GUID_ARGS[@]}" "${EXTRA[@]}" \
+       --prompt "$PROMPT" --output "$OUT"; then rc=0; else rc=$?; fi
+  { [ "$rc" -eq 0 ] && [ -f "$OUT" ] && $HAS_QUOTE; } || break
+  if TEXT_CHECK=$(python3 "$DIR/lib/text-check.py" "$OUT" "$PROMPT" 2>/dev/null); then tc=0; else tc=$?; fi
+  { [ "$tc" -eq 1 ] && [ "$attempt" -lt "$tries" ]; } || break
+  attempt=$(( attempt + 1 )); SEED=$(( RANDOM * 32768 + RANDOM ))
+  echo "  ${eY}text check:${eRs} the quoted words did not come out; drawing again with seed $SEED (try $attempt of $tries)" >&2
+done
 t1=$(date +%s); secs=$(( t1 - t0 ))
 
 if [ "$rc" -eq 0 ] && [ -f "$OUT" ]; then
@@ -478,8 +516,18 @@ if [ "$rc" -eq 0 ] && [ -f "$OUT" ]; then
   _kv file "$OUT"; _kv size "$(du -h "$OUT" | cut -f1)"; _kv time "${secs}s"
   _kv seed "$SEED   ${Dm}(reuse: lm imagine --seed $SEED ... · or redo/vary/refine N)${Rs}"
   $STEPWISE && _kv steps-dir "$STEPDIR"
+  # The measured answer to "did the words come out", so nobody has to zoom in to check.
+  if [ -n "$TEXT_CHECK" ]; then
+    tc_missing=$(printf '%s' "$TEXT_CHECK" | jq -r '(.missing // []) | map("\"" + . + "\"") | join(", ")' 2>/dev/null)
+    tc_found=$(printf '%s' "$TEXT_CHECK" | jq -r '(.found // []) | map("\"" + . + "\"") | join(", ")' 2>/dev/null)
+    if [ -n "$tc_missing" ]; then _kv text "${eRed}missing${eRs} $tc_missing$([ -n "$tc_found" ] && printf ' · found %s' "$tc_found") ${Dm}(read with Apple Vision, $attempt of $tries tries)${Rs}"
+    elif [ -n "$tc_found" ]; then _kv text "found $tc_found ${Dm}(read with Apple Vision, $attempt of $tries tries)${Rs}"
+    fi
+  fi
+  # The text check travels with the row; anything unreadable becomes null so the row is never lost.
+  tcj=$( [ -n "$TEXT_CHECK" ] && printf '%s' "$TEXT_CHECK" | jq -c '{found: (.found // []), missing: (.missing // []), tries: '"$attempt"'}' 2>/dev/null ) || tcj=""
   # Full reproducible config — redo/vary/refine and the gallery read this back.
-  jq -cn \
+  jq -cn --argjson text_check "${tcj:-null}" \
     --arg ts "$(date -u +%FT%TZ)" --arg prompt "$PROMPT" --arg model "$MODEL" \
     --argjson steps "$STEPS" --argjson seed "$SEED" --arg output "$OUT" \
     --argjson bytes "${bytes:-0}" --argjson ms "$(( secs * 1000 ))" \
@@ -497,7 +545,7 @@ if [ "$rc" -eq 0 ] && [ -f "$OUT" ]; then
       strength:($strength|tonumber), enhance:$enhance,
       raw_idea:(if $enhance then $raw_idea else null end),
       parent:(if $parent == "" then null else ($parent|tonumber) end),
-      kind:$kind} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
+      kind:$kind, text_check:$text_check} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
   case "$AUTO_OPEN" in
     yes) if command -v open >/dev/null; then open "$OUT"; fi ;;
     no)  : ;;

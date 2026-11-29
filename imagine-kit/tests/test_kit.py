@@ -52,6 +52,12 @@ class Planning(unittest.TestCase):
             kit.plan({"prompt": "   "})
         self.assertEqual(err.exception.code, "empty_prompt")
 
+    def test_quoted_words_get_more_steps_unless_steps_were_asked_for(self):
+        self.assertEqual(kit.plan({"prompt": "a shop sign that reads \"OPEN\""})["steps"], 8)
+        self.assertEqual(kit.plan({"prompt": "a shop sign that reads “OPEN”"})["steps"], 8)
+        self.assertEqual(kit.plan({"prompt": "a shop sign"})["steps"], kit.MODELS["klein"]["steps"])
+        self.assertEqual(kit.plan({"prompt": "a sign reading \"OPEN\"", "steps": 4})["steps"], 4)
+
     def test_options_out_of_range_are_refused_with_words(self):
         # Any caller can send these, not only the page, and 999 steps is most of an hour per image.
         for bad in ({"steps": 999}, {"steps": 0}, {"width": 100}, {"height": 4096}, {"seed": -5}, {"steps": "lots"}):

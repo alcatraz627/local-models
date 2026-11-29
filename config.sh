@@ -23,7 +23,7 @@ LM_VERSION="1.1"
 
 # Default image-gen model for `imagine` (override per call with `imagine -m <name>`).
 # Registry names: schnell (fast) · flux2 (balanced) · qwen (best text) · dev · or any HF repo.
-IMAGINE_MODEL="${IMAGINE_MODEL:-qwen}"   # quality-first default; schnell dropped (speed not valued for images) — `imagine -m schnell` re-pulls it
+IMAGINE_MODEL="${IMAGINE_MODEL:-flux2}"   # FLUX.2 klein: 10-20 s, and the only model that finished every eval task (docs/12-imagegen-eval.md). qwen needs ~44 GB free and timed out at 30 min on 2026-11-29
 
 # Local vision model for `see` (read images/screenshots → text).
 # minicpm-v (~5.5GB, ollama-native): OCR-strong default. On a 4-screenshot fidelity

@@ -49,9 +49,9 @@ When you use two or more source images, say which is which by order: "the cat fr
 
 ## Text inside an image
 
-- Use the Qwen-Image model. The default model cannot draw reliable lettering.
-- Put the exact words in double quotes: a shop sign that reads "OPEN".
-- Keep it short. One to three words per line works. A paragraph does not.
+- Put the exact words in double quotes: a shop sign that reads "OPEN". The kit then draws with more steps, which helps lettering.
+- The default model draws one short, large line well: a word, three words, a price. In tests it got these right on most tries.
+- Small print, a second line under a headline, and paragraphs come out misspelled. Make that text large, or add it afterwards in another app.
 - Say where the text goes and what it looks like: "white capital letters on a dark green board".
 
 ## When the result is wrong
