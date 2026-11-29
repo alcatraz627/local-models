@@ -523,7 +523,7 @@ function subject() { const e = entry(); return e && (view.mark || view.marking |
 function saveDraft() {
   // The draft keeps what its words were about, so a reload never turns words for a new image into a change.
   let about = null; try { const sub = state && subject(); about = sub ? sub.id : null; } catch {}
-  try { localStorage.setItem('imagine-kit-draft', JSON.stringify({prompt: $('prompt').value, style: $('style').value, sources, use, about})); } catch {}
+  try { localStorage.setItem('imagine-kit-draft', JSON.stringify({prompt: $('prompt').value, style: $('style').value, sources, use, about, mark: about != null ? view.mark : null})); } catch {}
 }
 function loadDraft() {
   try {
@@ -532,7 +532,9 @@ function loadDraft() {
       $('prompt').value = d.prompt;
       // Words about an image reopen that image; any other words come back as a new image.
       const was = d.about != null && state.history.find(h => h.id === d.about);
-      if (was) { view.thread = was.thread; view.selected = was.id; } else view.fresh = true;
+      // A marked area comes back with its words, so they stay a change to that area, not the whole image.
+      if (was) { view.thread = was.thread; view.selected = was.id; if (Array.isArray(d.mark) && d.mark.length === 4) view.mark = d.mark; }
+      else view.fresh = true;
     }
     if (d.style) $('style').value = d.style;
     // A source saved in a draft may have been deleted since; only the ones still here come back.
@@ -607,6 +609,8 @@ function renderSetup() {
   } else if (!m.ram_ok) html = `<div class="notice bad"><strong>${esc(m.name)} is too large for this computer</strong>It needs ${m.min_ram_gb} GB of memory and this computer has ${state.ram_gb} GB. Pick another model in the model picker beside the main button.</div>`;
   else if (!m.ready && !downloading) html = `<div class="notice"><strong>${esc(m.name)} is not downloaded yet</strong>${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb ? `, and ${m.have_gb} GB is already here` : ''}.
       <div class="row"><button type="button" class="primary" id="dl">${icon('down')}Download ${m.disk_gb} GB</button></div></div>`;
+  // A key confirmation shows whatever model is drawing, since a key is saved from any state.
+  if (!html && keyNote) html = `<div class="notice">${esc(keyNote)}</div>`;
   if (put(box, html)) {
     // A saved or forgotten key is confirmed in one line that clears itself.
     const done = say => { keyFor = null; keyNote = say; setTimeout(() => { if (keyNote === say) { keyNote = ''; renderSetup(); } }, 8000); refresh(true); };
