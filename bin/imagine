@@ -122,6 +122,8 @@ enhance_prompt() {
     -d "$(jq -n --arg m "$model" --arg s "$sys" --arg u "$idea" --argjson k "$keep" \
       '{model:$m, messages:[{role:"system",content:$s},{role:"user",content:$u}], think:false, stream:false, keep_alive:$k, options:{temperature:0}}')" \
     | jq -r '.message.content // empty' 2>/dev/null)
+  # A reply wrapped whole in quotes would read as one quoted phrase to draw; the wrapper is taken off.
+  out=$(printf '%s' "$out" | sed -E 's/^[[:space:]]*["“](.*)["”][[:space:]]*$/\1/')
   printf '%s' "${out:-$idea}"
 }
 
@@ -467,8 +469,11 @@ GUID_ARGS=(); [ -n "$GUIDANCE" ] && GUID_ARGS=(--guidance "$GUIDANCE")
 # So it refuses in a second, with a sentence, instead. IMAGINE_SKIP_MEM_CHECK=1 overrides.
 if [ "$GRANT_GB" -gt 32 ] && [ "${IMAGINE_SKIP_MEM_CHECK:-0}" != "1" ]; then
   # macOS's own free figure, which counts memory it can reclaim at once; `vm_stat` pages undercount it.
-  FREE_GB=$(memory_pressure 2>/dev/null | awk -v total="$(sysctl -n hw.memsize)" '/free percentage/ {gsub(/%/, "", $NF); printf "%d", total * $NF / 100 / 1073741824}')
-  if [ "${FREE_GB:-0}" -lt "$GRANT_GB" ]; then
+  # No reading (the tool missing or failing) skips the check with a note rather than refusing blind.
+  FREE_GB=$( { memory_pressure 2>/dev/null || true; } | awk -v total="$(sysctl -n hw.memsize 2>/dev/null || echo 0)" '/free percentage/ {gsub(/%/, "", $NF); printf "%d", total * $NF / 100 / 1073741824}' ) || FREE_GB=""
+  if ! [[ "$FREE_GB" =~ ^[0-9]+$ ]] || [ "$FREE_GB" -eq 0 ]; then
+    echo "  ${eY}note:${eRs} could not read free memory; starting $MODEL without the memory check" >&2
+  elif [ "$FREE_GB" -lt "$GRANT_GB" ]; then
     printf '%simagine: %s needs about %s GB of free memory, and this Mac has %s GB free now.%s\n' "$eRed" "$MODEL" "$GRANT_GB" "$FREE_GB" "$eRs" >&2
     printf '  Close some apps and try again, or use the default: lm imagine -m flux2 "..." (10-20 s).\n' >&2
     printf '  (Override: IMAGINE_SKIP_MEM_CHECK=1)\n' >&2
@@ -479,7 +484,9 @@ fi
 ZGRANT=""
 if command -v zrecover >/dev/null 2>&1; then
   # Matched on the output file, unique to this run, so a redraw with a new seed stays covered.
-  ZGRANT=$(zrecover allow --match "$(basename "$BIN") .*--output .*$(basename "$OUT")" --gb "$GRANT_GB" \
+  # The file name is escaped, so ( + [ $ | in it match themselves and never widen or break the match.
+  OUT_RE=$(basename "$OUT" | sed 's/[][\.|$(){}?+*^]/\\&/g')
+  ZGRANT=$(zrecover allow --match "$(basename "$BIN") .*--output .*${OUT_RE}" --gb "$GRANT_GB" \
              --for 45m --note "imagine $MODEL" --json 2>/dev/null | jq -r '.id // empty' 2>/dev/null) || ZGRANT=""
   if [ -n "$ZGRANT" ]; then
     trap 'zrecover revoke "$ZGRANT" >/dev/null 2>&1 || true' EXIT
@@ -495,19 +502,37 @@ t0=$(date +%s)
 # When one is missing and no seed was asked for, the image is drawn again with a new seed, up to
 # IMAGINE_TEXT_TRIES times (default 3): on 2026-11-29 klein spelled short lettering right on most
 # seeds but not all. With --seed the check only reports, so a rerun stays exact.
-TEXT_CHECK=""; attempt=1; tries=1
-case "$PROMPT" in *\"*\"*|*“*”*) HAS_QUOTE=true ;; *) HAS_QUOTE=false ;; esac
+TEXT_CHECK=""; attempt=1; tries=1; tc=2
+# Only phrases the prompt asks to be written count; scare quotes and inch marks do not (lib/text-check.py).
+HAS_QUOTE=false; [ -n "$(python3 "$DIR/lib/text-check.py" --phrases "$PROMPT" 2>/dev/null)" ] && HAS_QUOTE=true
 $HAS_QUOTE && ! $SEED_GIVEN && tries="${IMAGINE_TEXT_TRIES:-3}"
+# Every try is kept aside, and the one that got the most phrases right is the one left at $OUT.
+BEST_FOUND=-1; BEST_SEED=""; BEST_CHECK=""; BEST_FILE="${OUT%.*}.best-try.png"
 while :; do
   if "$BIN" "${MODEL_ARGS[@]}" --mlx-cache-limit-gb "${IMAGINE_MLX_CACHE_GB:-4}" --steps "$STEPS" --quantize "$QUANT" --seed "$SEED" \
        --width "$WIDTH" --height "$HEIGHT" --metadata "${GUID_ARGS[@]}" "${EXTRA[@]}" \
        --prompt "$PROMPT" --output "$OUT"; then rc=0; else rc=$?; fi
   { [ "$rc" -eq 0 ] && [ -f "$OUT" ] && $HAS_QUOTE; } || break
   if TEXT_CHECK=$(python3 "$DIR/lib/text-check.py" "$OUT" "$PROMPT" 2>/dev/null); then tc=0; else tc=$?; fi
+  # Only 0 (all found) and 1 (some missing) are readings; 3 and 4 mean no check ran.
+  { [ "$tc" -eq 0 ] || [ "$tc" -eq 1 ]; } || { TEXT_CHECK=""; break; }
+  n_found=$(printf '%s' "$TEXT_CHECK" | jq '(.found // []) | length' 2>/dev/null || echo 0)
+  if [ "${n_found:-0}" -gt "$BEST_FOUND" ]; then
+    BEST_FOUND=$n_found; BEST_SEED=$SEED; BEST_CHECK=$TEXT_CHECK; cp "$OUT" "$BEST_FILE"
+  fi
   { [ "$tc" -eq 1 ] && [ "$attempt" -lt "$tries" ]; } || break
   attempt=$(( attempt + 1 )); SEED=$(( RANDOM * 32768 + RANDOM ))
   echo "  ${eY}text check:${eRs} the quoted words did not come out; drawing again with seed $SEED (try $attempt of $tries)" >&2
 done
+# An earlier try that got more right is put back, with its own seed and reading.
+if [ -f "$BEST_FILE" ]; then
+  if [ "$BEST_SEED" != "$SEED" ]; then
+    mv -f "$BEST_FILE" "$OUT"; SEED=$BEST_SEED; TEXT_CHECK=$BEST_CHECK
+    echo "  ${eY}text check:${eRs} keeping the try with seed $SEED, which got the most words right" >&2
+  else
+    trash "$BEST_FILE" 2>/dev/null || mv -f "$BEST_FILE" "${TMPDIR:-/tmp}/" 2>/dev/null || true
+  fi
+fi
 t1=$(date +%s); secs=$(( t1 - t0 ))
 
 if [ "$rc" -eq 0 ] && [ -f "$OUT" ]; then
