@@ -26,7 +26,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Comparing images | `lm diff`, `see diff` | in use |
 | Reading documents | `lm doc` | in use |
 | Speech | `lm hear`, `lm hear live` | files tested on one real call; live tested with fed audio, not yet a real voice |
-| Image generation | `lm imagine` | frozen, works |
+| Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models; tested on this Mac only |
 | Coding agent | `lm opencode` | works on the code, big, small and sweep models; guide in `docs/opencode.md` |
@@ -57,7 +57,7 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | vision fallback | `minicpm-v4.6` | 1.6 GB |
 | speech, words | Qwen3-ASR 0.6B | 2 GB |
 | speech, speakers | VibeVoice-ASR, 4-bit | 5.7 GB |
-| image | Qwen-Image | 50 GB |
+| image | Qwen-Image (no longer the default) | 50 GB |
 | image kit | FLUX.2 klein 4B | 16 GB |
 
 `config.sh` is the one place these are set.
@@ -71,13 +71,15 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | Item | Next step |
 |---|---|
 | Speech on the owner's voice | Record 20 clips and score `lm hear` and `lm hear intent` on them. |
-| Speech end state | Goal `9a93c78fcd48`. Requirements and order of work are in `docs/11-speech-lane.md` under "The end state". Steps 1 to 3 are done (past runs, voices, the two screens). The rest waits on the owner's three gates. |
+| Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |
 | Long-call digest | One pass is thin. Take notes per ten minutes first. |
 | Big seat | `qwen3.8:27b` was recommended for a probe and never run. |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
 | Routing policy | Write down when work goes local, to Gemini, or to the cloud. |
-| lm and the z- tool standard | Six steps are recommended in `docs/reviews/20261120-lm-and-the-z-tool-standard.md`. The two in the zcmd repo were done on 2026-11-23: the help-page sync leaves a linked page alone, and the `see`, `lm` and `review` manifest rows are right. They are uncommitted in that repo. |
+| lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
+| Image generation quality | Six failure kinds open; see "Image generation now". |
+| Image kit page | Five audit problems open; see "Image generation now". |
 | Image kit and opencode on Linux and Windows | Neither runs there yet. See "Cross-platform and shared use" below. |
 | lm net between two real machines | Not yet tried. See "Cross-platform and shared use" below. |
 | Server context size | Every model loads with a 262k context. A 64k default would save the code model 4.6 GB. Not changed, because it would cut off longer requests. |
@@ -86,6 +88,43 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | Codex setup | Two acceptance checks remain. Codex is out of quota. |
 
 The long form of each older item is in `docs/LEDGER.md` under "Open items".
+
+### Speech end state
+
+Goal `9a93c78fcd48`. The requirements and the order of work are in `docs/11-speech-lane.md` under "The end state".
+
+Steps 1 to 3 are done: past runs, voices, and the two screens. The rest waits on the owner's three gates.
+
+### lm and the z- tool standard
+
+Six steps are recommended in `docs/reviews/20261120-lm-and-the-z-tool-standard.md`.
+
+The two in the zcmd repo were done on 2026-11-23: the help-page sync leaves a linked page alone, and the `see`, `lm` and `review` manifest rows are right. They are uncommitted in that repo.
+
+### Image generation now
+
+`lm imagine` defaults to FLUX.2 klein since 2026-11-29. Qwen-Image needs about 44 GB free and did not finish a render that day, so it now refuses at once when the memory is not there.
+
+Quoted words in a prompt are read back with Apple Vision. A missing phrase is drawn again with a new seed, up to three tries, and the result says what was found.
+
+The image eval in `probe/imagegen/` measures all of this; round 1 is in `docs/12-imagegen-eval.md`. Still open:
+
+- small text, or a second line under a headline
+- counts above three
+- "no X" requests
+- hands
+- a rework of a large photo coming back smaller
+- the style asked for in a loose start
+
+Seven style and people renders wait for a person's verdict (`run.py verdict`).
+
+The kit page had a UI audit on 2026-11-29 that found 25 problems, and 20 are fixed or partly fixed. Open:
+
+- the phone layout, where the image sits below the first screen
+- undo after a delete
+- the download flow
+- the mixed labels in the source view
+- the page forgetting the open image on reload
 
 ### Cross-platform and shared use
 
