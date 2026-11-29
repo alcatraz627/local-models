@@ -207,7 +207,7 @@ jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg intent "$INTENT" --arg mo
    --argjson wall "$SECONDS" --arg run "$OUT" --arg gate "$([ -n "$JUDGE" ] && echo judge || echo envelope)" \
    --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
    '{ts:$ts, intent:$intent, model:$model, gate_level:$gate, items:$items, pass:$pass, fail:$fail, wall_s:$wall, run:$run} + '"$JQ_WHO" \
-   >> "$DIR/logs/fleet-history.jsonl" 2>/dev/null || true
+   2>/dev/null | jsonl_append "$DIR/logs/fleet-history.jsonl" 2>/dev/null || true
 
 if [ "$MODE" = json ]; then
   cat "$OUT/index.jsonl"

@@ -752,7 +752,7 @@ case "$verb" in
     set +e; opencode "$@"; _oc_rc=$?; set -e
     jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg caller "$PWD" \
       --argjson secs "$(( $(date +%s) - _oc_t0 ))" --argjson rc "$_oc_rc" \
-      '{ts:$ts, caller:$caller, secs:$secs, rc:$rc}' >> "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
+      '{ts:$ts, caller:$caller, secs:$secs, rc:$rc}' 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
     exit "$_oc_rc"
     ;;
   studio)   shift; if wants_help "$@"; then help_job studio; exit 0; fi

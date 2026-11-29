@@ -123,7 +123,7 @@ log_fail() { # CODE MESSAGE
      --arg p "${QUERY:-}" --arg m "${MODEL:-}" --arg rm "$_mode" --arg c "$1" --arg msg "$2" --arg caller "$PWD" --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
      '{ts:$ts, img:$img, img2:null, prompt:(if $p == "" then null else $p end), mode:(if $rm == "" then null else $rm end),
        crop:null, model:$m, ms:0, caller:$caller, artifact:null, error:$c, response:("[error: " + $c + "] " + $msg)} + '"$JQ_WHO" \
-     >> "$LOG" 2>/dev/null || true
+     2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
 }
 emit_error() { # CODE MESSAGE EXIT
   case "$MODE" in
@@ -934,7 +934,7 @@ jq -cn --arg ts "$NOW_TS" --arg img "$ORIG_IMG" --arg img2 "${IMG_B:-}" --arg p 
      caller:$caller,
      artifact:(if $art == "" then null else $art end), response:$r}
     + (if $err == "" then {} else {error:$err} end) + '"$JQ_WHO" \
-   >> "$LOG" 2>/dev/null || true
+   2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
 
 # compare-history: one line per diff run (successes AND failures) — the stream
 # the weekly self-audit reads; failure classes and cost trend over time here.
@@ -944,7 +944,7 @@ if $DIFF && [ -n "$EVIDENCE" ]; then
       scores:.scores, wall_ms:$ms, extractors_ms:.cost.extractors_ms,
       failures:(.failures|length), nudges:(.next|length),
       artifact:(if $art=="" then null else $art end)}' \
-    >> "$DIR/logs/compare-history.jsonl" 2>/dev/null || true
+    2>/dev/null | jsonl_append "$DIR/logs/compare-history.jsonl" 2>/dev/null || true
 fi
 
 if [ "$MODE" = json ]; then

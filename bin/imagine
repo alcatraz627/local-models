@@ -322,7 +322,7 @@ critique_image() {
   jq -cn --arg ts "$(date -u +%FT%TZ)" --arg image "$img" --arg goal "$goal" --arg model "$model" \
      --arg r "$text" --argjson ms "$ms" --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
      '{ts:$ts, kind:"critique", image:$image, prompt:(if $goal == "" then null else $goal end), model:$model, ms:$ms, response:$r} + '"$JQ_WHO" \
-     >> "$LOG" 2>/dev/null || true
+     2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
   case "$text" in "(no response)") return 1 ;; esac
 }
 
@@ -495,7 +495,7 @@ if [ "$rc" -eq 0 ] && [ -f "$OUT" ]; then
       strength:($strength|tonumber), enhance:$enhance,
       raw_idea:(if $enhance then $raw_idea else null end),
       parent:(if $parent == "" then null else ($parent|tonumber) end),
-      kind:$kind} + '"$JQ_WHO" >> "$LOG" 2>/dev/null || true
+      kind:$kind} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null || true
   case "$AUTO_OPEN" in
     yes) if command -v open >/dev/null; then open "$OUT"; fi ;;
     no)  : ;;

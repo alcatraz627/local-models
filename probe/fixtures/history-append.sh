@@ -35,4 +35,12 @@ sys.exit(0 if ok else 1)
 PY
 rc=$?
 trash "$F" 2>/dev/null || true
+# The helper only helps if every tool uses it: a plain `>> history file` anywhere in the
+# tools brings the cut rows back, so the check fails on one.
+RAW="$(rg -n '>>\s*"?\$(LOG|\{LOG\}|DIR/logs/)' "$DIR/bin" "$DIR/lib" 2>/dev/null)"
+if [ -n "$RAW" ]; then
+  echo "history-append: FAIL, a history write skips jsonl_append:"
+  printf '%s\n' "$RAW"
+  rc=1
+fi
 exit $rc
