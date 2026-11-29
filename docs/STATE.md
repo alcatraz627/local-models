@@ -126,7 +126,7 @@ What has run for real and what has not:
 Still to do:
 
 - A run on a real Windows machine. The WSL steps are written in `imagine-kit/README.md` and are untested.
-- OpenAI's image model through the page's key box. The command line path ran with a key from the Keychain service `openai-api`; keep test use of that key small (owner, 2026-11-23).
+- OpenAI's image model through the page's key box. On 2026-11-29 the box saved the key, the picker showed it ready, and OpenAI's refusal reached the page in plain words, but no image was made: the key in the Keychain service `openai-api` now gets 401 `invalid_api_key` even on the free model list. It needs a new key; keep test use small (owner, 2026-11-23).
 - A model's reading of a change, through `lm see`. Today the Check button only measures.
 - The kit's own guide, which does not yet describe threads, areas, cloud models or Linux.
 - A run on a card with 20 GB or more, where the kit loads the full model. That path is written and has not run.
