@@ -17,7 +17,9 @@
 set -eo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="$DIR/.venv/bin"
-LOG="$DIR/outputs/imagine-history.jsonl"
+# IMAGINE_HISTORY moves the history, so a test run (probe/imagegen) does not fill the
+# numbered list a person works from, or put its images in reach of `prune`.
+LOG="${IMAGINE_HISTORY:-$DIR/outputs/imagine-history.jsonl}"
 # shellcheck source=/dev/null
 source "$DIR/config.sh" 2>/dev/null || true     # for WARM_MODEL (prompt-enhance LLM)
 # shellcheck source=/dev/null
