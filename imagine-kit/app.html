@@ -143,6 +143,9 @@
   .ready span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .empty { color: var(--soft); text-align: center; max-width: 34ch; padding: 24px; line-height: 1.45; }
   .empty svg { width: 34px; height: 34px; margin-bottom: 8px; }
+  .empty.drawing { max-width: 42ch; }
+  .empty.drawing .bar { width: 12em; margin: 0 auto 14px; }
+  .empty.drawing strong { color: var(--text); font-weight: 600; }
   /* What made the image on screen: a card at the top left of the canvas. */
   .side { display: grid; gap: .2em; min-width: 0; max-width: 52em; flex: 1 1 auto; padding-top: .15em; }
   .side:empty { display: none; }
@@ -194,7 +197,11 @@
   .line:empty, #fail:empty { display: none; }
   .foot .job { width: 17em; height: calc(var(--control) * 1.7); flex: none; padding: .35em .55em; gap: .3em; align-content: center;
                background: var(--panel); border: 1px solid var(--line); }
-  .foot .job .state { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .foot .job { gap: .15em; grid-template-columns: minmax(0, 1fr); }
+  .foot .job .row { min-width: 0; }
+  .foot .job .said-short { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+  .foot .job .state { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .92em; }
+  .foot .stop-all { flex: none; align-self: center; white-space: nowrap; }
   .foot .job[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
   #fail { flex: 0 0 min(30em, 50%); }
   .foot .line { max-width: 50%; }
@@ -458,7 +465,10 @@ let ready = null;            // an image that landed and was not shown, offered 
 let armedThread = null;      // a thread whose delete has been pressed once and waits for the second press
 let keyFor = null;           // a cloud model whose saved key the reader asked to change
 let keyNote = '';            // a short confirmation after a key is saved or forgotten
-let shelfSeen = null;        // the image the strip last scrolled to, so it scrolls once per new choice, not every redraw
+let failCount = 0;           // failures announced since the failure notice was last empty
+const jobWords = new Map(); // request id -> the words it was sent with, to put back if it fails
+let railSeen;                // the thread the rail last scrolled to
+let shelfSeen = null;      // the image the strip last scrolled to, so it scrolls once per new choice, not every redraw
 
 // Leaving a thread drops everything the reader had open on it, so none of it shows up on the next one:
 // a source on the stage, a marked area, a comparison, a measurement, an open menu, a delete waiting for its second press.
@@ -520,7 +530,6 @@ function renderModels() {
   if (put(sel, state.models.map(m => `<option value="${m.id}">${esc(m.name)}${m.ready ? '' : m.cloud ? ' (needs a key)' : ' (not downloaded)'}</option>`).join('')))
     sel.value = keep;
   const m = currentModel();
-  $('modelDot').className = 'dot' + (elsewhere() || (m.ready && m.ram_ok && (m.cloud || m.engine_ok)) ? '' : ' off');
   // The panel: every model, what state it is in, and where it draws. Picking one sets the select above.
   // A cloud model's description already says where it runs, so only a missing key is added to it.
   const status = x => x.cloud ? (x.ready ? '' : `Needs a key from ${x.who}. `)
@@ -541,7 +550,8 @@ function renderModels() {
 }
 
 function renderSetup() {
-  const m = currentModel(), box = $('setup');
+  // About the model that will draw what the box sends; a key being changed is about the model picked for it.
+  const m = keyFor ? currentModel() : drawer(), box = $('setup');
   const downloading = live().some(j => j.kind === 'download');
   let html = '';
   if (elsewhere()) html = '';
@@ -594,13 +604,19 @@ function blocked(m) {
 // leaves the computer unannounced. Its tooltip says it in full.
 function renderWhereSay() {
   const m = drawer(), why = blocked(m);
-  const where = m.cloud ? `sent to ${m.who}` : elsewhere() ? `on ${$('where').value}` : 'on this computer';
+  // The same order the server routes by: a machine picked under Runs on gets the request first, and a cloud
+  // model it uses is a second hop. Both are named, so the label never names the wrong place.
+  const where = elsewhere() ? (m.cloud ? `on ${$('where').value}, then ${m.who}` : `on ${$('where').value}`)
+    : m.cloud ? `sent to ${m.who}` : 'on this computer';
   put($('whereSay'), why ? `${esc(m.name)} · cannot draw yet` : `${esc(m.name)} · ${esc(where)}`);
   $('modelBtn').dataset.tip = why ? `${m.name} cannot draw yet: ${why}`
-    : m.cloud ? `Your words and source images go to ${m.who} to be drawn. Nothing else leaves this computer.`
+    : elsewhere() && m.cloud ? `Your words and source images go to ${$('where').value}, which sends them to ${m.who} to be drawn.`
     : elsewhere() ? `Your words and source images go to ${$('where').value} to be drawn.`
+    : m.cloud ? `Your words and source images go to ${m.who} to be drawn. Nothing else leaves this computer.`
     : 'Drawn on this computer. Nothing leaves it.';
   $('modelBtn').classList.toggle('off', !!why);
+  // The dot agrees with the words beside it: it is about the model that will draw, not the picker's choice.
+  $('modelDot').className = 'dot' + (why ? ' off' : '');
   $('go').classList.toggle('off', !!why);
 }
 
@@ -615,11 +631,15 @@ function refocus(sel) { const el = sel && document.querySelector(sel); if (el &&
 
 function renderThreads() {
   const held = focusIn('#threads');
-  const ids = [...new Set(state.history.map(h => h.thread))];
-  if (view.thread === undefined) view.thread = ids.length ? ids[0] : null;
+  // The rail lists threads newest-made first and keeps that order, so an image landing in another thread
+  // never moves the tile under the pointer. The page still opens on the thread used most recently.
+  const recent = [...new Set(state.history.map(h => h.thread))], born = {};
+  state.history.forEach(h => { born[h.thread] = Math.min(born[h.thread] ?? Infinity, h.id); });
+  const ids = [...recent].sort((a, b) => born[b] - born[a]);
+  if (view.thread === undefined) view.thread = recent.length ? recent[0] : null;
   // A thread whose first image is still being drawn has no images yet; it stays open until that image lands.
   if (ids.includes(awaited)) awaited = null;
-  if (view.thread !== null && !ids.includes(view.thread) && view.thread !== awaited) view.thread = ids.length ? ids[0] : null;
+  if (view.thread !== null && !ids.includes(view.thread) && view.thread !== awaited) view.thread = recent.length ? recent[0] : null;
   $('threads').innerHTML =
     `<button type="button" class="new" id="newThread" aria-current="${view.thread === null}" aria-label="New thread" data-tip="New thread: the next image you make starts a fresh idea">${icon('plus')}</button>` +
     ids.map(t => { const rows = inThread(t), last = rows[rows.length - 1], count = `${rows.length} image${rows.length > 1 ? 's' : ''}`;
@@ -630,6 +650,15 @@ function renderThreads() {
   $('threads').querySelectorAll('button[data-t]').forEach(b => b.onclick = () => {
     letGo(); view.thread = b.dataset.t; view.selected = null;
     renderThreads(); renderResult(); });
+  // The open thread's tile is brought into sight once each time a different thread opens, inside the
+  // rail only: on a wide screen the rail scrolls down, on a narrow one the row scrolls sideways.
+  const tile = $('threads').querySelector('[aria-current=true]');
+  if (tile && railSeen !== view.thread) {
+    railSeen = view.thread;
+    const rail = wideRail.matches ? document.querySelector('.rail') : $('threads'), r = rail.getBoundingClientRect(), t = tile.getBoundingClientRect();
+    if (wideRail.matches) { if (t.top < r.top || t.bottom > r.bottom) rail.scrollTop += t.top - r.top - (r.height - t.height) / 2; }
+    else if (t.left < r.left || t.right > r.right) rail.scrollLeft += t.left - r.left - (r.width - t.width) / 2;
+  }
   refocus(held);
 }
 
@@ -735,13 +764,14 @@ function renderProgress() {
     let el = $('job' + j.id);
     if (!el) {
       el = document.createElement('div'); el.className = 'job'; el.id = 'job' + j.id;
-      // A card is one tile high: its state and Stop, then the bar. The request's words are in its tooltip,
-      // so a long prompt never makes the strip taller.
-      el.innerHTML = '<div class="row"><span class="hint state"></span><button type="button" class="stop"></button></div><div class="bar"><i></i></div>';
+      // A card is one tile high: the start of the request's words and Stop, then its state and the bar.
+      // The words are cut to one line so a long prompt never makes the strip taller; the tooltip has them all.
+      el.innerHTML = '<div class="row"><span class="said-short"></span><button type="button" class="stop"></button></div><span class="hint state"></span><div class="bar"><i></i></div>';
       el.querySelector('.stop').onclick = () => stopJob(j.id);
       box.appendChild(el);
     }
     el.dataset.tip = j.label; el.setAttribute('aria-label', j.label);
+    el.querySelector('.said-short').textContent = j.label;
     const armed = armedStop === j.id, b = el.querySelector('.stop'), want = armed ? 'armed' : 'idle';
     if (b.dataset.s !== want) {
       b.dataset.s = want; b.className = 'stop ' + (armed ? 'armed' : 'icon-only'); b.innerHTML = icon('stop') + (armed ? 'Confirm stop' : '');
@@ -757,21 +787,41 @@ function renderProgress() {
       : known ? `Step ${j.step} of ${j.total}` : j.where ? `On ${j.where}` : 'Loading the model';
     el.querySelector('.state').textContent = what + (j.state === 'running' ? ` · ${j.elapsed} s` : '');
   });
-  [...box.children].forEach(el => { if (!seen.has(el.id)) el.remove(); });
-  const failed = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
-  if (failed && !jobs.length && failed.id !== showError.seen) {
-    showError.seen = failed.id; showError({ok: false, ...failed.error});
-    if (lastSent && lastSent.ids.includes(failed.id) && !$('prompt').value) {
-      $('prompt').value = lastSent.words; view.fresh = lastSent.fresh; lastSent = null;
-      if (entry()) renderResult(); else renderSources();
+  // Two or more requests get one Stop all, with the same press-twice confirm as a single Stop.
+  if (jobs.length >= 2) {
+    seen.add('stopAll');
+    let all = $('stopAll');
+    if (!all) {
+      all = document.createElement('button'); all.type = 'button'; all.id = 'stopAll'; box.prepend(all);
+      all.onclick = () => {
+        if (armedStop !== 'all') { armedStop = 'all'; renderProgress(); return; }
+        armedStop = null; Promise.all(live().map(j => api('/api/stop', {job: j.id}))).then(() => refresh());
+      };
     }
+    const armed = armedStop === 'all', say = armed ? `Confirm stop all ${jobs.length}` : `Stop all ${jobs.length}`;
+    if (all.dataset.say !== say) { all.dataset.say = say; all.className = 'stop stop-all' + (armed ? ' armed' : ''); all.innerHTML = icon('stop') + esc(say); }
+  }
+  [...box.children].forEach(el => { if (!seen.has(el.id)) el.remove(); });
+  // A failure is said as soon as it happens, even while other requests still run, and the words that
+  // request was sent with come back to the box when the box is empty.
+  const failed = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
+  if (failed && failed.id !== showError.seen) {
+    // Failures that arrive while one is still on screen are counted, so none goes unmentioned.
+    const stacked = $('fail').innerHTML ? (failCount || 1) + 1 : 1;
+    showError.seen = failed.id;
+    const what = failed.label ? `“${failed.label.slice(0, 40)}${failed.label.length > 40 ? '…' : ''}” failed` : 'A request failed';
+    showError({ok: false, ...failed.error, message: `${stacked > 1 ? `${stacked} requests failed. The last, ` : ''}${what}: ${failed.error.message}`});
+    failCount = stacked;
+    const sentWith = jobWords.get(failed.id);
+    if (sentWith && sentWith.words && !$('prompt').value) { $('prompt').value = sentWith.words; view.fresh = sentWith.fresh; }
+    renderResult();       // an empty new thread stops saying it is drawing
   }
 }
 
 function showError(res) {
   if (res && res.ok === false)
     put($('fail'), `<div class="notice bad"><div class="words"><strong>${esc(res.message)}</strong>${esc(res.fix || '')}</div><button type="button" id="failClose">${icon('x')}Dismiss</button></div>`)
-      && ($('failClose').onclick = () => put($('fail'), ''));
+      && ($('failClose').onclick = () => { put($('fail'), ''); failCount = 0; });
   return res;
 }
 
@@ -784,8 +834,12 @@ function renderResult() {
   const rows = view.thread ? inThread(view.thread) : [], e = rows.find(h => h.id === view.selected) || rows[rows.length - 1];
   view.selected = e ? e.id : null;
   if (!e) {
-    $('head').innerHTML = `<h2>${state.history.length ? 'A new thread' : 'Your images'}</h2>`;
-    $('stage').innerHTML = `<div class="empty">${icon('image')}<div>${state.history.length
+    // A new thread whose first image is on its way says so, instead of asking for the press just made.
+    const live_ = live().map(j => j.id), drawing = lastSent && lastSent.thread === view.thread && lastSent.ids.some(id => live_.includes(id));
+    $('head').innerHTML = `<h2>${drawing ? 'A new thread, drawing' : state.history.length ? 'A new thread' : 'Your images'}</h2>`;
+    $('stage').innerHTML = drawing
+      ? `<div class="empty drawing"><div class="bar wait"><i></i></div><div><strong>Drawing “${esc(lastSent.words.slice(0, 120))}${lastSent.words.length > 120 ? '…' : ''}”</strong><br>It appears here when it is done. Its progress is at the bottom of the page.</div></div>`
+      : `<div class="empty">${icon('image')}<div>${state.history.length
       ? 'Write what you want in the box below and press Make image. It starts a new thread.'
       : 'Your images appear here. Write what you want in the box below and press Make image.'}</div></div>`;
     $('detail').innerHTML = ''; $('actions').innerHTML = ''; $('shelf').innerHTML = ''; renderSources(); renderReady(); return;
@@ -917,6 +971,8 @@ async function sent(res, words) {
     (res.jobs || []).forEach(id => followJobs.add(id));
     // Kept so the words can be put back in the box if the request fails while it is being drawn.
     lastSent = {words: words ?? '', ids: res.jobs || [], fresh: view.fresh, thread: view.thread, at: view.selected, followed: false};
+    // Every request keeps its own words, so a failure puts back the words of the request that failed.
+    (res.jobs || []).forEach(id => jobWords.set(id, {words: words ?? '', fresh: view.fresh}));
     view.viewSource = null;       // the request is on its way, so the stage goes back to the image itself
     // Size, steps and seed are for one request. Left set, they would silently shape every later one.
     ['width', 'height', 'steps', 'seed'].forEach(id => { $(id).value = ''; });

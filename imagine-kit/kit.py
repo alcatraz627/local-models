@@ -1235,7 +1235,9 @@ class Queue:
                 job["state"] = "stopped" if err.code == "cancelled" else "failed"
                 job["error"] = err.as_dict()
             except Exception as err:                      # a bug must reach the screen, not vanish in a thread
-                job["state"], job["error"] = "failed", KitError("internal", f"{type(err).__name__}: {err}").as_dict()
+                job["state"], job["error"] = "failed", KitError(
+                    "internal", "Something went wrong inside the kit.",
+                    f"Try again. If it keeps happening, report this detail: {type(err).__name__}: {err}").as_dict()
             job["ended"] = time.time()
             self.work.pop(job["id"], None)
 
