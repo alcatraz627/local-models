@@ -152,7 +152,7 @@ None on 2026-11-23: 52 checks passed, 0 failed. Two long-standing failures were 
 | guard-model-tier block path | The check expected fable seats to be blocked, and the owner allows them by default. | The check now follows the owner's switch. |
 | `logs/gem-history.jsonl` corrupt | `jq >> file` writes a long row in 4 KB pieces, so two parallel `lm gemini` calls cut each other's row. | `jsonl_append` in `bin/_lib.sh` writes a row in one piece; `probe/fixtures/history-append.sh` checks it. The two damaged rows were untangled. |
 
-`see` and `imagine` still append with `jq >> file`. Their rows are short, so they have not been seen to break.
+Since 2026-11-29 every history writer (`see`, `imagine`, `fleet`, `lm opencode`) goes through `jsonl_append`, and the same check fails if a plain `>> history file` comes back.
 
 ## Lessons that still hold
 
