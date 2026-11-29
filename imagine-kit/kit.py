@@ -553,6 +553,18 @@ def plan(req):
         default_w, default_h = 1024, 1024
     tight = machine()["tier"] != "full"
     seed = req.get("seed")
+    # The page checks these too, but any caller can send them, and 999 steps is most of an hour per image.
+    for name, low, high in (("steps", 1, 60), ("width", 256, 2048), ("height", 256, 2048), ("seed", 1, 2**31 - 1)):
+        v = req.get(name)
+        if v in (None, ""):
+            continue
+        try:
+            ok = low <= int(v) <= high
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise KitError("bad_option", f"{name.capitalize()} must be a whole number from {low} to {high}.",
+                           "Change it under Options, or clear it to let the kit choose.")
     # A rework instruction says what to change; a style sentence on the end reads as a second change.
     style = "" if mode == "edit" else (req.get("style") or "")
     return {
@@ -969,7 +981,7 @@ def cloud_call(provider, url, body=None, headers=None, timeout=300):
         except (ValueError, AttributeError):
             said = ""
         if err.code in (401, 403):
-            raise KitError("bad_key", f"{who} did not accept the key.", said or "Check the key, or make a new one.")
+            raise KitError("bad_key", f"{who} did not accept the key.", said or "Make a new key, then paste it under Change key in the model picker.")
         raise KitError("cloud_failed", f"{who} could not make this image.", said or f"It answered with error {err.code}.")
     except (OSError, ValueError):
         raise KitError("unreachable", f"{who} could not be reached.", "Check the internet connection and try again.")

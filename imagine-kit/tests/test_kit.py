@@ -52,6 +52,16 @@ class Planning(unittest.TestCase):
             kit.plan({"prompt": "   "})
         self.assertEqual(err.exception.code, "empty_prompt")
 
+    def test_options_out_of_range_are_refused_with_words(self):
+        # Any caller can send these, not only the page, and 999 steps is most of an hour per image.
+        for bad in ({"steps": 999}, {"steps": 0}, {"width": 100}, {"height": 4096}, {"seed": -5}, {"steps": "lots"}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(kit.KitError) as err:
+                    kit.plan(dict({"prompt": "a cat"}, **bad))
+                self.assertEqual(err.exception.code, "bad_option")
+        p = kit.plan({"prompt": "a cat", "steps": 60, "width": 256, "height": 2048, "seed": 1})
+        self.assertEqual((p["steps"], p["width"], p["height"], p["seed"]), (60, 256, 2048, 1))
+
     def test_a_style_is_added_to_the_prompt_the_model_sees(self):
         p = kit.plan({"prompt": "a cat", "style": "watercolor"})
         self.assertIn("watercolour", p["full_prompt"])

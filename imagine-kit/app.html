@@ -108,8 +108,11 @@
   .threads .new { border: 1.5px dashed var(--line); color: var(--soft); }
   .threads .t { display: none; }
   .threads .new[aria-current=true] { border-color: var(--accent-line); outline: 0; color: var(--text); }
-  /* Rail tooltips open to the side, so they never cover the next thread. */
-  .tip-side [data-tip]::after { top: 50%; left: calc(100% + 10px); transform: translateY(-50%); }
+  /* A thread's name shows beside the rail, in a layer of its own: the rail scrolls, and a tip inside it would be cut off. */
+  .tip-side [data-tip]::after { display: none; }
+  #railTip { position: fixed; z-index: 60; max-width: 17em; padding: .45em .6em; background: var(--text); color: var(--bg);
+             border-radius: 7px; font-size: .87em; line-height: 1.35; pointer-events: none; transform: translateY(-50%); }
+  #railTip[hidden] { display: none; }
 
   header .head { display: flex; align-items: center; gap: .4em; min-width: 0; margin-left: .8em; }
   .head h2 { margin: 0; font-size: 1em; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
@@ -131,6 +134,8 @@
   .frame img { max-width: calc(100cqw - 4px); max-height: calc(100cqh - 4px); display: block; border-radius: 4px;
                box-shadow: 0 10px 34px rgba(0, 0, 0, .3); user-select: none; -webkit-user-drag: none; }
   .frame.marking { cursor: crosshair; touch-action: none; }
+  /* The shade around a marked area stays on the image instead of dimming the whole window. */
+  .frame:has(.mark) { overflow: hidden; border-radius: 4px; }
   .mark { position: absolute; border: 2px solid #fff; outline: 1px solid #000; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45); pointer-events: none; }
   .tag { position: absolute; left: 8px; top: 8px; padding: .2em .55em; border-radius: 6px; background: rgba(0, 0, 0, .72); color: #fff; font-size: .87em; line-height: 1.3; }
   .ready { display: flex; align-items: center; gap: .6em; padding: .35em .4em .35em .45em; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
@@ -180,16 +185,19 @@
   .anchor { position: relative; display: inline-flex; }
   .composer .pop { bottom: calc(100% + 6px); left: 0; }
   /* The foot of the canvas: the thread's images, then a card for each request in progress, then a failure.
-     The band keeps one height, so a render starting or ending never moves or covers the image. */
+     The band keeps one height, so a render starting or ending never moves or covers the image. Only the
+     strip of images scrolls; progress and failures keep their place in view however long the thread is. */
   .foot { display: flex; align-items: center; gap: 8px; padding: 10px 18px 12px; border-top: 1px solid var(--line); background: var(--bg);
-          overflow-x: auto; flex: none; min-height: calc(var(--control) * 1.7 + 22px); }
-  .line { display: flex; gap: 8px; flex: none; }
+          overflow: hidden; flex: none; min-height: calc(var(--control) * 1.7 + 22px); }
+  .foot .shelf { flex: 0 1 auto; min-width: calc(var(--control) * 3); overflow-x: auto; scrollbar-width: thin; }
+  .line { display: flex; gap: 8px; flex: 0 1 auto; min-width: 0; overflow-x: auto; }
   .line:empty, #fail:empty { display: none; }
   .foot .job { width: 17em; height: calc(var(--control) * 1.7); flex: none; padding: .35em .55em; gap: .3em; align-content: center;
                background: var(--panel); border: 1px solid var(--line); }
   .foot .job .state { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
   .foot .job[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
-  #fail { flex: 1 0 18em; }
+  #fail { flex: 0 0 min(30em, 50%); }
+  .foot .line { max-width: 50%; }
   /* A failure is one tile high like everything else in the band, so it never moves the image. Long words scroll inside it. */
   #fail .notice { padding: .35em .6em; display: flex; align-items: center; gap: .8em; height: calc(var(--control) * 1.7); }
   #fail .notice .words { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; }
@@ -248,6 +256,7 @@
   .model-row .name { display: block; font-weight: 600; }
   .model-row .hint { display: block; }
   .model-row[aria-pressed=true] { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+  .models .key-change { width: 100%; justify-content: flex-start; font-size: .9em; color: var(--soft); }
   #settingsPop .grid2 + .grid2 { margin-top: .2em; }
   #improveSay:empty { display: none; }
   /* The main button keeps the right edge even when the row wraps. */
@@ -263,6 +272,10 @@
     .threads { flex-direction: row; overflow-x: auto; }
     .tip-side [data-tip]::after { display: none; }
     main { display: block; }
+    /* Progress and failures take a full row under the strip, so their words have room. */
+    .foot { flex-wrap: wrap; }
+    .foot #fail, .foot .line { flex: 1 1 100%; max-width: none; }
+    #fail .notice { height: auto; }
     .stage { height: 42vh; min-height: 220px; padding: 8px; }
     .topline { flex-direction: column-reverse; padding: 10px 10px 0; }
     .actions { margin-left: 0; flex-wrap: wrap; }
@@ -341,6 +354,7 @@
 
 <div class="shell">
   <nav class="rail tip-side" aria-label="Threads"><div class="threads" id="threads"></div></nav>
+  <div id="railTip" role="tooltip" hidden></div>
   <main>
     <div class="notices"><div id="setup"></div></div>
     <div id="ready" role="status" aria-live="polite"></div>
@@ -350,7 +364,7 @@
     </div>
     <div class="stage" id="stage"></div>
 
-    <form class="composer tip-up" id="changeForm">
+    <form class="composer tip-up" id="changeForm" novalidate>
       <div class="about">
         <div class="mode" id="subject" role="group" aria-label="What your words do" hidden>
           <button type="button" id="modeChange" aria-pressed="true"><svg class="i"><use href="#i-pencil"/></svg><span id="subjectSay"></span></button>
@@ -442,6 +456,9 @@ const view = {
 };
 let ready = null;            // an image that landed and was not shown, offered as "Image N is ready"
 let armedThread = null;      // a thread whose delete has been pressed once and waits for the second press
+let keyFor = null;           // a cloud model whose saved key the reader asked to change
+let keyNote = '';            // a short confirmation after a key is saved or forgotten
+let shelfSeen = null;        // the image the strip last scrolled to, so it scrolls once per new choice, not every redraw
 
 // Leaving a thread drops everything the reader had open on it, so none of it shows up on the next one:
 // a source on the stage, a marked area, a comparison, a measurement, an open menu, a delete waiting for its second press.
@@ -512,9 +529,15 @@ function renderModels() {
       `<button type="button" class="model-row" data-m="${x.id}" aria-pressed="${x.id === m.id}">
         <span class="dot${(x.cloud ? x.ready : x.ready && x.ram_ok && x.engine_ok) ? '' : ' off'}"></span>
         <span><span class="name">${esc(x.name)}</span><span class="hint">${esc(status(x))}${esc(x.blurb)}</span></span></button>`).join('')
-      + `<p class="hint">A change to an image uses the model that made it.</p>`))
-    $('modelList').querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      + `<p class="hint">A change to an image uses the model that made it.</p>`
+      + state.models.filter(x => x.cloud && x.ready).map(x =>
+        `<button type="button" class="key-change" data-key="${x.id}">${icon('pencil')}Change the ${esc(x.who)} key</button>`).join('')))
+  { $('modelList').querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       $('model').value = b.dataset.m; closePops(); $('model').onchange(); $('modelBtn').focus(); });
+    // Changing a saved key picks that model and opens its key box at the top.
+    $('modelList').querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
+      $('model').value = b.dataset.key; keyFor = b.dataset.key; keyNote = ''; closePops(); $('model').onchange(); renderSetup();
+      if ($('keyBox')) $('keyBox').focus(); }); }
 }
 
 function renderSetup() {
@@ -522,7 +545,7 @@ function renderSetup() {
   const downloading = live().some(j => j.kind === 'download');
   let html = '';
   if (elsewhere()) html = '';
-  else if (m.cloud && !m.ready) html = `<div class="notice"><strong>${esc(m.name)} needs a key from ${esc(m.who)}</strong>
+  else if (m.cloud && (!m.ready || keyFor === m.id)) html = `<div class="notice"><strong>${m.ready ? `Change the key for ${esc(m.name)}` : `${esc(m.name)} needs a key from ${esc(m.who)}`}</strong>
       This model runs at ${esc(m.who)}, which charges for each image. A key is how it knows the images are yours.
       <ol style="margin:8px 0 0;padding-left:20px">
         <li>Open <a href="${esc(m.key_page)}" target="_blank" rel="noopener" style="color:inherit">${esc(m.who)}'s key page</a> and sign in.</li>
@@ -530,9 +553,10 @@ function renderSetup() {
         <li>Paste it here. It is kept on this computer only.</li>
       </ol>
       <div class="row"><input type="password" id="keyBox" aria-label="Key from ${esc(m.who)}" placeholder="Paste the key" style="flex:1">
-        <button type="button" class="primary" id="keySave">${icon('check')}Save key</button></div>
+        <button type="button" class="primary" id="keySave">${icon('check')}Save key</button>
+        ${m.ready ? `<button type="button" id="keyForget">Forget the saved key</button><button type="button" id="keyCancel">Cancel</button>` : ''}</div>
       <p class="hint" id="keySay" role="status"></p></div>`;
-  else if (m.cloud) html = '';
+  else if (m.cloud) html = keyNote ? `<div class="notice">${esc(keyNote)}</div>` : '';
   else if (!m.engine_ok) {
     // This computer cannot run the chosen model. Say why, and what does work here.
     const others = state.models.filter(x => x.cloud).map(x => x.name).join(' or ');
@@ -542,10 +566,15 @@ function renderSetup() {
   else if (!m.ready && !downloading) html = `<div class="notice"><strong>${esc(m.name)} is not downloaded yet</strong>${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb ? `, and ${m.have_gb} GB is already here` : ''}.
       <div class="row"><button type="button" class="primary" id="dl">${icon('down')}Download ${m.disk_gb} GB</button></div></div>`;
   if (put(box, html)) {
+    // A saved or forgotten key is confirmed in one line that clears itself.
+    const done = say => { keyFor = null; keyNote = say; setTimeout(() => { if (keyNote === say) { keyNote = ''; renderSetup(); } }, 8000); refresh(true); };
     if ($('keySave')) $('keySave').onclick = async () => {
       const res = await api('/api/key', {provider: m.cloud, key: $('keyBox').value});
-      if (res.ok) refresh(true); else $('keySay').textContent = res.message + ' ' + (res.fix || '');
+      if (res.ok) done(`The ${m.who} key is saved, on this computer only.`); else $('keySay').textContent = res.message + ' ' + (res.fix || '');
     };
+    if ($('keyBox')) $('keyBox').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('keySave').click(); } };
+    if ($('keyForget')) $('keyForget').onclick = async () => { await api('/api/key', {provider: m.cloud, key: ''}); done(`The ${m.who} key is forgotten.`); };
+    if ($('keyCancel')) $('keyCancel').onclick = () => { keyFor = null; renderSetup(); };
     if ($('dl')) $('dl').onclick = async () => { showError(await api('/api/download', {model: m.id})); refresh(); };
   }
   renderWhereSay();
@@ -603,6 +632,32 @@ function renderThreads() {
     renderThreads(); renderResult(); });
   refocus(held);
 }
+
+// The strip scrolls sideways to the image on screen when it is out of sight. Only sideways, so a
+// narrow page that scrolls as one piece never jumps under the reader. It also runs when the strip
+// changes width, such as when a failure notice or a progress card takes room beside it.
+function keepCurrentInStrip() {
+  const strip = $('shelf'), cur = strip.querySelector('[aria-current=true]');
+  if (!cur) return;
+  const left = cur.offsetLeft - strip.offsetLeft;
+  if (left < strip.scrollLeft || left + cur.offsetWidth > strip.scrollLeft + strip.clientWidth)
+    strip.scrollLeft = left - (strip.clientWidth - cur.offsetWidth) / 2;
+}
+new ResizeObserver(keepCurrentInStrip).observe($('shelf'));
+
+// A thread's name beside the rail, on hover or keyboard focus. Only on a wide screen: a narrow one
+// shows the names in the row itself.
+const wideRail = matchMedia('(min-width: 861px)');
+function railTip(ev) {
+  const b = ev.target.closest && ev.target.closest('#threads [data-tip]'), tip = $('railTip');
+  if (!b || !wideRail.matches || (ev.type === 'focusin' && !b.matches(':focus-visible'))) { tip.hidden = true; return; }
+  const r = b.getBoundingClientRect();
+  tip.textContent = b.dataset.tip; tip.style.left = (r.right + 10) + 'px'; tip.style.top = (r.top + r.height / 2) + 'px'; tip.hidden = false;
+}
+$('threads').addEventListener('pointerover', railTip);
+$('threads').addEventListener('focusin', railTip);
+['pointerleave', 'focusout', 'click'].forEach(t => $('threads').addEventListener(t, () => { $('railTip').hidden = true; }));
+document.querySelector('.rail').addEventListener('scroll', () => { $('railTip').hidden = true; });
 
 // The writing box: what it is about, the sources in it, and the name of its button.
 function renderSources() {
@@ -821,6 +876,7 @@ function renderResult() {
   });
   $('shelf').innerHTML = rows.map(h => `<button type="button" data-id="${h.id}" aria-current="${h.id === e.id}" aria-label="Image ${h.id}: ${esc(h.prompt)}" style="aspect-ratio: ${h.width || 1} / ${h.height || 1}">
       <img src="${h.url}" alt="" loading="lazy"><span class="n">${h.id}</span>${h.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`).join('');
+  if (shelfSeen !== e.id) { shelfSeen = e.id; keepCurrentInStrip(); }
   $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => {
     view.selected = +b.dataset.id; armedDelete = null; armedThread = null; view.viewSource = null; view.mark = null; view.marking = false; view.comparing = false; checkSay = ''; view.sameStart = false; view.fresh = false; moreOpen = false; renderResult(); });
   renderSources();
@@ -882,6 +938,9 @@ async function change(e, words) {
 
 // Try again repeats a request without reading the box, so it leaves the box alone.
 async function follow(kind, id, words, count) {
+  // Try again draws with the image's own model, so it obeys the same "cannot draw" rule as the main button.
+  const made = state.history.find(h => h.id === id), m = made && state.models.find(x => x.id === made.model), why = m && blocked(m);
+  if (why) return showError({ok: false, message: `${m.name} cannot draw yet`, fix: why[0].toUpperCase() + why.slice(1)});
   sent(await api('/api/generate', {follow: kind, id, change: words || '', count: count || 1, server: $('where').value}), kind === 'refine' ? words : undefined);
 }
 
@@ -901,11 +960,21 @@ async function make() {
   sent(res, words);
 }
 
-// The one button sends whatever the line above the box says the words are about.
+// What each option under Options accepts, in words, for when one is out of range.
+const OPTION_RULE = {width: ['Width', '256 to 2048, in steps of 16'], height: ['Height', '256 to 2048, in steps of 16'],
+                     steps: ['Steps', '1 to 60'], seed: ['Seed', '1 or more']};
+
+// The one button, and Cmd+Enter, send whatever the line above the box says the words are about.
 function submit() {
   const sub = subject(), m = drawer(), why = blocked(m);
   // Nothing is sent to a model that cannot draw; the page says what it needs instead.
   if (why) return showError({ok: false, message: `${m.name} cannot draw yet`, fix: why[0].toUpperCase() + why.slice(1)});
+  // An option out of range opens Options at that field and says what it accepts, even with the panel closed.
+  const bad = !sub && Object.keys(OPTION_RULE).find(id => $(id).value !== '' && !$(id).checkValidity());
+  if (bad) {
+    closePops(); $('settingsPop').hidden = false; $('settings').setAttribute('aria-expanded', 'true'); $(bad).focus();
+    return showError({ok: false, message: `${OPTION_RULE[bad][0]} is out of range`, fix: `Use ${OPTION_RULE[bad][1]}, or clear it.`});
+  }
   if (!sub) return make();
   if (view.sameStart) return follow('refine', sub.id, $('prompt').value);
   return change(sub, $('prompt').value);
