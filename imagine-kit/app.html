@@ -253,6 +253,12 @@
   .notice strong { display: block; margin-bottom: 2px; }
   .notice code { font: .9em ui-monospace, Menlo, monospace; }
   .notice .row { margin-top: .6em; }
+  .setup-head { display: flex; align-items: flex-start; gap: .5em; }
+  .setup-head strong { flex: 1; min-width: 0; }
+  .setup-x { flex: none; margin: -.3em -.4em 0 0; min-height: 1.8em; width: 1.8em; background: transparent; border-color: transparent; }
+  .setup-notice.flash { animation: setup-flash .9s ease-out; }
+  @keyframes setup-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent-line); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .setup-notice.flash { animation: none; outline: 2px solid var(--accent-line); } }
   .about { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; min-height: 1.6em; }
   .thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
   .thumbs:empty { display: none; }
@@ -481,7 +487,7 @@ const $ = id => document.getElementById(id);
 const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state = null, sources = [], use = 'edit', armedDelete = null, armedStop = null, seenJobs = '', followJobs = new Set();
-let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null, sentRequests = [], readyKept = false, setupDl = null, dlStopped = '', undoOffers = [], undoSeq = 0, readyMore = 0;
+let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null, sentRequests = [], readyKept = false, setupDl = null, dlStopped = '', undoOffers = [], undoSeq = 0, readyMore = 0, setupAsked = null;
 let awaited = null;          // a new thread whose first image has been asked for and has not landed yet
 let dragging = false;        // true while an area is being dragged on the image
 
@@ -517,6 +523,7 @@ function letGo() {
   // Words written for a new image stay a new image when the reader moves elsewhere; they never become a change
   // to whatever image opens next.
   const keepFresh = view.fresh && !!$('prompt').value.trim();
+  setupAsked = null;
   Object.assign(view, {viewSource: null, mark: null, marking: false, comparing: false, sameStart: false, fresh: keepFresh, renaming: false});
   checkSay = ''; armedDelete = null; armedThread = null; moreOpen = false;
 }
@@ -629,18 +636,47 @@ function renderModels() {
       if ($('keyBox')) $('keyBox').focus(); }); }
 }
 
+// Every setup problem (a missing key, a model this computer cannot run or has not downloaded, a download under
+// way) is said by the same notice: a title, a dismiss button, why, and what to do. A dismissed notice stays
+// closed for this browser session; pressing the main button for that model opens it again.
+function setupNotice({id, tone = '', title, body, actions = ''}) {
+  return `<div class="notice setup-notice ${tone}" data-issue="${esc(id)}"><div class="setup-head"><strong>${title}</strong>
+      <button type="button" class="icon-only setup-x" aria-label="Dismiss" data-tip="Dismiss for now">${icon('x')}</button></div>
+    <div class="setup-body">${body}</div>${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
+}
+function dismissedIssues() { try { return JSON.parse(sessionStorage.getItem('imagine-kit-dismissed') || '[]'); } catch { return []; } }
+function setDismissed(id, on) {
+  const all = dismissedIssues().filter(x => x !== id);
+  if (on) all.push(id);
+  try { sessionStorage.setItem('imagine-kit-dismissed', JSON.stringify(all)); } catch {}
+}
+// The reader pressed the main button for a model that cannot draw: its notice opens, whatever was dismissed.
+// Returns false when there is no notice for the problem, so the caller says it another way.
+function askSetup(m) {
+  setupAsked = m.id;
+  dismissedIssues().filter(x => x.startsWith(m.id + ':')).forEach(x => setDismissed(x, false));
+  renderSetup();
+  const n = $('setup').querySelector('.setup-notice');
+  if (!n) { setupAsked = null; return false; }
+  n.scrollIntoView({block: 'nearest'});
+  n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
+  return true;
+}
+
 function renderSetup() {
-  // About the model that will draw what the box sends; a key being changed is about the model picked for it.
+  // A notice is about the model the reader picked, or one they just tried to use (the model of an open image,
+  // when changing it); never about a model they have not chosen.
   const m = keyFor ? currentModel() : drawer(), box = $('setup');
-  let html = '';
-  if (elsewhere()) html = '';
-  else if (m.cloud && (!m.ready || keyFor === m.id)) html = `<div class="notice"><strong>${m.ready ? `Change the key for ${esc(m.name)}` : `${esc(m.name)} needs a key from ${esc(m.who)}`}</strong>
-      ${esc(m.who)} charges for each image, and the key is how it knows they are yours. Open <a href="${esc(m.key_page)}" target="_blank" rel="noopener" style="color:inherit">${esc(m.who)}'s key page</a>, sign in, create a key and paste it here. It is kept on this computer only.
-      <div class="row"><input type="password" id="keyBox" aria-label="Key from ${esc(m.who)}" placeholder="Paste the key" style="flex:1">
+  const chosen = !!keyFor || m.id === currentModel().id || setupAsked === m.id;
+  let issue = null;
+  if (elsewhere() || !chosen) issue = null;
+  else if (m.cloud && (!m.ready || keyFor === m.id)) issue = {
+    id: `${m.id}:key`, title: m.ready ? `Change the key for ${esc(m.name)}` : `${esc(m.name)} needs a key from ${esc(m.who)}`,
+    body: `${esc(m.who)} charges for each image, and the key is how it knows they are yours. Open <a href="${esc(m.key_page)}" target="_blank" rel="noopener" style="color:inherit">${esc(m.who)}'s key page</a>, sign in, create a key and paste it here. It is kept on this computer only.<p class="hint" id="keySay" role="status"></p>`,
+    actions: `<input type="password" id="keyBox" aria-label="Key from ${esc(m.who)}" placeholder="Paste the key" style="flex:1">
         <button type="button" class="primary" id="keySave">${icon('check')}Save key</button>
-        ${m.ready ? `<button type="button" id="keyForget">Forget the saved key</button><button type="button" id="keyCancel">Cancel</button>` : ''}</div>
-      <p class="hint" id="keySay" role="status"></p></div>`;
-  else if (m.cloud) html = keyNote ? `<div class="notice">${esc(keyNote)}</div>` : '';
+        ${m.ready ? `<button type="button" id="keyForget">Forget the saved key</button><button type="button" id="keyCancel">Cancel</button>` : ''}`};
+  else if (m.cloud) issue = null;
   else if (!m.engine_ok) {
     // This computer cannot run the chosen model. Say why, and what does work here.
     const others = state.models.filter(x => x.cloud).map(x => x.name).join(' or '), sub = subject();
@@ -648,9 +684,11 @@ function renderSetup() {
     const instead = sub
       ? `Image ${sub.id} was made with ${m.name}, so it cannot be changed here. Use it as a source (More, then Use as source) and pick ${others}, or press New image${state.servers.length ? ', or choose another machine under Runs on' : ''}.`
       : `You can still make images here: pick ${others} in the model picker beside the main button${state.servers.length ? ', or choose another machine under Runs on' : ''}.`;
-    html = `<div class="notice bad"><strong>${esc(m.name)} cannot run on this computer</strong>${esc(m.engine_fix)}
-      <div style="margin-top:6px">${esc(instead)}</div></div>`;
-  } else if (!m.ram_ok) html = `<div class="notice bad"><strong>${esc(m.name)} is too large for this computer</strong>It needs ${m.min_ram_gb} GB of memory and this computer has ${state.ram_gb} GB. Pick another model in the model picker beside the main button.</div>`;
+    // The server's text ends with advice for the terminal; the page gives its own advice for the page instead.
+    const why = (m.engine_fix || '').split(' Use another machine')[0];
+    issue = {id: `${m.id}:engine`, tone: 'bad', title: `${esc(m.name)} cannot run on this computer`, body: `${esc(why)} ${esc(instead)}`};
+  } else if (!m.ram_ok) issue = {id: `${m.id}:ram`, tone: 'bad', title: `${esc(m.name)} is too large for this computer`,
+    body: `It needs ${m.min_ram_gb} GB of memory and this computer has ${state.ram_gb} GB. Pick another model in the model picker beside the main button.`};
   else if (!m.ready) {
     // The notice stays while its download runs, so the reader keeps the why next to the progress and Stop.
     const dl = live().find(j => j.kind === 'download' && j.label === m.name);
@@ -660,13 +698,17 @@ function renderSetup() {
       : `<div class="dl-progress"><span class="hint">${dl.state === 'queued' ? 'Waiting its turn' : dl.total ? `${dl.step} of ${dl.total} GB · ${dl.elapsed} s` : 'Starting the download'}</span>
          <div class="bar"><i style="width:${dl.total ? Math.round(100 * dl.step / dl.total) : 0}%"></i></div></div>
          <button type="button" id="dlStop" class="${armedStop === dl.id ? 'armed' : ''}">${icon('stop')}${armedStop === dl.id ? 'Confirm stop' : 'Stop the download'}</button>`;
-    html =`<div class="notice"><strong>${esc(m.name)} ${dl ? 'is downloading' : dlStopped === m.id ? 'download stopped' : 'is not downloaded yet'}</strong>${dlStopped === m.id ? 'What came down is kept, so Download picks up where it stopped. ' : ''}${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb && !dl ? `, and ${m.have_gb} GB is already here` : ''}.${dl ? ' When it is done, press the main button again.' : ''}
-      <div class="row">${act}</div></div>`;
+    issue = {id: `${m.id}:download`, title: `${esc(m.name)} ${dl ? 'is downloading' : dlStopped === m.id ? 'download stopped' : 'is not downloaded yet'}`,
+      body: `${dlStopped === m.id ? 'What came down is kept, so Download picks up where it stopped. ' : ''}${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb && !dl ? `, and ${m.have_gb} GB is already here` : ''}.${dl ? ' When it is done, press the main button again.' : ''}`,
+      actions: act};
     setupDl = dl ? dl.id : null;
   }
-  // A key confirmation shows whatever model is drawing, since a key is saved from any state.
+  let html = issue && !dismissedIssues().includes(issue.id) ? setupNotice(issue) : '';
+  // A key confirmation is one line that clears itself, so it needs no dismiss button.
   if (!html && keyNote) html = `<div class="notice">${esc(keyNote)}</div>`;
   if (put(box, html)) {
+    const x = box.querySelector('.setup-x');
+    if (x) x.onclick = () => { setDismissed(box.querySelector('.setup-notice').dataset.issue, true); setupAsked = null; keyFor = null; renderSetup(); };
     // A saved or forgotten key is confirmed in one line that clears itself.
     const done = say => { keyFor = null; keyNote = say; setTimeout(() => { if (keyNote === say) { keyNote = ''; renderSetup(); } }, 8000); refresh(true); };
     if ($('keySave')) $('keySave').onclick = async () => {
@@ -1139,7 +1181,7 @@ async function change(e, words) {
 async function follow(kind, id, words, count) {
   // Try again draws with the image's own model, so it obeys the same "cannot draw" rule as the main button.
   const made = state.history.find(h => h.id === id), m = made && state.models.find(x => x.id === made.model), why = m && blocked(m);
-  if (why) return showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
+  if (why) return askSetup(m) ? {ok: false} : showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
   sent(await api('/api/generate', {follow: kind, id, change: words || '', count: count || 1, server: $('where').value}), kind === 'refine' ? words : undefined);
 }
 
@@ -1167,7 +1209,7 @@ const OPTION_RULE = {width: ['Width', '256 to 2048, in steps of 16'], height: ['
 function submit() {
   const sub = subject(), m = drawer(), why = blocked(m);
   // Nothing is sent to a model that cannot draw; the page says what it needs instead.
-  if (why) return showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
+  if (why) return askSetup(m) ? {ok: false} : showError({ok: false, message: cannotSay(m), fix: why[0].toUpperCase() + why.slice(1)});
   // An option out of range opens Options at that field and says what it accepts, even with the panel closed.
   const bad = !sub && Object.keys(OPTION_RULE).find(id => $(id).value !== '' && !$(id).checkValidity());
   if (bad) {
