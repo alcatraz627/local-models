@@ -116,8 +116,9 @@
   .threads .new[aria-current=true] { border-color: var(--accent-line); outline: 0; color: var(--text); }
   /* A thread's name shows beside the rail, in a layer of its own: the rail scrolls, and a tip inside it would be cut off. */
   .tip-side [data-tip]::after { display: none; }
-  #railTip { position: fixed; z-index: 60; max-width: 17em; padding: .45em .6em; background: var(--text); color: var(--bg);
-             border-radius: 7px; font-size: .87em; line-height: 1.35; pointer-events: none; transform: translateY(-50%);
+  /* The vertical spacing is a border, not padding: a clamped box clips at its padding edge, so padding would show a sliver of the fourth line. */
+  #railTip { position: fixed; z-index: 60; max-width: 17em; padding: 0 .6em; border: .45em solid var(--text); border-left: 0; border-right: 0;
+             background: var(--text); color: var(--bg); border-radius: 7px; font-size: .87em; line-height: 1.35; pointer-events: none; transform: translateY(-50%);
              display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   #railTip[hidden] { display: none; }
 
@@ -206,7 +207,9 @@
                  padding: 8px; margin: -8px 0 -8px -8px; }   /* room inside the scroller for the focus ring */
   .line { display: flex; gap: 8px; flex: 0 1 auto; min-width: 0; overflow-x: auto; }
   .line:empty, #fail:empty { display: none; }
-  .foot .job { width: 17em; height: calc(var(--control) * 1.7); flex: none; padding: .35em .55em; gap: .3em; align-content: center;
+  /* Requests in progress matter more than old images, so the image strip gives up its room first. */
+  .foot .shelf { flex-shrink: 100; }
+  .foot .job { width: 17em; min-width: 12em; height: calc(var(--control) * 1.7); flex: 0 1 auto; padding: .35em .55em; gap: .3em; align-content: center;
                background: var(--panel); border: 1px solid var(--line); }
   .foot .job { gap: .15em; grid-template-columns: minmax(0, 1fr); }
   .foot .job .row { min-width: 0; }
