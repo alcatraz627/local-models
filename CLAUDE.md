@@ -29,6 +29,10 @@ the rules for adding one. A new doc needs a row there or `scripts/verify.sh` fai
    - **180 GB** name what you delete before adding anything new.
    - **195 GB** prune existing models before any new work; treat pruning as the task.
    - **200 GB** hard stop. No new pulls until something is deleted.
+   - **Eval and trial exception, up to 250 GB** (owner, 2026-11-30). Models pulled to test or
+     compare candidates may take the total past 200 GB, up to 250 GB, while the trial runs. The
+     trial is not finished until its decision is recorded and the losers are deleted, so the total
+     ends back inside the ladder above. Name the deletion plan when the pull starts, not after.
 
    The way you stay under it is the pull-probe-prune loop: pull a candidate, probe it,
    delete the loser, never accumulate. Measure the current footprint with

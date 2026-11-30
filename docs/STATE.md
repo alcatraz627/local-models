@@ -64,7 +64,7 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 
 ## Disk
 
-137 GB of models on disk. The target is under 150 GB and the hard stop is 200 GB. The rule is in `CLAUDE.md`.
+130 GB of models on disk (2026-11-30, after deleting the unused 54 GB Qwen-Image-2512). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
 
 ## Open work
 
