@@ -54,4 +54,5 @@ A reply is scored from its last `ANSWER:` line. Without one, the whole reply is 
 | `report.py` | builds `REPORT.md` and `report.json` |
 | `selftest.py`, `canned.json` | model-free checks and the hand-written replies they use |
 | `cases.json`, `CATALOG.md` | the catalog, copied from the design folder |
+| `labels.json`, `photo/` | the photo-like tier: real generated renders, labelled by a named person, kept apart from the generated cases. Rows marked `gates_d7` wait for the owner's label; the agents' by-eye counts sit in `agent_note` and are never truth |
 | `BUILD-NOTES.md` | how it was verified, and where it differs from the catalog |
