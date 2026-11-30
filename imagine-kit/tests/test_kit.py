@@ -537,6 +537,24 @@ class WebCalls(unittest.TestCase):
         self.assertNotIn(first, left)
         self.assertNotIn(second, left)
 
+    def test_restore_takes_only_a_list_of_numbers(self):
+        for bad in ({}, {"ids": "12"}, {"ids": 5}, {"ids": ["abc"]}, {"ids": []}):
+            status, got = self.call("/api/restore", bad)
+            self.assertEqual((status, got["code"]), (400, "bad_request"), bad)
+
+    def test_restore_is_all_or_none(self):
+        self.call("/api/generate", {"prompt": "pair one"})
+        one = self.wait_done()["entry"]
+        self.call("/api/generate", {"prompt": "pair two"})
+        two = self.wait_done()["entry"]
+        self.call("/api/delete", {"id": one})
+        status, got = self.call("/api/restore", {"ids": [one, two]})        # two was never deleted
+        self.assertEqual((status, got["code"]), (400, "not_deleted"))
+        self.assertNotIn(one, [r["id"] for r in self.call("/api/state")[1]["history"]])
+        row = next(r for r in kit.read_history(include_deleted=True) if r["id"] == one)
+        self.assertTrue((kit.TRASH / pathlib.Path(row["output"]).name).is_file())
+        self.assertTrue((kit.TRASH / kit.details_path(row["output"]).name).is_file())
+
     def test_a_deleted_thread_comes_back_whole_on_undo(self):
         self.call("/api/generate", {"prompt": "undo me"})
         first = self.wait_done()["entry"]

@@ -131,13 +131,20 @@
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--table); position: relative; }
   /* A setup notice floats over the top of the stage, under the title row: its arrival or change never moves
      the image, and the title and its buttons stay in reach. The holder takes no height of its own. */
+  /* "Image N is ready" and Undo share the lane, stacked under any notice, so a toast never covers its buttons. */
   .notices { position: relative; height: 0; z-index: 15; }
-  .notices #setup { position: absolute; top: 8px; left: 18px; right: 18px; }
+  .notices .lane { position: absolute; top: 8px; left: 18px; right: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .notices #setup { align-self: stretch; }
   .notices #setup .notice { box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
-  .notices:has(> #setup:empty) { display: none; }
-  /* "Image N is ready" floats over the canvas, so its arrival never moves the image under a drag or a click. */
-  #ready { position: absolute; top: 64px; right: 18px; z-index: 20; width: min(26em, calc(100% - 36px)); }
+  .notices:has(#setup:empty):has(#ready:empty) { display: none; }
+  #ready { width: min(26em, 100%); }
   #ready .ready { box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+  /* On a short window a floating notice would hide most of the image, so it takes its own room above it. */
+  @media (max-height: 760px) and (min-width: 861px) {
+    .notices:has(#setup:not(:empty)) { height: auto; }
+    .notices:has(#setup:not(:empty)) .lane { position: static; padding: 8px 18px 0; }
+    .notices:has(#setup:not(:empty)) #ready { position: absolute; right: 18px; top: calc(100% + 8px); }
+  }
   #ready .ready + .ready { margin-top: 8px; }
   #setup:empty, #ready:empty { display: none; }
   .topline { display: flex; align-items: flex-start; gap: 12px; padding: 12px 18px 0; }
@@ -305,7 +312,8 @@
     main { display: flex; flex-direction: column; }
     .notices { order: 1; height: auto; } .stage { order: 2; } .topline { order: 3; } .composer { order: 4; } .foot { order: 5; }
     /* The page scrolls here, so a setup notice sits above the image instead of over it. */
-    .notices #setup { position: static; margin: 8px 10px 0; }
+    .notices .lane { position: static; display: block; }
+    .notices #setup { margin: 8px 10px 0; }
     /* Progress and failures take a full row under the strip, so their words have room. */
     .foot { flex-wrap: wrap; }
     .foot #fail, .foot .line { flex: 1 1 100%; max-width: none; }
@@ -314,8 +322,8 @@
     .topline { flex-direction: column; padding: 4px 10px 8px; }
     .actions { margin-left: 0; flex-wrap: wrap; }
     .actions > [data-tip]::after { right: auto; left: 0; }
-    /* On a phone the page scrolls, so the offer sits at the foot of the screen where the reader is typing. */
-    #ready { position: fixed; top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; }
+    /* On a phone the page scrolls, so offers stay on screen at its top, clear of the box and the send button. */
+    #ready { position: fixed; top: 10px; left: 10px; right: 10px; width: auto; z-index: 40; }
     /* No hover on touch, so each thread shows its name beside its picture. */
     .threads button[data-t] { width: auto; height: auto; padding: 4px 10px 4px 4px; gap: .5em; }
     /* The scrolling rail would clip an outside ring to two brackets, so the chosen thread gets a full ring inside its edge. */
@@ -393,12 +401,11 @@
   <nav class="rail tip-side" aria-label="Threads"><div class="threads" id="threads"></div></nav>
   <div id="railTip" role="tooltip" hidden></div>
   <main>
-    <div id="ready" role="status" aria-live="polite"></div>
     <div class="topline">
       <div class="side" id="detail"></div>
       <div class="actions" id="actions"></div>
     </div>
-    <div class="notices"><div id="setup"></div></div>
+    <div class="notices"><div class="lane"><div id="setup"></div><div id="ready" role="status" aria-live="polite"></div></div></div>
     <div class="stage" id="stage"></div>
 
     <form class="composer tip-up" id="changeForm" novalidate>
@@ -474,7 +481,7 @@ const $ = id => document.getElementById(id);
 const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state = null, sources = [], use = 'edit', armedDelete = null, armedStop = null, seenJobs = '', followJobs = new Set();
-let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null, sentRequests = [], readyKept = false, setupDl = null, dlStopped = '', undoOffer = null;
+let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null, sentRequests = [], readyKept = false, setupDl = null, dlStopped = '', undoOffers = [], undoSeq = 0, readyMore = 0;
 let awaited = null;          // a new thread whose first image has been asked for and has not landed yet
 let dragging = false;        // true while an area is being dragged on the image
 
@@ -545,26 +552,36 @@ function rememberPlace() {
   const at = view.selected != null ? `#image=${view.selected}` : view.thread ? `#thread=${encodeURIComponent(view.thread)}` : '#new';
   if (location.hash !== at) try { history.replaceState(null, '', location.pathname + location.search + at); } catch {}
 }
+// Says whether the address named a place that exists.
 function restorePlace() {
   const at = new URLSearchParams(location.hash.slice(1));
   const img = state.history.find(h => h.id === +at.get('image'));
-  if (img) { view.thread = img.thread; view.selected = img.id; }
-  else if (at.get('thread') && state.history.some(h => h.thread === at.get('thread'))) { view.thread = at.get('thread'); view.selected = null; }
-  else if (at.has('new')) { view.thread = null; view.selected = null; }
+  if (img) { view.thread = img.thread; view.selected = img.id; return true; }
+  if (at.get('thread') && state.history.some(h => h.thread === at.get('thread'))) { view.thread = at.get('thread'); view.selected = null; return true; }
+  if (at.has('new')) { view.thread = null; view.selected = null; return true; }
+  return false;
 }
+// An address typed or pasted into an open tab is followed too.
+window.addEventListener('hashchange', () => {
+  if (!state) return;
+  const before = `${view.thread}|${view.selected}`;
+  if (restorePlace() && `${view.thread}|${view.selected}` !== before) { letGo(); renderThreads(); renderResult(); }
+});
 
 function saveDraft() {
   // The draft keeps what its words were about, so a reload never turns words for a new image into a change.
   let about = null; try { const sub = state && subject(); about = sub ? sub.id : null; } catch {}
   try { localStorage.setItem('imagine-kit-draft', JSON.stringify({prompt: $('prompt').value, style: $('style').value, sources, use, about, mark: about != null ? view.mark : null})); } catch {}
 }
-function loadDraft() {
+function loadDraft(placed) {
   try {
     const d = JSON.parse(localStorage.getItem('imagine-kit-draft') || '{}');
     if (d.prompt) {
       $('prompt').value = d.prompt;
-      // Words about an image reopen that image; any other words come back as a new image.
-      const was = d.about != null && state.history.find(h => h.id === d.about);
+      // Words about an image reopen that image; any other words come back as a new image. When the address names
+      // a place, the address wins, and words about some other image come back as a new image rather than a change.
+      const named = d.about != null && state.history.find(h => h.id === d.about);
+      const was = named && (!placed || named.id === view.selected) ? named : null;
       // A marked area comes back with its words, so they stay a change to that area, not the whole image.
       if (was) { view.thread = was.thread; view.selected = was.id; if (Array.isArray(d.mark) && d.mark.length === 4) view.mark = d.mark; }
       else view.fresh = true;
@@ -643,7 +660,7 @@ function renderSetup() {
       : `<div class="dl-progress"><span class="hint">${dl.state === 'queued' ? 'Waiting its turn' : dl.total ? `${dl.step} of ${dl.total} GB · ${dl.elapsed} s` : 'Starting the download'}</span>
          <div class="bar"><i style="width:${dl.total ? Math.round(100 * dl.step / dl.total) : 0}%"></i></div></div>
          <button type="button" id="dlStop" class="${armedStop === dl.id ? 'armed' : ''}">${icon('stop')}${armedStop === dl.id ? 'Confirm stop' : 'Stop the download'}</button>`;
-    html =`<div class="notice"><strong>${esc(m.name)} ${dl ? 'is downloading' : dlStopped === m.id ? 'download stopped' : 'is not downloaded yet'}</strong>${dlStopped === m.id ? 'What came down is kept, so Download picks up where it stopped. ' : ''}${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb && !dl ? `, and ${m.have_gb} GB is already here` : ''}.${dl ? ' You can keep working; it draws once the download is done.' : ''}
+    html =`<div class="notice"><strong>${esc(m.name)} ${dl ? 'is downloading' : dlStopped === m.id ? 'download stopped' : 'is not downloaded yet'}</strong>${dlStopped === m.id ? 'What came down is kept, so Download picks up where it stopped. ' : ''}${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb && !dl ? `, and ${m.have_gb} GB is already here` : ''}.${dl ? ' When it is done, press the main button again.' : ''}
       <div class="row">${act}</div></div>`;
     setupDl = dl ? dl.id : null;
   }
@@ -661,7 +678,7 @@ function renderSetup() {
     if ($('keyCancel')) $('keyCancel').onclick = () => { keyFor = null; renderSetup(); };
     // Starting a download answers an earlier "cannot draw yet" failure, so that stale message goes.
     if ($('dl')) $('dl').onclick = async () => { dlStopped = ''; const res = showError(await api('/api/download', {model: m.id})); if (res.ok) { put($('fail'), ''); failCount = 0; } refresh(); };
-    if ($('dlStop')) $('dlStop').onclick = () => { if (armedStop === setupDl) dlStopped = m.id; stopJob(setupDl); };
+    if ($('dlStop')) $('dlStop').onclick = () => stopJob(setupDl);
   }
   renderWhereSay();
 }
@@ -845,7 +862,11 @@ function renderSources() {
 
 function stopJob(id) {
   if (armedStop !== id) { armedStop = id; renderProgress(); renderSetup(); return; }
-  armedStop = null; api('/api/stop', {job: id}).then(() => refresh());
+  armedStop = null;
+  // A stopped download is said in its notice, whichever Stop button stopped it.
+  const job = state.jobs.find(j => j.id === id), m = job && job.kind === 'download' && state.models.find(x => x.name === job.label);
+  if (m) dlStopped = m.id;
+  api('/api/stop', {job: id}).then(() => refresh());
 }
 
 // One card per waiting or running request. A card is updated in place, so its Stop button keeps focus.
@@ -875,7 +896,7 @@ function renderProgress() {
     bar.className = 'bar' + (j.state === 'running' && !known ? ' wait' : '');
     bar.firstChild.style.width = (known ? Math.round(100 * j.step / j.total) : 0) + '%';
     const what = j.state === 'queued' ? 'Waiting its turn'
-      : j.kind === 'download' ? `${j.step} of ${j.total} GB`
+      : j.kind === 'download' ? (j.total ? `${j.step} of ${j.total} GB` : 'Starting the download')
       : known ? `Step ${j.step} of ${j.total}` : j.where ? `On ${j.where}` : 'Loading the model';
     el.querySelector('.state').textContent = what + (j.state === 'running' ? ` · ${j.elapsed} s` : '');
   });
@@ -1188,14 +1209,17 @@ async function refresh(force) {
     const old = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
     if (old) showError.seen = old.id;
     $('style').innerHTML = '<option value="">None</option>' + state.styles.map(s => `<option>${s}</option>`).join('');
-    restorePlace();
-    loadDraft();
+    loadDraft(restorePlace());
+    // Renders still drawing when the page opened were asked for, often from this same page before a reload,
+    // so their results are offered when they land.
+    state.jobs.filter(j => j.kind !== 'download' && (j.state === 'queued' || j.state === 'running'))
+      .forEach(j => { followJobs.add(j.id); sentRequests.push({ids: [j.id], followed: false}); });
   }
   renderWhere(first); renderModels(); renderSetup();
   const key = state.history.map(h => `${h.id}${h.star ? '*' : ''}`).join(',') + '|' + JSON.stringify(state.thread_names);
   const done = state.jobs.filter(j => j.state === 'done' && j.entry && followJobs.has(j.id));
   done.forEach(land);
-  if (ready && !state.history.some(h => h.id === ready.id)) ready = null;
+  if (ready && !state.history.some(h => h.id === ready.id)) { ready = null; readyMore = 0; }
   if (first || force || done.length || key !== seenJobs) {
     seenJobs = key;
     renderThreads(); renderResult();
@@ -1215,21 +1239,31 @@ function land(job) {
   // is still something the reader asked to see. Its first image is shown or offered; extra tries are not.
   const req = sentRequests.find(r => r.ids.includes(job.id));
   const mine = !!req && !req.followed;
-  if (req && req !== lastSent && mine) { req.followed = true; ready = made; readyKept = true; return; }
-  // Anything the reader has open or is reading about this image counts: a menu, a comparison, a measurement.
-  const inHand = $('prompt').value.trim() || view.mark || view.marking || dragging || view.sameStart || view.viewSource || view.renaming
-    || view.comparing || moreOpen || checkSay;
+  if (req && req !== lastSent && mine) { req.followed = true; offerReady(made, true); return; }
   const still = lastSent && view.thread === lastSent.thread && view.selected === lastSent.at;
-  if (mine && !inHand && still && (view.thread === made.thread || view.thread === null)) {
+  if (mine && !inHand() && still && (view.thread === made.thread || view.thread === null)) {
     lastSent.followed = true; view.thread = made.thread; view.selected = made.id; lastSent.at = made.id; lastSent.thread = made.thread;
     // Opening this image spends an older offer, unless that offer is the result of another request.
-    if (ready && ready.id < made.id && !readyKept) ready = null;
+    if (ready && ready.id < made.id && !readyKept) { ready = null; readyMore = 0; }
     return;
   }
   // Extra tries join the strip of the thread on screen quietly. The image the reader was waiting for,
   // or one in another thread, is offered.
   if (mine) lastSent.followed = true;
-  if (mine || made.thread !== view.thread) { ready = made; readyKept = false; }
+  if (mine || made.thread !== view.thread) offerReady(made, false);
+}
+
+// Anything the reader has open or is reading counts as in hand: words in the box, an area, a menu, a comparison,
+// a measurement. Nothing moves the page under it.
+function inHand() {
+  return !!($('prompt').value.trim() || view.mark || view.marking || dragging || view.sameStart || view.viewSource || view.renaming
+    || view.comparing || moreOpen || checkSay);
+}
+
+// One offer shows at a time: the newest image. Earlier unseen ones are counted, and they are in the strip.
+function offerReady(made, kept) {
+  if (ready && ready.id !== made.id) readyMore++;
+  ready = made; readyKept = kept;
 }
 
 // The reader takes up the offer: open the image that landed while they were busy.
@@ -1237,40 +1271,60 @@ function showReady() {
   if (!ready) return;
   Object.assign(view, {thread: ready.thread, selected: ready.id, viewSource: null, mark: null, marking: false,
                        comparing: false, sameStart: false, fresh: false, renaming: false});
-  ready = null; checkSay = ''; armedDelete = null; armedThread = null; moreOpen = false;
+  ready = null; readyMore = 0; checkSay = ''; armedDelete = null; armedThread = null; moreOpen = false;
   renderThreads(); renderResult();
 }
 
 function renderReady() {
   // An offer for the image already on screen is spent.
-  if (ready && view.thread === ready.thread && view.selected === ready.id) ready = null;
+  if (ready && view.thread === ready.thread && view.selected === ready.id) { ready = null; readyMore = 0; }
   const where = ready && ready.thread !== view.thread ? ` in “${esc(threadTitle(ready.thread))}”` : '';
-  const undo = undoOffer ? `<div class="ready"><span>${esc(undoOffer.say)}</span>
-      <button type="button" id="undoDelete">${icon('undo')}Undo</button><button type="button" id="dismissUndo" class="icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>` : '';
-  const offer = ready ? `<div class="ready"><img src="${ready.url}" alt=""><span>Image ${ready.id} is ready${where}</span>
+  const undo = undoOffers.map(u => `<div class="ready" data-undo="${u.key}"><span>${esc(u.say)}</span>
+      <button type="button" class="undo-go">${icon('undo')}Undo</button><button type="button" class="undo-x icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>`).join('');
+  const offer = ready ? `<div class="ready"><img src="${ready.url}" alt=""><span>Image ${ready.id} is ready${where}${readyMore ? `, and ${readyMore} more in the strip` : ''}</span>
       <button type="button" id="showReady">${icon('image')}Show it</button><button type="button" id="dismissReady" class="icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>` : '';
   if (put($('ready'), undo + offer)) {
     if ($('showReady')) $('showReady').onclick = showReady;
-    if ($('dismissReady')) $('dismissReady').onclick = () => { ready = null; renderReady(); };
-    if ($('undoDelete')) $('undoDelete').onclick = takeUndo;
-    if ($('dismissUndo')) $('dismissUndo').onclick = () => { undoOffer = null; renderReady(); };
+    if ($('dismissReady')) $('dismissReady').onclick = () => { ready = null; readyMore = 0; renderReady(); };
+    $('ready').querySelectorAll('[data-undo]').forEach(row => {
+      const key = +row.dataset.undo;
+      row.querySelector('.undo-go').onclick = () => takeUndo(key);
+      row.querySelector('.undo-x').onclick = () => { undoOffers = undoOffers.filter(u => u.key !== key); renderReady(); };
+    });
   }
 }
 
-// A delete is said in one line with an Undo that brings the images back from the trash folder. The line
-// goes by itself after a while; the files stay in the trash folder either way.
+// A delete is said in one line with an Undo that brings the images back from the trash folder. Each delete keeps
+// its own line, which goes by itself after a while, but never while the pointer or the keyboard is on it.
+// The files stay in the trash folder either way.
 function offerUndo(ids, say, thread, selected) {
   if (!ids.length) return;
-  const mine = undoOffer = {ids, say, thread, selected};
-  setTimeout(() => { if (undoOffer === mine) { undoOffer = null; renderReady(); } }, 12000);
+  const key = ++undoSeq;
+  undoOffers.push({key, ids, say, thread, selected});
+  const expire = () => {
+    const row = $('ready').querySelector(`[data-undo="${key}"]`);
+    if (row && row.matches(':hover, :focus-within')) { setTimeout(expire, 3000); return; }
+    undoOffers = undoOffers.filter(u => u.key !== key); renderReady();
+  };
+  setTimeout(expire, 12000);
   renderReady();
+  const go = $('ready').querySelector(`[data-undo="${key}"] .undo-go`);
+  if (go) go.focus();
 }
-async function takeUndo() {
-  const was = undoOffer; if (!was) return;
-  undoOffer = null;
+// Undo brings the images back. It opens them only when that takes nothing from the reader; otherwise it offers them.
+async function takeUndo(key) {
+  const was = undoOffers.find(u => u.key === key); if (!was) return;
   const res = showError(await api('/api/restore', {ids: was.ids}));
-  if (res.ok) { letGo(); view.thread = was.thread; view.selected = was.selected; }
-  await refresh(true); renderThreads(); renderResult();
+  if (!res.ok) { renderReady(); return; }        // the line stays, so the reader can try again
+  undoOffers = undoOffers.filter(u => u.key !== key);
+  const open = !inHand();
+  if (open) { letGo(); view.thread = was.thread; view.selected = was.selected; }
+  await refresh(true);
+  if (!open) {
+    const back = state.history.find(h => h.id === (was.selected ?? was.ids[was.ids.length - 1]));
+    if (back) offerReady(back, true);
+  }
+  renderThreads(); renderResult();
 }
 
 const POPS = [['addPhoto', 'photoPop'], ['settings', 'settingsPop'], ['help', 'helpPop'], ['viewBtn', 'viewPop'], ['modelBtn', 'modelPop']];

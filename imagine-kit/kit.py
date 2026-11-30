@@ -369,21 +369,35 @@ def remove_entry(entry_id):
     update_entry(entry_id, deleted=True)
 
 
+def restore_entries(ids):
+    """Undo a delete: the images and their details files come back from data/trash, in their old thread.
+
+    Every image is checked before any file moves, so a set either comes back whole or not at all.
+    """
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        raise KitError("bad_request", "Say which images to bring back, as a list of image numbers.")
+    rows = {r.get("id"): r for r in read_history(include_deleted=True)}
+    for entry_id in ids:
+        e = rows.get(entry_id)
+        if e is None:
+            raise KitError("no_such_image", f"There is no image number {entry_id}.")
+        if not e.get("deleted"):
+            raise KitError("not_deleted", f"Image {entry_id} was not deleted.")
+        out = pathlib.Path(e["output"])
+        if not (out.is_file() or (TRASH / out.name).is_file()):
+            raise KitError("not_in_trash", f"Image {entry_id} is no longer in the trash folder.")
+    for entry_id in ids:
+        out = pathlib.Path(rows[entry_id]["output"])
+        for dest in (out, details_path(out)):
+            held = TRASH / dest.name
+            if held.is_file() and not dest.exists():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(held), str(dest))
+        update_entry(entry_id, deleted=False)
+
+
 def restore_entry(entry_id):
-    """Undo a delete: the image and its details file come back from data/trash, in their old thread."""
-    e = next((r for r in read_history(include_deleted=True) if r.get("id") == entry_id), None)
-    if e is None:
-        raise KitError("no_such_image", f"There is no image number {entry_id}.")
-    if not e.get("deleted"):
-        raise KitError("not_deleted", f"Image {entry_id} was not deleted.")
-    for dest in (pathlib.Path(e["output"]), details_path(e["output"])):
-        held = TRASH / dest.name
-        if held.is_file() and not dest.exists():
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(held), str(dest))
-    if not pathlib.Path(e["output"]).is_file():
-        raise KitError("not_in_trash", f"Image {entry_id} is no longer in the trash folder.")
-    update_entry(entry_id, deleted=False)
+    restore_entries([entry_id])
 
 
 # Source images: the pictures a person hands in to be reworked.
@@ -1407,9 +1421,8 @@ class Handler(BaseHTTPRequestHandler):
                     remove_entry(entry_id)
                 return self.send(200, {"ok": True, "removed": len(ids), "ids": ids})
             if path == "/api/restore":
-                ids = [int(i) for i in body["ids"]]
-                for entry_id in ids:
-                    restore_entry(entry_id)
+                ids = body.get("ids")
+                restore_entries(ids)
                 return self.send(200, {"ok": True, "restored": len(ids)})
             if path == "/api/check":
                 return self.send(200, dict(check_change(int(body["id"])), ok=True))
