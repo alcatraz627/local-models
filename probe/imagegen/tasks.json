@@ -9,10 +9,11 @@
   },
   "stacks": {
     "kit-klein": {"path": "kit", "model": "klein", "what": "the studio default: FLUX.2 klein, 4 steps"},
-    "kit-klein-s8": {"path": "kit", "model": "klein", "steps": 8, "what": "the same with 8 steps"},
+    "kit-klein-s8": {"path": "kit", "model": "klein", "steps": 8, "what": "the same with 8 steps; draws the same pictures as cli-flux2 (2026-11-30 audit), so it is a path check, not a second result"},
     "kit-klein-improve": {"path": "kit", "model": "klein", "improve": true, "what": "the same after Improve my prompt"},
     "cli-flux2": {"path": "cli", "model": "flux2", "what": "lm imagine -m flux2: klein, 8 steps"},
     "cli-flux2-enhance": {"path": "cli", "model": "flux2", "enhance": true, "what": "the same with --enhance"},
+    "cli-flux2-noseed": {"path": "cli", "model": "flux2", "no_seed": true, "what": "lm imagine -m flux2 as a person runs it: no --seed, so missing quoted words are drawn again"},
     "cli-qwen": {"path": "cli", "model": "qwen", "seeds": 1, "what": "lm imagine default: Qwen-Image, 20 steps"},
     "cli-qwen-enhance": {"path": "cli", "model": "qwen", "enhance": true, "seeds": 1, "what": "the same with --enhance"}
   },
@@ -27,10 +28,13 @@
       {"stacks": ["kit-klein-s8"], "classes": ["count", "layout", "color", "text"], "seeds": 1},
       {"stacks": ["kit-klein-improve"], "tasks": ["E3"], "seeds": 2},
       {"stacks": ["cli-flux2"], "tasks": ["C1"], "seeds": 1},
-      {"stacks": ["cli-qwen"], "tasks": ["A2", "X1", "X2", "X3"], "seeds": 1}
+      {"stacks": ["cli-qwen"], "tasks": ["A2", "X1", "X2", "X3"], "seeds": 1},
+      {"stacks": ["cli-flux2-noseed"], "classes": ["text"], "seeds": 2}
     ],
     "full": [
-      {"stacks": ["kit-klein", "kit-klein-s8", "kit-klein-improve", "cli-flux2", "cli-flux2-enhance"], "seeds": 3},
+      {"stacks": ["kit-klein", "kit-klein-improve", "cli-flux2", "cli-flux2-enhance"], "seeds": 3},
+      {"stacks": ["kit-klein-s8"], "classes": ["count", "layout", "color", "text"], "seeds": 1},
+      {"stacks": ["cli-flux2-noseed"], "classes": ["text"], "seeds": 3},
       {"stacks": ["cli-qwen", "cli-qwen-enhance"], "classes": ["count", "layout", "color", "text", "negation", "people"], "seeds": 1}
     ]
   },
@@ -119,7 +123,7 @@
     {"id": "P2", "class": "people", "kind": "gen", "what": "two people shaking hands", "seeds": 2,
      "prompt": "Two people in business clothes shaking hands in a bright office. A natural photograph from the waist up.",
      "checks": [{"type": "vlm", "gate": false, "question": "How many people are in this image?", "expect": ["2", "two"]},
-                {"type": "human", "ask": "Are the faces and the joined hands right?"}]},
+                {"type": "human", "ask": "Are both faces fully in frame and correct, and are the joined hands right?"}]},
 
     {"id": "E1", "class": "edit", "kind": "edit", "what": "recolour one object on a plain scene", "sources": ["apple"], "seeds": 2,
      "prompt": "Make the apple green. Keep the table, the wall, the shadow and the light exactly the same.",

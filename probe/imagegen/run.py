@@ -49,7 +49,11 @@ PAIRS = [("kit-klein", "kit-klein-s8", "8 steps in place of 4"),
          ("cli-qwen", "cli-qwen-enhance", "--enhance"),
          ("kit-klein", "cli-qwen", "Qwen-Image in place of klein")]
 SHORT = {"pass": "P", "fail": "F", "unmeasurable": "?", "vlm-pass": "Vp", "vlm-fail": "Vf",
-         "needs-human": "H", "human-pass": "Hp", "human-fail": "Hf", "error": "E"}
+         "needs-human": "H", "human-pass": "Hp", "human-fail": "Hf", "error": "E", "stale": "S"}
+# A render that made no image, or one drawn for a request that has since changed, says nothing about quality.
+DID_NOT_RUN = ("error", "stale")
+# Usable on evidence a person can check. A vision model's read is reported, never counted.
+TRUSTED = ("pass", "human-pass")
 
 
 def load_spec():
@@ -58,6 +62,24 @@ def load_spec():
     spec["sha"] = hashlib.sha1(text.encode()).hexdigest()[:10]
     spec["by_id"] = {t["id"]: t for t in spec["tasks"]}
     return spec
+
+
+def asked(spec, job):
+    """A short stamp of exactly what a render was asked to draw: the task's words and settings, the stack's
+    settings, the source files' contents and the seed. A stored render whose stamp differs is stale."""
+    task, stack = job["task"], spec["stacks"][job["stack"]]
+    what = {k: task.get(k) for k in ("kind", "prompt", "sources", "area", "style", "size", "loose")}
+    what["stack"] = {k: v for k, v in stack.items() if k != "what"}
+    what["seed"] = job["seed"]
+    what["source_bytes"] = [image_sha(HERE / spec["sources"][s]["file"]) if "file" in spec["sources"].get(s, {}) else s
+                            for s in task.get("sources", [])]
+    return hashlib.sha1(json.dumps(what, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def job_for(spec, row):
+    """The job a stored row was drawn for, or None when its task or stack is no longer in tasks.json."""
+    task, stack = spec["by_id"].get(row["task"]), spec["stacks"].get(row["stack"])
+    return {"key": row["key"], "task": task, "stack": row["stack"], "seed": row["seed"]} if task and stack else None
 
 
 def fits(task, stack_name, stack):
@@ -148,12 +170,7 @@ def image_sha(path):
     return hashlib.sha1(p.read_bytes()).hexdigest()[:16] if p.is_file() else ""
 
 
-def verdicts(run_dir, rows):
-    """What a person said about each render: {key: "pass" or "fail"}.
-
-    A verdict belongs to the image the person looked at. When a render is drawn again
-    its old verdict no longer applies, and the new image waits for a person.
-    """
+def _said(run_dir, rows, who):
     found = {}
     path = run_dir / "verdicts.jsonl"
     if path.is_file():
@@ -161,9 +178,25 @@ def verdicts(run_dir, rows):
             if line.strip():
                 said = json.loads(line)
                 row = rows.get(said["key"])
-                if row and said.get("image_sha") == image_sha(row.get("image")):
+                if row and said.get("image_sha") == image_sha(row.get("image")) and who(said.get("by")):
                     found[said["key"]] = said["verdict"]
     return found
+
+
+def verdicts(run_dir, rows):
+    """What the owner said about each render: {key: "pass" or "fail"}. Only these decide a status.
+
+    A verdict belongs to the image the person looked at. When a render is drawn again
+    its old verdict no longer applies, and the new image waits for a person. A verdict
+    that does not say it came from the owner (an agent's view, or an old row with no
+    `by`) never stands in for a person's.
+    """
+    return _said(run_dir, rows, lambda by: by == "owner")
+
+
+def agent_views(run_dir, rows):
+    """What an agent, or an unattributed verdict, said about each render. Shown beside the image, never a status."""
+    return _said(run_dir, rows, lambda by: by != "owner")
 
 
 def newest_run():
@@ -275,27 +308,35 @@ def draw_kit(spec, job, run_dir, out, fake):
             "size": [record["width"], record["height"]], "cmd": cmd, **note}
 
 
-def draw_cli(spec, job, run_dir, out, fake):
-    if fake:
-        return {"error": "skipped: `lm imagine` has no stand-in engine"}
-    task, stack = job["task"], spec["stacks"][job["stack"]]
-    history = run_dir / "imagine-history.jsonl"
-    cmd = [str(CLI), "-m", stack["model"], "--seed", str(job["seed"]), "--no-open", "-o", str(out)]
+def cli_command(stack, job, out):
+    """The `lm imagine` command for one render. A `no_seed` stack runs it as a person does, with no --seed,
+    so the tool's own retry for missing quoted words is exercised (it only retries when no seed was given)."""
+    cmd = [str(CLI), "-m", stack["model"], "--no-open", "-o", str(out)]
+    if not stack.get("no_seed"):
+        cmd[3:3] = ["--seed", str(job["seed"])]
     if stack.get("enhance"):
         cmd.append("--enhance")
     if stack.get("steps"):
         cmd += ["--steps", str(stack["steps"])]
-    cmd += ["--", task["prompt"]]
+    return cmd + ["--", job["task"]["prompt"]]
+
+
+def draw_cli(spec, job, run_dir, out, fake):
+    if fake:
+        return {"error": "skipped: `lm imagine` has no stand-in engine"}
+    stack = spec["stacks"][job["stack"]]
+    history = run_dir / "imagine-history.jsonl"
+    cmd = cli_command(stack, job, out)
     code, stdout, stderr, wall, peak = timed(cmd, {"IMAGINE_HISTORY": str(history)})
     if code or not out.is_file():
         tail = (stderr.strip().splitlines() or stdout.strip().splitlines() or ["no output"])
         return {"error": f"exit {code}: " + " | ".join(tail[-3:])[-300:], "cmd": cmd, "wall_s": round(wall, 1)}
     row = json.loads(history.read_text().splitlines()[-1])
-    if row.get("seed") != job["seed"] or row.get("output") != str(out):
+    if row.get("output") != str(out) or (not stack.get("no_seed") and row.get("seed") != job["seed"]):
         return {"error": "the history row for this render was not found", "cmd": cmd, "wall_s": round(wall, 1)}
     return {"image": str(out), "prompt_used": row["prompt"], "secs": row["ms"] / 1000, "wall_s": round(wall, 1),
             "peak_gb": peak, "sources_used": [], "steps": row["steps"], "size": [row["width"], row["height"]],
-            "cmd": cmd}
+            "seed_used": row.get("seed"), "text_tries": (row.get("text_check") or {}).get("tries"), "cmd": cmd}
 
 
 def draw(spec, job, run_dir, fake):
@@ -374,9 +415,22 @@ def cmd_run(args):
     name = args.run or time.strftime("%Y%m%d-%H%M")
     run_dir = pathlib.Path(args.run_dir) if args.run_dir else RUNS / name
     done = read_rows(run_dir) if not args.fresh else {}
-    todo = [j for j in jobs if j["key"] not in done or (args.retry_errors and done[j["key"]]["status"] == "error")]
+
+    def changed(job):
+        row = done[job["key"]]
+        return row.get("status") == "stale" or (row.get("asked") is not None and row["asked"] != asked(spec, job))
+
+    todo = [j for j in jobs if j["key"] not in done or changed(j)
+            or (args.retry_errors and done[j["key"]]["status"] == "error")]
     print(f"run {run_dir.name}: {len(jobs)} renders planned, {len(jobs) - len(todo)} already done, {len(todo)} to do")
+    redrawn = sum(1 for j in todo if j["key"] in done and changed(j))
+    if redrawn:
+        print(f"  {redrawn} of those were drawn for a request that has since changed, so they are drawn again")
     kept = [done[j["key"]] for j in jobs if j["key"] in done and j not in todo]
+    unstamped = sum(1 for r in kept if r.get("asked") is None)
+    if unstamped:
+        print(f"  {unstamped} of the done renders predate request stamps, so a changed prompt would not be noticed; "
+              "add --fresh to draw them again")
     errors = sum(1 for r in kept if r["status"] == "error")
     if errors:
         print(f"  {errors} of the done renders failed to run and were not drawn again; add --retry-errors to draw them")
@@ -404,7 +458,8 @@ def cmd_run(args):
             break
         got = draw(spec, job, run_dir, args.fake)
         row = {"key": job["key"], "task": job["task"]["id"], "class": job["task"]["class"], "stack": job["stack"],
-               "seed": job["seed"], "spec": spec["sha"], "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **got}
+               "seed": job["seed"], "spec": spec["sha"], "asked": asked(spec, job),
+               "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **got}
         score(spec, row, vlm=not (args.no_vlm or args.fake))
         write_row(run_dir, row)
         made += 1
@@ -422,6 +477,14 @@ def cmd_rescore(args):
     said = verdicts(run_dir, rows)
     for row in rows.values():
         before = row.get("status")
+        job = job_for(spec, row)
+        if row.get("asked") and job and row["asked"] != asked(spec, job):
+            # The image answers a request that has changed; scoring it against today's task would be a lie.
+            row["status"] = "stale"
+            write_row(run_dir, row)
+            if before != "stale":
+                print(f"  {row['key']}: {before} -> stale (drawn for an older request; `run` draws it again)")
+            continue
         score(spec, row, vlm=args.vlm, verdict=said.get(row["key"]))
         row["spec"] = spec["sha"]
         write_row(run_dir, row)
@@ -439,10 +502,11 @@ def cmd_verdict(args):
         sys.exit(f"run.py: {args.key} has no slot for a person, so a verdict would change nothing. "
                  "Its status comes from its measurements.")
     with open(run_dir / "verdicts.jsonl", "a") as fh:
-        fh.write(json.dumps({"key": args.key, "verdict": args.verdict, "note": args.note or "",
+        fh.write(json.dumps({"key": args.key, "verdict": args.verdict, "by": args.by, "note": args.note or "",
                              "image_sha": image_sha(rows[args.key].get("image")),
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
-    row = score(load_spec(), rows[args.key], vlm=False, verdict=args.verdict)
+    # Only the owner's word becomes a human-pass or human-fail; an agent's view is kept and shown, not counted.
+    row = score(load_spec(), rows[args.key], vlm=False, verdict=args.verdict if args.by == "owner" else None)
     write_row(run_dir, row)
     report(run_dir, quiet=True)
     print(f"{args.key}: {row['status']}")
@@ -455,7 +519,13 @@ def cell(rows):
 
 
 def good(row):
-    return row["status"] in checks.GOOD
+    """Usable on evidence a person can check. A vision model's read alone never makes a render count."""
+    return row["status"] in TRUSTED
+
+
+def ran(rows):
+    """The renders that made an image for today's request: failures to run and stale ones are left out."""
+    return [r for r in rows if r["status"] not in DID_NOT_RUN]
 
 
 def why_failed(row):
@@ -475,9 +545,22 @@ def measured(row):
 
 
 def usable(mine):
-    """A count like `2/3`, with a model's reads kept apart: `1/3 +1 by a model's read`."""
-    by_model = sum(r["status"] == "vlm-pass" for r in mine)
-    return f"{sum(measured(r) for r in mine)}/{len(mine)}" + (f" +{by_model} by a model's read" if by_model else "")
+    """A count like `2/3` over the renders that ran, with a model's reads and failures to run kept apart:
+    `1/3 +1 by a model's read, 1 did not run`. A render starved of memory is not a bad image."""
+    done = ran(mine)
+    by_model = sum(r["status"] == "vlm-pass" for r in done)
+    missing = len(mine) - len(done)
+    return (f"{sum(measured(r) for r in done)}/{len(done)}" + (f" +{by_model} by a model's read" if by_model else "")
+            + (f", {missing} did not run" if missing else ""))
+
+
+def near_same(a, b, levels=2.0):
+    """True when two images of one size differ by less than `levels` of 255 on average: the same picture in effect."""
+    from PIL import Image, ImageChops, ImageStat
+    if not (a and b and pathlib.Path(a).is_file() and pathlib.Path(b).is_file()):
+        return False
+    x, y = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+    return x.size == y.size and sum(ImageStat.Stat(ImageChops.difference(x, y)).mean) / 3 < levels
 
 
 def same_picture(rows):
@@ -499,8 +582,9 @@ def report(run_dir, quiet=False):
          f"{len(rows)} renders across {len(tasks)} tasks and {len(stacks)} stacks. Task set `{spec['sha']}`. "
          f"Rebuilt {time.strftime('%Y-%m-%d %H:%M')}.", "",
          "Status letters, one per seed in order: P pass (measured), F fail (measured), ? the instrument could not "
-         "read the image, Vp and Vf a vision model's read (not a measurement), H waiting for a person, "
-         "Hp and Hf a person's verdict, E the render failed.", ""]
+         "read the image, Vp and Vf a vision model's read (not a measurement, never counted as usable), "
+         "H waiting for a person, Hp and Hf the owner's verdict, E the render failed to run, "
+         "S drawn for a request that has since changed. E and S are left out of every usable count.", ""]
 
     L += ["## Stacks", "", "| Stack | What | Drawn | Failed to run | Median seconds | Peak memory, GB |", "|---|---|---|---|---|---|"]
     for s in stacks:
@@ -527,7 +611,8 @@ def report(run_dir, quiet=False):
                 continue
             ok = sum(good(r) for r in mine)
             secs = [r["secs"] for r in mine if r.get("secs") is not None]
-            per = f"{statistics.median(secs) * len(mine) / ok:.0f} s" if ok and secs else "never"
+            per = (f"{statistics.median(secs) * len(ran(mine)) / ok:.0f} s" if ok and secs
+                   else "never" if ran(mine) else "did not run")
             cells.append(f"{cell(mine)} · {usable(mine)} · {per}")
             summary["tasks"].setdefault(t, {})[s] = {"statuses": [r["status"] for r in mine], "usable": ok,
                                                       "usable_measured": sum(measured(r) for r in mine),
@@ -541,25 +626,43 @@ def report(run_dir, quiet=False):
     for klass in dict.fromkeys(spec["by_id"][t]["class"] for t in tasks if t in spec["by_id"]):
         cells = []
         for s in stacks:
-            firsts = [by(t, s)[0] for t in tasks if spec["by_id"].get(t, {}).get("class") == klass and by(t, s)]
+            firsts = [ran(by(t, s))[0] for t in tasks if spec["by_id"].get(t, {}).get("class") == klass and ran(by(t, s))]
             cells.append(usable(firsts) if firsts else "")
         L.append(f"| {klass} | " + " | ".join(cells) + " |")
 
     L += ["", "## One setting changed", "", "The same task and seed drawn two ways. `only A` and `only B` are the "
           "renders the setting broke or fixed.", "",
-          "| A | B | What differs | Both usable | Only A | Only B | Neither |", "|---|---|---|---|---|---|---|"]
+          "`Same picture` counts pairs whose two images are the same in effect (under 2 of 255 apart on average): "
+          "there the setting changed nothing, so they are left out of the other columns.", "",
+          "| A | B | What differs | Same picture | Both usable | Only A | Only B | Neither |", "|---|---|---|---|---|---|---|---|"]
     table = {r["key"]: r for r in rows}
     for a, b, what in PAIRS:
         both = [(table[k], table[k.replace(f"__{a}__", f"__{b}__")]) for k in table
                 if f"__{a}__" in k and k.replace(f"__{a}__", f"__{b}__") in table]
-        skip = ("needs-human", "human-pass", "human-fail", "error")     # neither says what the setting did
+        skip = ("needs-human", "human-pass", "human-fail", "vlm-pass", "vlm-fail") + DID_NOT_RUN   # none says what the setting did
         both = [(x, y) for x, y in both if x["status"] not in skip and y["status"] not in skip]
-        if both:
+        alike = [(x, y) for x, y in both if near_same(x.get("image"), y.get("image"))]
+        both = [p for p in both if p not in alike]
+        if both or alike:
             n = lambda fa, fb: sum(1 for x, y in both if good(x) == fa and good(y) == fb)
-            L.append(f"| {a} | {b} | {what} | {n(True, True)} | {n(True, False)} | {n(False, True)} | {n(False, False)} |")
+            L.append(f"| {a} | {b} | {what} | {len(alike)} | {n(True, True)} | {n(True, False)} | {n(False, True)} | {n(False, False)} |")
             summary.setdefault("pairs", {})[f"{a} vs {b}"] = {
+                "same_picture": len(alike),
                 "only_a": [x["key"] for x, y in both if good(x) and not good(y)],
                 "only_b": [y["key"] for x, y in both if good(y) and not good(x)]}
+
+    # Stacks that draw the same pictures are one stack counted twice; say so before anyone reads them as two.
+    twins = []
+    for s1, s2 in itertools.combinations(stacks, 2):
+        shared = [(table[k], table[k.replace(f"__{s1}__", f"__{s2}__")]) for k in table
+                  if f"__{s1}__" in k and k.replace(f"__{s1}__", f"__{s2}__") in table]
+        shared = [(x, y) for x, y in shared if x.get("image") and y.get("image")]
+        same = sum(near_same(x["image"], y["image"]) for x, y in shared)
+        if shared and same * 2 >= len(shared):
+            twins.append(f"{s1} and {s2}: {same} of {len(shared)} renders are the same picture")
+    if twins:
+        L += ["", "## Stacks that draw the same pictures", "",
+              "Read these as one stack, not two independent results: " + "; ".join(twins) + "."]
 
     reworded = [t for t in tasks if spec["by_id"].get(t, {}).get("rewords") in tasks]
     if reworded:
@@ -596,12 +699,14 @@ def report(run_dir, quiet=False):
 
     waiting = [r for r in rows if r["status"] == "needs-human"]
     if waiting:
+        views = agent_views(run_dir, {r["key"]: r for r in rows})
         L += ["", f"## Waiting for a person ({len(waiting)})", "",
-              "Open the image, then record what you see: `run.py verdict " + run_dir.name + " KEY pass|fail \"note\"`", "",
-              "| Render | Question | Image |", "|---|---|---|"]
+              "Open the image, then record what you see: `run.py verdict " + run_dir.name + " KEY pass|fail \"note\" --by owner`. "
+              "`An agent's view` is what an agent said; it is shown to help, and it never counts.", "",
+              "| Render | Question | An agent's view | Image |", "|---|---|---|---|"]
         for r in waiting:
             ask = next((c["detail"].get("ask", "") for c in r["checks"] if c["level"] == "human"), "")
-            L.append(f"| {r['key']} | {ask} | {r['image']} |")
+            L.append(f"| {r['key']} | {ask} | {views.get(r['key'], '')} | {r['image']} |")
 
     same = [(t, s) for t in tasks for s in stacks
             if summary["tasks"].get(t, {}).get(s, {}).get("same_picture") and spec["by_id"].get(t, {}).get("kind") != "repeat"]
@@ -619,13 +724,23 @@ def cmd_report(args):
     report(run_path(args.run))
 
 
-def transition(a, b):
-    """The word for one render's change between two runs. Set comparison only, so no model picks it."""
+def transition(a, b, same_image=False):
+    """The word for one render's change between two runs. Set comparison only, so no model picks it.
+
+    Only a measurement or the owner's verdict counts as usable. A render that did not run says nothing,
+    and the very same image arriving with a new verdict is not a fix to the image.
+    """
     if a is None:
         return "new"
     if b is None:
         return "dropped"
-    ga, gb = a in checks.GOOD, b in checks.GOOD
+    if b in DID_NOT_RUN:
+        return "still did not run" if a in DID_NOT_RUN else "did not run"
+    if a in DID_NOT_RUN:
+        return "ran this time"
+    if same_image and a != b:
+        return "same image, new verdict"
+    ga, gb = a in TRUSTED, b in TRUSTED
     if ga and gb:
         return "holding"
     if gb:
@@ -634,6 +749,8 @@ def transition(a, b):
         return "waiting for a person"
     if ga:
         return "regressed"
+    if b == "vlm-pass" and a != b:
+        return "only a model's read says usable"
     return "persisting" if a == b else "changed, still not usable"
 
 
@@ -648,13 +765,18 @@ def cmd_compare(args):
               "a changed check can move a status with no change in the images")
     words = {}
     for key in sorted(set(a) | set(b)):
-        word = transition(a.get(key, {}).get("status"), b.get(key, {}).get("status"))
+        ra, rb = a.get(key, {}), b.get(key, {})
+        # Pixels, not file bytes: two runs can save the same picture with different metadata.
+        same = near_same(ra.get("image"), rb.get("image"), levels=0.05)
+        word = transition(ra.get("status"), rb.get("status"), same_image=same)
         words.setdefault(word, []).append(key)
-    for word in ("fixed", "regressed", "changed, still not usable", "waiting for a person", "persisting", "holding",
-                 "new", "dropped"):
+    for word in ("fixed", "regressed", "changed, still not usable", "only a model's read says usable",
+                 "same image, new verdict", "waiting for a person", "did not run", "ran this time", "still did not run",
+                 "persisting", "holding", "new", "dropped"):
         keys = words.get(word, [])
         print(f"{word}: {len(keys)}")
-        if word in ("fixed", "regressed", "changed, still not usable") or (args.all and keys):
+        if word in ("fixed", "regressed", "changed, still not usable", "only a model's read says usable",
+                    "same image, new verdict") or (args.all and keys):
             for key in keys:
                 print(f"  {key}: {a.get(key, {}).get('status', '-')} -> {b.get(key, {}).get('status', '-')}")
     if args.json:
@@ -712,6 +834,8 @@ def main():
     v.add_argument("key")
     v.add_argument("verdict", choices=["pass", "fail"])
     v.add_argument("note", nargs="?")
+    v.add_argument("--by", choices=["owner", "agent"], required=True,
+                   help="who looked: only the owner's verdict decides a status; an agent's is shown beside it")
     v.set_defaults(fn=cmd_verdict)
     sub.add_parser("list").set_defaults(fn=cmd_list)
     args = ap.parse_args()

@@ -537,4 +537,5 @@ def status_of(results, verdict=None):
     return "vlm-pass" if vlm else "pass"
 
 
-GOOD = ("pass", "vlm-pass", "human-pass")
+# Usable on evidence a person can check. A vlm-pass is reported beside these and never counted with them.
+GOOD = ("pass", "human-pass")

@@ -250,8 +250,8 @@ check("status: a deciding read the model never gave is unmeasurable", status([ro
 
 # what the report counts
 fake_rows = [{"status": s} for s in ("pass", "vlm-pass", "fail", "needs-human", "error")]
-check("report: a model's read is counted apart from a measured pass", harness.usable(fake_rows) == "1/5 +1 by a model's read",
-      harness.usable(fake_rows))
+check("report: a model's read is counted apart, and a render that did not run is not a quality failure",
+      harness.usable(fake_rows) == "1/4 +1 by a model's read, 1 did not run", harness.usable(fake_rows))
 check("report: only a measurement or a person makes a render measured-usable",
       [harness.measured(r) for r in fake_rows] == [True, False, False, False, False])
 
@@ -260,8 +260,14 @@ vdir = TMP / "verdicts"
 vdir.mkdir()
 seen = TMP / "five.png"
 vrows = {"K": {"key": "K", "image": str(seen)}}
-(vdir / "verdicts.jsonl").write_text(json.dumps({"key": "K", "verdict": "pass", "image_sha": harness.image_sha(seen)}) + "\n")
+(vdir / "verdicts.jsonl").write_text(json.dumps({"key": "K", "verdict": "pass", "by": "owner", "image_sha": harness.image_sha(seen)}) + "\n")
 check("verdict: it applies to the image the person saw", harness.verdicts(vdir, vrows) == {"K": "pass"})
+(vdir / "verdicts.jsonl").write_text(json.dumps({"key": "K", "verdict": "pass", "by": "agent", "image_sha": harness.image_sha(seen)}) + "\n"
+                                     + json.dumps({"key": "K", "verdict": "pass", "image_sha": harness.image_sha(seen)}) + "\n")
+check("verdict: an agent's view, or one that does not say who gave it, is not a person's verdict",
+      harness.verdicts(vdir, vrows) == {}, harness.verdicts(vdir, vrows))
+check("verdict: an agent's view is still kept, to show beside the image", harness.agent_views(vdir, vrows) == {"K": "pass"},
+      harness.agent_views(vdir, vrows))
 vrows["K"]["image"] = str(TMP / "blank.png")
 check("verdict: it does not carry over to a new image under the same name", harness.verdicts(vdir, vrows) == {})
 (vdir / "results.jsonl").write_text(json.dumps({"key": "K", "status": "fail"}) + "\n" + json.dumps({"key": "K", "status": "pass"}) + "\n")
@@ -276,12 +282,34 @@ check("prompt_keeps: a rewrite that drops the number, the colour and the quotes 
 check("prompt_keeps: it explains a status and never decides one", kept["gate"] is False)
 
 # transitions between two runs
-moves = [(("fail", "pass"), "fixed"), (("pass", "fail"), "regressed"), (("pass", "pass"), "holding"),
+spec_for_keys = harness.load_spec()
+moves =[(("fail", "pass"), "fixed"), (("pass", "fail"), "regressed"), (("pass", "pass"), "holding"),
          (("fail", "fail"), "persisting"), (("fail", "unmeasurable"), "changed, still not usable"),
-         ((None, "pass"), "new"), (("vlm-fail", "vlm-pass"), "fixed"), (("pass", "needs-human"), "waiting for a person"),
-         (("pass", "error"), "regressed")]
+         ((None, "pass"), "new"), (("vlm-fail", "vlm-pass"), "only a model's read says usable"),
+         (("pass", "needs-human"), "waiting for a person"), (("pass", "error"), "did not run"),
+         (("error", "pass"), "ran this time"), (("fail", "vlm-pass"), "only a model's read says usable"),
+         (("vlm-pass", "fail"), "changed, still not usable"), (("pass", "stale"), "did not run")]
 for (a, b), want in moves:
     check(f"compare: {a} -> {b} is '{want}'", harness.transition(a, b) == want, harness.transition(a, b))
+check("compare: the same image with a new verdict is not a fix", harness.transition("needs-human", "human-pass", same_image=True)
+      == "same image, new verdict", harness.transition("needs-human", "human-pass", same_image=True))
+
+# a render is keyed by what was asked, not only by its name
+a2 = {"task": spec_for_keys["by_id"]["A2"], "stack": "kit-klein", "seed": 101}
+reworded_a2 = dict(a2, task=dict(a2["task"], prompt=a2["task"]["prompt"] + " Make it bigger."))
+check("asked: the same request gives the same stamp", harness.asked(spec_for_keys, a2) == harness.asked(spec_for_keys, dict(a2)))
+check("asked: a changed prompt changes the stamp", harness.asked(spec_for_keys, a2) != harness.asked(spec_for_keys, reworded_a2))
+check("asked: a changed stack setting changes the stamp",
+      harness.asked(spec_for_keys, a2) != harness.asked(spec_for_keys, dict(a2, stack="kit-klein-s8")))
+
+# a stack can run `lm imagine` the way a person does, with no --seed
+noseed = [n for n, s in spec_for_keys["stacks"].items() if s.get("no_seed")]
+check("stacks: one runs `lm imagine` without --seed, the path a person uses", bool(noseed), noseed)
+if noseed:
+    cli_cmd = harness.cli_command(spec_for_keys["stacks"][noseed[0]], dict(a2, stack=noseed[0]), TMP / "x.png")
+    check("stacks: that stack's command has no --seed", "--seed" not in cli_cmd, cli_cmd)
+check("stacks: the other cli stacks still pin the seed",
+      "--seed" in harness.cli_command(spec_for_keys["stacks"]["cli-flux2"], dict(a2, stack="cli-flux2"), TMP / "x.png"))
 
 # the task file
 spec = harness.load_spec()
@@ -336,7 +364,9 @@ if rows:
           all(r["image"].startswith(str(other.resolve())) and pathlib.Path(r["image"]).is_file() for r in moved.values()),
           [r["image"] for r in moved.values()][:1])
     flipped_rows = list(rows.values())
-    flipped_rows[0] = dict(flipped_rows[0], status="pass")
+    redrawn = other / "images" / "redrawn.png"
+    shutil.copyfile(TMP / "five.png", redrawn)        # a real fix comes with a new image
+    flipped_rows[0] = dict(flipped_rows[0], status="pass", image=str(redrawn))
     (other / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in flipped_rows))
     cmp_out = subprocess.run([sys.executable, str(HERE / "run.py"), "compare", str(run_dir), str(other)], capture_output=True, text=True)
     check("harness: compare reports the one render that got fixed", "fixed: 1" in cmp_out.stdout and "persisting: 3" in cmp_out.stdout,
@@ -359,6 +389,17 @@ check("harness: a render that failed to run is reported on the next run, not pas
       "failed to run" in again.stdout and "--retry-errors" in again.stdout, again.stdout[:300])
 retry = subprocess.run(err_cmd + ["--retry-errors"], capture_output=True, text=True)
 check("harness: --retry-errors draws it again", "1 to do" in retry.stdout, retry.stdout[:200])
+if rows:
+    stale_dir = TMP / "run3"
+    shutil.copytree(run_dir, stale_dir)
+    srows = list(harness.read_rows(stale_dir).values())
+    srows[0] = dict(srows[0], asked="not-this-request")
+    (stale_dir / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in srows))
+    subprocess.run([sys.executable, str(HERE / "run.py"), "rescore", str(stale_dir)], capture_output=True, text=True)
+    got_stale = harness.read_rows(stale_dir)[srows[0]["key"]]["status"]
+    check("rescore: a render drawn for a different request is marked stale, never rescored as current", got_stale == "stale", got_stale)
+    redo = subprocess.run(cmd[:-2] + ["--run-dir", str(stale_dir)], capture_output=True, text=True)
+    check("run: a render drawn for a different request is drawn again", "1 to do" in redo.stdout, redo.stdout[:200])
 
 # a render that runs past its time limit is stopped whole, model and all
 marker = f"imagegen-selftest-orphan-{os.getpid()}"
