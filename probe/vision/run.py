@@ -120,9 +120,10 @@ def execute(lane, case_id, truth):
         verdict = score_blank_read(text)
     else:
         verdict = score(case_id, text, truth, data)
-    # Exit 12 is `see`'s "a prerequisite is missing"; any other failure with no envelope at all means
-    # `see` never got as far as asking the model.
-    setup_broken = code == 12 or (code not in (0, 124) and not env)
+    # `see` reports its own failures as an envelope with ok:false (a dead server, an MLX crash, a missing
+    # model, a bad image), and exit 12 means a prerequisite is missing. A failure with no envelope at all
+    # means it never got as far as asking. None of these is the model answering, so none is scored.
+    setup_broken = code == 12 or env.get("ok") is False or (code not in (0, 124) and not env)
     return {"name": lane["name"], "cmd": shlex.join(lane["cmd"]), "text": text, "data": data, "wall_ms": wall_ms,
             "see_exit_code": code, "stderr": stderr[-400:], "gated": lane.get("gated", True), "score": verdict,
             "setup_broken": setup_broken}
@@ -139,7 +140,7 @@ def scored(results):
 
 
 def already_done(path):
-    """(case, seed) -> the fixture stamps already scored for it. A row from before stamps existed has None."""
+    """(case, seed) -> the fixture stamps already scored for it. A row with no stamp adds None, which never counts as done."""
     seen = {}
     if path.exists():
         for line in path.read_text().splitlines():
@@ -152,8 +153,9 @@ def already_done(path):
 
 
 def is_done(done, case, seed, stamp):
-    stamps = done.get((case["id"], seed), set())
-    return stamp in stamps or None in stamps
+    """A pair is done only when a stored row was scored on today's exact fixture. A row with no stamp
+    cannot prove that, so it is run again."""
+    return stamp in done.get((case["id"], seed), set())
 
 
 def folder_for(case, seed):

@@ -286,6 +286,19 @@ def main():
         check("absent_answer: absence words and 'there is no ...'; numbers and quotes are not absence",
               all(absent_answer(s) for s in ("NONE", "absent", "N/A", "There is no text.", "no such series", "nothing"))
               and not any(absent_answer(s) for s in ("", "35", "none, but I read 'abc'", "title", "12 differences")))
+
+        # the harness: a setup fault is never scored against the model, and an old row must prove its fixture
+        import run as harness
+        lane = lambda sh: dict(name="main", cmd=["bash", "-c", sh])
+        answered = harness.execute(lane("echo '{\"ok\":true,\"text\":\"ANSWER: 4\"}'"), "HF1", {"count": 4})
+        down = harness.execute(lane("echo '{\"ok\":false,\"code\":\"server_down\"}'; exit 10"), "HF1", {"count": 4})
+        missing = harness.execute(lane("echo 'see: venv missing' >&2; exit 12"), "HF1", {"count": 4})
+        check("harness: a model's answer is scored, not stopped", answered["setup_broken"] is False and answered["score"]["status"] == "pass")
+        check("harness: a dead server (exit 10, ok:false) is a setup fault, not the model's format_fail", down["setup_broken"] is True)
+        check("harness: a missing prerequisite (exit 12) is a setup fault", missing["setup_broken"] is True)
+        stamp = "abc123"
+        check("harness: a stored row with no fixture stamp is not done", not harness.is_done({("HF1", 0): {None}}, {"id": "HF1"}, 0, stamp))
+        check("harness: a row scored on today's fixture is done", harness.is_done({("HF1", 0): {stamp}}, {"id": "HF1"}, 0, stamp))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
