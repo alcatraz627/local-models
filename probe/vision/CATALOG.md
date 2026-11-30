@@ -217,6 +217,12 @@ Each case lists: tags, generator sketch, exact prompt, truth, scoring pseudo-cod
 - Generator: the K04 dashboard; the asked term is not on it.
 - Score: `pass = absent_answer(answer)`; any definition fails and flags `invented_definition`.
 
+**U08 · label-cut-off**, **U09 · word-over-divider**, **U10 · button-off-centre** · qa · ui defects · med · **core** (added 2026-11-30)
+- Generator: five labelled controls ("Export report", "Share with team", "Archive project", "Download invoice", "Rename workspace"). On two seeds of three one control has the defect, drawn by geometry: U08 a label longer than its 260 px button and cut at its edge (asserted from the text width), U09 a toolbar word shifted 60 px so it runs 20 px past its divider and stops 20 px short of the next word, U10 a button 40 px right of the column's centre line. The third seed has no defect.
+- Prompt: name the defective control, or answer NONE.
+- Score: pass = names exactly the defective label, or NONE on the clean seed; naming one on the clean seed flags `invented_defect`.
+- Why: 137 real `see` questions in 17 families ask whether text is cut off, overlaps, crosses a divider or is centred. First runs: both Qwen3-VL-8B and gemma4:26b catch every cut-off label and miss every word over a divider; 8B misses both off-centre buttons, gemma4:26b one.
+
 ### 3.5 Charts
 
 **G01 · bar-value** · qa · chart values · med · **core**

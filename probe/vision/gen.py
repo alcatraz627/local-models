@@ -730,6 +730,70 @@ def u06(seed, rng, prompt):
     return {"image.png": im}, {"elements": elements, "neutral": ["Account settings"]}, prompt
 
 
+# UI defects people ask `see` about: a label cut off by its box, a word running over a divider,
+# a button off the centre of its column. Truth is the drawn geometry, and one seed in three has no
+# defect, so "none" is a real answer and a model that always names something fails it.
+DEFECT_LABELS = ["Export report", "Share with team", "Archive project", "Download invoice", "Rename workspace"]
+
+
+def _defect_pick(seed):
+    return "NONE" if seed % 3 == 2 else DEFECT_LABELS[(seed * 2 + 1) % len(DEFECT_LABELS)]
+
+
+@case("U08")
+def u08(seed, rng, prompt):
+    """Five buttons of one width; the defective one's label is longer than the button and is cut at its right edge."""
+    bad = _defect_pick(seed)
+    im = new(820, 420, (246, 247, 249))
+    f = font("sf", 17)
+    for i, label in enumerate(DEFECT_LABELS):
+        x, y, w, h = 60 + (i % 2) * 380, 50 + (i // 2) * 120, 260, 54
+        text = label + (" and send it to the finance team" if label == bad else "")
+        btn = Image.new("RGB", (w, h), (255, 255, 255))
+        bd = ImageDraw.Draw(btn)
+        bd.text((18, h / 2), text, fill=(30, 33, 40), font=f, anchor="lm")
+        ImageDraw.Draw(btn).rectangle((0, 0, w - 1, h - 1), outline=(190, 194, 202), width=2)
+        im.paste(btn, (x, y))
+        if label == bad and 18 + f.getlength(text) <= w - 4:
+            raise AssertionError("U08 defect label fits its button, so nothing is cut off")
+    return {"image.png": im}, {"labels": DEFECT_LABELS, "answer": bad}, prompt
+
+
+@case("U09")
+def u09(seed, rng, prompt):
+    """A toolbar of words separated by thin vertical dividers; the defective word is shifted so it runs over its divider."""
+    bad = _defect_pick(seed)
+    im = new(1180, 160, WHITE)
+    d = ImageDraw.Draw(im)
+    f = font("sf", 18)
+    x = 30
+    for label in DEFECT_LABELS:
+        width = f.getlength(label)
+        # 60 px: past its divider by 20 px, and still 20 px short of the next word, so it is one defect.
+        shift = 60 if label == bad else 0
+        d.text((x + shift, 80), label, fill=(30, 33, 40), font=f, anchor="lm")
+        x += width + 80
+        if label != DEFECT_LABELS[-1]:
+            d.line((x - 40, 50, x - 40, 110), fill=(150, 154, 162), width=2)
+    return {"image.png": im}, {"labels": DEFECT_LABELS, "answer": bad}, prompt
+
+
+@case("U10")
+def u10(seed, rng, prompt):
+    """A centred column of equal buttons inside a card; the defective one sits 40 px right of the column's centre line."""
+    bad = _defect_pick(seed)
+    im = new(700, 560, (246, 247, 249))
+    d = ImageDraw.Draw(im)
+    d.rectangle((150, 30, 550, 530), fill=WHITE, outline=(200, 204, 210), width=2)
+    f = font("sf", 17)
+    for i, label in enumerate(DEFECT_LABELS):
+        cx = 350 + (40 if label == bad else 0)
+        y = 70 + 92 * i
+        d.rounded_rectangle((cx - 120, y, cx + 120, y + 52), radius=8, fill=BLUE)
+        centered(d, (cx, y + 26), label, f, WHITE)
+    return {"image.png": im}, {"labels": DEFECT_LABELS, "answer": bad}, prompt
+
+
 # A project glossary whose definitions are made up, so no model can answer from what the word
 # usually means. Each definition carries two words that only reading it can supply.
 GLOSSARY = [

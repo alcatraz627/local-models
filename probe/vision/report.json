@@ -58,7 +58,10 @@
     "HF1n",
     "HF2",
     "K04",
-    "K05"
+    "K05",
+    "U08",
+    "U09",
+    "U10"
   ],
   "matrix": {
     "apple-vision": {
@@ -413,6 +416,41 @@
         "format_fail": 0,
         "n": 1,
         "rate": 1.0
+      },
+      "K04": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "K05": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "U08": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "U09": {
+        "pass": 1,
+        "fail": 2,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.3333333333333333
+      },
+      "U10": {
+        "pass": 2,
+        "fail": 1,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.6666666666666666
       }
     },
     "gemma4-e4b-warm": {
@@ -2275,6 +2313,27 @@
         "format_fail": 0,
         "n": 3,
         "rate": 1.0
+      },
+      "U08": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "U09": {
+        "pass": 1,
+        "fail": 2,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.3333333333333333
+      },
+      "U10": {
+        "pass": 1,
+        "fail": 2,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.3333333333333333
       }
     },
     "qwen3.6:35b-a3b": {
@@ -2591,18 +2650,18 @@
       ]
     },
     "gemma4:26b": {
-      "pass": 97,
-      "fail": 12,
+      "pass": 109,
+      "fail": 15,
       "format_fail": 2,
-      "n": 111,
-      "rate": 0.8738738738738738,
-      "median_wall_s": 1.5,
+      "n": 126,
+      "rate": 0.8650793650793651,
+      "median_wall_s": 1.6,
       "stale_rows": 1,
-      "scored_pass": 66,
-      "scored_n": 80,
+      "scored_pass": 69,
+      "scored_n": 86,
       "scored_ci95": [
-        0.727,
-        0.893
+        0.706,
+        0.873
       ]
     },
     "gemma4-e4b-warm": {
@@ -2696,18 +2755,18 @@
       ]
     },
     "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
-      "pass": 129,
-      "fail": 25,
+      "pass": 134,
+      "fail": 29,
       "format_fail": 0,
-      "n": 154,
-      "rate": 0.8376623376623377,
-      "median_wall_s": 4.6,
+      "n": 163,
+      "rate": 0.8220858895705522,
+      "median_wall_s": 4.7,
       "stale_rows": 0,
-      "scored_pass": 98,
+      "scored_pass": 94,
       "scored_n": 123,
       "scored_ci95": [
-        0.717,
-        0.858
+        0.682,
+        0.831
       ]
     },
     "qwen3.6:35b-a3b": {
@@ -2776,7 +2835,11 @@
       },
       "absence": {
         "rate": 1.0,
-        "cases": 2
+        "cases": 3
+      },
+      "alignment": {
+        "rate": 0.6666666666666666,
+        "cases": 1
       },
       "chart": {
         "rate": 0.0,
@@ -2787,6 +2850,10 @@
         "cases": 3
       },
       "checked": {
+        "rate": 1.0,
+        "cases": 1
+      },
+      "clipping": {
         "rate": 1.0,
         "cases": 1
       },
@@ -2803,6 +2870,10 @@
         "cases": 1
       },
       "dense layout": {
+        "rate": 1.0,
+        "cases": 2
+      },
+      "dense pane": {
         "rate": 1.0,
         "cases": 2
       },
@@ -2828,7 +2899,7 @@
       },
       "hallucination trap": {
         "rate": 1.0,
-        "cases": 7
+        "cases": 8
       },
       "low-contrast text": {
         "rate": 1.0,
@@ -2844,6 +2915,10 @@
       },
       "on/off": {
         "rate": 1.0,
+        "cases": 1
+      },
+      "overlap": {
+        "rate": 0.3333333333333333,
         "cases": 1
       },
       "reading": {
@@ -2884,7 +2959,11 @@
       },
       "text binding": {
         "rate": 1.0,
-        "cases": 1
+        "cases": 2
+      },
+      "ui defects": {
+        "rate": 0.6666666666666666,
+        "cases": 3
       }
     },
     "gemma4-e4b-warm": {
@@ -3556,6 +3635,10 @@
         "rate": 1.0,
         "cases": 3
       },
+      "alignment": {
+        "rate": 0.3333333333333333,
+        "cases": 1
+      },
       "anatomy count": {
         "rate": 0.5,
         "cases": 2
@@ -3573,6 +3656,10 @@
         "cases": 3
       },
       "checked": {
+        "rate": 1.0,
+        "cases": 1
+      },
+      "clipping": {
         "rate": 1.0,
         "cases": 1
       },
@@ -3636,6 +3723,10 @@
         "rate": 1.0,
         "cases": 1
       },
+      "overlap": {
+        "rate": 0.3333333333333333,
+        "cases": 1
+      },
       "reading": {
         "rate": 1.0,
         "cases": 4
@@ -3675,6 +3766,10 @@
       "text binding": {
         "rate": 1.0,
         "cases": 2
+      },
+      "ui defects": {
+        "rate": 0.5555555555555555,
+        "cases": 3
       }
     },
     "qwen3.6:35b-a3b": {
@@ -4210,6 +4305,102 @@
     }
   },
   "text_mode": {
+    "K04": {
+      "gemma4:26b": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
+        }
+      },
+      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
+        }
+      }
+    },
+    "K05": {
+      "gemma4:26b": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
+        }
+      },
+      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
+        }
+      }
+    },
     "C01": {
       "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
         "json": {
@@ -4384,56 +4575,6 @@
           "rate": 0.75
         }
       }
-    },
-    "K04": {
-      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
-        "json": {
-          "pass": 3,
-          "fail": 0,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 1.0
-        },
-        "text": {
-          "pass": 3,
-          "fail": 0,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 1.0
-        },
-        "first_line": {
-          "pass": 0,
-          "fail": 3,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 0.0
-        }
-      }
-    },
-    "K05": {
-      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
-        "json": {
-          "pass": 3,
-          "fail": 0,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 1.0
-        },
-        "text": {
-          "pass": 3,
-          "fail": 0,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 1.0
-        },
-        "first_line": {
-          "pass": 0,
-          "fail": 3,
-          "format_fail": 0,
-          "n": 3,
-          "rate": 0.0
-        }
-      }
     }
   },
   "flags": {
@@ -4463,6 +4604,8 @@
     "B01",
     "H01",
     "K03",
+    "K04",
+    "K05",
     "O01",
     "R01",
     "S01",
@@ -4470,7 +4613,8 @@
     "S04",
     "T06",
     "U02",
-    "U03"
+    "U03",
+    "U08"
   ],
   "pairs": [
     {
@@ -4628,10 +4772,10 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 80,
-      "only_a": 4,
+      "shared": 86,
+      "only_a": 5,
       "only_b": 7,
-      "p": 0.548828125
+      "p": 0.7744140625
     },
     {
       "a": "gemma4:26b",

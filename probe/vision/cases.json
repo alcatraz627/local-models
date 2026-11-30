@@ -934,5 +934,77 @@
       "absent": true
     },
     "expected_failure": "invents a definition from the word's usual meaning"
+  },
+  {
+    "id": "U08",
+    "capability": [
+      "ui defects",
+      "clipping"
+    ],
+    "mode": "qa",
+    "difficulty": "med",
+    "core": true,
+    "truth": {
+      "labels": [
+        "Export report",
+        "Share with team",
+        "Archive project",
+        "Download invoice",
+        "Rename workspace"
+      ],
+      "answer": "Share with team"
+    },
+    "prompt": "Is the text of any button cut off at the button's edge? Name that button, or answer NONE if every label fits. End your reply with exactly one line of the form: ANSWER: <the label> or NONE",
+    "generator": "820x420, five 260x54 outlined buttons in SF 17; on two seeds of three one label runs past its button's right edge and is cut there (asserted from the text width), on the third every label fits.",
+    "scoring": "pass = names exactly the cut-off label, or NONE when none is; naming any label on the clean seed flags invented_defect",
+    "expected_failure": "says NONE on a clipped label, or invents one on the clean seed"
+  },
+  {
+    "id": "U09",
+    "capability": [
+      "ui defects",
+      "overlap"
+    ],
+    "mode": "qa",
+    "difficulty": "med",
+    "core": true,
+    "truth": {
+      "labels": [
+        "Export report",
+        "Share with team",
+        "Archive project",
+        "Download invoice",
+        "Rename workspace"
+      ],
+      "answer": "Share with team"
+    },
+    "prompt": "Does any word in this toolbar run over one of the thin vertical divider lines? Name it, or answer NONE. End your reply with exactly one line of the form: ANSWER: <the label> or NONE",
+    "generator": "1180x160 white toolbar, five labels in SF 18 with a 2 px divider midway in each 80 px gap; on two seeds of three one label is shifted 60 px right, so it runs 20 px past its divider and stops 20 px short of the next word.",
+    "scoring": "pass = names exactly the shifted label, or NONE on the clean seed",
+    "expected_failure": "misses a word over a divider, or names one that is not"
+  },
+  {
+    "id": "U10",
+    "capability": [
+      "ui defects",
+      "alignment"
+    ],
+    "mode": "qa",
+    "difficulty": "med",
+    "core": true,
+    "truth": {
+      "labels": [
+        "Export report",
+        "Share with team",
+        "Archive project",
+        "Download invoice",
+        "Rename workspace"
+      ],
+      "answer": "Share with team"
+    },
+    "prompt": "These buttons should be centred in one column. Is any button off centre? Name it, or answer NONE. End your reply with exactly one line of the form: ANSWER: <the label> or NONE",
+    "generator": "700x560, a card with five 240x52 buttons centred on x=350; on two seeds of three one button is moved 40 px right of the centre line.",
+    "scoring": "pass = names exactly the off-centre button, or NONE on the clean seed",
+    "expected_failure": "cannot see a 40 px offset, or calls a centred column crooked"
   }
 ]

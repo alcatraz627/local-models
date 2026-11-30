@@ -277,6 +277,26 @@ def _u07(a, truth, flags, raw):
     return got in (want, want.replace("+", "PLUS")), f"badge {got!r}, expected {want}"
 
 
+# ---- UI defects: which element has the defect, or none
+
+def _defect_cands(text):
+    found = {lab for lab in ("Export report", "Share with team", "Archive project", "Download invoice", "Rename workspace")
+             if lab.upper() in norm_str(text)}
+    if absent_answer(text):
+        found.add("NONE")
+    return found
+
+
+@scorer("U08", "U09", "U10", cands=_defect_cands, key="answer")
+def _defect(a, truth, flags, raw):
+    named = {lab for lab in truth["labels"] if lab.upper() in norm_str(a)}
+    if truth["answer"] == "NONE":
+        if named:
+            flags["invented_defect"] = True
+        return absent_answer(a) and not named, f"named {sorted(named)}, expected NONE"
+    return named == {truth["answer"]}, f"named {sorted(named)}, expected {truth['answer']}"
+
+
 # ---- term lookup on a dense pane, with abstention
 
 def _whole(text):

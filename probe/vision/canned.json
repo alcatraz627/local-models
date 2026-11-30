@@ -85,6 +85,15 @@
   "U07": [["pass", "ANSWER: 12"], ["pass", "ANSWER: twelve"], ["pass", "ANSWER: 12."],
           ["fail", "ANSWER: 2"], ["fail", "ANSWER: 21"], ["format_fail", "12 or 2"], ["format_fail", ""]],
 
+  "U08": [["pass", "ANSWER: Share with team"], ["pass", "The second button's text runs off its right edge.\nANSWER: Share with team and send it to the"],
+          ["fail", "ANSWER: NONE"], ["fail", "ANSWER: Download invoice"], ["format_fail", "Share with team or Export report"], ["format_fail", ""]],
+
+  "U09": [["pass", "ANSWER: Share with team"], ["pass", "ANSWER: share with team"],
+          ["fail", "ANSWER: NONE"], ["fail", "ANSWER: Archive project"], ["format_fail", "Share with team or Archive project"], ["format_fail", ""]],
+
+  "U10": [["pass", "ANSWER: Share with team"], ["pass", "It sits right of the others.\nANSWER: Share with team"],
+          ["fail", "ANSWER: NONE"], ["fail", "ANSWER: Rename workspace"], ["format_fail", "Share with team or Rename workspace"], ["format_fail", ""]],
+
   "K04": [["pass", "ANSWER: A cached row older than the nightly sync."],
           ["pass", "The Terms column says stale means a cached row older than the nightly sync.\nANSWER: a cached row older than the nightly sync"],
           ["fail", "ANSWER: NOT SHOWN"], ["fail", "ANSWER: no longer fresh or up to date"],
