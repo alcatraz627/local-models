@@ -399,6 +399,9 @@ def main():
         check("photo tier: an owner's label counts only for the exact image it was given for",
               photo_tier.scorable(dict(row, labelled_sha=sha)) and not photo_tier.scorable(dict(row, labelled_sha="other"))
               and not photo_tier.scorable(row) and not photo_tier.scorable(dict(row, labelled_sha=sha, labelled_by="agent")))
+        style_row = {"case": "ST", "truth": "watercolour"}
+        check("photo tier: a style label spelled 'watercolour' is matched by a 'watercolor' answer",
+              photo_tier.grade(style_row, "ANSWER: watercolor") and photo_tier.grade(style_row, "ANSWER: watercolour"))
         mat = {"inc": {"A": {"pass": 3, "n": 3}, "B": {"pass": 3, "n": 3}}, "ch": {"A": {"pass": 2, "n": 3}, "B": {"pass": 1, "n": 3}}}
         worse, _, close = dominance.compare(mat, "inc", "ch")
         check("dominance: one image apart is not 'worse'; two images apart is", worse == ["B 3/3->1/3"] and close == ["A 3/3->2/3"],

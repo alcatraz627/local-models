@@ -54,7 +54,15 @@ def label(image, truth, by):
     if len(hits) != 1:
         raise SystemExit(f"no single row for {image!r}; rows are named like {data['rows'][0]['image']}")
     row = hits[0]
-    row.update(truth=int(truth) if row["case"] == "HF1n" else truth, labelled_by=by, labelled_sha=image_sha(row["image"]))
+    if row["case"] == "HF1n":
+        if not truth.isdigit() or not 0 <= int(truth) <= 10:
+            raise SystemExit(f"a finger count is a whole number from 0 to 10, not {truth!r}")
+        truth = int(truth)
+    else:
+        truth = truth.lower().replace("watercolour", "watercolor")
+        if truth not in STYLE_WORDS:
+            raise SystemExit(f"a style label is one of {', '.join(STYLE_WORDS)}, not {truth!r}")
+    row.update(truth=truth, labelled_by=by, labelled_sha=image_sha(row["image"]))
     lines = ["{", f'  "about": {json.dumps(data["about"], ensure_ascii=False)},', '  "rows": [']
     lines += ["    " + json.dumps(r, ensure_ascii=False) + ("," if i < len(data["rows"]) - 1 else "") for i, r in enumerate(data["rows"])]
     LABELS.write_text("\n".join(lines + ["  ]", "}"]) + "\n")
@@ -64,7 +72,7 @@ def label(image, truth, by):
 def grade(row, reply):
     if row["case"] == "ST":
         said = {w for w in STYLE_WORDS if w in reply.lower().replace("watercolour", "watercolor").split("answer:")[-1]}
-        return said == {str(row["truth"]).lower()}
+        return said == {str(row["truth"]).lower().replace("watercolour", "watercolor")}
     return score(row["case"], reply, {"count": int(row["truth"])})["status"] == "pass"
 
 
