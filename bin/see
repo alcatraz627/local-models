@@ -437,8 +437,24 @@ if ! $DIFF && ! $MEASURE && ! $OCR && ! $UI && ! $NO_MEASURE && [ -n "$QUERY" ] 
   _ql="$(printf '%s' "$QUERY" | tr 'A-Z' 'a-z')"
   case "$_ql" in
     *"how many"*|*"count the"*|*"number of "*)
-      _col=""; for _c in red green blue yellow orange purple gray black white; do case "$_ql" in *"$_c"*) _col="$_c"; break ;; esac; done
-      _cnt="$(SEE_EXACT_DONE=1 "$0" count "$IMG" ${_col:+--color "$_col"} 2>/dev/null)" || _cnt=""
+      # The counter measures separate objects. A count of parts of one thing (fingers on a hand,
+      # petals on a flower) is a different question: pixels see one blob and would call "1" exact.
+      # So a question that names a whole ("does the hand have", "on the flower"), or an image where
+      # the counter finds a single object, goes to the model instead.
+      _route=count; _cnt=""
+      case "$_ql" in
+        *" does "*" have"*|*" on the "*|*" on this "*|*" on each "*|*" of the "*|*" of this "*|*" of each "*)
+          _route="model: a count of parts of one thing" ;;
+      esac
+      if [ "$_route" = count ]; then
+        _col=""; for _c in red green blue yellow orange purple gray black white; do case "$_ql" in *"$_c"*) _col="$_c"; break ;; esac; done
+        _cnt="$(SEE_ROUTE_ONLY= SEE_EXACT_DONE=1 "$0" count "$IMG" ${_col:+--color "$_col"} 2>/dev/null)" || _cnt=""
+        case "$_cnt" in
+          "") _route="model: the counter could not measure" ;;
+          1|1$'\n'*) _route="model: the counter found one object, so the question is about its parts"; _cnt="" ;;
+        esac
+      fi
+      if [ -n "${SEE_ROUTE_ONLY:-}" ]; then echo "route: $_route${_cnt:+ (${_cnt%%$'\n'*})}"; exit 0; fi
       if [ -n "$_cnt" ]; then
         _verb="see count $(basename "$IMG")${_col:+ --color $_col}"
         printf '%s\n' "$_cnt"
@@ -463,6 +479,8 @@ if ! $DIFF && ! $MEASURE && ! $OCR && ! $UI && ! $NO_MEASURE && [ -n "$QUERY" ] 
       fi ;;
   esac
 fi
+# A test hook: print where a question goes and stop before any model loads.
+if [ -n "${SEE_ROUTE_ONLY:-}" ]; then echo "route: model"; exit 0; fi
 ORIG_IMG="$IMG"   # what the caller named — meta/history cite this, not the crop temp
 
 [ -f "$IMG" ] || emit_error img_unreadable "no such file: $IMG" 12

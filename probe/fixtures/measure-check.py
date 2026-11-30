@@ -127,6 +127,29 @@ notimg.close()
 code, r = measure("odd", notimg.name)
 check("unreadable bytes: exit 12, structured error", code == 12 and not r["ok"], f"exit {code}")
 
+# The router in plain-text `see` sends "how many" questions to the pixel counter first. That is right
+# for separate objects and wrong for parts of one thing, where the counter finds one blob and calls
+# "1" exact. SEE_ROUTE_ONLY makes `see` print where a question would go and stop, so no model runs.
+SEE = os.path.join(ROOT, "bin", "see")
+
+
+def route(img, question):
+    env = dict(os.environ, SEE_ROUTE_ONLY="1")
+    out = subprocess.run([SEE, str(img), question], capture_output=True, text=True, env=env)
+    return out.stdout.strip()
+
+
+dots, dots_truth = fixture("C01", 0)
+r = route(dots, "How many dots are there?")
+check("router: separate dots go to the counter", r.startswith("route: count"), r)
+hand_img, _ = fixture("HF1", 0)
+for q in ("How many fingers?", "How many fingers does the hand have?",
+          "How many fingers, counting the thumb, does the hand in this image have?"):
+    r = route(hand_img, q)
+    check(f"router: {q!r} on a hand goes to the model, not the counter", r.startswith("route: model"), r)
+r = route(dots, "How many petals are on the flower?")
+check("router: a count of parts named in the question goes to the model", r.startswith("route: model"), r)
+
 failed = [c for c in CHECKS if not c[1]]
 for name, good, detail in CHECKS:
     print(("ok   " if good else "FAIL ") + name + ("" if good or not detail else "  [" + detail + "]"))
