@@ -10,3 +10,9 @@
 {"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST1__kit-klein__s101.png", "image_sha": "9b4a344007ba6e38", "reply": "ANSWER: watercolor"}
 {"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST2__kit-klein__s101.png", "image_sha": "99d8712bb364c894", "reply": "ANSWER: render"}
 {"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST3__kit-klein__s101.png", "image_sha": "def5c483331a9d22", "reply": "ANSWER: photograph"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s303.png", "image_sha": "9a8bc6e69ec66027", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s404.png", "image_sha": "7a963b42c2fd46a8", "reply": "ANSWER: 4"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s505.png", "image_sha": "4ca564f326afec7f", "reply": "ANSWER: 4"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s606.png", "image_sha": "e777ca2998072a8f", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s707.png", "image_sha": "993c2a7a52d4d3b8", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/fresh__P1__flux2__s808.png", "image_sha": "77a058ef7567de84", "reply": "ANSWER: 5"}
