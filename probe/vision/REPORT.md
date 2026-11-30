@@ -71,7 +71,7 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 66/75 | 79% to 94% | 0 | 5.5 |
 | mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 60/75 | 70% to 88% | 0 | 13.1 |
 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 51/75 | 57% to 78% | 0 | 3.4 |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 142/171 | 29 | 0 | 98/124 | 71% to 85% | 0 | 4.8 |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 142/171 | 29 | 0 | 98/124 | 71% to 85% | 0 | 4.9 |
 | qwen3.6:35b-a3b | 98/112 | 14 | 0 | 64/75 | 76% to 92% | 0 | 2.0 |
 
 Regression floor (16 cases, kept as a check, not scored): B01, H01, K03, K04, K05, O01, O03, R01, S01, S03, S04, T05, T06, U02, U03, U12.
@@ -210,13 +210,13 @@ The same question asked the way a person types it, `see IMAGE "question"` with n
 | K04 | gemma4:26b | 3/3 | 3/3 | 0/3 |
 | K04 | gemma4-e4b-warm | 3/3 | 3/3 | 0/3 |
 | K04 | minicpm-v4.6 | 3/3 | 3/3 | 0/3 |
-| K04 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
+| K04 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 3/3 |
 | K05 | gemma4:26b | 3/3 | 3/3 | 0/3 |
 | K05 | gemma4-e4b-warm | 3/3 | 3/3 | 0/3 |
 | K05 | minicpm-v4.6 | 3/3 | 3/3 | 0/3 |
-| K05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
-| T01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
-| T05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
+| K05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 3/3 |
+| T01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 3/3 |
+| T05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 3/3 |
 
 ## Named failure shapes
 

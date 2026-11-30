@@ -473,7 +473,8 @@ if ! $DIFF && ! $MEASURE && ! $OCR && ! $UI && ! $NO_MEASURE && [ -n "$QUERY" ] 
       if command -v mac-ocr >/dev/null 2>&1; then
         _ocr_txt="$(mac-ocr "$IMG" 2>/dev/null | head -c 1500)" || _ocr_txt=""
         if [ -n "$_ocr_txt" ]; then
-          printf 'Exact text on the image (Apple Vision):\n%s\n\n' "$_ocr_txt"
+          # On stderr: stdout is the answer, and callers that keep its first line must get the answer.
+          printf 'Exact text on the image (Apple Vision):\n%s\n\n' "$_ocr_txt" >&2
           [ -t 2 ] && printf '%s· measured with: see %s --ocr (exact); the model now picks the field you asked about (--no-measure skips this)%s\n' "$Dm" "$(basename "$IMG")" "$Rs" >&2
         fi
       fi ;;

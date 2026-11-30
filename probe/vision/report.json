@@ -2888,7 +2888,7 @@
       "format_fail": 0,
       "n": 171,
       "rate": 0.8304093567251462,
-      "median_wall_s": 4.8,
+      "median_wall_s": 4.9,
       "stale_rows": 0,
       "scored_pass": 98,
       "scored_n": 124,
@@ -4591,11 +4591,11 @@
           "rate": 1.0
         },
         "first_line": {
-          "pass": 0,
-          "fail": 3,
+          "pass": 3,
+          "fail": 0,
           "format_fail": 0,
           "n": 3,
-          "rate": 0.0
+          "rate": 1.0
         }
       }
     },
@@ -4685,11 +4685,11 @@
           "rate": 1.0
         },
         "first_line": {
-          "pass": 0,
-          "fail": 3,
+          "pass": 3,
+          "fail": 0,
           "format_fail": 0,
           "n": 3,
-          "rate": 0.0
+          "rate": 1.0
         }
       }
     },
@@ -4760,11 +4760,11 @@
           "rate": 1.0
         },
         "first_line": {
-          "pass": 0,
+          "pass": 3,
           "fail": 0,
-          "format_fail": 3,
+          "format_fail": 0,
           "n": 3,
-          "rate": 0.0
+          "rate": 1.0
         }
       }
     },
@@ -4785,11 +4785,11 @@
           "rate": 1.0
         },
         "first_line": {
-          "pass": 0,
+          "pass": 3,
           "fail": 0,
-          "format_fail": 3,
+          "format_fail": 0,
           "n": 3,
-          "rate": 0.0
+          "rate": 1.0
         }
       }
     },
