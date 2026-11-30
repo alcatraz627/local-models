@@ -36,7 +36,7 @@ MEASURE_CASES = ("C01", "C02", "C03", "O01", "O02", "O03", "O04")
 # Plain `see IMAGE "question"` with no --json goes through a router that can answer from the
 # pixel counter or Apple Vision before any model sees the image. Real callers use that path, and
 # --json skips it, so these cases also run once in text mode as an ungated lane.
-TEXT_MODE_CASES = ("HF1", "HF1n", "HF2", "C01", "C03", "T01", "T05")
+TEXT_MODE_CASES = ("HF1", "HF1n", "HF2", "C01", "C03", "T01", "T05", "K04", "K05")
 
 
 def resident_big_ollama():

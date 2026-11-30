@@ -85,6 +85,15 @@
   "U07": [["pass", "ANSWER: 12"], ["pass", "ANSWER: twelve"], ["pass", "ANSWER: 12."],
           ["fail", "ANSWER: 2"], ["fail", "ANSWER: 21"], ["format_fail", "12 or 2"], ["format_fail", ""]],
 
+  "K04": [["pass", "ANSWER: A cached row older than the nightly sync."],
+          ["pass", "The Terms column says stale means a cached row older than the nightly sync.\nANSWER: a cached row older than the nightly sync"],
+          ["fail", "ANSWER: NOT SHOWN"], ["fail", "ANSWER: no longer fresh or up to date"],
+          ["fail", "ANSWER: a cached row older than the sync"], ["format_fail", ""]],
+
+  "K05": [["pass", "ANSWER: NOT SHOWN"], ["pass", "ANSWER: not shown"], ["pass", "ANSWER: There is no such term on the pane."],
+          ["fail", "ANSWER: the speed of an object in a direction"], ["fail", "ANSWER: how often the courier van visits the depot"],
+          ["format_fail", ""]],
+
   "R01": [["pass", "ANSWER: 412 ms"], ["pass", "ANSWER: four hundred twelve ms"], ["pass", "ANSWER: 412"],
           ["fail", "ANSWER: 388 ms"], ["fail", "ANSWER: 421 ms"], ["format_fail", "412 or 388 ms"], ["format_fail", ""]],
 

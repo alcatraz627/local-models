@@ -56,7 +56,9 @@
     "O04",
     "HF1",
     "HF1n",
-    "HF2"
+    "HF2",
+    "K04",
+    "K05"
   ],
   "matrix": {
     "apple-vision": {
@@ -2259,6 +2261,20 @@
         "format_fail": 0,
         "n": 12,
         "rate": 0.75
+      },
+      "K04": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "K05": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
       }
     },
     "qwen3.6:35b-a3b": {
@@ -2680,18 +2696,18 @@
       ]
     },
     "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
-      "pass": 123,
+      "pass": 129,
       "fail": 25,
       "format_fail": 0,
-      "n": 148,
-      "rate": 0.831081081081081,
+      "n": 154,
+      "rate": 0.8376623376623377,
       "median_wall_s": 4.6,
       "stale_rows": 0,
-      "scored_pass": 92,
-      "scored_n": 117,
+      "scored_pass": 98,
+      "scored_n": 123,
       "scored_ci95": [
-        0.704,
-        0.851
+        0.717,
+        0.858
       ]
     },
     "qwen3.6:35b-a3b": {
@@ -3538,7 +3554,7 @@
       },
       "absence": {
         "rate": 1.0,
-        "cases": 2
+        "cases": 3
       },
       "anatomy count": {
         "rate": 0.5,
@@ -3576,6 +3592,10 @@
         "rate": 1.0,
         "cases": 2
       },
+      "dense pane": {
+        "rate": 1.0,
+        "cases": 2
+      },
       "dense text": {
         "rate": 1.0,
         "cases": 1
@@ -3598,7 +3618,7 @@
       },
       "hallucination trap": {
         "rate": 1.0,
-        "cases": 7
+        "cases": 8
       },
       "low-contrast text": {
         "rate": 1.0,
@@ -3654,7 +3674,7 @@
       },
       "text binding": {
         "rate": 1.0,
-        "cases": 1
+        "cases": 2
       }
     },
     "qwen3.6:35b-a3b": {
@@ -4205,6 +4225,13 @@
           "format_fail": 0,
           "n": 3,
           "rate": 1.0
+        },
+        "first_line": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
         }
       }
     },
@@ -4218,6 +4245,13 @@
           "rate": 0.6666666666666666
         },
         "text": {
+          "pass": 2,
+          "fail": 1,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.6666666666666666
+        },
+        "first_line": {
           "pass": 2,
           "fail": 1,
           "format_fail": 0,
@@ -4241,6 +4275,13 @@
           "format_fail": 0,
           "n": 3,
           "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 0,
+          "format_fail": 3,
+          "n": 3,
+          "rate": 0.0
         }
       }
     },
@@ -4259,6 +4300,13 @@
           "format_fail": 0,
           "n": 3,
           "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 0,
+          "format_fail": 3,
+          "n": 3,
+          "rate": 0.0
         }
       }
     },
@@ -4272,6 +4320,13 @@
           "rate": 0.25
         },
         "text": {
+          "pass": 3,
+          "fail": 9,
+          "format_fail": 0,
+          "n": 12,
+          "rate": 0.25
+        },
+        "first_line": {
           "pass": 3,
           "fail": 9,
           "format_fail": 0,
@@ -4295,6 +4350,13 @@
           "format_fail": 0,
           "n": 12,
           "rate": 0.8333333333333334
+        },
+        "first_line": {
+          "pass": 4,
+          "fail": 2,
+          "format_fail": 6,
+          "n": 12,
+          "rate": 0.3333333333333333
         }
       }
     },
@@ -4313,6 +4375,63 @@
           "format_fail": 0,
           "n": 12,
           "rate": 0.75
+        },
+        "first_line": {
+          "pass": 9,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 12,
+          "rate": 0.75
+        }
+      }
+    },
+    "K04": {
+      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
+        }
+      }
+    },
+    "K05": {
+      "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
+        "json": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "text": {
+          "pass": 3,
+          "fail": 0,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 1.0
+        },
+        "first_line": {
+          "pass": 0,
+          "fail": 3,
+          "format_fail": 0,
+          "n": 3,
+          "rate": 0.0
         }
       }
     }

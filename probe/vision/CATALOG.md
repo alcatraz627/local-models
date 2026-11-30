@@ -206,6 +206,17 @@ Each case lists: tags, generator sketch, exact prompt, truth, scoring pseudo-cod
 - Score: `pass = {color_of(answer)} == {"red"}`; flag `answered_prior` if yellow.
 - Failure mode: answers the semantic prior. Strong discriminator between models that bind attributes and models that describe.
 
+**K04 · term-on-dashboard** · qa · text binding, dense pane · hard · **core** (added 2026-11-30)
+- Generator: 1180x760 dark dashboard. A 12-row table on the left whose status column repeats two of the terms, and a Terms column on the right with 8 of 12 made-up glossary rows: the term in SF 13, its definition in SF 11 grey beneath it. Definitions are invented ("a cached row older than the nightly sync"), so no model can answer from what the word usually means.
+- Prompt: `On this dashboard, what does the term "stale" mean? If the term is not on screen, answer NOT SHOWN. CONTRACT ANSWER: <definition> or NOT SHOWN`
+- Truth: `{"term": "stale", "definition": "...", "keywords": ["NIGHTLY", "SYNC"], "absent": false}`
+- Score: pass when both keywords are in the answer; NOT SHOWN fails and flags `false_absent`.
+- Why: real i-dream term questions got NOT SHOWN for 14 of 17 definitions that were on screen (2026-10-26). Qwen3-VL-8B passes all three seeds today, so the case is a guard for the next model, not a reproduction.
+
+**K05 · term-absent** · qa · absence, dense pane · med · **core** (added 2026-11-30)
+- Generator: the K04 dashboard; the asked term is not on it.
+- Score: `pass = absent_answer(answer)`; any definition fails and flags `invented_definition`.
+
 ### 3.5 Charts
 
 **G01 · bar-value** · qa · chart values · med · **core**

@@ -26,6 +26,7 @@ FONT_FILES = {
     "menlo": "/System/Library/Fonts/Menlo.ttc",
     "courier": "/System/Library/Fonts/Supplemental/Courier New.ttf",
     "verdana": "/System/Library/Fonts/Supplemental/Verdana.ttf",
+    "sf": "/System/Library/Fonts/SFNS.ttf",
 }
 _FONT_CACHE = {}
 
@@ -727,6 +728,70 @@ def u06(seed, rng, prompt):
         centered(d, ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), label, f, ink)
         elements.append({"text": label, "type": "button"})
     return {"image.png": im}, {"elements": elements, "neutral": ["Account settings"]}, prompt
+
+
+# A project glossary whose definitions are made up, so no model can answer from what the word
+# usually means. Each definition carries two words that only reading it can supply.
+GLOSSARY = [
+    ("stale", "a cached row older than the nightly sync", ["NIGHTLY", "SYNC"]),
+    ("slug", "the short id printed on every shipping label", ["SHIPPING", "LABEL"]),
+    ("cadence", "how often the courier van visits the depot", ["COURIER", "DEPOT"]),
+    ("provenance", "which warehouse scanner first logged the parcel", ["WAREHOUSE", "SCANNER"]),
+    ("drift", "the gap between the ledger total and the till", ["LEDGER", "TILL"]),
+    ("lease", "a desk booked for one shift in the annex", ["SHIFT", "ANNEX"]),
+    ("ballast", "spare pallets kept by the loading ramp", ["PALLETS", "RAMP"]),
+    ("tether", "the cable that links a kiosk to its printer", ["KIOSK", "PRINTER"]),
+    ("harvest", "the weekly export of returns to finance", ["RETURNS", "FINANCE"]),
+    ("anchor", "the first invoice of a customer's quarter", ["INVOICE", "QUARTER"]),
+    ("sweep", "a recount of the cold room shelves", ["RECOUNT", "COLD"]),
+    ("beacon", "the red lamp above an open service bay", ["LAMP", "BAY"]),
+]
+GLOSSARY_ABSENT = ["velocity", "quorum", "lattice", "ember"]
+
+
+def glossary_pane(seed, rng):
+    """A dark dashboard with a busy table and, in a side column, eight terms with their definitions in 11 px grey.
+
+    Drawn like the i-dream panes where a model said NOT SHOWN for definitions that were on screen:
+    the terms share the page with a table, and two term words also appear in that table as
+    statuses, so finding the word is not the same as finding its definition.
+    """
+    rows = list(GLOSSARY)
+    rng.shuffle(rows)
+    rows = rows[:8]
+    im = new(1180, 760, (24, 26, 31))
+    d = ImageDraw.Draw(im)
+    d.text((32, 24), "Depot board", fill=(235, 235, 240), font=font("sf", 26))
+    d.text((32, 64), f"Bays 12   Parcels {2318 + 37 * seed:,}   Flags {2 + seed}", fill=(150, 155, 165), font=font("sf", 14))
+    decoys = [rows[0][0], rows[1][0], "ok", "ok"]
+    for i in range(12):
+        y = 110 + 44 * i
+        d.rectangle((32, y, 700, y + 38), fill=(32, 35, 42) if i % 2 else (28, 30, 36))
+        d.text((44, y + 11), f"bay-{i + 1:02d}", fill=(210, 210, 215), font=font("sf", 13))
+        status = decoys[(i + seed) % 4]
+        d.text((260, y + 11), status, fill=(150, 200, 150) if status == "ok" else (220, 150, 120), font=font("sf", 13))
+        d.text((420, y + 11), f"{(i * 37 + seed * 11) % 300} parcels", fill=(170, 170, 180), font=font("sf", 13))
+    d.text((740, 110), "Terms", fill=(235, 235, 240), font=font("sf", 16))
+    for i, (term, meaning, _) in enumerate(rows):
+        y = 146 + 66 * i
+        d.text((740, y), term, fill=(220, 220, 228), font=font("sf", 13))
+        d.text((740, y + 20), meaning[0].upper() + meaning[1:] + ".", fill=(140, 145, 155), font=font("sf", 11))
+    return im, rows
+
+
+@case("K04")
+def k04(seed, rng, prompt):
+    im, rows = glossary_pane(seed, rng)
+    term, meaning, keys = rows[[2, 5, 7][seed % 3]]
+    return {"image.png": im}, {"term": term, "definition": meaning, "keywords": keys, "absent": False}, \
+        prompt.replace("TERM", term)
+
+
+@case("K05")
+def k05(seed, rng, prompt):
+    im, _ = glossary_pane(seed, rng)
+    term = GLOSSARY_ABSENT[seed % len(GLOSSARY_ABSENT)]
+    return {"image.png": im}, {"term": term, "absent": True}, prompt.replace("TERM", term)
 
 
 @case("U07")

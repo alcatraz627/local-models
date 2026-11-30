@@ -89,6 +89,10 @@ def good_reply(cid, t):
         return ("", ui_data([dict(e) for e in t["elements"]]))
     if cid == "U07":
         return a(t["value"])
+    if cid == "K04":
+        return a(t["definition"])
+    if cid == "K05":
+        return a("NOT SHOWN")
     if cid == "R01":
         return a(f"{t['value']} ms")
     if cid in ("D01", "D06", "H01", "H03"):

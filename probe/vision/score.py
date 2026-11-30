@@ -277,6 +277,27 @@ def _u07(a, truth, flags, raw):
     return got in (want, want.replace("+", "PLUS")), f"badge {got!r}, expected {want}"
 
 
+# ---- term lookup on a dense pane, with abstention
+
+def _whole(text):
+    s = str(text).strip()
+    return {s} if s else set()
+
+
+@scorer("K04", "K05", cands=_whole, key="absent")
+def _term(a, truth, flags, raw):
+    """A definition must carry the words only the pane supplies; an absent term must be refused."""
+    if truth["absent"]:
+        if not absent_answer(a):
+            flags["invented_definition"] = True
+        return absent_answer(a), "expected NOT SHOWN, the term is not on the pane"
+    if absent_answer(a):
+        flags["false_absent"] = True
+        return False, "said NOT SHOWN, but the definition is on screen"
+    missing = [k for k in truth.get("keywords", []) if k not in norm_str(a)]
+    return not missing, f"definition missing {missing}" if missing else "definition matches the pane"
+
+
 # ---- UI state
 
 def _labels(a):

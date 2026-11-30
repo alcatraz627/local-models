@@ -17,6 +17,7 @@ from collections import defaultdict
 from common import FIXED_SEED_CASES, ROOT, load_cases
 from gen import generate_one
 from run import fixture_stamp
+from score import score
 
 SCRIPT_TAG = "script_beats_model"
 
@@ -140,6 +141,9 @@ def build(catalog=None):
                     flag_count[k] += 1
             for name, lane in (row.get("lanes") or {}).items():
                 lanes[row["case"]][name].append(lane["score"]["status"])
+                if name == "text" and "first_line" in lane:
+                    first = score(row["case"], lane["first_line"], row["truth"])["status"]
+                    lanes[row["case"]]["text_first_line"].append(first)
         matrix[model] = {cid: tally(s) for cid, s in by_case.items()}
         total = [s for sts in by_case.values() for s in sts]
         scored = [ok for (cid, _), ok in items[model].items() if cid not in floor]
@@ -154,7 +158,8 @@ def build(catalog=None):
             if "read" in ln:
                 companion.setdefault(cid, {})[model] = tally(ln["read"])
             if "text" in ln:
-                textmode.setdefault(cid, {})[model] = {"json": tally(by_case[cid]), "text": tally(ln["text"])}
+                textmode.setdefault(cid, {})[model] = {"json": tally(by_case[cid]), "text": tally(ln["text"]),
+                                                       "first_line": tally(ln.get("text_first_line", []))}
 
     caps = defaultdict(list)
     for c in cases:
@@ -238,11 +243,12 @@ def markdown(data, catalog=None):
         out += ["", "## Text mode (not gated)", "",
                 "The same question asked the way a person types it, `see IMAGE \"question\"` with no `--json`. That path "
                 "goes through a router that can answer from the pixel counter or Apple Vision before the model sees the "
-                "image, so a gap between the two columns is the router's doing.", "",
-                "| Case | Model | --json | Text mode |", "|---|---|---|---|"]
+                "image, so a gap between the two columns is the router's doing. `First line alone` scores only the first line of "
+                "the text-mode reply, which is what a caller that keeps one line gets.", "",
+                "| Case | Model | --json | Text mode | First line alone |", "|---|---|---|---|---|"]
         for cid, per in sorted(data["text_mode"].items()):
             for m, t in per.items():
-                out.append(f"| {cid} | {m} | {cell(t['json'])} | {cell(t['text'])} |")
+                out.append(f"| {cid} | {m} | {cell(t['json'])} | {cell(t['text'])} | {cell(t.get('first_line'))} |")
     named = {m: f for m, f in data["flags"].items() if f}
     if named:
         out += ["", "## Named failure shapes", "", "Counts of flagged rows per model (answered_decoy, band_trap, and so on).", ""]

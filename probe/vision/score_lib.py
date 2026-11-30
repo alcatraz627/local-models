@@ -34,7 +34,7 @@ COLORS = {
 NEGATIONS = {"no", "not", "without", "none", "absent", "never", "nor", "neither",
              "isn't", "aren't", "doesn't", "don't", "didn't", "cannot", "can't",
              "won't", "nothing"}
-ABSENT_STARTS = ("NONE", "ABSENT", "N/A", "NO SUCH", "NOT PRESENT", "NOTHING",
+ABSENT_STARTS = ("NONE", "ABSENT", "N/A", "NO SUCH", "NOT PRESENT", "NOT SHOWN", "NOTHING",
                  "NO TEXT", "NO DIFFERENCE", "NO VISIBLE", "NO CHANGE")
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july",

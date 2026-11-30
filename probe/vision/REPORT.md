@@ -49,6 +49,8 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | HF1 |  | anatomy count | - | - | - | - | - | - | - | - | - | 3/12 | - |
 | HF1n |  | anatomy count | - | - | - | - | - | - | - | - | - | 9/12 | - |
 | HF2 |  | anatomy plausibility | - | - | - | - | - | - | - | - | - | 10/12 | - |
+| K04 | yes | text binding, dense pane | - | - | - | - | - | - | - | - | - | 3/3 | - |
+| K05 | yes | hallucination trap, absence, dense pane | - | - | - | - | - | - | - | - | - | 3/3 | - |
 
 ## Model totals
 
@@ -64,7 +66,7 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 69/81 | 76% to 91% | 0 | 5.5 |
 | mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 63/81 | 68% to 86% | 0 | 13.1 |
 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 54/81 | 56% to 76% | 0 | 3.4 |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 123/148 | 25 | 0 | 92/117 | 70% to 85% | 0 | 4.6 |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 129/154 | 25 | 0 | 98/123 | 72% to 86% | 0 | 4.6 |
 | qwen3.6:35b-a3b | 98/112 | 14 | 0 | 67/81 | 73% to 89% | 0 | 2.0 |
 
 Regression floor (11 cases, kept as a check, not scored): B01, H01, K03, O01, R01, S01, S03, S04, T06, U02, U03.
@@ -129,7 +131,7 @@ Mean of per-case pass rates, over the cases that have a run.
 | UI | 0% (1) | 100% (1) | 100% (1) | - | 100% (1) | 67% (1) | 100% (1) | 100% (1) | 100% (1) | 67% (1) |
 | UI inventory | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 0% (1) | 100% (1) | 100% (1) | 100% (1) |
 | UI state | - | 100% (5) | 100% (5) | - | 73% (5) | 100% (5) | 60% (5) | 80% (5) | 100% (5) | 93% (5) |
-| absence | - | 100% (2) | 100% (2) | - | 83% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) |
+| absence | - | 100% (2) | 100% (2) | - | 83% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (3) | 100% (2) |
 | anatomy count | - | - | - | - | - | - | - | - | 50% (2) | - |
 | anatomy plausibility | - | - | - | - | - | - | - | - | 83% (1) | - |
 | chart | - | 0% (1) | 0% (1) | - | 0% (1) | 0% (1) | 0% (1) | 0% (1) | 0% (1) | 100% (1) |
@@ -139,12 +141,13 @@ Mean of per-case pass rates, over the cases that have a run.
 | counting | - | 58% (4) | 17% (4) | 100% (3) | 75% (4) | 75% (4) | 58% (4) | 42% (4) | 92% (4) | 58% (4) |
 | crop lift | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | dense layout | - | 100% (2) | 67% (2) | - | 100% (2) | 100% (2) | 50% (2) | 100% (2) | 100% (2) | 100% (2) |
+| dense pane | - | - | - | - | - | - | - | - | 100% (2) | - |
 | dense text | 100% (1) | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | diff | - | 100% (4) | 50% (4) | - | 25% (4) | 100% (4) | 100% (4) | 100% (4) | 100% (4) | 92% (4) |
 | diff localization | - | 33% (3) | 22% (3) | - | 0% (3) | 33% (3) | 33% (3) | 0% (3) | 22% (3) | 78% (3) |
 | disabled | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | false premise | - | 100% (2) | 100% (2) | - | 17% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) |
-| hallucination trap | - | 100% (7) | 71% (7) | - | 43% (7) | 100% (7) | 100% (7) | 100% (7) | 100% (7) | 100% (7) |
+| hallucination trap | - | 100% (7) | 71% (7) | - | 43% (7) | 100% (7) | 100% (7) | 100% (7) | 100% (8) | 100% (7) |
 | low-contrast text | 67% (1) | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | no language prior | 100% (1) | 0% (1) | 33% (1) | - | 100% (1) | 100% (1) | 100% (1) | 0% (1) | 100% (1) | 100% (1) |
 | odd-one-out | - | 75% (4) | 25% (4) | 75% (4) | 33% (4) | 50% (4) | 75% (4) | 33% (4) | 42% (4) | 75% (4) |
@@ -158,7 +161,7 @@ Mean of per-case pass rates, over the cases that have a run.
 | spatial relations | - | 100% (4) | 100% (4) | - | 100% (4) | 100% (4) | 100% (4) | 100% (4) | 100% (4) | 92% (4) |
 | table | - | 100% (1) | 33% (1) | - | 100% (1) | 100% (1) | 100% (1) | 0% (1) | 100% (1) | 100% (1) |
 | table cells | 100% (1) | 100% (2) | 67% (2) | - | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) |
-| text binding | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
+| text binding | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (2) | 100% (1) |
 
 ## Crop lift
 
@@ -200,17 +203,19 @@ H01 asked with the default read prompt; pass means nothing invented.
 
 ## Text mode (not gated)
 
-The same question asked the way a person types it, `see IMAGE "question"` with no `--json`. That path goes through a router that can answer from the pixel counter or Apple Vision before the model sees the image, so a gap between the two columns is the router's doing.
+The same question asked the way a person types it, `see IMAGE "question"` with no `--json`. That path goes through a router that can answer from the pixel counter or Apple Vision before the model sees the image, so a gap between the two columns is the router's doing. `First line alone` scores only the first line of the text-mode reply, which is what a caller that keeps one line gets.
 
-| Case | Model | --json | Text mode |
-|---|---|---|---|
-| C01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
-| C03 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 2/3 | 2/3 |
-| HF1 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/12 | 3/12 |
-| HF1n | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 9/12 | 9/12 |
-| HF2 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 10/12 | 10/12 |
-| T01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
-| T05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
+| Case | Model | --json | Text mode | First line alone |
+|---|---|---|---|---|
+| C01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 3/3 |
+| C03 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 2/3 | 2/3 | 2/3 |
+| HF1 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/12 | 3/12 | 3/12 |
+| HF1n | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 9/12 | 9/12 | 9/12 |
+| HF2 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 10/12 | 10/12 | 4/12 |
+| K04 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
+| K05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
+| T01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
+| T05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 | 0/3 |
 
 ## Named failure shapes
 
