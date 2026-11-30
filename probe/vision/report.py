@@ -126,7 +126,7 @@ def build(catalog=None):
     results, stale = read_results(cases)
     items = {m: {(r["case"], r["seed"]): r["score"]["status"] == "pass" for r in rows} for m, rows in results.items()}
     floor = floor_cases(items)
-    matrix, stats, flags, lift, companion = {}, {}, {}, {}, {}
+    matrix, stats, flags, lift, companion, textmode = {}, {}, {}, {}, {}, {}
     for model, rows in results.items():
         by_case = defaultdict(list)
         lanes = defaultdict(lambda: defaultdict(list))
@@ -153,6 +153,8 @@ def build(catalog=None):
                 lift.setdefault(cid, {})[model] = {name: tally(s) for name, s in ln.items()}
             if "read" in ln:
                 companion.setdefault(cid, {})[model] = tally(ln["read"])
+            if "text" in ln:
+                textmode.setdefault(cid, {})[model] = {"json": tally(by_case[cid]), "text": tally(ln["text"])}
 
     caps = defaultdict(list)
     for c in cases:
@@ -168,7 +170,7 @@ def build(catalog=None):
                 rollup[model][cap] = {"rate": sum(rates) / len(rates), "cases": len(rates)}
     return {"models": list(matrix), "cases": [c["id"] for c in cases], "matrix": matrix, "model_stats": stats,
             "capability_rollup": rollup, "script_baseline": baseline_summary(), "crop_lift": lift,
-            "plain_read_companion": companion, "flags": flags, "floor_cases": floor, "pairs": pairs(items, floor)}
+            "plain_read_companion": companion, "text_mode": textmode, "flags": flags, "floor_cases": floor, "pairs": pairs(items, floor)}
 
 
 def cell(t):
@@ -232,6 +234,15 @@ def markdown(data, catalog=None):
         for per in data["plain_read_companion"].values():
             for m, t in per.items():
                 out.append(f"| {m} | {cell(t)} |")
+    if data.get("text_mode"):
+        out += ["", "## Text mode (not gated)", "",
+                "The same question asked the way a person types it, `see IMAGE \"question\"` with no `--json`. That path "
+                "goes through a router that can answer from the pixel counter or Apple Vision before the model sees the "
+                "image, so a gap between the two columns is the router's doing.", "",
+                "| Case | Model | --json | Text mode |", "|---|---|---|---|"]
+        for cid, per in sorted(data["text_mode"].items()):
+            for m, t in per.items():
+                out.append(f"| {cid} | {m} | {cell(t['json'])} | {cell(t['text'])} |")
     named = {m: f for m, f in data["flags"].items() if f}
     if named:
         out += ["", "## Named failure shapes", "", "Counts of flagged rows per model (answered_decoy, band_trap, and so on).", ""]

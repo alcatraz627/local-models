@@ -316,6 +316,23 @@ def main():
         check("harness: a stored row with no fixture stamp is not done", not harness.is_done({("HF1", 0): {None}}, {"id": "HF1"}, 0, stamp))
         check("harness: a row scored on today's fixture is done", harness.is_done({("HF1", 0): {stamp}}, {"id": "HF1"}, 0, stamp))
 
+        # the text-mode lane asks the way a person types it, so it reaches the router --json skips
+        cmap = {c["id"]: c for c in cases}
+        hf_lanes = harness.lanes(cmap["HF1"], case_dir("HF1", 0, a), "m")
+        text_lane = next((ln for ln in hf_lanes if ln["name"] == "text"), None)
+        check("text lane: a hand case also runs once without --json, ungated",
+              text_lane is not None and "--json" not in text_lane["cmd"] and text_lane["gated"] is False, hf_lanes)
+        check("text lane: a case outside the router's reach gets no text lane",
+              all(ln["name"] != "text" for ln in harness.lanes(cmap["U02"], case_dir("U02", 0, a), "m")))
+        counter = harness.execute(dict(name="text", kind="text-mode", gated=False,
+                                       cmd=["bash", "-c", "printf '1\\n1 object(s) found by background-distance segmentation\\n'"]),
+                                  "HF1", {"count": 4})
+        check("text lane: the old router's blob count ('1') does not pass a finger count",
+              counter["score"]["status"] != "pass" and counter["first_line"] == "1", counter["score"])
+        plain = harness.execute(dict(name="text", kind="text-mode", gated=False, cmd=["bash", "-c", "printf 'Four.\\nANSWER: 4\\n'"]),
+                                "HF1", {"count": 4})
+        check("text lane: plain output is scored as written, not parsed as an envelope", plain["score"]["status"] == "pass", plain["score"])
+
         # the report says whether two models really differ, and scores only what a model was shown
         import dominance
         import report

@@ -46,9 +46,9 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | O02 |  | odd-one-out, rotation | - | - | 3/3 | 0/3 | 3/3 | 1/3 | 3/3 | 3/3 | 1/3 | 2/3 | 3/3 |
 | O03 |  | odd-one-out, color | 3/3 | - | 0/3 | 0/3 | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | O04 (one image) | yes | odd-one-out, real art | - | - | 1/1 | 0/1 | 0/1 | 0/1 | 0/1 | 1/1 | 0/1 | 0/1 | 1/1 |
-| HF1 |  | anatomy count | - | - | - | - | - | - | - | - | - | 2/3 | - |
-| HF1n |  | anatomy count | - | - | - | - | - | - | - | - | - | 4/6 | - |
-| HF2 |  | anatomy plausibility | - | - | - | - | - | - | - | - | - | 3/3 | - |
+| HF1 |  | anatomy count | - | - | - | - | - | - | - | - | - | 3/12 | - |
+| HF1n |  | anatomy count | - | - | - | - | - | - | - | - | - | 9/12 | - |
+| HF2 |  | anatomy plausibility | - | - | - | - | - | - | - | - | - | 10/12 | - |
 
 ## Model totals
 
@@ -64,7 +64,7 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 66/78 | 75% to 91% | 0 | 5.5 |
 | mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 60/78 | 66% to 85% | 0 | 13.1 |
 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 51/78 | 54% to 75% | 0 | 3.4 |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 110/124 | 14 | 0 | 76/90 | 76% to 90% | 0 | 3.6 |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 123/148 | 25 | 0 | 89/114 | 70% to 85% | 0 | 4.6 |
 | qwen3.6:35b-a3b | 98/112 | 14 | 0 | 64/78 | 72% to 89% | 0 | 2.0 |
 
 Regression floor (12 cases, kept as a check, not scored): B01, H01, K03, O01, R01, S01, S03, S04, T05, T06, U02, U03.
@@ -122,8 +122,8 @@ Mean of per-case pass rates, over the cases that have a run.
 | UI inventory | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 0% (1) | 100% (1) | 100% (1) | 100% (1) |
 | UI state | - | 100% (5) | 100% (5) | - | 73% (5) | 100% (5) | 60% (5) | 80% (5) | 100% (5) | 93% (5) |
 | absence | - | 100% (2) | 100% (2) | - | 83% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) |
-| anatomy count | - | - | - | - | - | - | - | - | 67% (2) | - |
-| anatomy plausibility | - | - | - | - | - | - | - | - | 100% (1) | - |
+| anatomy count | - | - | - | - | - | - | - | - | 50% (2) | - |
+| anatomy plausibility | - | - | - | - | - | - | - | - | 83% (1) | - |
 | chart | - | 0% (1) | 0% (1) | - | 0% (1) | 0% (1) | 0% (1) | 0% (1) | 0% (1) | 100% (1) |
 | chart values | - | 100% (3) | 78% (3) | - | 44% (3) | 100% (3) | 100% (3) | 67% (3) | 100% (3) | 100% (3) |
 | checked | - | 100% (1) | 100% (1) | - | 67% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
@@ -190,6 +190,20 @@ H01 asked with the default read prompt; pass means nothing invented.
 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 |
 | qwen3.6:35b-a3b | 3/3 |
 
+## Text mode (not gated)
+
+The same question asked the way a person types it, `see IMAGE "question"` with no `--json`. That path goes through a router that can answer from the pixel counter or Apple Vision before the model sees the image, so a gap between the two columns is the router's doing.
+
+| Case | Model | --json | Text mode |
+|---|---|---|---|
+| C01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
+| C03 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 2/3 | 2/3 |
+| HF1 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/12 | 3/12 |
+| HF1n | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 9/12 | 9/12 |
+| HF2 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 10/12 | 10/12 |
+| T01 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
+| T05 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 3/3 | 3/3 |
+
 ## Named failure shapes
 
 Counts of flagged rows per model (answered_decoy, band_trap, and so on).
@@ -197,3 +211,4 @@ Counts of flagged rows per model (answered_decoy, band_trap, and so on).
 - gemma4-e4b-warm: autocorrected 1, band_trap 1
 - mlx:mlx-community/Qwen3.6-27B-4bit: hallucinated 3
 - mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit: band_trap 1
+- mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit: assumed_normal 1

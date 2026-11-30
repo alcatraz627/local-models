@@ -33,6 +33,10 @@ BIG_OLLAMA_GB = 7
 # The model-free measuring lane: `see count` / `see odd` answer these cases by pixel measurement.
 MEASURE_MODEL = "measure"
 MEASURE_CASES = ("C01", "C02", "C03", "O01", "O02", "O03", "O04")
+# Plain `see IMAGE "question"` with no --json goes through a router that can answer from the
+# pixel counter or Apple Vision before any model sees the image. Real callers use that path, and
+# --json skips it, so these cases also run once in text mode as an ungated lane.
+TEXT_MODE_CASES = ("HF1", "HF1n", "HF2", "C01", "C03", "T01", "T05")
 
 
 def resident_big_ollama():
@@ -84,6 +88,8 @@ def lanes(case, folder, model):
         out = [dict(name="main", cmd=[see, img, prompt, *tail])]
         if case["id"] == "H01":
             out.append(dict(name="read", cmd=[see, img, *tail], gated=False, kind="blank-read"))
+        if case["id"] in TEXT_MODE_CASES:
+            out.append(dict(name="text", cmd=[see, img, prompt, "-m", model], gated=False, kind="text-mode"))
         return out
     raise ValueError(f"unsupported mode {mode!r} for {case['id']}")
 
@@ -111,8 +117,10 @@ def execute(lane, case_id, truth):
     except subprocess.TimeoutExpired as exc:
         code, stdout, stderr = 124, (exc.stdout or b"").decode() if isinstance(exc.stdout, bytes) else (exc.stdout or ""), "timeout"
     wall_ms = round((time.monotonic() - started) * 1000)
-    env = parse_envelope(stdout)
+    env = {} if lane.get("kind") == "text-mode" else parse_envelope(stdout)
     text, data = env.get("text") or "", env.get("data")
+    if lane.get("kind") == "text-mode":
+        text = stdout
     if lane.get("measure") and isinstance(data, dict):
         # an ambiguous measurement is an honest non-answer, so it must not score as a pick
         text = f"ANSWER: {data['answer']}" if data.get("answer") is not None else "ANSWER: ambiguous"
@@ -124,9 +132,13 @@ def execute(lane, case_id, truth):
     # model, a bad image), and exit 12 means a prerequisite is missing. A failure with no envelope at all
     # means it never got as far as asking. None of these is the model answering, so none is scored.
     setup_broken = code == 12 or env.get("ok") is False or (code not in (0, 124) and not env)
+    result_extra = {}
+    if lane.get("kind") == "text-mode":
+        # A caller that keeps only the first line of plain output gets this, whatever the last line says.
+        result_extra["first_line"] = stdout.strip().split("\n", 1)[0][:200]
     return {"name": lane["name"], "cmd": shlex.join(lane["cmd"]), "text": text, "data": data, "wall_ms": wall_ms,
             "see_exit_code": code, "stderr": stderr[-400:], "gated": lane.get("gated", True), "score": verdict,
-            "setup_broken": setup_broken}
+            "setup_broken": setup_broken, **result_extra}
 
 
 def scored(results):
