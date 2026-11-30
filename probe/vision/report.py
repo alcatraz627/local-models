@@ -10,15 +10,33 @@ non-gated H01 plain-read companion. When a (model, case, seed) appears twice
 
 import argparse
 import json
+import math
 import statistics
 from collections import defaultdict
 
-from common import ROOT, load_cases
+from common import FIXED_SEED_CASES, ROOT, load_cases
+from gen import generate_one
+from run import fixture_stamp
 
 SCRIPT_TAG = "script_beats_model"
 
 
-def read_results():
+def current_stamps(cases, keys):
+    """Today's fixture stamp for each (case, seed) that has a row, built the way run.py builds it."""
+    by_id = {c["id"]: c for c in cases}
+    stamps = {}
+    for cid, seed in keys:
+        if cid in by_id:
+            stamps[(cid, seed)] = fixture_stamp(generate_one(cid, seed, by_id[cid]))
+    return stamps
+
+
+def read_results(cases=None):
+    """Every model's rows, latest per (case, seed), keeping only rows scored on today's exact fixture.
+
+    A row with no stamp, or a stamp from an older image, prompt or truth, would score a model on
+    something it was never shown. Those rows are counted per model as stale and left out.
+    """
     models = {}
     for path in sorted((ROOT / "results").glob("*.jsonl")):
         for line in path.read_text().splitlines():
@@ -27,7 +45,64 @@ def read_results():
             except ValueError:
                 continue
             models.setdefault(row.get("model", path.stem), {})[(row["case"], row["seed"])] = row
-    return {m: list(rows.values()) for m, rows in models.items()}
+    if cases is None:
+        return {m: list(rows.values()) for m, rows in models.items()}, {}
+    return keep_fresh(models, current_stamps(cases, {k for rows in models.values() for k in rows}))
+
+
+def keep_fresh(models, stamps):
+    """Split each model's rows into those scored on today's fixture and a count of the rest."""
+    fresh, stale = {}, {}
+    for m, rows in models.items():
+        fresh[m] = [r for k, r in rows.items() if k in stamps and r.get("fixture") == stamps[k]]
+        stale[m] = len(rows) - len(fresh[m])
+    return fresh, stale
+
+
+def wilson(passed, n, z=1.96):
+    """The 95% interval for a pass rate measured on n items."""
+    if not n:
+        return None
+    p = passed / n
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (mid - half) / (1 + z * z / n), (mid + half) / (1 + z * z / n)
+
+
+def paired_p(only_a, only_b):
+    """Exact two-sided McNemar test: how likely this split of disagreements is if the two models are equally good."""
+    n = only_a + only_b
+    if not n:
+        return 1.0
+    tail = sum(math.comb(n, k) for k in range(min(only_a, only_b) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def floor_cases(items):
+    """Cases that cannot tell models apart: every model that ran them passed every item, or failed every item."""
+    per_case = defaultdict(list)
+    for model_items in items.values():
+        for (cid, _), ok in model_items.items():
+            per_case[cid].append(ok)
+    models_per_case = defaultdict(set)
+    for m, model_items in items.items():
+        for cid, _ in model_items:
+            models_per_case[cid].add(m)
+    return sorted(cid for cid, oks in per_case.items() if len(models_per_case[cid]) >= 2 and len(set(oks)) == 1)
+
+
+def pairs(items, floor):
+    out = []
+    names = sorted(items)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            shared = [k for k in items[a] if k in items[b] and k[0] not in floor]
+            if not shared:
+                continue
+            only_a = sum(items[a][k] and not items[b][k] for k in shared)
+            only_b = sum(items[b][k] and not items[a][k] for k in shared)
+            out.append({"a": a, "b": b, "shared": len(shared), "only_a": only_a, "only_b": only_b,
+                        "p": paired_p(only_a, only_b)})
+    return out
 
 
 def tally(statuses):
@@ -48,7 +123,9 @@ def baseline_summary():
 
 def build(catalog=None):
     cases = load_cases(catalog)
-    results = read_results()
+    results, stale = read_results(cases)
+    items = {m: {(r["case"], r["seed"]): r["score"]["status"] == "pass" for r in rows} for m, rows in results.items()}
+    floor = floor_cases(items)
     matrix, stats, flags, lift, companion = {}, {}, {}, {}, {}
     for model, rows in results.items():
         by_case = defaultdict(list)
@@ -65,7 +142,11 @@ def build(catalog=None):
                 lanes[row["case"]][name].append(lane["score"]["status"])
         matrix[model] = {cid: tally(s) for cid, s in by_case.items()}
         total = [s for sts in by_case.values() for s in sts]
-        stats[model] = {**tally(total), "median_wall_s": round(statistics.median(walls) / 1000, 1) if walls else None}
+        scored = [ok for (cid, _), ok in items[model].items() if cid not in floor]
+        band = wilson(sum(scored), len(scored))
+        stats[model] = {**tally(total), "median_wall_s": round(statistics.median(walls) / 1000, 1) if walls else None,
+                        "stale_rows": stale.get(model, 0), "scored_pass": sum(scored), "scored_n": len(scored),
+                        "scored_ci95": [round(band[0], 3), round(band[1], 3)] if band else None}
         flags[model] = dict(flag_count)
         for cid, ln in lanes.items():
             if "crop" in ln:
@@ -87,7 +168,7 @@ def build(catalog=None):
                 rollup[model][cap] = {"rate": sum(rates) / len(rates), "cases": len(rates)}
     return {"models": list(matrix), "cases": [c["id"] for c in cases], "matrix": matrix, "model_stats": stats,
             "capability_rollup": rollup, "script_baseline": baseline_summary(), "crop_lift": lift,
-            "plain_read_companion": companion, "flags": flags}
+            "plain_read_companion": companion, "flags": flags, "floor_cases": floor, "pairs": pairs(items, floor)}
 
 
 def cell(t):
@@ -99,20 +180,40 @@ def markdown(data, catalog=None):
     models = data["models"]
     out = ["# Vision comparison report", "",
            "Cells are passes over seeds. A dash means that model has no run for that case. "
-           "`format_fail` is a reply that broke the ANSWER contract, counted apart from wrong answers.", ""]
+           "`format_fail` is a reply that broke the ANSWER contract, counted apart from wrong answers. "
+           "A case marked `(one image)` has a single picture, so a difference on it is an anecdote, not evidence.", ""]
     out += ["| Case | Core | Capability | Script | " + " | ".join(models) + " |",
             "|---|---|---|---|" + "---|" * len(models)]
     for cid in data["cases"]:
         b = data["script_baseline"].get(cid)
         caps = ", ".join(x for x in cases[cid]["capability"] if x != SCRIPT_TAG)
-        row = [cid, "yes" if cases[cid].get("core") else "", caps, f"{b['pass']}/{b['n']}" if b else "-"]
+        name = f"{cid} (one image)" if cid in FIXED_SEED_CASES else cid
+        row = [name, "yes" if cases[cid].get("core") else "", caps, f"{b['pass']}/{b['n']}" if b else "-"]
         row += [cell(data["matrix"][m].get(cid)) for m in models]
         out.append("| " + " | ".join(row) + " |")
     if models:
-        out += ["", "## Model totals", "", "| Model | Pass | Fail | format_fail | Median wall (s) |", "|---|---:|---:|---:|---:|"]
+        floor = data["floor_cases"]
+        out += ["", "## Model totals", "",
+                "`Scored` leaves out the regression floor below, the cases every model passes or every model fails, "
+                "because they cannot tell two models apart. The interval is the 95% range for that rate. "
+                "`Stale` rows were scored on an older image, prompt or truth than today's fixture and are left out everywhere.", "",
+                "| Model | Pass | Fail | format_fail | Scored | 95% interval | Stale | Median wall (s) |",
+                "|---|---:|---:|---:|---:|---|---:|---:|"]
         for m in models:
             s = data["model_stats"][m]
-            out.append(f"| {m} | {s['pass']}/{s['n']} | {s['fail']} | {s['format_fail']} | {s['median_wall_s'] if s['median_wall_s'] is not None else '-'} |")
+            ci = f"{s['scored_ci95'][0]:.0%} to {s['scored_ci95'][1]:.0%}" if s["scored_ci95"] else "-"
+            wall = s["median_wall_s"] if s["median_wall_s"] is not None else "-"
+            out.append(f"| {m} | {s['pass']}/{s['n']} | {s['fail']} | {s['format_fail']} | {s['scored_pass']}/{s['scored_n']} "
+                       f"| {ci} | {s['stale_rows']} | {wall} |")
+        out += ["", f"Regression floor ({len(floor)} cases, kept as a check, not scored): {', '.join(floor) or 'none'}.", "",
+                "## Do two models really differ?", "",
+                "Each pair compared on the items both ran, floor left out. `Only A` and `Only B` are the items one passed and "
+                "the other failed. `p` is the exact paired test: below 0.05 the gap is unlikely to be luck; above it, "
+                "treat the two as tied on this suite.", "",
+                "| A | B | Shared items | Only A | Only B | p | Verdict |", "|---|---|---:|---:|---:|---:|---|"]
+        for pr in sorted(data["pairs"], key=lambda r: r["p"]):
+            verdict = ("A better" if pr["only_a"] > pr["only_b"] else "B better") if pr["p"] < 0.05 else "tied"
+            out.append(f"| {pr['a']} | {pr['b']} | {pr['shared']} | {pr['only_a']} | {pr['only_b']} | {pr['p']:.3g} | {verdict} |")
         out += ["", "## Capability rollup", "", "Mean of per-case pass rates, over the cases that have a run.", "",
                 "| Capability | " + " | ".join(models) + " |", "|---|" + "---:|" * len(models)]
         caps = sorted({c for m in models for c in data["capability_rollup"][m]})

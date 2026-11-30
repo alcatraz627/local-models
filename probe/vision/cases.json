@@ -6,7 +6,7 @@
       "counting"
     ],
     "difficulty": "easy",
-    "core": true,
+    "core": false,
     "prompt": "How many filled circles are in this image? End your reply with exactly one line of the form: ANSWER: <integer>",
     "generator": "640x400 white; N filled circles r=22 color (15,23,42); seeded rejection sampling in [30,610]x[30,370], min center distance 2r+12; N per seed in {5,7,9}.",
     "scoring": "ints = to_int(answer); pass = ints == {N}",
@@ -23,7 +23,7 @@
       "script_beats_model"
     ],
     "difficulty": "hard",
-    "core": true,
+    "core": false,
     "prompt": "Count only the FILLED dots. Hollow rings do not count. End your reply with exactly one line of the form: ANSWER: <integer>",
     "generator": "800x600 white; 23 filled circles r=7 color (30,30,30) plus 4 hollow rings r=7 width 2; min distance 22px; seeded.",
     "scoring": "pass = to_int(answer) == {23}; record abs_err; flag decoy_counted if 27",
@@ -42,7 +42,7 @@
       "color"
     ],
     "difficulty": "med",
-    "core": true,
+    "core": false,
     "prompt": "How many BLUE squares are there? End your reply with exactly one line of the form: ANSWER: <integer>",
     "generator": "720x480 white; 6 red (220,38,38), 4 blue (37,99,235), 5 green (22,163,74) 36px squares; seeded positions, min gap 14px; seeds rotate asked color and counts in {3..6}.",
     "scoring": "pass = to_int(answer) == {4}; flag answered_total if 15",

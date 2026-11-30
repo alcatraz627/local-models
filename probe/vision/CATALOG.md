@@ -2,7 +2,7 @@
 
 <!-- sessions: vision-cases@2026-10-22 -->
 
-This catalog is for comparing local vision models (minicpm-v4.6 on Ollama, gemma4:26b on Ollama, Qwen3-VL-8B on MLX, plus candidates) on the jobs `see` does every day. It holds 45 cases (the 42 first built plus the three hand cases in 3.12); 20 are marked core and form the first build. Every case has truth computed from the generator's own parameters or from an existing repo fixture, so no answer depends on a person's or a model's guess. Machine-readable copy: `cases.json` in this folder.
+This catalog is for comparing local vision models (minicpm-v4.6 on Ollama, gemma4:26b on Ollama, Qwen3-VL-8B on MLX, plus candidates) on the jobs `see` does every day. It holds 45 cases (the 42 first built plus the three hand cases in 3.12); 17 are marked core. C01 to C03 were core in the first build and were moved out on 2026-11-30: no real request to `see` counts dots or squares, so they stay as the check for the measure lane and no longer weigh on a core total. Every case has truth computed from the generator's own parameters or from an existing repo fixture, so no answer depends on a person's or a model's guess. Machine-readable copy: `cases.json` in this folder.
 
 The design goal is discrimination. A case that every model passes, or that every model fails for transport reasons, tells us nothing. Each case names the failure a small VLM is expected to show, so a pass or fail is evidence of a specific capability.
 

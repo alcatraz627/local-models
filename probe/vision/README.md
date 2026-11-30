@@ -1,6 +1,6 @@
 # Vision comparison harness
 
-This folder compares vision models on the jobs `see` does every day. It holds 42 cases (20 of them core), each built from a generator whose own parameters are the answer key, so no result depends on a person's or a model's guess. `CATALOG.md` explains every case and the scoring rules, and `cases.json` is the same catalog in machine form. Nothing here calls a model unless you run `run.py` yourself.
+This folder compares vision models on the jobs `see` does every day. It holds 45 cases (17 of them core), each built from a generator whose own parameters are the answer key, so no result depends on a person's or a model's guess. `CATALOG.md` explains every case and the scoring rules, and `cases.json` is the same catalog in machine form. Nothing here calls a model unless you run `run.py` yourself.
 
 Everything runs with the repo venv: `.venv/bin/python`.
 
@@ -14,7 +14,7 @@ This writes `fixtures/<case>/s<seed>/` with `image.png` (or `a.png` and `b.png` 
 
     .venv/bin/python probe/vision/selftest.py
 
-It proves the generators are deterministic, every truth matches its schema, the script baselines hit the truth on every seed, and every scorer passes a correct answer, fails wrong ones, refuses an empty reply and notices when its truth is corrupted. `scripts/verify.sh` runs it too.
+It proves the generators are deterministic, every truth matches its schema, ten cases read their own image back and match their truth (`proofs.py`), the script baselines hit the truth on every seed, and every scorer passes a correct answer, fails wrong ones, refuses an empty reply and notices when its truth is corrupted. `scripts/verify.sh` runs it too.
 
 ## Run one model
 

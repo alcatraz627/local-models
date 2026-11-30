@@ -29,6 +29,8 @@ Every image is generated with a known truth, and every answer is scored by meani
 
 Qwen3.6-27B (16 GB, MLX 4-bit) was run later the same day: 94/112 at a 13.1 s median. Against Qwen3-VL-8B it was better on 3 cases (diff localisation, rotation, and the real rug odd-one-out) and worse on 4 (small-dot counting, colour counting, and both UI inventories, where it listed elements that are not there). Slower and less accurate overall, so it was pruned.
 
+Added 2026-11-30: D04 and O04, cited above for diff localisation and the rug odd-one-out, are one image each, so they are anecdotes, not evidence. A paired test over the shared items (`probe/vision/REPORT.md`, "Do two models really differ?") finds no real difference among the top five (p 0.11 to 1.0); only the switch from minicpm to Qwen3-VL-8B stands (p = 1e-7).
+
 The measuring lane (`see count` / `see odd`, no model) scored 18/19 on the counting and odd-one-out cases in 0.3 s. The one miss is the real rug, where it reports "ambiguous" instead of guessing.
 
 Full matrix, capability rollup and crop lift: `probe/vision/REPORT.md`. Per-case winners and losers: `python3 probe/vision/dominance.py <incumbent> <challenger>`.

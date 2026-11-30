@@ -315,6 +315,29 @@ def main():
         stamp = "abc123"
         check("harness: a stored row with no fixture stamp is not done", not harness.is_done({("HF1", 0): {None}}, {"id": "HF1"}, 0, stamp))
         check("harness: a row scored on today's fixture is done", harness.is_done({("HF1", 0): {stamp}}, {"id": "HF1"}, 0, stamp))
+
+        # the report says whether two models really differ, and scores only what a model was shown
+        import dominance
+        import report
+        check("report: the paired test matches the audit's recount (1 vs 28 disagreements, p about 1e-7)",
+              1.0e-7 < report.paired_p(1, 28) < 1.2e-7, report.paired_p(1, 28))
+        check("report: an even split of disagreements is a tie", report.paired_p(4, 3) == 1.0 and report.paired_p(0, 0) == 1.0)
+        check("report: 0 against 5 disagreements is not yet significant (p 0.0625)", abs(report.paired_p(0, 5) - 0.0625) < 1e-9)
+        lo, hi = report.wilson(101, 112)
+        check("report: the 95% interval for 101 of 112 is about 83% to 94%", 0.82 < lo < 0.84 and 0.94 < hi < 0.95, (lo, hi))
+        items = {"m1": {("A", 0): True, ("A", 1): True, ("B", 0): True, ("C", 0): False},
+                 "m2": {("A", 0): True, ("A", 1): True, ("B", 0): False, ("C", 0): False},
+                 "m3": {("D", 0): True}}
+        check("report: a case every model passes, or every model fails, is floor; a case one model ran is not",
+              report.floor_cases(items) == ["A", "C"], report.floor_cases(items))
+        rows = {"m": {("A", 0): {"fixture": "new"}, ("A", 1): {"fixture": "old"}, ("A", 2): {}}}
+        fresh, stale = report.keep_fresh(rows, {("A", 0): "new", ("A", 1): "new", ("A", 2): "new"})
+        check("report: a row scored on an older fixture, or with no stamp, is left out and counted stale",
+              len(fresh["m"]) == 1 and stale["m"] == 2, (fresh, stale))
+        mat = {"inc": {"A": {"pass": 3, "n": 3}, "B": {"pass": 3, "n": 3}}, "ch": {"A": {"pass": 2, "n": 3}, "B": {"pass": 1, "n": 3}}}
+        worse, _, close = dominance.compare(mat, "inc", "ch")
+        check("dominance: one image apart is not 'worse'; two images apart is", worse == ["B 3/3->1/3"] and close == ["A 3/3->2/3"],
+              (worse, close))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
