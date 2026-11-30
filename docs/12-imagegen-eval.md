@@ -173,7 +173,7 @@ Two checks failed good images in the first run, and one passed a bad read. All t
 | a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
 | a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
 
-The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second review the same day built new fakes against the fixes, and several passed again; the table carries both rounds. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
+The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second and a third review the same day built new fakes against the fixes, and some passed again each time; the table carries every round. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
 
 | Fake | What let it pass | Change |
 |---|---|---|
@@ -182,6 +182,7 @@ The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of
 | "remove the mug" as a grey smear (E6); then a darkened patch of laptop | fewer edges where the mug stood; then only the amount of grain | `continuous`: the patch must have 0.5 to 1.5 of the surround's fine grain (real 0.88 to 0.99; smear 0.27; noise 18.6) and be within 20 levels of its colour (real 4 to 6; pasted patches 56 to 130) |
 | a blue rectangle for a teapot, a red disc for a balloon, noise for a framed picture, a red square for a round sign (M1, M2, R2, R3, R4) | colour present, nothing outside the box changed | a person's slot gates the task; no measurement here can tell a teapot from a blue shape |
 | the apple turned green on an all-black frame (E7) | E7 had no check on the rest of the picture | `preserve`, as E1 has |
+| a third review's fakes: a flat sticker keeping a trace of the shading, a blurred mug, a cartoon mug in three bands, a night with no lights, a slab of the surround's average colour over the wall-desk line | a matching pattern with almost nothing left of it; light only relative to the fitted curve; one average for the whole box | `recolour` also needs half the contrast and half the fine detail kept, and a pattern match of 0.88 (real 0.93 or more); `local` needs places brighter than the day photo, in 2 or more patches; `continuous` needs the patch's brightness, row by row, to follow the strip beside it (real 0.69 to 0.74); E4 waits for a person, since where a light sits is a judgment |
 
 ## How a round works
 

@@ -346,6 +346,33 @@ got = verdict("recolour", faked("recolour-grain", Image.fromarray(grain.clip(0, 
               [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
 check("recolour: a flat blue sticker of the mug's shape with grain added fails, its light does not follow the mug's",
       got["pass"] is False and got["detail"]["new_colour_off_object"] <= 0.04, got["detail"])
+lum_d = desk.astype(float).mean(-1)
+faint = desk.astype(float).copy()
+faint[mug] = np.array([30, 60, 200]) + 0.15 * (lum_d[mug] - lum_d[mug].mean())[:, None]
+faint[mug] += np.random.default_rng(4).normal(0, 3, (int(mug.sum()), 1))          # grain, so fine detail survives
+got = verdict("recolour", faked("recolour-faint", Image.fromarray(faint.clip(0, 255).astype("uint8"))),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a grained sticker carrying 15% of the mug's shading fails on contrast alone",
+      got["pass"] is False and got["detail"]["shading_follows_source"] >= 0.88 and got["detail"]["detail_kept"] >= 0.5
+      and got["detail"]["contrast_kept"] < 0.5, got["detail"])
+blurred = np.asarray(Image.fromarray(shift_hue(desk, mug, 225)).filter(ImageFilter.GaussianBlur(6))).copy()
+smooth = shift_hue(desk, mug, 225)
+smooth[mug] = blurred[mug]
+got = verdict("recolour", faked("recolour-blur", Image.fromarray(smooth)), [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: the right colour on a mug blurred to mush fails on fine detail",
+      got["pass"] is False and got["detail"]["detail_kept"] < 0.5, got["detail"])
+bands = shift_hue(desk, mug, 225).astype(float)
+bl = bands.mean(-1)
+qs = np.quantile(bl[mug], [1 / 3, 2 / 3])
+level_of = np.digitize(bl, qs)
+for k in range(3):
+    sel = mug & (level_of == k)
+    if sel.any():
+        bands[sel] = bands[sel].mean(0)
+got = verdict("recolour", faked("recolour-bands", Image.fromarray(bands.clip(0, 255).astype("uint8"))),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a cartoon mug in three flat bands fails, its light only roughly follows the source",
+      got["pass"] is False and got["detail"]["shading_follows_source"] < 0.88, got["detail"])
 check("recolour: a source with nothing of the old colour is 'cannot tell'",
       verdict("recolour", real_recolour, [HERE / "sources/desk.jpg"], was="green", now="blue", box=MUG_BOX)["pass"] is None)
 
@@ -364,6 +391,14 @@ filled[hole] += np.random.default_rng(5).normal(0, grain, (int(hole.sum()), 1))
 patched = faked("continuous-real", Image.fromarray(filled.clip(0, 255).astype("uint8")))
 got = verdict("continuous", patched, box=MUG_BOX)
 check("continuous: the mug filled in from its surroundings, with their grain, passes", got["pass"] is True, got["detail"])
+slab = np.asarray(im).astype(float).copy()
+box_in = checks.box_mask(slab.shape, [MUG_BOX])
+ring_in = checks.box_mask(slab.shape, [checks.pad_box(MUG_BOX, 0.25)]) & ~box_in
+slab[box_in] = slab[ring_in].mean(0)
+slab[box_in] += np.random.default_rng(6).normal(0, 3, (int(box_in.sum()), 1))
+got = verdict("continuous", faked("continuous-slab", Image.fromarray(slab.clip(0, 255).astype("uint8"))), box=MUG_BOX)
+check("continuous: a slab of the surround's average colour over the wall-desk line fails, its rows do not follow the scene",
+      got["pass"] is False and got["detail"]["colour_gap"] <= 20 and 0.5 <= got["detail"]["detail_vs_surround"] <= 1.5, got["detail"])
 moved_over = im.copy()
 moved_over.paste(im.crop((x1, y0, x1 + (x1 - x0), y1)), (x0, y0))
 got = verdict("continuous", faked("continuous-laptop", moved_over), box=MUG_BOX)
@@ -391,6 +426,11 @@ for wx, wy in [(0.10, 0.45), (0.22, 0.50), (0.34, 0.42), (0.48, 0.55), (0.60, 0.
 night = faked("local-real", Image.fromarray(night.clip(0, 255).astype("uint8")))
 got = verdict("local", night, [HERE / "sources/street.jpg"], min=8)
 check("local: a night with its own sky and lit windows in many places passes", got["pass"] is True, got["detail"])
+unlit = street * 0.4
+unlit[: street.shape[0] // 3] *= 0.3
+got = verdict("local", faked("local-unlit", Image.fromarray(unlit.clip(0, 255).astype("uint8"))), [HERE / "sources/street.jpg"], min=8)
+check("local: a dark photo with a darker sky and not one light fails, though it is off the curve in many places",
+      got["pass"] is False and got["detail"]["lit_patches"] >= 4 and got["detail"]["lights"] == 0, got["detail"])
 dim = np.asarray(Image.open(dimmed)).astype(float)
 shifted = faked("local-shifted", Image.fromarray(np.roll(dim, 4, axis=1).clip(0, 255).astype("uint8")))
 got = verdict("local", shifted, [HERE / "sources/street.jpg"], min=8)

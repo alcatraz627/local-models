@@ -390,9 +390,16 @@ def check_recolour(image, p, ctx):
     lum = lambda arr: measure.ndimage.gaussian_filter(np.asarray(Image.fromarray(arr).convert("L")).astype(float), 3)
     la, lb = lum(a)[core], lum(b)[core]
     shading = float(np.corrcoef(la, lb)[0, 1]) if la.std() > 1e-6 and lb.std() > 1e-6 else 0.0
-    ok = spill <= p.get("spill_max", 0.04) and shading >= p.get("shading_min", 0.8)
+    # A pattern can match while almost all of it is gone: a flat sticker with 3% of the shading left
+    # correlates at 0.97. So enough of the contrast must survive (real 0.85 to 1.18, faint stickers
+    # 0.03 to 0.15), and enough of the fine detail (real 0.73 to 1.26, a blurred mug 0.26 to 0.37).
+    contrast = float(lb.std() / max(la.std(), 1e-6))
+    detail = float(fine_detail(b)[core].mean() / max(fine_detail(a)[core].mean(), 1e-6))
+    ok = (spill <= p.get("spill_max", 0.04) and shading >= p.get("shading_min", 0.88)
+          and contrast >= p.get("contrast_min", 0.5) and detail >= p.get("detail_min", 0.5))
     return ok, {"new_colour_off_object": round(spill, 3), "spill_max": p.get("spill_max", 0.04),
-                "shading_follows_source": round(shading, 3), "shading_min": p.get("shading_min", 0.8)}
+                "shading_follows_source": round(shading, 3), "shading_min": p.get("shading_min", 0.88),
+                "contrast_kept": round(contrast, 3), "detail_kept": round(detail, 3)}
 
 
 def check_continuous(image, p, ctx):
@@ -413,8 +420,20 @@ def check_continuous(image, p, ctx):
     # nearly black. Real removals sit 4 to 6 levels from their surround; pasted patches 56 to 130.
     gap = float(np.abs(arr[inside].astype(float).mean(0) - arr[ring].astype(float).mean(0)).max())
     gap_max = p.get("colour_gap_max", 20)
-    return lo <= ratio <= hi and gap <= gap_max, {"detail_vs_surround": round(ratio, 3), "min": lo, "max": hi,
-                                                  "colour_gap": round(gap, 1), "colour_gap_max": gap_max}
+    # One average can hide a seam: a flat slab of the surround's mean colour over the line where wall
+    # meets desk matches the mean exactly. Row by row, the patch must carry on the scene beside it:
+    # its brightness per row follows the strip just left of the box (real 0.69 to 0.74, the slab 0).
+    x0, y0, x1, y1 = box_px(p["box"], arr.shape[1], arr.shape[0])
+    gray = arr.astype(float).mean(-1)
+    strip = gray[y0:y1, max(0, x0 - (x1 - x0) // 4):x0]
+    rows_r = None
+    if strip.size:
+        inner, beside = gray[y0:y1, x0:x1].mean(1), strip.mean(1)
+        rows_r = float(np.corrcoef(inner, beside)[0, 1]) if inner.std() > 1e-6 and beside.std() > 1e-6 else 0.0
+    rows_ok = rows_r is None or rows_r >= p.get("rows_min", 0.5)
+    return lo <= ratio <= hi and gap <= gap_max and rows_ok, {
+        "detail_vs_surround": round(ratio, 3), "min": lo, "max": hi, "colour_gap": round(gap, 1), "colour_gap_max": gap_max,
+        "rows_follow_scene": None if rows_r is None else round(rows_r, 3)}
 
 
 def check_local(image, p, ctx):
@@ -452,10 +471,18 @@ def check_local(image, p, ctx):
     lab, n = measure.ndimage.label(lit)
     patches = int((np.bincount(lab.ravel())[1:] >= 0.0005 * lit.size).sum()) if n else 0
     lit_pct = round(100.0 * float(lit.mean()), 2)
+    # "Lit" above means brighter than the fitted curve, which darkening one part of a dim photo more
+    # than another also produces. A night has lights: places brighter than the day photo itself
+    # (real 0.7 to 14% of the frame in 3 to 8 patches; every no-light fake 0%).
+    glow = gb - ga > 10
+    glab, gn = measure.ndimage.label(glow)
+    glow_patches = int((np.bincount(glab.ravel())[1:] >= 0.0005 * glow.size).sum()) if gn else 0
+    glow_pct = round(100.0 * float(glow.mean()), 2)
     ok = (share >= p["min"] and max(abs(moved[0]), abs(moved[1])) <= 1
-          and lit_pct >= p.get("lit_min", 3) and patches >= p.get("patches_min", 4))
+          and lit_pct >= p.get("lit_min", 3) and patches >= p.get("patches_min", 4)
+          and glow_pct >= p.get("glow_min", 0.3) and glow_patches >= p.get("glow_patches_min", 2))
     return ok, {"beyond_one_curve_pct": share, "min": p["min"], "shift_px": list(moved),
-                "lit_pct": lit_pct, "lit_patches": patches}
+                "lit_pct": lit_pct, "lit_patches": patches, "brighter_than_day_pct": glow_pct, "lights": glow_patches}
 
 
 def image_shift(a, b):
