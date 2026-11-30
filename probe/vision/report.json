@@ -66,6 +66,55 @@
         "format_fail": 0,
         "n": 1,
         "rate": 1.0
+      },
+      "T01": {
+        "pass": 2,
+        "fail": 1,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.6666666666666666
+      },
+      "T02": {
+        "pass": 2,
+        "fail": 1,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.6666666666666666
+      },
+      "T03": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "T04": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "T05": {
+        "pass": 2,
+        "fail": 1,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.6666666666666666
+      },
+      "B01": {
+        "pass": 3,
+        "fail": 0,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 1.0
+      },
+      "U07": {
+        "pass": 0,
+        "fail": 3,
+        "format_fail": 0,
+        "n": 3,
+        "rate": 0.0
       }
     },
     "gemma4:26b": {
@@ -2511,16 +2560,19 @@
   },
   "model_stats": {
     "apple-vision": {
-      "pass": 1,
-      "fail": 0,
+      "pass": 16,
+      "fail": 6,
       "format_fail": 0,
-      "n": 1,
-      "rate": 1.0,
-      "median_wall_s": 0.2,
+      "n": 22,
+      "rate": 0.7272727272727273,
+      "median_wall_s": 0.3,
       "stale_rows": 0,
-      "scored_pass": 0,
-      "scored_n": 0,
-      "scored_ci95": null
+      "scored_pass": 12,
+      "scored_n": 18,
+      "scored_ci95": [
+        0.437,
+        0.837
+      ]
     },
     "gemma4:26b": {
       "pass": 97,
@@ -2530,11 +2582,11 @@
       "rate": 0.8738738738738738,
       "median_wall_s": 1.5,
       "stale_rows": 1,
-      "scored_pass": 63,
-      "scored_n": 77,
+      "scored_pass": 66,
+      "scored_n": 80,
       "scored_ci95": [
-        0.718,
-        0.888
+        0.727,
+        0.893
       ]
     },
     "gemma4-e4b-warm": {
@@ -2545,11 +2597,11 @@
       "rate": 0.6964285714285714,
       "median_wall_s": 2.2,
       "stale_rows": 0,
-      "scored_pass": 44,
-      "scored_n": 78,
+      "scored_pass": 47,
+      "scored_n": 81,
       "scored_ci95": [
-        0.454,
-        0.669
+        0.472,
+        0.682
       ]
     },
     "measure": {
@@ -2575,11 +2627,11 @@
       "rate": 0.6607142857142857,
       "median_wall_s": 1.8,
       "stale_rows": 0,
-      "scored_pass": 40,
-      "scored_n": 78,
+      "scored_pass": 43,
+      "scored_n": 81,
       "scored_ci95": [
-        0.404,
-        0.621
+        0.423,
+        0.636
       ]
     },
     "mlx:mlx-community/Qwen3.5-9B-MLX-4bit": {
@@ -2590,11 +2642,11 @@
       "rate": 0.8928571428571429,
       "median_wall_s": 5.5,
       "stale_rows": 0,
-      "scored_pass": 66,
-      "scored_n": 78,
+      "scored_pass": 69,
+      "scored_n": 81,
       "scored_ci95": [
-        0.75,
-        0.91
+        0.759,
+        0.913
       ]
     },
     "mlx:mlx-community/Qwen3.6-27B-4bit": {
@@ -2605,11 +2657,11 @@
       "rate": 0.8392857142857143,
       "median_wall_s": 13.1,
       "stale_rows": 0,
-      "scored_pass": 60,
-      "scored_n": 78,
+      "scored_pass": 63,
+      "scored_n": 81,
       "scored_ci95": [
-        0.664,
-        0.849
+        0.676,
+        0.855
       ]
     },
     "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit": {
@@ -2620,11 +2672,11 @@
       "rate": 0.7589285714285714,
       "median_wall_s": 3.4,
       "stale_rows": 0,
-      "scored_pass": 51,
-      "scored_n": 78,
+      "scored_pass": 54,
+      "scored_n": 81,
       "scored_ci95": [
-        0.543,
-        0.75
+        0.559,
+        0.76
       ]
     },
     "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
@@ -2635,11 +2687,11 @@
       "rate": 0.831081081081081,
       "median_wall_s": 4.6,
       "stale_rows": 0,
-      "scored_pass": 89,
-      "scored_n": 114,
+      "scored_pass": 92,
+      "scored_n": 117,
       "scored_ci95": [
-        0.696,
-        0.847
+        0.704,
+        0.851
       ]
     },
     "qwen3.6:35b-a3b": {
@@ -2650,21 +2702,45 @@
       "rate": 0.875,
       "median_wall_s": 2.0,
       "stale_rows": 0,
-      "scored_pass": 64,
-      "scored_n": 78,
+      "scored_pass": 67,
+      "scored_n": 81,
       "scored_ci95": [
-        0.721,
-        0.89
+        0.731,
+        0.894
       ]
     }
   },
   "capability_rollup": {
     "apple-vision": {
+      "UI": {
+        "rate": 0.0,
+        "cases": 1
+      },
       "dense text": {
         "rate": 1.0,
         "cases": 1
       },
+      "low-contrast text": {
+        "rate": 0.6666666666666666,
+        "cases": 1
+      },
+      "no language prior": {
+        "rate": 1.0,
+        "cases": 1
+      },
       "reading": {
+        "rate": 1.0,
+        "cases": 2
+      },
+      "reading small text": {
+        "rate": 0.4444444444444444,
+        "cases": 3
+      },
+      "rotated text": {
+        "rate": 1.0,
+        "cases": 1
+      },
+      "table cells": {
         "rate": 1.0,
         "cases": 1
       }
@@ -4242,7 +4318,9 @@
     }
   },
   "flags": {
-    "apple-vision": {},
+    "apple-vision": {
+      "missing": 6
+    },
     "gemma4:26b": {},
     "gemma4-e4b-warm": {
       "autocorrected": 1,
@@ -4271,16 +4349,79 @@
     "S01",
     "S03",
     "S04",
-    "T05",
     "T06",
     "U02",
     "U03"
   ],
   "pairs": [
     {
+      "a": "apple-vision",
+      "b": "gemma4-e4b-warm",
+      "shared": 18,
+      "only_a": 4,
+      "only_b": 4,
+      "p": 1.0
+    },
+    {
+      "a": "apple-vision",
+      "b": "gemma4:26b",
+      "shared": 17,
+      "only_a": 2,
+      "only_b": 6,
+      "p": 0.2890625
+    },
+    {
+      "a": "apple-vision",
+      "b": "minicpm-v4.6",
+      "shared": 18,
+      "only_a": 2,
+      "only_b": 4,
+      "p": 0.6875
+    },
+    {
+      "a": "apple-vision",
+      "b": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
+      "shared": 18,
+      "only_a": 3,
+      "only_b": 6,
+      "p": 0.5078125
+    },
+    {
+      "a": "apple-vision",
+      "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
+      "shared": 18,
+      "only_a": 0,
+      "only_b": 6,
+      "p": 0.03125
+    },
+    {
+      "a": "apple-vision",
+      "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
+      "shared": 18,
+      "only_a": 0,
+      "only_b": 5,
+      "p": 0.0625
+    },
+    {
+      "a": "apple-vision",
+      "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
+      "shared": 18,
+      "only_a": 0,
+      "only_b": 6,
+      "p": 0.03125
+    },
+    {
+      "a": "apple-vision",
+      "b": "qwen3.6:35b-a3b",
+      "shared": 18,
+      "only_a": 0,
+      "only_b": 5,
+      "p": 0.0625
+    },
+    {
       "a": "gemma4-e4b-warm",
       "b": "gemma4:26b",
-      "shared": 77,
+      "shared": 80,
       "only_a": 1,
       "only_b": 20,
       "p": 2.09808349609375e-05
@@ -4296,7 +4437,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "minicpm-v4.6",
-      "shared": 78,
+      "shared": 81,
       "only_a": 20,
       "only_b": 16,
       "p": 0.617719317029696
@@ -4304,7 +4445,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 8,
       "only_b": 15,
       "p": 0.21003961563110352
@@ -4312,7 +4453,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 2,
       "only_b": 25,
       "p": 5.647540092468262e-06
@@ -4320,7 +4461,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 1,
       "only_b": 23,
       "p": 2.9802322387695312e-06
@@ -4328,7 +4469,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 6,
       "only_b": 22,
       "p": 0.0037191659212112427
@@ -4336,7 +4477,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 4,
       "only_b": 24,
       "p": 0.00017999112606048584
@@ -4352,7 +4493,7 @@
     {
       "a": "gemma4:26b",
       "b": "minicpm-v4.6",
-      "shared": 77,
+      "shared": 80,
       "only_a": 28,
       "only_b": 4,
       "p": 1.9301194697618484e-05
@@ -4360,7 +4501,7 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
-      "shared": 77,
+      "shared": 80,
       "only_a": 14,
       "only_b": 2,
       "p": 0.004180908203125
@@ -4368,7 +4509,7 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 77,
+      "shared": 80,
       "only_a": 4,
       "only_b": 7,
       "p": 0.548828125
@@ -4376,7 +4517,7 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
-      "shared": 77,
+      "shared": 80,
       "only_a": 2,
       "only_b": 4,
       "p": 0.6875
@@ -4384,7 +4525,7 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 77,
+      "shared": 80,
       "only_a": 7,
       "only_b": 3,
       "p": 0.34375
@@ -4392,7 +4533,7 @@
     {
       "a": "gemma4:26b",
       "b": "qwen3.6:35b-a3b",
-      "shared": 77,
+      "shared": 80,
       "only_a": 6,
       "only_b": 6,
       "p": 1.0
@@ -4448,7 +4589,7 @@
     {
       "a": "minicpm-v4.6",
       "b": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 8,
       "only_b": 19,
       "p": 0.052238985896110535
@@ -4456,7 +4597,7 @@
     {
       "a": "minicpm-v4.6",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 1,
       "only_b": 28,
       "p": 1.1175870895385742e-07
@@ -4464,7 +4605,7 @@
     {
       "a": "minicpm-v4.6",
       "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 1,
       "only_b": 27,
       "p": 2.1606683731079102e-07
@@ -4472,7 +4613,7 @@
     {
       "a": "minicpm-v4.6",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 5,
       "only_b": 25,
       "p": 0.00032491423189640045
@@ -4480,7 +4621,7 @@
     {
       "a": "minicpm-v4.6",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 4,
       "only_b": 28,
       "p": 1.9301194697618484e-05
@@ -4488,7 +4629,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 1,
       "only_b": 17,
       "p": 0.00014495849609375
@@ -4496,7 +4637,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
       "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 2,
       "only_b": 17,
       "p": 0.000728607177734375
@@ -4504,7 +4645,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 5,
       "only_b": 14,
       "p": 0.063568115234375
@@ -4512,7 +4653,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 5,
       "only_b": 18,
       "p": 0.010622024536132812
@@ -4520,7 +4661,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
       "b": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 4,
       "only_b": 3,
       "p": 1.0
@@ -4528,7 +4669,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 11,
       "only_b": 4,
       "p": 0.11846923828125
@@ -4536,7 +4677,7 @@
     {
       "a": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 9,
       "only_b": 6,
       "p": 0.60723876953125
@@ -4544,7 +4685,7 @@
     {
       "a": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
       "b": "mlx:mlx-community/Qwen3.6-27B-4bit",
-      "shared": 78,
+      "shared": 81,
       "only_a": 8,
       "only_b": 2,
       "p": 0.109375
@@ -4552,7 +4693,7 @@
     {
       "a": "mlx:mlx-community/Qwen3.5-9B-MLX-4bit",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 5,
       "only_b": 3,
       "p": 0.7265625
@@ -4560,7 +4701,7 @@
     {
       "a": "mlx:mlx-community/Qwen3.6-27B-4bit",
       "b": "qwen3.6:35b-a3b",
-      "shared": 78,
+      "shared": 81,
       "only_a": 4,
       "only_b": 8,
       "p": 0.3876953125

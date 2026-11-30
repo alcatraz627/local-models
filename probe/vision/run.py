@@ -94,8 +94,35 @@ def lanes(case, folder, model):
     raise ValueError(f"unsupported mode {mode!r} for {case['id']}")
 
 
-def ocr_lane(folder):
-    return dict(name="ocr", cmd=[str(SEE), str(folder / "image.png"), "--ocr", "--json"])
+# Plain `see --ocr` is most of what people run, so the OCR lane also reads every case whose
+# image carries exact text. These are scored on whether Apple Vision's text holds each string
+# the image shows, exactly; the question-answering scorers do not apply to raw OCR output.
+OCR_TARGETS = {
+    "T01": lambda t: [t["text"]], "T02": lambda t: [t["text"]], "T03": lambda t: [" ".join(t["tokens"])],
+    "T04": lambda t: [t["text"]], "T05": lambda t: [t["text"]], "U07": lambda t: [t["value"]],
+    "B01": lambda t: [t["row"], str(t["value"])],
+}
+
+
+def ocr_lane(folder, case_id=None):
+    lane = dict(name="ocr", cmd=[str(SEE), str(folder / "image.png"), "--ocr", "--json"])
+    if case_id in OCR_TARGETS:
+        lane["kind"] = "ocr-find"
+    return lane
+
+
+def squash(text):
+    return " ".join(text.upper().split())
+
+
+def score_ocr_find(case_id, text, truth):
+    """Pass when every exact string the image shows is in the OCR text (case and line breaks aside)."""
+    want = OCR_TARGETS[case_id](truth)
+    read = squash(text)
+    missing = [w for w in want if squash(w) not in read]
+    return {"status": "pass" if text.strip() and not missing else "fail",
+            "why": f"missing {missing}" if missing else f"read all of {want}", "flags": {"missing": missing},
+            "answer": read[:200], "source": "ocr"}
 
 
 def parse_envelope(stdout):
@@ -126,6 +153,8 @@ def execute(lane, case_id, truth):
         text = f"ANSWER: {data['answer']}" if data.get("answer") is not None else "ANSWER: ambiguous"
     if lane.get("kind") == "blank-read":
         verdict = score_blank_read(text)
+    elif lane.get("kind") == "ocr-find":
+        verdict = score_ocr_find(case_id, text, truth)
     else:
         verdict = score(case_id, text, truth, data)
     # `see` reports its own failures as an envelope with ok:false (a dead server, an MLX crash, a missing
@@ -246,7 +275,7 @@ def main():
     ocr_path = out_dir / (slug(OCR_MODEL) + ".jsonl")
     ocr_done = {} if a.fresh else already_done(ocr_path)
     for case in cases:
-        if case["mode"] != "ocr+read":
+        if case["mode"] != "ocr+read" and case["id"] not in OCR_TARGETS:
             continue
         for seed in seeds_for(case["id"], seeds):
             folder = folder_for(case, seed)
@@ -254,15 +283,15 @@ def main():
             if is_done(ocr_done, case, seed, stamp):
                 continue
             truth = json.loads((folder / "truth.json").read_text())
-            lane = ocr_lane(folder)
+            lane = ocr_lane(folder, case["id"])
             if a.dry_run:
                 print(f"[{case['id']} s{seed} ocr] {shlex.join(lane['cmd'])}")
                 continue
             append(ocr_path, row_for(OCR_MODEL, case, seed, truth, scored([execute(lane, case["id"], truth)]), stamp))
             print(f"ran {case['id']} s{seed} (ocr lane)")
 
-    if ocr_only and not any(c["mode"] == "ocr+read" for c in cases):
-        raise SystemExit("apple-vision only runs ocr+read cases such as T06")
+    if ocr_only and not any(c["mode"] == "ocr+read" or c["id"] in OCR_TARGETS for c in cases):
+        raise SystemExit("apple-vision only runs cases with exact text: T01-T06, U07, B01")
     if not a.dry_run:
         print(f"results in {out_dir}")
 

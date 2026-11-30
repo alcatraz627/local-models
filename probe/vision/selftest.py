@@ -316,6 +316,16 @@ def main():
         check("harness: a stored row with no fixture stamp is not done", not harness.is_done({("HF1", 0): {None}}, {"id": "HF1"}, 0, stamp))
         check("harness: a row scored on today's fixture is done", harness.is_done({("HF1", 0): {stamp}}, {"id": "HF1"}, 0, stamp))
 
+        # the OCR lane on exact-text cases: every string must be read exactly
+        t01 = {"text": "K7Q-48XZ-2093"}
+        check("ocr lane: the exact ID read among other lines passes",
+              harness.score_ocr_find("T01", "Release notes\nBuild ID: K7Q-48XZ-2093", t01)["status"] == "pass")
+        check("ocr lane: one character misread (O for 0) fails",
+              harness.score_ocr_find("T01", "Build ID: K7Q-48XZ-2O93", t01)["status"] == "fail")
+        check("ocr lane: an empty read fails", harness.score_ocr_find("T01", "", t01)["status"] == "fail")
+        check("ocr lane: a table read needs both the row name and its value",
+              harness.score_ocr_find("B01", "Halvorsen North 75", {"row": "Halvorsen", "value": 57})["status"] == "fail")
+
         # the text-mode lane asks the way a person types it, so it reaches the router --json skips
         cmap = {c["id"]: c for c in cases}
         hf_lanes = harness.lanes(cmap["HF1"], case_dir("HF1", 0, a), "m")
