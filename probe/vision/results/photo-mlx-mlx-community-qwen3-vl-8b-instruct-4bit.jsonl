@@ -1,0 +1,12 @@
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/baseline1__P1__kit-klein__s101.png", "image_sha": "efe6d364a5e2a863", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/baseline1__P1__kit-klein__s202.png", "image_sha": "9ea196e77ebf5fe5", "reply": "ANSWER: 6"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__P1__kit-klein__s101.png", "image_sha": "794efd9da6703011", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__P1__kit-klein-s8__s101.png", "image_sha": "c9053775ee1191f4", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__P1__cli-flux2__s101.png", "image_sha": "0d198ee03d230ae9", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__P1__cli-flux2-enhance__s101.png", "image_sha": "3e99ffdbe784237b", "reply": "ANSWER: 5"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/baseline1__ST1__kit-klein__s101.png", "image_sha": "1eb1441ff2ad4976", "reply": "ANSWER: watercolor"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/baseline1__ST2__kit-klein__s101.png", "image_sha": "0cfaddae112e9d44", "reply": "ANSWER: render"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/baseline1__ST3__kit-klein__s101.png", "image_sha": "83ab7d4607c94c77", "reply": "ANSWER: photograph"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST1__kit-klein__s101.png", "image_sha": "9b4a344007ba6e38", "reply": "ANSWER: watercolor"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST2__kit-klein__s101.png", "image_sha": "99d8712bb364c894", "reply": "ANSWER: render"}
+{"model": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit", "image": "probe/vision/photo/round2__ST3__kit-klein__s101.png", "image_sha": "def5c483331a9d22", "reply": "ANSWER: photograph"}
