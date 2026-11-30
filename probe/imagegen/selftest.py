@@ -373,6 +373,55 @@ got = verdict("recolour", faked("recolour-bands", Image.fromarray(bands.clip(0, 
               [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
 check("recolour: a cartoon mug in three flat bands fails, its light only roughly follows the source",
       got["pass"] is False and got["detail"]["shading_follows_source"] < 0.88, got["detail"])
+
+
+def other_recolour_rules_pass(d, *skip):
+    """True when every recolour reading except those named sits on its passing side, so the named rule alone fails it."""
+    limits = {"new_colour_off_object": ("<=", 0.04), "shading_follows_source": (">=", 0.88), "contrast_kept": (">=", 0.5),
+              "detail_kept": (">=", 0.5), "detail_in_place": (">=", 0.8), "old_colour_left": ("<=", 0.02),
+              "object_gone_grey": ("<=", 0.08)}
+    return all((d[k] <= v if op == "<=" else d[k] >= v) for k, (op, v) in limits.items() if k not in skip)
+
+
+rng4 = np.random.default_rng(14)
+blue_mug = shift_hue(desk, mug, 225)
+mush = np.asarray(Image.fromarray(blue_mug).filter(ImageFilter.GaussianBlur(8))).astype(float)
+gamed = blue_mug.astype(float).copy()
+gamed[mug] = mush[mug] + rng4.normal(0, 6, (int(mug.sum()), 1))       # grain puts the amount of detail back
+got = verdict("recolour", faked("recolour-blur-grain", Image.fromarray(gamed.clip(0, 255).astype("uint8"))),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a blurred mug with grain added fails, its detail is not where the mug's was",
+      got["pass"] is False and got["detail"]["detail_in_place"] < 0.8 and other_recolour_rules_pass(got["detail"], "detail_in_place"),
+      got["detail"])
+lum5 = desk.astype(float) @ np.array([0.299, 0.587, 0.114])
+q5 = np.quantile(lum5[mug], np.linspace(0, 1, 6)[1:-1])
+band5 = np.digitize(lum5[mug], q5)
+levels5 = np.array([np.median(lum5[mug][band5 == k]) for k in range(5)])
+poster = desk.astype(float).copy()
+poster[mug] = levels5[band5][:, None] * np.array([0.25, 0.45, 1.0]) * 1.6 + rng4.normal(0, 3, (int(mug.sum()), 1))
+got = verdict("recolour", faked("recolour-poster5", Image.fromarray(poster.clip(0, 255).astype("uint8"))),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a cartoon mug in five flat bands with grain fails on where its detail sits, though its light follows",
+      got["pass"] is False and got["detail"]["detail_in_place"] < 0.8 and other_recolour_rules_pass(got["detail"], "detail_in_place"),
+      got["detail"])
+ys_m, xs_m = np.nonzero(mug)
+cols_m = np.arange(desk.shape[1])[None, :].repeat(desk.shape[0], 0)
+half_grey = blue_mug.copy()
+drained = mug & (cols_m >= xs_m.min() + int(0.6 * (xs_m.max() - xs_m.min())))
+half_grey[drained] = np.asarray(Image.fromarray(desk).convert("L"))[drained][:, None].repeat(3, 1)
+got = verdict("recolour", faked("recolour-part-grey", Image.fromarray(half_grey)),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a mug only 60% turned blue, the rest left grey with its shading, fails",
+      got["pass"] is False and got["detail"]["object_gone_grey"] > 0.08 and other_recolour_rules_pass(got["detail"], "object_gone_grey"),
+      got["detail"])
+red_handle = desk.copy()
+body = mug & (cols_m >= 290)
+red_handle[body] = blue_mug[body]
+got = verdict("recolour", faked("recolour-red-handle", Image.fromarray(red_handle)),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a blue mug whose handle is still red fails",
+      got["pass"] is False and got["detail"]["old_colour_left"] > 0.02 and other_recolour_rules_pass(got["detail"], "old_colour_left"),
+      got["detail"])
 check("recolour: a source with nothing of the old colour is 'cannot tell'",
       verdict("recolour", real_recolour, [HERE / "sources/desk.jpg"], was="green", now="blue", box=MUG_BOX)["pass"] is None)
 
@@ -399,6 +448,28 @@ slab[box_in] += np.random.default_rng(6).normal(0, 3, (int(box_in.sum()), 1))
 got = verdict("continuous", faked("continuous-slab", Image.fromarray(slab.clip(0, 255).astype("uint8"))), box=MUG_BOX)
 check("continuous: a slab of the surround's average colour over the wall-desk line fails, its rows do not follow the scene",
       got["pass"] is False and got["detail"]["colour_gap"] <= 20 and 0.5 <= got["detail"]["detail_vs_surround"] <= 1.5, got["detail"])
+good_fill = verdict("continuous", patched, box=MUG_BOX)["detail"]
+check("continuous: the good fill shows no hard outline", good_fill["border_step"] <= 6, good_fill)
+desk_f = np.asarray(im).astype(float)
+sw = (x1 - x0) // 4
+strip = desk_f[y0:y1, x0 - sw:x0]
+
+
+def only_border_fails(d):
+    return (d["border_step"] > 6 and d["colour_gap"] <= 20 and 0.5 <= d["detail_vs_surround"] <= 1.5
+            and d["rows_follow_scene"] >= 0.5)
+
+
+rowmean = desk_f.copy()
+rowmean[y0:y1, x0:x1] = strip.mean(1)[:, None, :] + np.random.default_rng(15).normal(0, 3, (y1 - y0, x1 - x0, 1))
+got = verdict("continuous", faked("continuous-rowmean", Image.fromarray(rowmean.clip(0, 255).astype("uint8"))), box=MUG_BOX)
+check("continuous: each row filled with the mean of the strip beside it fails on its hard outline",
+      got["pass"] is False and only_border_fails(got["detail"]), got["detail"])
+tiled = desk_f.copy()
+tiled[y0:y1, x0:x1] = np.tile(strip, (1, int(np.ceil((x1 - x0) / sw)), 1))[:, : x1 - x0]
+got = verdict("continuous", faked("continuous-tiled", Image.fromarray(tiled.clip(0, 255).astype("uint8"))), box=MUG_BOX)
+check("continuous: the strip beside the box tiled across it fails on its hard outline",
+      got["pass"] is False and only_border_fails(got["detail"]), got["detail"])
 moved_over = im.copy()
 moved_over.paste(im.crop((x1, y0, x1 + (x1 - x0), y1)), (x0, y0))
 got = verdict("continuous", faked("continuous-laptop", moved_over), box=MUG_BOX)

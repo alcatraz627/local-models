@@ -395,11 +395,27 @@ def check_recolour(image, p, ctx):
     # 0.03 to 0.15), and enough of the fine detail (real 0.73 to 1.26, a blurred mug 0.26 to 0.37).
     contrast = float(lb.std() / max(la.std(), 1e-6))
     detail = float(fine_detail(b)[core].mean() / max(fine_detail(a)[core].mean(), 1e-6))
+    # Grain added to a blurred or banded mug raises the amount of detail without being the mug's own.
+    # So the detail must also sit where the source's did: the two fine-detail maps, softened, line up
+    # (real 0.86 to 0.97; blur plus grain 0.26 to 0.33, a banded mug plus grain 0.58 to 0.68).
+    soft = lambda arr: measure.ndimage.gaussian_filter(fine_detail(arr), 2)[core]
+    fa, fb = soft(a), soft(b)
+    detail_here = float(np.corrcoef(fa, fb)[0, 1]) if fa.std() > 1e-6 and fb.std() > 1e-6 else 0.0
+    # The whole object must change, measured on its own pixels, since it fills only part of the box:
+    # none of the old colour left (real 0.000, a red handle 0.077) and no part drained to grey
+    # (real 0.004 to 0.040, a mug left 40% grey 0.13 to 0.32).
+    _, sat, val = hue_sat_val(b)
+    left_old = float((family_mask(b, p["was"]) & old).sum() / old.sum())
+    grey = float(((sat <= MIN_SAT) & (val > MIN_VAL) & old).sum() / old.sum())
     ok = (spill <= p.get("spill_max", 0.04) and shading >= p.get("shading_min", 0.88)
-          and contrast >= p.get("contrast_min", 0.5) and detail >= p.get("detail_min", 0.5))
+          and contrast >= p.get("contrast_min", 0.5) and detail >= p.get("detail_min", 0.5)
+          and detail_here >= p.get("detail_match_min", 0.8)
+          and left_old <= p.get("old_left_max", 0.02) and grey <= p.get("grey_max", 0.08))
     return ok, {"new_colour_off_object": round(spill, 3), "spill_max": p.get("spill_max", 0.04),
                 "shading_follows_source": round(shading, 3), "shading_min": p.get("shading_min", 0.88),
-                "contrast_kept": round(contrast, 3), "detail_kept": round(detail, 3)}
+                "contrast_kept": round(contrast, 3), "detail_kept": round(detail, 3),
+                "detail_in_place": round(detail_here, 3), "old_colour_left": round(left_old, 3),
+                "object_gone_grey": round(grey, 3)}
 
 
 def check_continuous(image, p, ctx):
@@ -431,9 +447,38 @@ def check_continuous(image, p, ctx):
         inner, beside = gray[y0:y1, x0:x1].mean(1), strip.mean(1)
         rows_r = float(np.corrcoef(inner, beside)[0, 1]) if inner.std() > 1e-6 and beside.std() > 1e-6 else 0.0
     rows_ok = rows_r is None or rows_r >= p.get("rows_min", 0.5)
-    return lo <= ratio <= hi and gap <= gap_max and rows_ok, {
+    # A copy of the strip beside the box follows its rows perfectly, and still shows a hard outline.
+    # Across each side of the box, the brightness step at the border is compared with the step just
+    # outside it: a fill that carries the surface on has no step there (real 1.08 to 1.17, a smooth
+    # diffusion fill 3.4), a pasted slab or tiled strip one of 19 to 39 times the step beside it.
+    seam = seam_step(gray, x0, y0, x1, y1)
+    seam_ok = seam is None or seam <= p.get("seam_max", 6.0)
+    return lo <= ratio <= hi and gap <= gap_max and rows_ok and seam_ok, {
         "detail_vs_surround": round(ratio, 3), "min": lo, "max": hi, "colour_gap": round(gap, 1), "colour_gap_max": gap_max,
-        "rows_follow_scene": None if rows_r is None else round(rows_r, 3)}
+        "rows_follow_scene": None if rows_r is None else round(rows_r, 3),
+        "border_step": None if seam is None else round(seam, 2), "border_step_max": p.get("seam_max", 6.0)}
+
+
+def seam_step(gray, x0, y0, x1, y1, k=3):
+    """How much sharper the box's outline is than the surface just beyond it, on its worst side.
+
+    Each side is read as the mean step from the last pixel inside to k pixels out, over the mean step
+    between k and 2k pixels out. Sides too close to the frame edge are skipped; None when none is left.
+    """
+    g = measure.ndimage.gaussian_filter(gray, 1)
+    H, W = g.shape
+    sides = []
+    if x0 - 2 * k >= 0:
+        sides.append((g[y0:y1, x0], g[y0:y1, x0 - k], g[y0:y1, x0 - 2 * k]))
+    if x1 - 1 + 2 * k < W:
+        sides.append((g[y0:y1, x1 - 1], g[y0:y1, x1 - 1 + k], g[y0:y1, x1 - 1 + 2 * k]))
+    if y0 - 2 * k >= 0:
+        sides.append((g[y0, x0:x1], g[y0 - k, x0:x1], g[y0 - 2 * k, x0:x1]))
+    if y1 - 1 + 2 * k < H:
+        sides.append((g[y1 - 1, x0:x1], g[y1 - 1 + k, x0:x1], g[y1 - 1 + 2 * k, x0:x1]))
+    if not sides:
+        return None
+    return float(max(np.abs(a - b).mean() / max(np.abs(b - c).mean(), 0.5) for a, b, c in sides))
 
 
 def check_local(image, p, ctx):
