@@ -106,5 +106,6 @@ The taste policy is user-owned and lives in gcc: `~/.claude/skills/vis-compare/p
 - **Adversarial validation is the gate.** Non-trivial work goes through `/bloop`, whose
   sub-agent tries to *break* the change. Across its first 8 runs it found a real defect
   every single time, always after a self-review that felt complete.
-- Commits are fine on feature branches (this repo is unprotected). **Pushing `main` needs
-  fresh user approval, every time.**
+- **Commit and push freely, `main` included** (owner, 2026-11-30). Commit each verified
+  logical unit and push it; no approval is needed. Verification still comes first: a
+  commit carries green `scripts/verify.sh` and the tests for what it touches.
