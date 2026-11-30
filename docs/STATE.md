@@ -79,7 +79,7 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
 | Image generation quality | Six failure kinds open; see "Image generation now". |
-| Image kit page | Five audit problems open; see "Image generation now". |
+| Image kit page | Deferred (owner, 2026-12-01); five audit problems left open. See "Image generation now". |
 | Image kit and opencode on Linux and Windows | Neither runs there yet. See "Cross-platform and shared use" below. |
 | lm net between two real machines | Not yet tried. See "Cross-platform and shared use" below. |
 | Server context size | Every model loads with a 262k context. A 64k default would save the code model 4.6 GB. Not changed, because it would cut off longer requests. |
@@ -143,7 +143,9 @@ The photo tier holds real generated renders that a person must label. 18 renders
 | U11, U12 | whether a status menu asks anything of the reader, and whether the system is healthy |
 | R2, R3, R4, M1, M2 | image-eval edits that add or combine objects, judged by a person |
 
-The kit page had a UI audit on 2026-11-29 that found 25 problems, and 20 are fixed or partly fixed. Open:
+The studio is deferred (owner, 2026-12-01). Its problems are structural: where actions sit, the confirm flow, the loading state and the visual direction. Nine audit-and-fix rounds could not reach them, so no more audit rounds go into it. A rebuild starts from the brief in `.claude/output/20261130-1535-studio-rebuild-brief/brief.md` when the owner picks it up.
+
+Before the deferral, a UI audit of the kit page on 2026-11-29 found 25 problems, and 20 are fixed or partly fixed. Still open:
 
 - the phone layout, where the image sits below the first screen
 - undo after a delete
