@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops
 
-from common import REPO, ROOT, SEE, case_dir, case_map, load_truth, seeds_for
+from common import REPO, ROOT, SEE, case_dir, case_map, load_truth, parse_seeds, seeds_for
 from gen import generate_one
 from score import score
 
@@ -156,7 +156,7 @@ def run_baseline(case_id, seed, folder=None):
     return {"case": case_id, "seed": seed, **result, "score": score(case_id, reply, truth)}
 
 
-def run_all(seeds=(0, 1, 2), catalog=None):
+def run_all(seeds=None, catalog=None):
     rows = []
     for case in baseline_cases(catalog):
         for seed in seeds_for(case["id"], seeds):
@@ -170,10 +170,10 @@ def run_all(seeds=(0, 1, 2), catalog=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--seeds", default="0,1,2")
+    p.add_argument("--seeds", help="comma-separated seeds (default: 0,1,2, or 0-11 for the hand cases)")
     p.add_argument("--output", default=str(ROOT / "baselines.json"))
     a = p.parse_args()
-    rows = run_all(tuple(int(s) for s in a.seeds.split(",")))
+    rows = run_all(parse_seeds(a.seeds))
     Path(a.output).write_text(json.dumps(
         [{k: v for k, v in r.items() if k != "raw"} for r in rows], indent=2, ensure_ascii=False) + "\n")
     bad = [r for r in rows if r["score"]["status"] != "pass"]

@@ -8,7 +8,7 @@ Everything runs with the repo venv: `.venv/bin/python`.
 
     .venv/bin/python probe/vision/gen.py
 
-This writes `fixtures/<case>/s<seed>/` with `image.png` (or `a.png` and `b.png` for diff cases), `truth.json` and `prompt.txt`. Seeds 0, 1 and 2 are built for every case except the ones that copy a fixed repo image (G04, D01, D04, D05, D06, O04) and T06, which have only seed 0. Running it twice gives byte-identical files, so the folder is not committed. Use `--cases C01,T01` or `--seeds 0,1,2,3` to build less or more.
+This writes `fixtures/<case>/s<seed>/` with `image.png` (or `a.png` and `b.png` for diff cases), `truth.json` and `prompt.txt`. Seeds 0, 1 and 2 are built for every case except the ones that copy a fixed repo image (G04, D01, D04, D05, D06, O04) and T06, which have only seed 0, and the hand cases (HF1, HF1n, HF2), which get seeds 0 to 11. Running it twice gives byte-identical files, so the folder is not committed. Use `--cases C01,T01` or `--seeds 0,1,2,3` to build less or more.
 
 ## Check the harness (no model)
 

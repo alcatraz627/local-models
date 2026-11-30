@@ -23,7 +23,7 @@ import shlex
 import subprocess
 import time
 
-from common import SEE, case_dir, case_map, load_cases, result_dir, seeds_for, slug
+from common import SEE, case_dir, case_map, load_cases, parse_seeds, result_dir, seeds_for, slug
 from gen import generate_one
 from score import score, score_blank_read
 
@@ -188,7 +188,7 @@ def main():
     p.add_argument("--model", required=True, help="Ollama tag, mlx:<hf-repo>, or apple-vision for the OCR lane only")
     p.add_argument("--cases", help="comma-separated case ids")
     p.add_argument("--core", action="store_true", help="the 20 core cases")
-    p.add_argument("--seeds", default="0,1,2")
+    p.add_argument("--seeds", help="comma-separated seeds (default: 0,1,2, or 0-11 for the hand cases)")
     p.add_argument("--dry-run", action="store_true", help="print the see commands, run nothing")
     p.add_argument("--fresh", action="store_true", help="rerun pairs that already have a result")
     p.add_argument("--catalog")
@@ -200,7 +200,7 @@ def main():
         cases = [c for c in cases if c["id"] in MEASURE_CASES]
     if wanted and wanted - {c["id"] for c in cases}:
         raise SystemExit("unknown case ids: " + ", ".join(sorted(wanted - {c["id"] for c in cases})))
-    seeds = tuple(int(s) for s in a.seeds.split(","))
+    seeds = parse_seeds(a.seeds)
     ocr_only = a.model == OCR_MODEL
 
     if a.model.startswith("mlx:") and not a.dry_run:

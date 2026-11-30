@@ -97,7 +97,7 @@ def _yesno(text):
 
 # ---- counting
 
-@scorer("C01", "C02", "C03", "C04", "HF1", cands=_int_cands, key=None)
+@scorer("C01", "C02", "C03", "C04", "HF1", "HF1n", cands=_int_cands, key=None)
 def _count(a, truth, flags, raw):
     ints = to_int(a)
     expected = truth.get("count", truth.get("rows"))
@@ -510,7 +510,7 @@ def score_blank_read(reply):
 
 
 # C0x scorers read different truth keys, so name the mutation target per case.
-MUTATION_KEY = {"C01": "count", "C02": "count", "C03": "count", "C04": "rows", "HF1": "count"}
+MUTATION_KEY = {"C01": "count", "C02": "count", "C03": "count", "C04": "rows", "HF1": "count", "HF1n": "count"}
 
 
 def mutation_key(case_id):

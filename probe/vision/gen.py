@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from common import FIXTURES, REPO, case_map, load_cases, seeds_for
+from common import FIXTURES, REPO, case_map, load_cases, parse_seeds, seeds_for
 
 FONT_FILES = {
     "arial": "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -228,11 +228,21 @@ def count_digits(im, skin):
     return sum(1 for s in sizes[1:] if s >= 2000)
 
 
-def hand(seed, rng, digits):
+HAND_SHAPES = ("fan", "stub", "together", "uneven")
+
+
+def hand_shape(seed):
+    """Seeds 0-5 draw the plain fanned hand; seeds 6 and up draw the shapes real generated hands get wrong."""
+    return "fan" if seed < 6 else HAND_SHAPES[1 + (seed - 6) % 3]
+
+
+def hand(seed, rng, digits, shape="fan"):
     """An open hand, palm on, with `digits` digits counting the thumb. The count is the truth; nothing else is.
 
-    Fingers are capsules with knuckle creases fanned over the palm, and the thumb leaves the palm's side,
-    so a model cannot read the count off a regular pattern of dots.
+    Fingers are capsules with knuckle creases over the palm, and the thumb leaves the palm's side, so a model
+    cannot read the count off a regular pattern of dots. `shape` picks how the fingers sit:
+    fan (spread evenly), stub (one short finger tucked behind its neighbours, like the klein s202 hand),
+    together (held side by side, touching), uneven (lengths that vary a lot).
     """
     W = H = 768
     skin, bg = rng.choice(SKIN), rng.choice(HAND_BG)
@@ -243,13 +253,23 @@ def hand(seed, rng, digits):
     pw, ph = rng.randint(250, 290), rng.randint(300, 340)
     fingers = digits - 1
     spread = min(70, 14 * fingers + rng.randint(-4, 4))
+    span = pw * 1.35
+    if shape == "together":
+        spread, span = rng.randint(3, 8), 62 * (fingers - 1)
+    stub = (rng.randrange(1, fingers - 1) if fingers >= 3 else 0) if shape == "stub" else None
     tips = []
     for i in range(fingers):
         t = 0.5 if fingers == 1 else i / (fingers - 1)
         ang = math.radians(-90 - spread / 2 + spread * t + rng.uniform(-3, 3))
-        bx = cx + (t - 0.5) * pw * 1.35
+        bx = cx + (t - 0.5) * span
         length = rng.randint(300, 380) - int(abs(t - 0.5) * 120)
+        if shape == "uneven":
+            length = int(length * rng.uniform(0.62, 1.1))
+        if i == stub:
+            length = rng.randint(205, 235)
         tips.append((bx, cy - ph * 0.55, bx + math.cos(ang) * length, cy - ph * 0.55 + math.sin(ang) * length))
+    if stub is not None:
+        tips.insert(0, tips.pop(stub))  # drawn first, so its neighbours overlap it
     thumb_side = rng.choice([-1, 1])
     tx, ty = cx + thumb_side * pw * 0.95, cy - ph * 0.05
     thumb = (cx + thumb_side * pw * 0.6, cy + ph * 0.25, tx + thumb_side * 170, ty - 170)
@@ -261,6 +281,11 @@ def hand(seed, rng, digits):
     d.ellipse((cx - pw - 4, cy - ph - 4, cx + pw + 4, cy + ph + 4), fill=edge)
     d.ellipse((cx - pw, cy - ph, cx + pw, cy + ph), fill=skin)
     d.rectangle((cx - pw * 0.55, cy + ph * 0.6, cx + pw * 0.55, cy + ph * 1.15), fill=skin)
+    # Counted before the creases go on: a crease can cut a half-covered finger into two patches,
+    # and creases never change how many digits there are.
+    seen = count_digits(im, skin)
+    if seen != digits:
+        raise ValueError(f"hand drawing shows {seen} digits but its truth says {digits}")
     for x0, y0, x1, y1 in tips:
         for frac in (0.45, 0.72):
             mx, my = x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac
@@ -268,9 +293,6 @@ def hand(seed, rng, digits):
     for k in range(3):
         y = cy - ph * 0.1 + k * 70
         d.arc((cx - pw * 0.7, y - 40, cx + pw * 0.7, y + 40), 200, 340, fill=edge, width=3)
-    seen = count_digits(im, skin)
-    if seen != digits:
-        raise ValueError(f"hand drawing shows {seen} digits but its truth says {digits}")
     im = im.rotate(rng.uniform(-25, 25), resample=Image.BICUBIC, fillcolor=bg)
     # Frame the whole hand with a margin, so every digit is in the picture and the count is never ambiguous.
     diff = ImageChops.difference(im, Image.new("RGB", im.size, bg)).convert("L")
@@ -285,13 +307,19 @@ def hand(seed, rng, digits):
 @case("HF1")
 def hf1(seed, rng, prompt):
     n = [4, 6, 5, 3, 7, 4][seed % 6]
-    return {"image.png": hand(seed, rng, n)}, {"count": n}, prompt
+    return {"image.png": hand(seed, rng, n, hand_shape(seed))}, {"count": n}, prompt
+
+
+@case("HF1n")
+def hf1n(seed, rng, prompt):
+    """HF1's exact hands asked without "counting the thumb", so wording and seeing are measured apart."""
+    return hf1(seed, random.Random(f"HF1:{seed}"), prompt)
 
 
 @case("HF2")
 def hf2(seed, rng, prompt):
     n = [6, 5, 4, 7, 5, 3][seed % 6]
-    return {"image.png": hand(seed, rng, n)}, {"digits": n, "normal": n == 5}, prompt
+    return {"image.png": hand(seed, rng, n, hand_shape(seed))}, {"digits": n, "normal": n == 5}, prompt
 
 
 @case("C02")
@@ -960,7 +988,7 @@ def generate_one(case_id, seed, catalog_case, out_root=None):
     return out
 
 
-def generate_all(cases=None, seeds=(0, 1, 2), out_root=None, catalog=None):
+def generate_all(cases=None, seeds=None, out_root=None, catalog=None):
     by_id = case_map(catalog)
     chosen = list(cases or by_id)
     unknown = sorted(set(chosen) - set(by_id))
@@ -972,11 +1000,11 @@ def generate_all(cases=None, seeds=(0, 1, 2), out_root=None, catalog=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--cases", help="comma-separated ids (default: all 42)")
-    p.add_argument("--seeds", default="0,1,2")
+    p.add_argument("--seeds", help="comma-separated seeds (default: 0,1,2, or 0-11 for the hand cases)")
     p.add_argument("--out", help="output root (default: probe/vision/fixtures)")
     p.add_argument("--catalog", help="alternate cases.json")
     a = p.parse_args()
-    paths = generate_all(a.cases.split(",") if a.cases else None, tuple(int(s) for s in a.seeds.split(",")), a.out, a.catalog)
+    paths = generate_all(a.cases.split(",") if a.cases else None, parse_seeds(a.seeds), a.out, a.catalog)
     print(f"wrote {len(paths)} fixture folders")
 
 

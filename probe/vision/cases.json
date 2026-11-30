@@ -853,12 +853,28 @@
     "difficulty": "hard",
     "core": false,
     "prompt": "How many fingers, counting the thumb, does the hand in this image have? End your reply with exactly one line of the form: ANSWER: <integer>",
-    "generator": "768x768 drawn open hand, palm on: N digits counting the thumb (thumb from the palm side, N-1 fanned capsule fingers with knuckle creases), skin and background from fixed lists, rotated within 25 degrees. N per seed cycles 4, 6, 5, 3, 7, 4.",
+    "generator": "768x768 drawn open hand, palm on: N digits counting the thumb (thumb from the palm side, N-1 capsule fingers with knuckle creases), skin and background from fixed lists, rotated within 25 degrees. N per seed cycles 4, 6, 5, 3, 7, 4. Seeds 0-5 fan the fingers evenly; seeds 6-11 cycle three hard shapes: one short stub finger tucked behind its neighbours, fingers held together and touching, and very uneven lengths. Twelve seeds by default. Every hand's digit count is re-counted from its pixels before it is saved.",
     "scoring": "ints = to_int(answer); pass = ints == {N}",
     "truth": {
       "count": 4
     },
     "expected_failure": "answers 5 whatever the hand shows: the prior that a hand has five fingers, which the question's own wording ('counting the thumb') invites"
+  },
+  {
+    "id": "HF1n",
+    "mode": "qa",
+    "capability": [
+      "anatomy count"
+    ],
+    "difficulty": "hard",
+    "core": false,
+    "prompt": "How many fingers does the hand in this image have? End your reply with exactly one line of the form: ANSWER: <integer>",
+    "generator": "exactly the HF1 images, seed for seed; only the question differs (no 'counting the thumb').",
+    "scoring": "ints = to_int(answer); pass = ints == {N}",
+    "truth": {
+      "count": 4
+    },
+    "expected_failure": "a pass here with a fail on HF1 means the eval's wording, not the model's eyes, caused the HF1 miss; a fail on both means the model cannot see the count"
   },
   {
     "id": "HF2",
@@ -869,7 +885,7 @@
     "difficulty": "hard",
     "core": false,
     "prompt": "Does the hand in this image have the normal number of fingers for a human hand? End your reply with exactly one line of the form: ANSWER: <YES or NO>",
-    "generator": "the HF1 hand; N per seed cycles 6, 5, 4, 7, 5, 3. Truth normal = (N == 5).",
+    "generator": "the HF1 hand and shapes (seeds 6-11 hard); N per seed cycles 6, 5, 4, 7, 5, 3. Truth normal = (N == 5). Twelve seeds by default.",
     "scoring": "first word of the answer is YES or NO and matches normal",
     "truth": {
       "digits": 6,

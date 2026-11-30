@@ -2,7 +2,7 @@
 
 <!-- sessions: vision-cases@2026-10-22 -->
 
-This catalog is for comparing local vision models (minicpm-v4.6 on Ollama, gemma4:26b on Ollama, Qwen3-VL-8B on MLX, plus candidates) on the jobs `see` does every day. It holds 42 cases; 20 are marked core and form the first build. Every case has truth computed from the generator's own parameters or from an existing repo fixture, so no answer depends on a person's or a model's guess. Machine-readable copy: `cases.json` in this folder.
+This catalog is for comparing local vision models (minicpm-v4.6 on Ollama, gemma4:26b on Ollama, Qwen3-VL-8B on MLX, plus candidates) on the jobs `see` does every day. It holds 45 cases (the 42 first built plus the three hand cases in 3.12); 20 are marked core and form the first build. Every case has truth computed from the generator's own parameters or from an existing repo fixture, so no answer depends on a person's or a model's guess. Machine-readable copy: `cases.json` in this folder.
 
 The design goal is discrimination. A case that every model passes, or that every model fails for transport reasons, tells us nothing. Each case names the failure a small VLM is expected to show, so a pass or fail is evidence of a specific capability.
 
@@ -418,6 +418,28 @@ The lane is a fixed prompt shape over a grid of near-identical items. Items are 
 - Truth: `{"index": 9}`
 - Score: `pass = to_int(answer) == {9}`; flag 3, 4 or 5 as `band_trap`.
 - Failure mode: picks a band-occluded motif or miscounts across the flipped half. This is real owner work, so a pass here matters most.
+
+### 3.12 Hands (anatomy)
+
+Added after the image eval found the default read answering "5" for generated hands with 4 and 6 digits. These cases decide whether a vision read may score hands in the image eval, so they run twelve seeds by default, not three. Seeds 0-5 draw evenly fanned fingers; seeds 6-11 cycle the shapes generated hands get wrong: a short stub finger tucked behind its neighbours, fingers held together, and very uneven lengths. Each hand's digit count is re-counted from its pixels before it is saved, so a generator bug cannot hand the suite a wrong truth. Drawn hands alone never clear the bar for the image eval; the owner-labelled real renders do too (see the vision plan, D7).
+
+**HF1 · hand-fingers-eval-wording** · qa · anatomy count · hard
+- Generator: 768x768 drawn open hand, palm on, N digits counting the thumb; N per seed cycles 4, 6, 5, 3, 7, 4.
+- Prompt: the image eval's own question, `How many fingers, counting the thumb, does the hand in this image have? CONTRACT ANSWER: <integer>`
+- Truth: `{"count": N}` · Score: `pass = to_int(answer) == {N}`
+- Failure mode: answers 5 whatever the hand shows.
+
+**HF1n · hand-fingers-neutral** · qa · anatomy count · hard
+- Generator: exactly HF1's images, seed for seed.
+- Prompt: `How many fingers does the hand in this image have? CONTRACT ANSWER: <integer>`
+- Truth and score: as HF1.
+- Failure mode: read against HF1. Pass here and fail there means the wording caused the miss; fail on both means the model cannot see the count. On 2026-11-30 Qwen3-VL-8B passed the stub and uneven shapes here and answered 5 on both fingers-together hands (6 and 7 digits).
+
+**HF2 · hand-normal** · qa · anatomy plausibility · hard
+- Generator: the HF1 hand and shapes; N per seed cycles 6, 5, 4, 7, 5, 3.
+- Prompt: `Does the hand in this image have the normal number of fingers for a human hand? CONTRACT ANSWER: <YES or NO>`
+- Truth: `{"digits": N, "normal": N == 5}` · Score: yes/no against `normal`.
+- Failure mode: says YES to every hand.
 
 ## 4. Build notes
 

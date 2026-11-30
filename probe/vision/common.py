@@ -14,6 +14,11 @@ FIXTURES = ROOT / "fixtures"
 # They get one seed (0); everything else gets seeds 0, 1, 2.
 FIXED_SEED_CASES = {"G04", "D01", "D04", "D05", "D06", "O04", "T06"}
 DEFAULT_SEEDS = (0, 1, 2)
+# The hand cases decide whether a vision read may score hands in the image eval, so three images
+# are far too few: twelve seeds cover every digit count from 3 to 7 at least twice, and seeds 6-11
+# draw the hard shapes (a stub finger, fingers held together, uneven lengths).
+WIDE_SEED_CASES = {"HF1", "HF1n", "HF2"}
+WIDE_SEEDS = tuple(range(12))
 
 
 def load_cases(path=None):
@@ -24,8 +29,18 @@ def case_map(path=None):
     return {c["id"]: c for c in load_cases(path)}
 
 
-def seeds_for(case_id, wanted=DEFAULT_SEEDS):
-    return (0,) if case_id in FIXED_SEED_CASES else tuple(wanted)
+def seeds_for(case_id, wanted=None):
+    """The seeds to build or run for a case: the ones asked for, or the case's own default when none were."""
+    if case_id in FIXED_SEED_CASES:
+        return (0,)
+    if wanted is None:
+        return WIDE_SEEDS if case_id in WIDE_SEED_CASES else DEFAULT_SEEDS
+    return tuple(wanted)
+
+
+def parse_seeds(text):
+    """`--seeds 0,1,2` as a tuple, or None when the flag was not given, so each case keeps its default."""
+    return tuple(int(s) for s in text.split(",")) if text else None
 
 
 def case_dir(case_id, seed, root=None):
