@@ -39,15 +39,20 @@ def read_results(cases=None):
     something it was never shown. Those rows are counted per model as stale and left out.
     """
     models = {}
+    broken = {}
     for path in sorted((ROOT / "results").glob("*.jsonl")):
         for line in path.read_text().splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
+                # a half-written line: counted, so an interrupted run is visible instead of silently older
+                broken[path.stem] = broken.get(path.stem, 0) + 1
                 continue
             models.setdefault(row.get("model", path.stem), {})[(row["case"], row["seed"])] = row
     if cases is None:
         return {m: list(rows.values()) for m, rows in models.items()}, {}
+    if broken:
+        print("unreadable result lines, left out: " + ", ".join(f"{k} {v}" for k, v in sorted(broken.items())))
     return keep_fresh(models, current_stamps(cases, {k for rows in models.values() for k in rows}))
 
 

@@ -54,8 +54,8 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | U08 | yes | ui defects, clipping | - | - | 3/3 | 3/3 | - | 2/3 | - | - | - | 3/3 | - |
 | U09 | yes | ui defects, overlap | - | - | 1/3 | 1/3 | - | 1/3 | - | - | - | 1/3 | - |
 | U10 | yes | ui defects, alignment | - | - | 2/3 | 1/3 | - | 1/3 | - | - | - | 1/3 | - |
-| U11 | yes | panel verdict, first look | - | - | 3/3 | 3/3 | - | 2/3 | - | - | - | 3/3 | - |
-| U12 | yes | panel verdict | - | - | 3/3 | 3/3 | - | 3/3 | - | - | - | 3/3 | - |
+| U11 | yes | panel verdict, first look | - | - | 4/4 | 4/4 | - | 1/4 | - | - | - | 4/4 | - |
+| U12 | yes | panel verdict | - | - | 4/4 | 4/4 | - | 4/4 | - | - | - | 4/4 | - |
 
 ## Model totals
 
@@ -64,14 +64,14 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | Model | Pass | Fail | format_fail | Scored | 95% interval | Stale | Median wall (s) |
 |---|---:|---:|---:|---:|---|---:|---:|
 | apple-vision | 16/22 | 6 | 0 | 10/15 | 42% to 85% | 0 | 0.3 |
-| gemma4:26b | 115/132 | 15 | 2 | 72/86 | 74% to 90% | 1 | 1.8 |
-| gemma4-e4b-warm | 95/133 | 38 | 0 | 52/87 | 49% to 69% | 0 | 2.4 |
+| gemma4:26b | 117/134 | 15 | 2 | 73/87 | 75% to 90% | 1 | 2.0 |
+| gemma4-e4b-warm | 97/135 | 38 | 0 | 53/88 | 50% to 70% | 0 | 2.4 |
 | measure | 18/19 | 1 | 0 | 12/13 | 67% to 99% | 0 | 0.3 |
-| minicpm-v4.6 | 89/133 | 40 | 4 | 46/87 | 42% to 63% | 0 | 1.9 |
+| minicpm-v4.6 | 89/135 | 42 | 4 | 45/88 | 41% to 61% | 0 | 1.9 |
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 66/75 | 79% to 94% | 0 | 5.5 |
 | mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 60/75 | 70% to 88% | 0 | 13.1 |
 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 51/75 | 57% to 78% | 0 | 3.4 |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 140/169 | 29 | 0 | 97/123 | 71% to 85% | 0 | 4.8 |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 142/171 | 29 | 0 | 98/124 | 71% to 85% | 0 | 4.8 |
 | qwen3.6:35b-a3b | 98/112 | 14 | 0 | 64/75 | 76% to 92% | 0 | 2.0 |
 
 Regression floor (16 cases, kept as a check, not scored): B01, H01, K03, K04, K05, O01, O03, R01, S01, S03, S04, T05, T06, U02, U03, U12.
@@ -82,12 +82,12 @@ Each pair compared on the items both ran, floor left out. `Only A` and `Only B` 
 
 | A | B | Shared items | Only A | Only B | p | Verdict |
 |---|---|---:|---:|---:|---:|---|
-| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 87 | 1 | 30 | 2.98e-08 | B better |
+| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 88 | 1 | 32 | 7.92e-09 | B better |
 | minicpm-v4.6 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 1 | 27 | 2.16e-07 | B better |
+| gemma4:26b | minicpm-v4.6 | 87 | 33 | 4 | 1.08e-06 | A better |
 | gemma4-e4b-warm | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 1 | 23 | 2.98e-06 | B better |
-| gemma4:26b | minicpm-v4.6 | 86 | 31 | 4 | 3.47e-06 | A better |
-| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 87 | 2 | 25 | 5.65e-06 | B better |
-| gemma4-e4b-warm | gemma4:26b | 86 | 1 | 21 | 1.1e-05 | B better |
+| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 88 | 2 | 25 | 5.65e-06 | B better |
+| gemma4-e4b-warm | gemma4:26b | 87 | 1 | 21 | 1.1e-05 | B better |
 | minicpm-v4.6 | qwen3.6:35b-a3b | 75 | 4 | 28 | 1.93e-05 | B better |
 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 75 | 1 | 17 | 0.000145 | B better |
 | gemma4-e4b-warm | qwen3.6:35b-a3b | 75 | 4 | 24 | 0.00018 | B better |
@@ -101,13 +101,13 @@ Each pair compared on the items both ran, floor left out. `Only A` and `Only B` 
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 8 | 2 | 0.109 | tied |
 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 11 | 4 | 0.118 | tied |
 | gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 75 | 8 | 15 | 0.21 | tied |
+| gemma4-e4b-warm | minicpm-v4.6 | 88 | 24 | 16 | 0.268 | tied |
 | gemma4:26b | mlx:mlx-community/Qwen3.6-27B-4bit | 74 | 7 | 3 | 0.344 | tied |
 | mlx:mlx-community/Qwen3.6-27B-4bit | qwen3.6:35b-a3b | 75 | 4 | 8 | 0.388 | tied |
-| gemma4-e4b-warm | minicpm-v4.6 | 87 | 22 | 16 | 0.418 | tied |
 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | qwen3.6:35b-a3b | 75 | 9 | 6 | 0.607 | tied |
 | gemma4:26b | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 74 | 2 | 4 | 0.688 | tied |
 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | qwen3.6:35b-a3b | 75 | 5 | 3 | 0.727 | tied |
-| gemma4:26b | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 86 | 5 | 7 | 0.774 | tied |
+| gemma4:26b | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 87 | 5 | 7 | 0.774 | tied |
 | gemma4:26b | qwen3.6:35b-a3b | 74 | 6 | 6 | 1 | tied |
 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 4 | 3 | 1 | tied |
 
@@ -138,14 +138,14 @@ Mean of per-case pass rates, over the cases that have a run.
 | diff localization | - | 33% (3) | 22% (3) | - | 0% (3) | 33% (3) | 33% (3) | 0% (3) | 22% (3) | 78% (3) |
 | disabled | - | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | false premise | - | 100% (2) | 100% (2) | - | 17% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) | 100% (2) |
-| first look | - | 100% (1) | 100% (1) | - | 67% (1) | - | - | - | 100% (1) | - |
+| first look | - | 100% (1) | 100% (1) | - | 25% (1) | - | - | - | 100% (1) | - |
 | hallucination trap | - | 100% (8) | 75% (8) | - | 50% (8) | 100% (7) | 100% (7) | 100% (7) | 100% (8) | 100% (7) |
 | low-contrast text | 67% (1) | 100% (1) | 100% (1) | - | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) | 100% (1) |
 | no language prior | 100% (1) | 0% (1) | 33% (1) | - | 100% (1) | 100% (1) | 100% (1) | 0% (1) | 100% (1) | 100% (1) |
 | odd-one-out | - | 75% (4) | 25% (4) | 75% (4) | 33% (4) | 50% (4) | 75% (4) | 33% (4) | 42% (4) | 75% (4) |
 | on/off | - | 100% (1) | 100% (1) | - | 0% (1) | 100% (1) | 0% (1) | 0% (1) | 100% (1) | 67% (1) |
 | overlap | - | 33% (1) | 33% (1) | - | 33% (1) | - | - | - | 33% (1) | - |
-| panel verdict | - | 100% (2) | 100% (2) | - | 83% (2) | - | - | - | 100% (2) | - |
+| panel verdict | - | 100% (2) | 100% (2) | - | 62% (2) | - | - | - | 100% (2) | - |
 | reading | 100% (2) | 75% (4) | 83% (4) | - | 50% (4) | 100% (4) | 100% (4) | 50% (4) | 100% (4) | 92% (4) |
 | reading small text | 44% (3) | 100% (4) | 67% (4) | - | 75% (4) | 92% (4) | 100% (4) | 100% (4) | 100% (4) | 92% (4) |
 | real art | - | 100% (1) | 0% (1) | 0% (1) | 0% (1) | 0% (1) | 100% (1) | 0% (1) | 0% (1) | 100% (1) |

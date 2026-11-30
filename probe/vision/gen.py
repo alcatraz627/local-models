@@ -763,6 +763,8 @@ def u08(seed, rng, prompt):
 def u09(seed, rng, prompt):
     """A toolbar of words separated by thin vertical dividers; the defective word is shifted so it runs over its divider."""
     bad = _defect_pick(seed)
+    if bad == DEFECT_LABELS[-1]:          # the last word has no divider after it, so shifting it crosses nothing
+        bad = DEFECT_LABELS[-2]
     im = new(1180, 160, WHITE)
     d = ImageDraw.Draw(im)
     f = font("sf", 18)
@@ -772,6 +774,8 @@ def u09(seed, rng, prompt):
         # 60 px: past its divider by 20 px, and still 20 px short of the next word, so it is one defect.
         shift = 60 if label == bad else 0
         d.text((x + shift, 80), label, fill=(30, 33, 40), font=f, anchor="lm")
+        if label == bad and not (x + shift + width > x + width + 40 and label != DEFECT_LABELS[-1]):
+            raise AssertionError("U09 defect word does not reach a divider")
         x += width + 80
         if label != DEFECT_LABELS[-1]:
             d.line((x - 40, 50, x - 40, 110), fill=(150, 154, 162), width=2)
@@ -803,12 +807,14 @@ PANEL_VARIANTS = [
     ({"Nightly index": ("red", "failed, retrying 2 of 3")}, "Nothing waits on you. The agent is retrying the index.",
      "NOTHING", "BROKEN"),
     ({"Push queue": ("amber", "waiting for your approval")}, "Approve the push to local-models.", "ACTION", "HEALTHY"),
+    ({"Nightly index": ("red", "failed, retrying 2 of 3"), "Push queue": ("amber", "waiting for your approval")},
+     "Approve the push to local-models. The agent is retrying the index.", "ACTION", "BROKEN"),
 ]
 PANEL_DOTS = {"green": (52, 199, 89), "red": (239, 68, 68), "amber": (245, 158, 11)}
 
 
 def status_panel(seed):
-    marked, you, act, health = PANEL_VARIANTS[seed % 3]
+    marked, you, act, health = PANEL_VARIANTS[seed % len(PANEL_VARIANTS)]
     im = new(460, 520, (28, 29, 34))
     d = ImageDraw.Draw(im)
     d.text((24, 20), "i-dream", fill=(235, 235, 240), font=font("sf", 18))

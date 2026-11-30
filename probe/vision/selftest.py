@@ -393,6 +393,12 @@ def main():
         except Exception as err:          # anything in results/ the report cannot read breaks the real report too
             built_ok, why = False, f"{type(err).__name__}: {err}"
         check("report: builds from every stored results file (a stray file in results/ breaks it)", built_ok, why)
+        import photo_tier
+        row = dict(photo_tier.rows()[0], truth=4, labelled_by="owner")
+        sha = photo_tier.image_sha(row["image"])
+        check("photo tier: an owner's label counts only for the exact image it was given for",
+              photo_tier.scorable(dict(row, labelled_sha=sha)) and not photo_tier.scorable(dict(row, labelled_sha="other"))
+              and not photo_tier.scorable(row) and not photo_tier.scorable(dict(row, labelled_sha=sha, labelled_by="agent")))
         mat = {"inc": {"A": {"pass": 3, "n": 3}, "B": {"pass": 3, "n": 3}}, "ch": {"A": {"pass": 2, "n": 3}, "B": {"pass": 1, "n": 3}}}
         worse, _, close = dominance.compare(mat, "inc", "ch")
         check("dominance: one image apart is not 'worse'; two images apart is", worse == ["B 3/3->1/3"] and close == ["A 3/3->2/3"],

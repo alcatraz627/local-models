@@ -19,6 +19,9 @@ DEFAULT_SEEDS = (0, 1, 2)
 # draw the hard shapes (a stub finger, fingers held together, uneven lengths).
 WIDE_SEED_CASES = {"HF1", "HF1n", "HF2"}
 WIDE_SEEDS = tuple(range(12))
+# The status-menu cases have two answers each over four panels, so each answer appears twice and a
+# model that always gives one answer scores half, not two thirds.
+FOUR_SEED_CASES = {"U11", "U12"}
 
 
 def load_cases(path=None):
@@ -34,6 +37,8 @@ def seeds_for(case_id, wanted=None):
     if case_id in FIXED_SEED_CASES:
         return (0,)
     if wanted is None:
+        if case_id in FOUR_SEED_CASES:
+            return (0, 1, 2, 3)
         return WIDE_SEEDS if case_id in WIDE_SEED_CASES else DEFAULT_SEEDS
     return tuple(wanted)
 

@@ -12,6 +12,7 @@ The report also prints what one constant answer would score on the labelled rows
 If "4" scores 5 of 6, the label set cannot tell a reader from a guess, and it says so.
 
     photo_tier.py run --model mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit
+    photo_tier.py label fresh__P1__flux2__s303.png 5 --by owner
     photo_tier.py report
 """
 
@@ -40,10 +41,24 @@ def image_sha(path):
 
 
 def scorable(row):
-    """A row counts only with a truth, and a gating row only with the owner's."""
-    if row.get("truth") is None:
+    """A row counts only with a truth given for the image now at its path, and a gating row only with the owner's."""
+    if row.get("truth") is None or row.get("labelled_sha") != image_sha(row["image"]):
         return False
     return row.get("labelled_by") == "owner" or not row.get("gates_d7")
+
+
+def label(image, truth, by):
+    """Record a person's answer for one render, tied to the exact image they looked at."""
+    data = json.loads(LABELS.read_text())
+    hits = [r for r in data["rows"] if r["image"] == image or Path(r["image"]).name == image]
+    if len(hits) != 1:
+        raise SystemExit(f"no single row for {image!r}; rows are named like {data['rows'][0]['image']}")
+    row = hits[0]
+    row.update(truth=int(truth) if row["case"] == "HF1n" else truth, labelled_by=by, labelled_sha=image_sha(row["image"]))
+    lines = ["{", f'  "about": {json.dumps(data["about"], ensure_ascii=False)},', '  "rows": [']
+    lines += ["    " + json.dumps(r, ensure_ascii=False) + ("," if i < len(data["rows"]) - 1 else "") for i, r in enumerate(data["rows"])]
+    LABELS.write_text("\n".join(lines + ["  ]", "}"]) + "\n")
+    print(f"labelled {row['image']}: {row['truth']} by {by}")
 
 
 def grade(row, reply):
@@ -118,8 +133,17 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--model", required=True)
     sub.add_parser("report")
+    lab = sub.add_parser("label")
+    lab.add_argument("image")
+    lab.add_argument("truth")
+    lab.add_argument("--by", required=True, choices=["owner", "agent"])
     a = p.parse_args()
-    run(a.model) if a.cmd == "run" else report()
+    if a.cmd == "run":
+        run(a.model)
+    elif a.cmd == "label":
+        label(a.image, a.truth, a.by)
+    else:
+        report()
 
 
 if __name__ == "__main__":

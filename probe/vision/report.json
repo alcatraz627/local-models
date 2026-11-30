@@ -455,17 +455,17 @@
         "rate": 0.6666666666666666
       },
       "U11": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       },
       "U12": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       }
     },
@@ -800,17 +800,17 @@
         "rate": 0.3333333333333333
       },
       "U11": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       },
       "U12": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       }
     },
@@ -1196,17 +1196,17 @@
         "rate": 0.3333333333333333
       },
       "U11": {
-        "pass": 2,
-        "fail": 1,
+        "pass": 1,
+        "fail": 3,
         "format_fail": 0,
-        "n": 3,
-        "rate": 0.6666666666666666
+        "n": 4,
+        "rate": 0.25
       },
       "U12": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       }
     },
@@ -2450,17 +2450,17 @@
         "rate": 0.3333333333333333
       },
       "U11": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       },
       "U12": {
-        "pass": 3,
+        "pass": 4,
         "fail": 0,
         "format_fail": 0,
-        "n": 3,
+        "n": 4,
         "rate": 1.0
       }
     },
@@ -2778,33 +2778,33 @@
       ]
     },
     "gemma4:26b": {
-      "pass": 115,
+      "pass": 117,
       "fail": 15,
       "format_fail": 2,
-      "n": 132,
-      "rate": 0.8712121212121212,
-      "median_wall_s": 1.8,
+      "n": 134,
+      "rate": 0.8731343283582089,
+      "median_wall_s": 2.0,
       "stale_rows": 1,
-      "scored_pass": 72,
-      "scored_n": 86,
+      "scored_pass": 73,
+      "scored_n": 87,
       "scored_ci95": [
-        0.745,
-        0.9
+        0.748,
+        0.902
       ]
     },
     "gemma4-e4b-warm": {
-      "pass": 95,
+      "pass": 97,
       "fail": 38,
       "format_fail": 0,
-      "n": 133,
-      "rate": 0.7142857142857143,
+      "n": 135,
+      "rate": 0.7185185185185186,
       "median_wall_s": 2.4,
       "stale_rows": 0,
-      "scored_pass": 52,
-      "scored_n": 87,
+      "scored_pass": 53,
+      "scored_n": 88,
       "scored_ci95": [
-        0.493,
-        0.694
+        0.498,
+        0.698
       ]
     },
     "measure": {
@@ -2824,17 +2824,17 @@
     },
     "minicpm-v4.6": {
       "pass": 89,
-      "fail": 40,
+      "fail": 42,
       "format_fail": 4,
-      "n": 133,
-      "rate": 0.6691729323308271,
+      "n": 135,
+      "rate": 0.6592592592592592,
       "median_wall_s": 1.9,
       "stale_rows": 0,
-      "scored_pass": 46,
-      "scored_n": 87,
+      "scored_pass": 45,
+      "scored_n": 88,
       "scored_ci95": [
-        0.425,
-        0.63
+        0.409,
+        0.613
       ]
     },
     "mlx:mlx-community/Qwen3.5-9B-MLX-4bit": {
@@ -2883,18 +2883,18 @@
       ]
     },
     "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit": {
-      "pass": 140,
+      "pass": 142,
       "fail": 29,
       "format_fail": 0,
-      "n": 169,
-      "rate": 0.8284023668639053,
+      "n": 171,
+      "rate": 0.8304093567251462,
       "median_wall_s": 4.8,
       "stale_rows": 0,
-      "scored_pass": 97,
-      "scored_n": 123,
+      "scored_pass": 98,
+      "scored_n": 124,
       "scored_ci95": [
-        0.708,
-        0.851
+        0.71,
+        0.853
       ]
     },
     "qwen3.6:35b-a3b": {
@@ -3356,7 +3356,7 @@
         "cases": 2
       },
       "first look": {
-        "rate": 0.6666666666666666,
+        "rate": 0.25,
         "cases": 1
       },
       "hallucination trap": {
@@ -3384,7 +3384,7 @@
         "cases": 1
       },
       "panel verdict": {
-        "rate": 0.8333333333333333,
+        "rate": 0.625,
         "cases": 2
       },
       "reading": {
@@ -4916,7 +4916,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "gemma4:26b",
-      "shared": 86,
+      "shared": 87,
       "only_a": 1,
       "only_b": 21,
       "p": 1.0967254638671875e-05
@@ -4924,10 +4924,10 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "minicpm-v4.6",
-      "shared": 87,
-      "only_a": 22,
+      "shared": 88,
+      "only_a": 24,
       "only_b": 16,
-      "p": 0.417692190836533
+      "p": 0.26818725105476915
     },
     {
       "a": "gemma4-e4b-warm",
@@ -4940,7 +4940,7 @@
     {
       "a": "gemma4-e4b-warm",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 87,
+      "shared": 88,
       "only_a": 2,
       "only_b": 25,
       "p": 5.647540092468262e-06
@@ -4972,10 +4972,10 @@
     {
       "a": "gemma4:26b",
       "b": "minicpm-v4.6",
-      "shared": 86,
-      "only_a": 31,
+      "shared": 87,
+      "only_a": 33,
       "only_b": 4,
-      "p": 3.4654513001441956e-06
+      "p": 1.0843941709026694e-06
     },
     {
       "a": "gemma4:26b",
@@ -4988,7 +4988,7 @@
     {
       "a": "gemma4:26b",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 86,
+      "shared": 87,
       "only_a": 5,
       "only_b": 7,
       "p": 0.7744140625
@@ -5028,10 +5028,10 @@
     {
       "a": "minicpm-v4.6",
       "b": "mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      "shared": 87,
+      "shared": 88,
       "only_a": 1,
-      "only_b": 30,
-      "p": 2.9802322387695312e-08
+      "only_b": 32,
+      "p": 7.916241884231567e-09
     },
     {
       "a": "minicpm-v4.6",

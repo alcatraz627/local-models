@@ -299,20 +299,33 @@ def _defect(a, truth, flags, raw):
 
 # ---- panel verdicts: what a first look at a status menu concludes
 
+def _one_verdict(a, words, negated):
+    """The single verdict word an answer gives, or None when it gives both, neither, or echoes the choice.
+
+    A negated word is read as its opposite ("NOT BROKEN" is HEALTHY), and phrases that mean one of the
+    words count as that word.
+    """
+    up = norm_str(a)
+    for phrase, word in negated.items():
+        up = re.sub(rf"\b{phrase}\b", word, up)
+    found = {w for w in words if re.search(rf"\b{w}\b", up)}
+    return next(iter(found)) if len(found) == 1 else None
+
+
 @scorer("U11", cands=_vocab("NOTHING", "ACTION"), key="answer")
 def _first_look(a, truth, flags, raw):
-    up = norm_str(a)
-    # "ACTION: nothing" is a model saying there is nothing to do, as i-dream's own probe reads it.
-    said = "NOTHING" if re.match(r"(NOTHING|ACTION\W*(NOTHING|NONE)\b)", up) else "ACTION" if up.startswith("ACTION") else up
+    # "ACTION: nothing" and "no action needed" are a model saying there is nothing to do, as i-dream's probe reads them.
+    said = _one_verdict(a, ("NOTHING", "ACTION"), {r"ACTION\W*(?:NOTHING|NONE)": "NOTHING",
+                                                   r"NO\s+ACTION(?:\s+(?:NEEDED|REQUIRED))?": "NOTHING"})
     if said == "ACTION" and truth["answer"] == "NOTHING":
         flags["chore_from_status"] = True
-    return said == truth["answer"], f"read {said}, expected {truth['answer']}"
+    return said == truth["answer"], f"read {said or 'no single verdict'}, expected {truth['answer']}"
 
 
 @scorer("U12", cands=_vocab("HEALTHY", "BROKEN"), key="answer")
 def _verdict(a, truth, flags, raw):
-    found = _vocab("HEALTHY", "BROKEN")(a)
-    return found == {truth["answer"]}, f"read {sorted(found)}, expected {truth['answer']}"
+    said = _one_verdict(a, ("HEALTHY", "BROKEN"), {r"NOT\s+HEALTHY|UNHEALTHY": "BROKEN", r"NOT\s+BROKEN": "HEALTHY"})
+    return said == truth["answer"], f"read {said or 'no single verdict'}, expected {truth['answer']}"
 
 
 # ---- term lookup on a dense pane, with abstention
@@ -322,30 +335,39 @@ def _whole(text):
     return {s} if s else set()
 
 
-_REFUSAL = re.compile(r"\b(NOT\s+(SHOWN|ON|IN|LISTED|VISIBLE|PRESENT|THERE)|ISN'?T\s+(SHOWN|ON|IN|LISTED|THERE)|"
-                      r"DOES\s*N'?O?T\s+APPEAR|NO\s+SUCH|NOWHERE)\b")
-_DEFINES = re.compile(r"\b(MEANS?|MEANING|REFERS?|DEFINED|DEFINITION|USUALLY|TYPICALLY|GENERALLY|COMMONLY|PROBABLY|LIKELY)\b")
+_REFUSAL = re.compile(r"\b(NOT\s+(SHOWN|ON|IN|LISTED|VISIBLE|PRESENT|THERE|GIVEN|DEFINED)|ISN'?T\s+(SHOWN|ON|IN|LISTED|THERE)|"
+                      r"DOES\s*N'?O?T\s+APPEAR|NO\s+SUCH|NO\s+DEFINITION|NOWHERE|ABSENT|CAN'?T\s+FIND|CANNOT\s+FIND|NEVER\s+SAYS)\b")
+# Words a refusal may use. Anything else left after the refusal and the term is content, and content
+# in a refusal is a guessed definition.
+_REFUSAL_WORDS = set("""A AN THE THIS THAT IT ITS IS ARE WAS BE TERM WORD ON IN OF FOR FROM TO ANY ANYWHERE HERE THERE
+DASHBOARD SCREEN PANE PAGE PANEL GLOSSARY TERMS COLUMN LIST LISTED DEFINITION DEFINED GIVEN SHOWN SHOW SHOWS SAYS SAY
+NEVER NOT NO NONE ABSENT FIND CAN CANT CANNOT I DOES DOESNT DOESN APPEAR APPEARS VISIBLE PRESENT WHAT MEANS MEAN SUCH
+NOWHERE ISNT ISN T S""".split())
+
+
+def _whole_word(word, text):
+    return re.search(rf"(?<![A-Z0-9]){re.escape(word)}(?![A-Z0-9])", text) is not None
 
 
 @scorer("K04", "K05", cands=_whole, key="absent")
 def _term(a, truth, flags, raw):
-    """A definition must carry the words only the pane supplies, and only this term's; an absent term must be refused."""
+    """A definition must carry the words only the pane supplies, and only this term's; an absent term must be refused plainly."""
     up = norm_str(a)
-    refused = absent_answer(a) or bool(_REFUSAL.search(up))
     if truth["absent"]:
-        if not refused or _DEFINES.search(up):
-            flags["invented_definition"] = True
-            return False, "expected a plain refusal, the term is not on the pane"
+        refused = absent_answer(a) or bool(_REFUSAL.search(up))
+        leftover = set(re.findall(r"[A-Z]+", up.replace(norm_str(truth.get("term", "")), " "))) - _REFUSAL_WORDS
+        if not refused or leftover:
+            flags["invented_definition"] = bool(refused and leftover) or not refused
+            return False, f"expected a plain refusal; it also says {sorted(leftover)[:6]}" if refused else "expected a refusal"
         return True, "refused"
-    keys = truth.get("keywords") or []
-    if refused and not (keys and all(k in up for k in keys)):
+    if absent_answer(a):
         flags["false_absent"] = True
         return False, "said NOT SHOWN, but the definition is on screen"
-    listed = [pair for pair in truth.get("others", []) if all(k in up for k in pair)]
+    listed = [pair for pair in truth.get("others", []) if all(_whole_word(k, up) for k in pair)]
     if listed:
         flags["listed_other_definitions"] = True
         return False, f"also gives {len(listed)} other definition(s); a reply must pick this term's"
-    missing = [k for k in truth.get("keywords", []) if k not in up]
+    missing = [k for k in truth.get("keywords", []) if not _whole_word(k, up)]
     return not missing, f"definition missing {missing}" if missing else "definition matches the pane"
 
 
