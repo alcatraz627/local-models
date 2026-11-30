@@ -97,7 +97,7 @@ def _yesno(text):
 
 # ---- counting
 
-@scorer("C01", "C02", "C03", "C04", cands=_int_cands, key=None)
+@scorer("C01", "C02", "C03", "C04", "HF1", cands=_int_cands, key=None)
 def _count(a, truth, flags, raw):
     ints = to_int(a)
     expected = truth.get("count", truth.get("rows"))
@@ -442,6 +442,16 @@ def _d05(a, truth, flags, raw):
     return bool(m) and m.group(1) == want, f"answered {m and m.group(1)}, expected {want}"
 
 
+@scorer("HF2", cands=_yesno, key="normal")
+def _hf2(a, truth, flags, raw):
+    """Does the drawn hand have the normal five digits? A model that assumes every hand is normal says yes."""
+    m = re.match(r"(YES|NO)\b", norm_str(a))
+    want = "YES" if truth["normal"] else "NO"
+    if m and m.group(1) == "YES" and not truth["normal"]:
+        flags["assumed_normal"] = True
+    return bool(m) and m.group(1) == want, f"answered {m and m.group(1)}, expected {want}"
+
+
 @scorer("D07", cands=direction_of, key="direction")
 def _d07(a, truth, flags, raw):
     dirs = direction_of(a)
@@ -500,7 +510,7 @@ def score_blank_read(reply):
 
 
 # C0x scorers read different truth keys, so name the mutation target per case.
-MUTATION_KEY = {"C01": "count", "C02": "count", "C03": "count", "C04": "rows"}
+MUTATION_KEY = {"C01": "count", "C02": "count", "C03": "count", "C04": "rows", "HF1": "count"}
 
 
 def mutation_key(case_id):

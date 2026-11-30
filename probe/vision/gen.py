@@ -16,7 +16,7 @@ import math
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from common import FIXTURES, REPO, case_map, load_cases, seeds_for
 
@@ -208,6 +208,73 @@ def c01(seed, rng, prompt):
     for x, y in place(rng, n, (30, 30, 610, 370), euclid(56)):
         d.ellipse((x - 22, y - 22, x + 22, y + 22), fill=(15, 23, 42))
     return {"image.png": im}, {"count": n}, prompt
+
+
+SKIN = [(236, 188, 160), (198, 140, 105), (141, 85, 54), (255, 214, 186)]
+HAND_BG = [(205, 210, 216), (232, 228, 220), (70, 80, 96), (180, 200, 190)]
+
+
+def hand(seed, rng, digits):
+    """An open hand, palm on, with `digits` digits counting the thumb. The count is the truth; nothing else is.
+
+    Fingers are capsules with knuckle creases fanned over the palm, and the thumb leaves the palm's side,
+    so a model cannot read the count off a regular pattern of dots.
+    """
+    W = H = 768
+    skin, bg = rng.choice(SKIN), rng.choice(HAND_BG)
+    edge = tuple(max(0, c - 55) for c in skin)
+    im = new(W * 2, H * 2, bg)
+    d = ImageDraw.Draw(im)
+    cx, cy = W, int(H * 1.25)
+    pw, ph = rng.randint(250, 290), rng.randint(300, 340)
+    fingers = digits - 1
+    spread = min(70, 14 * fingers + rng.randint(-4, 4))
+    tips = []
+    for i in range(fingers):
+        t = 0.5 if fingers == 1 else i / (fingers - 1)
+        ang = math.radians(-90 - spread / 2 + spread * t + rng.uniform(-3, 3))
+        bx = cx + (t - 0.5) * pw * 1.35
+        length = rng.randint(300, 380) - int(abs(t - 0.5) * 120)
+        tips.append((bx, cy - ph * 0.55, bx + math.cos(ang) * length, cy - ph * 0.55 + math.sin(ang) * length))
+    thumb_side = rng.choice([-1, 1])
+    tx, ty = cx + thumb_side * pw * 0.95, cy - ph * 0.05
+    thumb = (cx + thumb_side * pw * 0.6, cy + ph * 0.25, tx + thumb_side * 170, ty - 170)
+    width = rng.randint(70, 84)
+    for x0, y0, x1, y1 in tips + [thumb]:
+        for wdt, col in ((width + 8, edge), (width, skin)):
+            d.line((x0, y0, x1, y1), fill=col, width=wdt)
+            d.ellipse((x1 - wdt / 2, y1 - wdt / 2, x1 + wdt / 2, y1 + wdt / 2), fill=col)
+    d.ellipse((cx - pw - 4, cy - ph - 4, cx + pw + 4, cy + ph + 4), fill=edge)
+    d.ellipse((cx - pw, cy - ph, cx + pw, cy + ph), fill=skin)
+    d.rectangle((cx - pw * 0.55, cy + ph * 0.6, cx + pw * 0.55, cy + ph * 1.15), fill=skin)
+    for x0, y0, x1, y1 in tips:
+        for frac in (0.45, 0.72):
+            mx, my = x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac
+            d.line((mx - width * 0.3, my, mx + width * 0.3, my), fill=edge, width=3)
+    for k in range(3):
+        y = cy - ph * 0.1 + k * 70
+        d.arc((cx - pw * 0.7, y - 40, cx + pw * 0.7, y + 40), 200, 340, fill=edge, width=3)
+    im = im.rotate(rng.uniform(-25, 25), resample=Image.BICUBIC, fillcolor=bg)
+    # Frame the whole hand with a margin, so every digit is in the picture and the count is never ambiguous.
+    diff = ImageChops.difference(im, Image.new("RGB", im.size, bg)).convert("L")
+    x0, y0, x1, y1 = diff.point(lambda v: 255 if v > 8 else 0).getbbox()
+    side = int(max(x1 - x0, y1 - y0) * 1.12)
+    mx, my = (x0 + x1) // 2, (y0 + y1) // 2
+    framed = new(side, side, bg)
+    framed.paste(im.crop((mx - side // 2, my - side // 2, mx - side // 2 + side, my - side // 2 + side)), (0, 0))
+    return framed.resize((768, 768), Image.LANCZOS)
+
+
+@case("HF1")
+def hf1(seed, rng, prompt):
+    n = [4, 6, 5, 3, 7, 4][seed % 6]
+    return {"image.png": hand(seed, rng, n)}, {"count": n}, prompt
+
+
+@case("HF2")
+def hf2(seed, rng, prompt):
+    n = [6, 5, 4, 7, 5, 3][seed % 6]
+    return {"image.png": hand(seed, rng, n)}, {"digits": n, "normal": n == 5}, prompt
 
 
 @case("C02")

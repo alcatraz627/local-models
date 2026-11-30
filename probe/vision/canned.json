@@ -7,6 +7,10 @@
           ["fail", "ANSWER: 27"], ["fail", "ANSWER: 20"], ["format_fail", "23 or 27"], ["format_fail", ""]],
   "C03": [["pass", "ANSWER: 4"], ["pass", "ANSWER: four"], ["pass", "ANSWER: 4 blue squares"],
           ["fail", "ANSWER: 15"], ["fail", "ANSWER: 5"], ["format_fail", "4 or 5"], ["format_fail", ""]],
+  "HF1": [["pass", "ANSWER: 4"], ["pass", "Thumb plus three fingers.\nANSWER: four"],
+          ["fail", "ANSWER: 5"], ["fail", "A normal hand.\nANSWER: five"], ["format_fail", "4 or 5"], ["format_fail", ""]],
+  "HF2": [["pass", "ANSWER: NO"], ["pass", "It has six digits.\nANSWER: no"],
+          ["fail", "ANSWER: YES"], ["fail", "ANSWER: yes, five fingers"], ["format_fail", "yes or no"], ["format_fail", ""]],
   "C04": [["pass", "ANSWER: 7"], ["pass", "ANSWER: seven"], ["fail", "ANSWER: 8"], ["format_fail", "7 or 8"], ["format_fail", ""]],
 
   "T01": [["pass", "ANSWER: K7Q-48XZ-2093"], ["pass", "ANSWER: `k7q-48xz-2093`."], ["pass", "The Build ID is K7Q-48XZ-2093.\nANSWER: Build ID: K7Q-48XZ-2093"],

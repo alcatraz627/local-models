@@ -43,8 +43,10 @@ def ui_data(elements):
 def good_reply(cid, t):
     """(reply, data) that is correct for truth t."""
     a = lambda s: (f"ANSWER: {s}", None)
-    if cid in ("C01", "C02", "C03"):
+    if cid in ("C01", "C02", "C03", "HF1"):
         return a(t["count"])
+    if cid == "HF2":
+        return a("YES" if t["normal"] else "NO")
     if cid == "C04":
         return a(t["rows"])
     if cid in ("T01", "T02", "T04", "T05"):
