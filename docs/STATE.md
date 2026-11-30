@@ -116,7 +116,32 @@ The image eval in `probe/imagegen/` measures all of this; round 1 is in `docs/12
 - a rework of a large photo coming back smaller
 - the style asked for in a loose start
 
-Seven style and people renders wait for a person's verdict (`run.py verdict`).
+Some renders wait for a person's verdict, recorded with `run.py verdict ... --by owner`. These are the style and people tasks, and every task that adds or combines objects. No measurement here can tell a teapot from a blue shape, so a person decides those.
+
+Two review rounds hardened the edit checks. A recolour must follow the object's shape and keep its light. A night must be lit in several places, and the picture must not move. A removal must match the colour and grain around it. Every fake the reviews built is now a selftest picture that must not pass.
+
+### Vision suite now
+
+The vision suite in `probe/vision/` asks `see` about generated images whose answers are known, and scores the replies.
+
+The report now says whether two models really differ. Only one difference is real today: Qwen3-VL-8B is better than minicpm-v4.6. The five strongest models are tied with each other.
+
+What the newer cases found:
+
+- No model tested can tell when a word runs over a divider line, and most cannot see a button that sits off centre.
+- Plain `see --ocr` misses very small text, faint grey text and the numbers on red notification badges.
+- Plain `see` prints the text it read before its answer. A caller that keeps only the first line gets that text, not the answer. This is not fixed in `bin/see` yet.
+
+Ten cases check that their own image matches their answer key. The other 42 do not yet.
+
+The photo tier holds real generated renders that a person must label. 18 renders wait for the owner's labels, and nothing in the tier is scored until then.
+
+| Case | What it asks |
+|---|---|
+| K04, K05 | what a term means on a dark dashboard, or that it is not there |
+| U08, U09, U10 | which label is cut off, which word crosses a divider, which button is off centre |
+| U11, U12 | whether a status menu asks anything of the reader, and whether the system is healthy |
+| R2, R3, R4, M1, M2 | image-eval edits that add or combine objects, judged by a person |
 
 The kit page had a UI audit on 2026-11-29 that found 25 problems, and 20 are fixed or partly fixed. Open:
 
