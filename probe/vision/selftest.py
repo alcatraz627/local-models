@@ -16,6 +16,7 @@ from pathlib import Path
 from baselines import baseline_cases, run_baseline
 from common import ROOT, case_dir, load_cases, seeds_for
 from gen import generate_all
+from proofs import PROOFS, prove, unproved
 from score import SPECS, mutation_key, score
 from score_lib import (absent_answer, cell_of, color_of, mentions, month_of, norm_str, pos_of, to_int, to_num)
 
@@ -207,6 +208,21 @@ def main():
                     ran += 1
         check(f"baselines hit truth on every seed ({ran} runs over {', '.join(base_cases)})", not failed and not skipped,
               "; ".join(failed + [f"skipped {s} (OCR tool missing)" for s in skipped]))
+
+        # every generated image shows what its truth says, read back by a plain instrument
+        wrong_truth, no_tool, proved = [], [], 0
+        for cid in PROOFS:
+            for seed in seeds_for(cid):
+                got = prove(cid, case_dir(cid, seed, a))
+                if got["ok"] is None:
+                    no_tool.append(f"{cid} s{seed}")
+                elif not got["ok"]:
+                    wrong_truth.append(f"{cid} s{seed}: {got['why']}")
+                else:
+                    proved += 1
+        check(f"proofs: the image matches its truth ({proved} images over {len(PROOFS)} cases; "
+              f"{len(unproved(ids))} cases have no proof yet)", not wrong_truth and not no_tool,
+              "; ".join(wrong_truth[:3] + [f"skipped {s} (mac-ocr missing)" for s in no_tool[:3]]))
 
         # every case has a scorer, every scorer has canned replies
         canned = json.loads((ROOT / "canned.json").read_text())
