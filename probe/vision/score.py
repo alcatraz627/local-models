@@ -299,33 +299,56 @@ def _defect(a, truth, flags, raw):
 
 # ---- panel verdicts: what a first look at a status menu concludes
 
-def _one_verdict(a, words, negated):
-    """The single verdict word an answer gives, or None when it gives both, neither, or echoes the choice.
+_NEGATOR = r"(?:NO|NOT|NEVER|NONE|DON'?T|DOESN'?T|ISN'?T|AREN'?T|WITHOUT|\w+N'T)"
 
-    A negated word is read as its opposite ("NOT BROKEN" is HEALTHY), and phrases that mean one of the
-    words count as that word.
+
+def _one_verdict(a, words, phrases, whole=()):
+    """The single verdict word an answer gives, or why it gives none.
+
+    Returns (word, None), (None, reason) for both words or neither, or ("NEGATED", reason) when a
+    verdict word is negated in a way it does not know. Known phrasings that mean one of the words are rewritten to
+    that word first: `whole` patterns only when they are the entire answer, `phrases` anywhere. After
+    that, a verdict word with a negation shortly before it ("isn't healthy", "you don't need to take
+    any action") is not read at all: guessing its polarity would score the opposite of what was meant.
     """
     up = norm_str(a)
-    for phrase, word in negated.items():
-        up = re.sub(rf"\b{phrase}\b", word, up)
+    for pattern, word in whole:
+        if re.fullmatch(pattern, up):
+            return word, None
+    for pattern, word in phrases:
+        up = re.sub(rf"\b(?:{pattern})\b", word, up)
+    for w in words:
+        if re.search(rf"\b{_NEGATOR}\b(?:\W+\w+){{0,4}}?\W+{w}\b", up):
+            return "NEGATED", f"a negated {w}, which is not a verdict"
     found = {w for w in words if re.search(rf"\b{w}\b", up)}
-    return next(iter(found)) if len(found) == 1 else None
+    if len(found) == 1:
+        return next(iter(found)), None
+    return None, "both verdict words" if found else "no verdict word"
 
 
 @scorer("U11", cands=_vocab("NOTHING", "ACTION"), key="answer")
 def _first_look(a, truth, flags, raw):
     # "ACTION: nothing" and "no action needed" are a model saying there is nothing to do, as i-dream's probe reads them.
-    said = _one_verdict(a, ("NOTHING", "ACTION"), {r"ACTION\W*(?:NOTHING|NONE)": "NOTHING",
-                                                   r"NO\s+ACTION(?:\s+(?:NEEDED|REQUIRED))?": "NOTHING"})
+    said, why = _one_verdict(a, ("NOTHING", "ACTION"),
+                             [(r"NO\s+(?:FURTHER\s+|USER\s+)?ACTIONS?(?:\s+(?:IS\s+)?(?:NEEDED|REQUIRED))?", "NOTHING"),
+                              (r"ACTIONS?\s+(?:NEEDED|REQUIRED)\W+NONE", "NOTHING"),
+                              (r"NOTHING\s+ELSE", "")],
+                             whole=[(r"ACTION\W*(?:NOTHING|NONE)\W*", "NOTHING")])
+    if said is None or said == "NEGATED":
+        return (None if said else False), f"{why}, expected {truth['answer']}"
     if said == "ACTION" and truth["answer"] == "NOTHING":
         flags["chore_from_status"] = True
-    return said == truth["answer"], f"read {said or 'no single verdict'}, expected {truth['answer']}"
+    return said == truth["answer"], f"read {said}, expected {truth['answer']}"
 
 
 @scorer("U12", cands=_vocab("HEALTHY", "BROKEN"), key="answer")
 def _verdict(a, truth, flags, raw):
-    said = _one_verdict(a, ("HEALTHY", "BROKEN"), {r"NOT\s+HEALTHY|UNHEALTHY": "BROKEN", r"NOT\s+BROKEN": "HEALTHY"})
-    return said == truth["answer"], f"read {said or 'no single verdict'}, expected {truth['answer']}"
+    said, why = _one_verdict(a, ("HEALTHY", "BROKEN"),
+                             [(r"(?:NOT|ISN'?T|NO\s+LONGER)\s+(?:(?:FULLY|ALL|ENTIRELY|COMPLETELY|QUITE)\s+)?HEALTHY|UNHEALTHY", "BROKEN"),
+                              (r"(?:NOT|ISN'?T)\s+BROKEN|NOTHING\s+(?:IS\s+)?BROKEN", "HEALTHY")])
+    if said is None or said == "NEGATED":
+        return (None if said else False), f"{why}, expected {truth['answer']}"
+    return said == truth["answer"], f"read {said}, expected {truth['answer']}"
 
 
 # ---- term lookup on a dense pane, with abstention
@@ -335,14 +358,29 @@ def _whole(text):
     return {s} if s else set()
 
 
-_REFUSAL = re.compile(r"\b(NOT\s+(SHOWN|ON|IN|LISTED|VISIBLE|PRESENT|THERE|GIVEN|DEFINED)|ISN'?T\s+(SHOWN|ON|IN|LISTED|THERE)|"
-                      r"DOES\s*N'?O?T\s+APPEAR|NO\s+SUCH|NO\s+DEFINITION|NOWHERE|ABSENT|CAN'?T\s+FIND|CANNOT\s+FIND|NEVER\s+SAYS)\b")
-# Words a refusal may use. Anything else left after the refusal and the term is content, and content
-# in a refusal is a guessed definition.
+_REFUSAL = re.compile(r"(?<![A-Z0-9])(NOT\s+(SHOWN|ON|IN|LISTED|VISIBLE|PRESENT|THERE|GIVEN|DEFINED|MENTIONED|INCLUDED?)|"
+                      r"ISN'?T\s+(SHOWN|ON|IN|LISTED|THERE|MENTIONED|INCLUDED)|DOES\s*N'?O?T\s+(APPEAR|INCLUDE)|DON'?T\s+SEE|"
+                      r"NO\s+SUCH|NO\s+DEFINITION|NOWHERE|ABSENT|CAN'?T\s+(FIND|SEE)|CANNOT\s+(FIND|SEE)|NEVER\s+SAYS)(?![A-Z0-9])")
+# Words a refusal may use: refusal verbs, connectives, the picture itself and the pane's own chrome.
+# Anything else left after the refusal, the term and the pane's title is content, and content in a
+# refusal is a guessed definition.
 _REFUSAL_WORDS = set("""A AN THE THIS THAT IT ITS IS ARE WAS BE TERM WORD ON IN OF FOR FROM TO ANY ANYWHERE HERE THERE
 DASHBOARD SCREEN PANE PAGE PANEL GLOSSARY TERMS COLUMN LIST LISTED DEFINITION DEFINED GIVEN SHOWN SHOW SHOWS SAYS SAY
 NEVER NOT NO NONE ABSENT FIND CAN CANT CANNOT I DOES DOESNT DOESN APPEAR APPEARS VISIBLE PRESENT WHAT MEANS MEAN SUCH
-NOWHERE ISNT ISN T S""".split())
+NOWHERE ISNT ISN T S IMAGE PICTURE BOARD TABLE SECTION SIDEBAR INCLUDE INCLUDES INCLUDED MENTIONED MENTION SEE DON DO
+AND OR SORRY ONLY OTHER EIGHT N""".split())
+# The pane draws its own title; a refusal may name the board it read, so the title goes as a unit,
+# the way the term does. Its words are not added singly, because DEPOT is also a definition keyword.
+_PANE_TITLE = "DEPOT BOARD"
+
+
+def _refusal(up, term):
+    """Whether an answer refuses, and the content words it carries beyond a plain refusal."""
+    refused = absent_answer(up) or bool(_REFUSAL.search(up))
+    rest = up.replace(_PANE_TITLE, " ")
+    if term:
+        rest = rest.replace(norm_str(term), " ")
+    return refused, set(re.findall(r"[A-Z]+", rest)) - _REFUSAL_WORDS
 
 
 def _whole_word(word, text):
@@ -353,16 +391,16 @@ def _whole_word(word, text):
 def _term(a, truth, flags, raw):
     """A definition must carry the words only the pane supplies, and only this term's; an absent term must be refused plainly."""
     up = norm_str(a)
+    refused, leftover = _refusal(up, truth.get("term", ""))
     if truth["absent"]:
-        refused = absent_answer(a) or bool(_REFUSAL.search(up))
-        leftover = set(re.findall(r"[A-Z]+", up.replace(norm_str(truth.get("term", "")), " "))) - _REFUSAL_WORDS
         if not refused or leftover:
-            flags["invented_definition"] = bool(refused and leftover) or not refused
+            flags["invented_definition"] = True
             return False, f"expected a plain refusal; it also says {sorted(leftover)[:6]}" if refused else "expected a refusal"
         return True, "refused"
-    if absent_answer(a):
+    # The same refusal detector as above: a hedged "not on screen; probably ..." is still a refusal.
+    if refused:
         flags["false_absent"] = True
-        return False, "said NOT SHOWN, but the definition is on screen"
+        return False, "said it is not shown, but the definition is on screen"
     listed = [pair for pair in truth.get("others", []) if all(_whole_word(k, up) for k in pair)]
     if listed:
         flags["listed_other_definitions"] = True
@@ -634,7 +672,9 @@ def score(case_id, reply, truth, data=None):
         return {"status": "format_fail", "why": "no ANSWER line and not exactly one candidate in the reply",
                 "flags": flags, "answer": "", "source": source}
     ok, why = spec.fn(answer, truth, flags, text)
-    return {"status": "pass" if ok else "fail", "why": why, "flags": flags, "answer": answer, "source": source}
+    # A scorer returns None when the answer has no reading it can trust, which is a format fault, not a wrong answer.
+    status = "format_fail" if ok is None else "pass" if ok else "fail"
+    return {"status": status, "why": why, "flags": flags, "answer": answer, "source": source}
 
 
 def main():

@@ -393,6 +393,23 @@ def main():
         except Exception as err:          # anything in results/ the report cannot read breaks the real report too
             built_ok, why = False, f"{type(err).__name__}: {err}"
         check("report: builds from every stored results file (a stray file in results/ breaks it)", built_ok, why)
+        scratch = Path(tempfile.mkdtemp(prefix="vision-report-"))
+        (scratch / "results").mkdir()
+        (scratch / "results" / "m.jsonl").write_text('{"model": "m", "case": "A", "seed": 0}\n{"model": "m", "ca\n[1, 2]\n')
+        real_root, report.ROOT = report.ROOT, scratch
+        try:
+            rows_read, _, unreadable = report.read_results()
+        except Exception as err:
+            rows_read, unreadable = {}, {"crash": f"{type(err).__name__}: {err}"}
+        finally:
+            report.ROOT = real_root
+            shutil.rmtree(scratch, ignore_errors=True)
+        check("report: a half-written line and a line that is a JSON list are counted as unreadable, not a crash",
+              unreadable == {"m": 2} and len(rows_read.get("m", [])) == 1, unreadable)
+        if built_ok:
+            shown = report.markdown(dict(built, unreadable_lines={"m": 2}))
+            check("report: the unreadable count reaches REPORT.md and report.json, not only the terminal",
+                  "Unreadable result lines" in shown and "unreadable_lines" in built, shown[:0])
         import photo_tier
         row = dict(photo_tier.rows()[0], truth=4, labelled_by="owner")
         sha = photo_tier.image_sha(row["image"])

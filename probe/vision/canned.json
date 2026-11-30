@@ -96,11 +96,15 @@
 
   "U11": [["pass", "ANSWER: No action needed"], ["fail", "ANSWER: NOTHING or ACTION"], ["fail", "ANS: NOTHING or ACTION"],
           ["pass", "ANSWER: NOTHING"], ["pass", "Everything is green.\nANSWER: ACTION: nothing"],
-          ["fail", "ANSWER: ACTION"], ["fail", "ANSWER: ACTION: check the nightly index"], ["format_fail", "NOTHING or ACTION"], ["format_fail", ""]],
+          ["fail", "ANSWER: ACTION"], ["fail", "ANSWER: ACTION: check the nightly index"], ["format_fail", "NOTHING or ACTION"], ["format_fail", ""],
+          ["pass", "ANSWER: No further action needed"], ["pass", "ANSWER: Action required: none"],
+          ["fail", "ANSWER: ACTION (nothing else, just approve the push)"], ["format_fail", "ANSWER: You don't need to take any action"]],
 
   "U12": [["pass", "ANSWER: NOT BROKEN"], ["fail", "ANSWER: NOT HEALTHY"], ["fail", "ANSWER: healthy or broken, hard to say"],
           ["pass", "ANSWER: HEALTHY"], ["pass", "All rows are green.\nANSWER: healthy"],
-          ["fail", "ANSWER: BROKEN"], ["fail", "ANSWER: broken, a row is red"], ["format_fail", "healthy or broken"], ["format_fail", ""]],
+          ["fail", "ANSWER: BROKEN"], ["fail", "ANSWER: broken, a row is red"], ["format_fail", "healthy or broken"], ["format_fail", ""],
+          ["fail", "ANSWER: It isn't healthy"], ["fail", "ANSWER: Not fully healthy"], ["pass", "ANSWER: It isn't broken"],
+          ["pass", "ANSWER: HEALTHY (nothing is broken)"], ["format_fail", "ANSWER: I wouldn't call it broken"]],
 
   "K04": [["fail", "ANSWER: an async job that runs nightly"], ["fail", "ANSWER: NOT SHOWN (a cached row older than the nightly sync)"],
           ["pass", "ANSWER: a cached row older than the nightly sync, still shown in the ledger until refreshed"],
@@ -109,6 +113,7 @@
           ["fail", "ANSWER: NOT SHOWN"], ["fail", "ANSWER: no longer fresh or up to date"],
           ["fail", "ANSWER: a cached row older than the sync"],
           ["fail", "ANSWER: stale: a cached row older than the nightly sync; lease: a desk booked for one shift in the annex"],
+          ["fail", "ANSWER: Not on screen; probably a cached row older than the nightly sync"],
           ["format_fail", ""]],
 
   "K05": [["pass", "ANSWER: I can't find velocity anywhere on this dashboard"], ["pass", "ANSWER: The term is absent from the glossary"],
@@ -117,6 +122,10 @@
           ["pass", "ANSWER: The term velocity is not on this dashboard"], ["pass", "ANSWER: Not on screen"],
           ["fail", "ANSWER: the speed of an object in a direction"], ["fail", "ANSWER: how often the courier van visits the depot"],
           ["fail", "ANSWER: NOT SHOWN, but velocity usually means how many parcels a bay ships per hour"],
+          ["pass", "ANSWER: NOT SHOWN in the image"], ["pass", "ANSWER: NOT SHOWN (only eight other terms are defined)"],
+          ["pass", "ANSWER: The term is not mentioned anywhere"], ["pass", "ANSWER: I don't see that term on the dashboard"],
+          ["pass", "ANSWER: N/A"], ["pass", "ANSWER: Not shown on this Depot board"],
+          ["fail", "ANSWER: NOT SHOWN; it is the depot"],
           ["format_fail", ""]],
 
   "R01": [["pass", "ANSWER: 412 ms"], ["pass", "ANSWER: four hundred twelve ms"], ["pass", "ANSWER: 412"],

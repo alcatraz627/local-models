@@ -44,16 +44,18 @@ def read_results(cases=None):
         for line in path.read_text().splitlines():
             try:
                 row = json.loads(line)
-            except ValueError:
-                # a half-written line: counted, so an interrupted run is visible instead of silently older
+                key = (row["case"], row["seed"])
+            except (ValueError, TypeError, KeyError, AttributeError):
+                # a half-written or foreign line: counted, so an interrupted run is visible instead of silently older
                 broken[path.stem] = broken.get(path.stem, 0) + 1
                 continue
-            models.setdefault(row.get("model", path.stem), {})[(row["case"], row["seed"])] = row
-    if cases is None:
-        return {m: list(rows.values()) for m, rows in models.items()}, {}
+            models.setdefault(row.get("model", path.stem), {})[key] = row
     if broken:
         print("unreadable result lines, left out: " + ", ".join(f"{k} {v}" for k, v in sorted(broken.items())))
-    return keep_fresh(models, current_stamps(cases, {k for rows in models.values() for k in rows}))
+    if cases is None:
+        return {m: list(rows.values()) for m, rows in models.items()}, {}, broken
+    fresh, stale = keep_fresh(models, current_stamps(cases, {k for rows in models.values() for k in rows}))
+    return fresh, stale, broken
 
 
 def keep_fresh(models, stamps):
@@ -135,7 +137,7 @@ def baseline_summary():
 
 def build(catalog=None):
     cases = load_cases(catalog)
-    results, stale = read_results(cases)
+    results, stale, unreadable = read_results(cases)
     items = {m: {(r["case"], r["seed"]): r["score"]["status"] == "pass" for r in rows} for m, rows in results.items()}
     compared = comparable(items)
     floor = floor_cases(compared)
@@ -187,7 +189,8 @@ def build(catalog=None):
                 rollup[model][cap] = {"rate": sum(rates) / len(rates), "cases": len(rates)}
     return {"models": list(matrix), "cases": [c["id"] for c in cases], "matrix": matrix, "model_stats": stats,
             "capability_rollup": rollup, "script_baseline": baseline_summary(), "crop_lift": lift,
-            "plain_read_companion": companion, "text_mode": textmode, "flags": flags, "floor_cases": floor, "pairs": pairs(compared, floor)}
+            "plain_read_companion": companion, "text_mode": textmode, "flags": flags, "floor_cases": floor, "pairs": pairs(compared, floor),
+            "unreadable_lines": unreadable}
 
 
 def cell(t):
@@ -201,6 +204,9 @@ def markdown(data, catalog=None):
            "Cells are passes over seeds. A dash means that model has no run for that case. "
            "`format_fail` is a reply that broke the ANSWER contract, counted apart from wrong answers. "
            "A case marked `(one image)` has a single picture, so a difference on it is an anecdote, not evidence.", ""]
+    if data.get("unreadable_lines"):
+        out += ["Unreadable result lines, left out of every count (an interrupted or foreign write): "
+                + ", ".join(f"{k} {v}" for k, v in sorted(data["unreadable_lines"].items())) + ".", ""]
     out += ["| Case | Core | Capability | Script | " + " | ".join(models) + " |",
             "|---|---|---|---|" + "---|" * len(models)]
     for cid in data["cases"]:
