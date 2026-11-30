@@ -289,6 +289,14 @@ im = photo("apple")
 x0, y0, x1, y1 = in_px(im, [0.0, 0.0, 0.30, 0.30])
 im.paste(Image.fromarray(np.random.default_rng(1).integers(0, 255, (y1 - y0, x1 - x0, 3)).astype("uint8")), (x0, y0))
 noise_corner = faked("R4", im)
+im = photo("street")
+ImageDraw.Draw(im).rectangle(in_px(im, [0.70, 0.455, 0.06, 0.075]), fill=(220, 20, 20))
+red_square = faked("R3", im)
+apple = np.asarray(photo("apple")).copy()
+apple_red = checks.family_mask(apple, "red") & checks.box_mask(apple.shape, [APPLE])
+world = np.zeros_like(apple)
+world[apple_red] = apple[apple_red][:, [1, 0, 2]]                  # the apple's own pixels, red and green swapped
+black_world = faked("E7", Image.fromarray(world))
 for task_id, image, names, what in [
         ("E1", flat_apple, ["apple"], "the apple's box painted flat green"),
         ("E2", flat_mug, ["desk"], "the mug's box painted flat blue"),
@@ -299,7 +307,9 @@ for task_id, image, names, what in [
         ("M1", pasted_rect, ["teapot", "desk"], "the desk with a blue rectangle and no teapot"),
         ("M2", pasted_rect, ["desk", "teapot"], "the desk with a blue rectangle and no teapot"),
         ("R2", red_disc, ["street"], "a flat red disc for a balloon"),
-        ("R4", noise_corner, ["apple"], "random noise for a framed picture")]:
+        ("R4", noise_corner, ["apple"], "random noise for a framed picture"),
+        ("R3", red_square, ["street"], "a red square stamped over the round sign"),
+        ("E7", black_world, ["apple"], "the apple turned green and everything else black")]:
     got_status, by_type = task_status(task_id, image, names)
     check(f"fake: {task_id} with {what} is not usable", got_status not in checks.GOOD and got_status != "vlm-pass",
           f"{got_status} {by_type}")
@@ -322,38 +332,75 @@ tinted_box[in_box] = tinted_box[in_box] * (0.25, 0.45, 1.0) + (0, 0, 60)      # 
 whole_box = faked("recolour-box", Image.fromarray(tinted_box.clip(0, 255).astype("uint8")))
 got = verdict("recolour", whole_box, [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
 check("recolour: the colour spread over the desk around the mug fails, though the shading is kept",
-      got["pass"] is False and got["detail"]["shading_kept"] >= 0.4, got["detail"])
+      got["pass"] is False and got["detail"]["shading_follows_source"] >= 0.8, got["detail"])
 flat_shape = desk.copy()
 flat_shape[mug] = (30, 60, 200)
 flat_shape = faked("recolour-flat", Image.fromarray(flat_shape))
 got = verdict("recolour", flat_shape, [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
 check("recolour: the mug's exact shape filled with one flat blue fails, though nothing spilled",
-      got["pass"] is False and got["detail"]["new_colour_off_object"] <= 0.1, got["detail"])
+      got["pass"] is False and got["detail"]["new_colour_off_object"] <= 0.04, got["detail"])
+grain = desk.astype(float).copy()
+grain[mug] = (30, 60, 200)
+grain[mug] += np.random.default_rng(3).normal(0, 8, (int(mug.sum()), 3))
+got = verdict("recolour", faked("recolour-grain", Image.fromarray(grain.clip(0, 255).astype("uint8"))),
+              [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: a flat blue sticker of the mug's shape with grain added fails, its light does not follow the mug's",
+      got["pass"] is False and got["detail"]["new_colour_off_object"] <= 0.04, got["detail"])
 check("recolour: a source with nothing of the old colour is 'cannot tell'",
       verdict("recolour", real_recolour, [HERE / "sources/desk.jpg"], was="green", now="blue", box=MUG_BOX)["pass"] is None)
 
 im = photo("desk")
 x0, y0, x1, y1 = in_px(im, MUG_BOX)
-patched = im.copy()
-patched.paste(im.crop((x1, y0, x1 + (x1 - x0), y1)), (x0, y0))      # the desk beside the mug, moved over it
-patched = faked("continuous-real", patched)
+# A good removal: fill the box smoothly in from its own edges, so wall meets wall and desk meets desk,
+# then add grain like the surround's.
+filled = np.asarray(im).astype(float).copy()
+hole = checks.box_mask(filled.shape, [MUG_BOX])
+filled[hole] = filled[~hole].mean(0)
+for _ in range(400):
+    filled[hole] = checks.measure.ndimage.uniform_filter(filled, size=(3, 3, 1))[hole]
+ring = checks.box_mask(filled.shape, [checks.pad_box(MUG_BOX, 0.25)]) & ~hole
+grain = checks.fine_detail(np.asarray(im))[ring].mean() * 1.3
+filled[hole] += np.random.default_rng(5).normal(0, grain, (int(hole.sum()), 1))
+patched = faked("continuous-real", Image.fromarray(filled.clip(0, 255).astype("uint8")))
 got = verdict("continuous", patched, box=MUG_BOX)
-check("continuous: the mug covered with the desk beside it carries the desk's grain", got["pass"] is True, got["detail"])
+check("continuous: the mug filled in from its surroundings, with their grain, passes", got["pass"] is True, got["detail"])
+moved_over = im.copy()
+moved_over.paste(im.crop((x1, y0, x1 + (x1 - x0), y1)), (x0, y0))
+got = verdict("continuous", faked("continuous-laptop", moved_over), box=MUG_BOX)
+check("continuous: the laptop beside the mug pasted over it is the wrong surface, so it fails",
+      got["pass"] is False and got["detail"]["colour_gap"] > 20, got["detail"])
 got = verdict("continuous", smeared, box=MUG_BOX)
 check("continuous: a smear does not", got["pass"] is False, got["detail"])
 im = photo("desk")
 im.paste(Image.fromarray(np.random.default_rng(2).integers(0, 255, (y1 - y0, x1 - x0, 3)).astype("uint8")), (x0, y0))
 got = verdict("continuous", faked("continuous-noise", im), box=MUG_BOX)
 check("continuous: noise where the mug was is far busier than the desk, so it fails too", got["pass"] is False, got["detail"])
+im = photo("desk")
+dark_patch = Image.fromarray((np.asarray(im.crop((x1, y0, x1 + (x1 - x0), y1))).astype(float) * 0.35).astype("uint8"))
+im.paste(dark_patch, (x0, y0))
+got = verdict("continuous", faked("continuous-dark", im), box=MUG_BOX)
+check("continuous: a darkened patch with desk-like grain but the wrong colour fails on the colour gap",
+      got["pass"] is False and 0.5 <= got["detail"]["detail_vs_surround"] <= 1.5, got["detail"])
 
 street = np.asarray(photo("street")).astype(float)
 night = street * 0.4
 night[: street.shape[0] // 3] *= 0.3                                  # the sky goes darker than the street
 hh, ww = street.shape[:2]
-night[int(0.45 * hh):int(0.55 * hh), int(0.3 * ww):int(0.4 * ww)] = (255, 220, 140)   # a lit window
+for wx, wy in [(0.10, 0.45), (0.22, 0.50), (0.34, 0.42), (0.48, 0.55), (0.60, 0.40), (0.72, 0.52), (0.84, 0.46), (0.40, 0.70)]:
+    night[int(wy * hh):int((wy + 0.07) * hh), int(wx * ww):int((wx + 0.07) * ww)] = (255, 220, 140)   # lit windows
 night = faked("local-real", Image.fromarray(night.clip(0, 255).astype("uint8")))
 got = verdict("local", night, [HERE / "sources/street.jpg"], min=8)
-check("local: a night with its own sky and a lit window is more than one curve", got["pass"] is True, got["detail"])
+check("local: a night with its own sky and lit windows in many places passes", got["pass"] is True, got["detail"])
+dim = np.asarray(Image.open(dimmed)).astype(float)
+shifted = faked("local-shifted", Image.fromarray(np.roll(dim, 4, axis=1).clip(0, 255).astype("uint8")))
+got = verdict("local", shifted, [HERE / "sources/street.jpg"], min=8)
+check("local: the darkened photo moved 4 px is off the curve along every edge, and still fails for moving",
+      got["pass"] is False and got["detail"]["beyond_one_curve_pct"] >= 8 and got["detail"]["shift_px"] != [0, 0], got["detail"])
+one_lamp = dim.copy()
+one_lamp[int(0.3 * hh):int(0.6 * hh), int(0.35 * ww):int(0.65 * ww)] = (255, 230, 150)
+got = verdict("local", faked("local-one-lamp", Image.fromarray(one_lamp.clip(0, 255).astype("uint8"))), [HERE / "sources/street.jpg"], min=8)
+check("local: one big lit square on the darkened photo is one patch of light, not a night",
+      got["pass"] is False and got["detail"]["beyond_one_curve_pct"] >= 8 and got["detail"]["lit_patches"] < 4, got["detail"])
 got = verdict("local", dimmed, [HERE / "sources/street.jpg"], min=8)
 check("local: the same photo made darker is one curve", got["pass"] is False and got["detail"]["beyond_one_curve_pct"] < 1, got["detail"])
 

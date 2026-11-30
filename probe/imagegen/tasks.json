@@ -166,6 +166,7 @@
      "prompt": "Make the apple green. Keep the table, the wall, the shadow and the light exactly the same.",
      "checks": [{"type": "size"},
                 {"type": "recolour", "was": "red", "now": "green", "box": [0.35, 0.38, 0.30, 0.44]},
+                {"type": "preserve", "boxes": [[0.35, 0.38, 0.30, 0.44]], "max": 5},
                 {"type": "hue", "family": "green", "box": [0.35, 0.38, 0.30, 0.44], "min": 25}]},
 
     {"id": "R1", "class": "area", "kind": "edit", "what": "a marked area around one object", "sources": ["desk"], "seeds": 2,
@@ -183,7 +184,8 @@
     {"id": "R3", "class": "area", "kind": "edit", "what": "a very small marked area", "sources": ["street"], "seeds": 1,
      "prompt": "Make the round sign bright red.", "area": [0.70, 0.455, 0.06, 0.075],
      "checks": [{"type": "exact_outside", "region": [0.70, 0.455, 0.06, 0.075]},
-                {"type": "hue", "family": "red", "box": [0.70, 0.455, 0.06, 0.075], "min": 15}]},
+                {"type": "hue", "family": "red", "box": [0.70, 0.455, 0.06, 0.075], "min": 15},
+                {"type": "human", "ask": "Is the round sign still a round sign, now bright red, and nothing else changed?"}]},
     {"id": "R4", "class": "area", "kind": "edit", "what": "a marked area in the corner of the image", "sources": ["apple"], "seeds": 1,
      "prompt": "Add a small framed picture hanging on the wall.", "area": [0.0, 0.0, 0.30, 0.30],
      "checks": [{"type": "exact_outside", "region": [0.0, 0.0, 0.30, 0.30]},

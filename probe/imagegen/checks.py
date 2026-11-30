@@ -364,9 +364,9 @@ def check_recolour(image, p, ctx):
     """A recolour changed the object itself: the new colour sits on the object's own shape and keeps its shading.
 
     Painting the object's box one flat colour passes a share-of-the-box test. It fails here twice:
-    the new colour covers table or desk around the object, and the shading inside is gone. On the
-    real klein recolours, under 2% of the new colour fell outside the object and 0.7 to 1.1 of its
-    fine detail survived; the flat fills measured 28% and 0.
+    the new colour covers table or desk around the object, and the light no longer falls the same
+    way inside it. On the real klein recolours, under 2% of the new colour fell outside the object;
+    the flat fills measured 28%.
     """
     source = source_of(ctx)
     if not source:
@@ -385,10 +385,14 @@ def check_recolour(image, p, ctx):
     core = measure.ndimage.binary_erosion(old, iterations=max(1, int(0.01 * min(a.shape[:2]))) + 3)
     if not core.any():
         return None, {"why": "the object is too thin to read its shading"}
-    shading = float(fine_detail(b)[core].mean() / max(fine_detail(a)[core].mean(), 1e-6))
-    ok = spill <= p.get("spill_max", 0.1) and shading >= p.get("shading_min", 0.4)
-    return ok, {"new_colour_off_object": round(spill, 3), "spill_max": p.get("spill_max", 0.1),
-                "shading_kept": round(shading, 3), "shading_min": p.get("shading_min", 0.4)}
+    # The same light must fall on the object: its brightness pattern follows the source's. Grain or stripes
+    # add detail but not this pattern (real recolours 0.93 to 0.99, a flat fill with noise about 0).
+    lum = lambda arr: measure.ndimage.gaussian_filter(np.asarray(Image.fromarray(arr).convert("L")).astype(float), 3)
+    la, lb = lum(a)[core], lum(b)[core]
+    shading = float(np.corrcoef(la, lb)[0, 1]) if la.std() > 1e-6 and lb.std() > 1e-6 else 0.0
+    ok = spill <= p.get("spill_max", 0.04) and shading >= p.get("shading_min", 0.8)
+    return ok, {"new_colour_off_object": round(spill, 3), "spill_max": p.get("spill_max", 0.04),
+                "shading_follows_source": round(shading, 3), "shading_min": p.get("shading_min", 0.8)}
 
 
 def check_continuous(image, p, ctx):
@@ -405,7 +409,12 @@ def check_continuous(image, p, ctx):
         return None, {"why": "the box leaves no surround to compare with"}
     ratio = float(detail[inside].mean() / max(detail[ring].mean(), 1e-6))
     lo, hi = p.get("min", 0.5), p.get("max", 1.5)
-    return lo <= ratio <= hi, {"detail_vs_surround": round(ratio, 3), "min": lo, "max": hi}
+    # The surface must also be the same colour: a darkened patch of laptop has desk-like grain but is
+    # nearly black. Real removals sit 4 to 6 levels from their surround; pasted patches 56 to 130.
+    gap = float(np.abs(arr[inside].astype(float).mean(0) - arr[ring].astype(float).mean(0)).max())
+    gap_max = p.get("colour_gap_max", 20)
+    return lo <= ratio <= hi and gap <= gap_max, {"detail_vs_surround": round(ratio, 3), "min": lo, "max": hi,
+                                                  "colour_gap": round(gap, 1), "colour_gap_max": gap_max}
 
 
 def check_local(image, p, ctx):
@@ -429,7 +438,34 @@ def check_local(image, p, ctx):
             curve[k] = np.median(b[..., c][level == k])
         off |= np.abs(b[..., c] - curve[level]) > 25
     share = round(100.0 * float(off.mean()), 2)
-    return share >= p["min"], {"beyond_one_curve_pct": share, "min": p["min"]}
+    # Two more things a real night has. The picture has not moved: a shifted copy is "off the curve"
+    # everywhere along its edges. And the light comes from several places (windows, lamps), not one
+    # stamped patch: klein's nights have 8 to 21 lit patches covering 7 to 20% of the frame.
+    ga, gb = np.asarray(before.convert("L").filter(ImageFilter.GaussianBlur(1.5))).astype(float), \
+        np.asarray(after.convert("L").filter(ImageFilter.GaussianBlur(1.5))).astype(float)
+    moved = image_shift(ga, gb)
+    level = ga.astype(int) // 8
+    curve = np.zeros(32)
+    for k in np.unique(level):
+        curve[k] = np.median(gb[level == k])
+    lit = gb - curve[level] > 25
+    lab, n = measure.ndimage.label(lit)
+    patches = int((np.bincount(lab.ravel())[1:] >= 0.0005 * lit.size).sum()) if n else 0
+    lit_pct = round(100.0 * float(lit.mean()), 2)
+    ok = (share >= p["min"] and max(abs(moved[0]), abs(moved[1])) <= 1
+          and lit_pct >= p.get("lit_min", 3) and patches >= p.get("patches_min", 4))
+    return ok, {"beyond_one_curve_pct": share, "min": p["min"], "shift_px": list(moved),
+                "lit_pct": lit_pct, "lit_patches": patches}
+
+
+def image_shift(a, b):
+    """How far picture b sits from picture a, in whole pixels (dy, dx), by phase correlation."""
+    fa, fb = np.fft.fft2(a - a.mean()), np.fft.fft2(b - b.mean())
+    cross = fa * np.conj(fb)
+    r = np.abs(np.fft.ifft2(cross / (np.abs(cross) + 1e-9)))
+    dy, dx = np.unravel_index(r.argmax(), r.shape)
+    h, w = a.shape
+    return int(dy if dy < h // 2 else dy - h), int(dx if dx < w // 2 else dx - w)
 
 
 def check_changed(image, p, ctx):

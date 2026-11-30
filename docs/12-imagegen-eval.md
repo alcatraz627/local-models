@@ -173,14 +173,15 @@ Two checks failed good images in the first run, and one passed a bad read. All t
 | a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
 | a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
 
-The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
+The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second review the same day built new fakes against the fixes, and several passed again; the table carries both rounds. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
 
 | Fake | What let it pass | Change |
 |---|---|---|
-| the object's box painted one flat colour (E1, E2, E3, R1) | only the colour's share of the box was measured | `recolour`: the new colour must sit on the old object's shape (real edits: under 2% off it; the fakes: 28%) and keep its shading (real 0.7 to 1.3; flat 0) |
-| "make it night" as the photo made darker (E4) | darker plus same layout | `local`: at least 8% of pixels must change beyond the best single brightness curve (real 20 to 58%; dimming 0%) |
-| "remove the mug" as a grey smear (E6) | fewer edges where the mug stood | `continuous`: the patch must have 0.5 to 1.5 of the surround's fine grain (real 0.88 to 0.99; smear 0.27; noise 18.6) |
-| a blue rectangle for a teapot, a red disc for a balloon, noise for a framed picture (M1, M2, R2, R4) | colour present, nothing outside the box changed | a person's slot gates the task; no measurement here can tell a teapot from a blue shape |
+| the object's box painted one flat colour (E1, E2, E3, R1); then a flat sticker of the object's shape with grain added | only the colour's share of the box was measured; then only the amount of detail | `recolour`: the new colour must sit on the old object's shape (real edits: under 2% off it; the fakes: 28%), and the object's brightness pattern must follow the source's (real 0.93 to 0.99, floor 0.8; grain or stripes about 0, inverted shading -1) |
+| "make it night" as the photo made darker (E4); then the same moved 4 px, half tinted, or with one lit square | darker plus same layout; then any pixel off the curve | `local`: at least 8% of pixels beyond the best single brightness curve (real 20 to 58%; dimming 0%), no shift (real 0 px), and light in at least 4 patches covering 3% or more (real 8 to 21 patches, 7 to 20%) |
+| "remove the mug" as a grey smear (E6); then a darkened patch of laptop | fewer edges where the mug stood; then only the amount of grain | `continuous`: the patch must have 0.5 to 1.5 of the surround's fine grain (real 0.88 to 0.99; smear 0.27; noise 18.6) and be within 20 levels of its colour (real 4 to 6; pasted patches 56 to 130) |
+| a blue rectangle for a teapot, a red disc for a balloon, noise for a framed picture, a red square for a round sign (M1, M2, R2, R3, R4) | colour present, nothing outside the box changed | a person's slot gates the task; no measurement here can tell a teapot from a blue shape |
+| the apple turned green on an all-black frame (E7) | E7 had no check on the rest of the picture | `preserve`, as E1 has |
 
 ## How a round works
 
