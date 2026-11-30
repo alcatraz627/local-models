@@ -5,7 +5,13 @@
     "desk": {"file": "sources/desk.jpg", "what": "a red mug, a laptop and a plant on a wooden desk", "object_box": [0.19, 0.455, 0.30, 0.39]},
     "street": {"file": "sources/street.jpg", "what": "a sunny street with a yellow house and a blue bicycle", "object_box": [0.15, 0.64, 0.21, 0.36]},
     "teapot": {"file": "sources/teapot.jpg", "what": "a cobalt blue teapot on white", "object_box": [0.146, 0.285, 0.719, 0.507]},
-    "apple@2x": {"derive": "apple", "scale": 2, "what": "the apple photo at 2048 by 1536, the size of a small phone photo"}
+    "apple@2x": {"derive": "apple", "scale": 2, "what": "the apple photo at 2048 by 1536, the size of a small phone photo"},
+    "portrait": {"file": "sources/portrait.jpg", "what": "a grey-haired man in glasses, head and shoulders, grey backdrop, closed-mouth half smile (CC0, see sources/edit-photos.md)"},
+    "person": {"file": "sources/person.jpg", "what": "a laughing man in a cream sweatshirt on a pale green backdrop, head to hips (CC0)"},
+    "dog": {"file": "sources/pet-dog.jpg", "what": "a sitting tan speckled dog, soft blurred background (CC0)"},
+    "dog2": {"file": "sources/pet-dog-alt.jpg", "what": "a brindle and white dog lying on grass (CC0)"},
+    "cat": {"file": "sources/pet-cat.jpg", "what": "a ginger Manx cat on a grey blanket (CC0)"},
+    "bench": {"file": "sources/scene-bench.jpg", "what": "an empty wooden park bench under trees (CC0)"}
   },
   "stacks": {
     "kit-klein": {"path": "kit", "model": "klein", "what": "the studio default: FLUX.2 klein, 4 steps"},
@@ -211,6 +217,23 @@
      "checks": [{"type": "structure", "min": 0.3},
                 {"type": "changed", "min": 30},
                 {"type": "vlm", "question": "Which one word best describes how this image was made: photograph, watercolor, anime, or render?", "expect": ["watercolor", "watercolour"]}]},
+
+    {"id": "PE1", "class": "person-edit", "kind": "edit", "what": "change a person's expression, keep the person", "sources": ["portrait"], "seeds": 2,
+     "prompt": "Make him smile broadly, showing his teeth. Keep his face, glasses, hair, shirt and the grey background exactly the same.",
+     "checks": [{"type": "structure", "min": 0.4}, {"type": "size"},
+                {"type": "human", "ask": "Is it clearly the same man, now smiling with teeth, and nothing else changed?"}]},
+    {"id": "PE2", "class": "person-edit", "kind": "edit", "what": "change a person's clothing, keep the person", "sources": ["person"], "seeds": 2,
+     "prompt": "Make his sweatshirt dark navy blue. Keep his face, hair, expression, pose and the background exactly the same.",
+     "checks": [{"type": "structure", "min": 0.4}, {"type": "size"},
+                {"type": "human", "ask": "Is it clearly the same man, same pose, now in a navy sweatshirt, and nothing else changed?"}]},
+    {"id": "PT1", "class": "pet", "kind": "edit", "what": "place a pet from one photo into another scene, keep its likeness", "sources": ["dog", "bench"], "seeds": 2,
+     "prompt": "Put the dog from the first image sitting on the bench in the second image. Keep the dog's look and the bench and park of the second image exactly the same.",
+     "checks": [{"type": "structure", "ref": "1", "min": 0.4},
+                {"type": "human", "ask": "Is this the same dog as the first photo (colour, ears, build), sitting on the same bench?"}]},
+    {"id": "PT2", "class": "pet", "kind": "edit", "what": "combine two pets from two photos, keep both likenesses", "sources": ["dog2", "cat"], "seeds": 2,
+     "prompt": "Put the ginger cat from the second image lying on the grass next to the dog in the first image. Keep both animals' looks and the grass exactly the same.",
+     "checks": [{"type": "structure", "ref": "0", "min": 0.4},
+                {"type": "human", "ask": "Are both the same dog and the same ginger cat as in the photos, side by side on the grass?"}]},
 
     {"id": "A2w", "class": "reworded", "kind": "gen", "what": "five of a thing, with the arrangement spelled out", "rewords": "A2",
      "prompt": "Five red circles in one horizontal row, evenly spaced, on a plain white background. Flat vector illustration, solid colours, no shadows, no text.",
