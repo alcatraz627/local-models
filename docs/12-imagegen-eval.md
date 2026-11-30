@@ -100,9 +100,9 @@ The line each of these comes from is under Sources.
 | text | X1 to X4 | one word, three words, a headline with a subtitle, a price | Apple Vision reads the words |
 | style | ST1 to ST3 | the watercolour, anime and photo styles | a vision model's read, then a person |
 | people | P1, P2 | an open hand; two people shaking hands | a person |
-| edit | E1 to E7 | recolour, add, remove, make it night, a large photo | colour inside the object's box, change outside it |
-| area | R1 to R4 | a change kept inside a marked box | zero changed pixels outside the box and its margin |
-| multi | M1, M2 | an object from one photo placed in another | the scene's edges kept, the object's colour present |
+| edit | E1 to E7 | recolour, add, remove, make it night, a large photo | colour inside the object's box, change outside it; a recolour must sit on the object's own shape and keep its shading, a removal must carry the surround's grain, night must be more than one brightness curve |
+| area | R1 to R4 | a change kept inside a marked box | zero changed pixels outside the box and its margin; an added object (R2, R4) waits for a person |
+| multi | M1, M2 | an object from one photo placed in another | the scene's edges kept, the object's colour present, then a person |
 | loose | L1 | a watercolour of a photo | the photo's edges kept, most pixels changed |
 | repeat | C1 | the same request and seed twice | identical pixels |
 | reworded | A2w, A3w, N1w, X3w | four of the tasks above, with the prompt rewritten by hand | the same check as the task it rewords |
@@ -172,6 +172,15 @@ Two checks failed good images in the first run, and one passed a bad read. All t
 | a red cube left of a blue sphere, joined by one soft shadow | no red object, no blue object | objects are found by colour, not by standing out from the background |
 | a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
 | a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
+
+The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
+
+| Fake | What let it pass | Change |
+|---|---|---|
+| the object's box painted one flat colour (E1, E2, E3, R1) | only the colour's share of the box was measured | `recolour`: the new colour must sit on the old object's shape (real edits: under 2% off it; the fakes: 28%) and keep its shading (real 0.7 to 1.3; flat 0) |
+| "make it night" as the photo made darker (E4) | darker plus same layout | `local`: at least 8% of pixels must change beyond the best single brightness curve (real 20 to 58%; dimming 0%) |
+| "remove the mug" as a grey smear (E6) | fewer edges where the mug stood | `continuous`: the patch must have 0.5 to 1.5 of the surround's fine grain (real 0.88 to 0.99; smear 0.27; noise 18.6) |
+| a blue rectangle for a teapot, a red disc for a balloon, noise for a framed picture (M1, M2, R2, R4) | colour present, nothing outside the box changed | a person's slot gates the task; no measurement here can tell a teapot from a blue shape |
 
 ## How a round works
 

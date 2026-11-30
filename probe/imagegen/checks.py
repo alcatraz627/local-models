@@ -354,6 +354,84 @@ def check_calm(image, p, ctx):
                                      "ratio": round(ratio, 2), "max_ratio": p["max_ratio"]}
 
 
+def fine_detail(arr):
+    """How much each pixel differs from its blurred neighbourhood: grain, shading and texture, without the colours."""
+    gray = np.asarray(Image.fromarray(arr).convert("L")).astype(float)
+    return np.abs(gray - measure.ndimage.gaussian_filter(gray, 2.0))
+
+
+def check_recolour(image, p, ctx):
+    """A recolour changed the object itself: the new colour sits on the object's own shape and keeps its shading.
+
+    Painting the object's box one flat colour passes a share-of-the-box test. It fails here twice:
+    the new colour covers table or desk around the object, and the shading inside is gone. On the
+    real klein recolours, under 2% of the new colour fell outside the object and 0.7 to 1.1 of its
+    fine detail survived; the flat fills measured 28% and 0.
+    """
+    source = source_of(ctx)
+    if not source:
+        return None, {"why": "no source image to compare with"}
+    before, after, _ = before_after(image, source)
+    a, b = np.asarray(before), np.asarray(after)
+    inside = box_mask(a.shape, [p["box"]])
+    old = family_mask(a, p["was"]) & inside
+    if old.sum() < 0.05 * inside.sum():
+        return None, {"why": f"the source has almost no {p['was']} in the box, so there is no object to follow"}
+    new = family_mask(b, p["now"]) & inside
+    # The object may shift a little when the model redraws it, so its outline is widened by 1% of the frame.
+    near = measure.ndimage.binary_dilation(old, iterations=max(1, int(0.01 * min(a.shape[:2]))))
+    spill = float((new & ~near).sum() / max(new.sum(), 1))
+    # Shading is read away from the outline, where the object meets its background and any fill shows an edge.
+    core = measure.ndimage.binary_erosion(old, iterations=max(1, int(0.01 * min(a.shape[:2]))) + 3)
+    if not core.any():
+        return None, {"why": "the object is too thin to read its shading"}
+    shading = float(fine_detail(b)[core].mean() / max(fine_detail(a)[core].mean(), 1e-6))
+    ok = spill <= p.get("spill_max", 0.1) and shading >= p.get("shading_min", 0.4)
+    return ok, {"new_colour_off_object": round(spill, 3), "spill_max": p.get("spill_max", 0.1),
+                "shading_kept": round(shading, 3), "shading_min": p.get("shading_min", 0.4)}
+
+
+def check_continuous(image, p, ctx):
+    """Where an object was taken away, the surface carries on: the patch has about the grain of what surrounds it.
+
+    A blur or a flat fill also has few edges, so the edge test alone passes a smear. Real removals
+    measured 0.88 to 0.99 of the surround's fine detail; a grey smear measured 0.28.
+    """
+    arr = load_rgb(image)
+    detail = fine_detail(arr)
+    inside = box_mask(arr.shape, [p["box"]])
+    ring = box_mask(arr.shape, [pad_box(p["box"], 0.25)]) & ~inside
+    if not ring.any():
+        return None, {"why": "the box leaves no surround to compare with"}
+    ratio = float(detail[inside].mean() / max(detail[ring].mean(), 1e-6))
+    lo, hi = p.get("min", 0.5), p.get("max", 1.5)
+    return lo <= ratio <= hi, {"detail_vs_surround": round(ratio, 3), "min": lo, "max": hi}
+
+
+def check_local(image, p, ctx):
+    """A whole-scene change did more than turn one dial: parts of the image changed in ways a single colour curve cannot explain.
+
+    Night is not the day photo made darker; windows light up and the sky changes on its own. The
+    check fits the best brightness curve per channel from source to result and counts pixels that
+    still miss it by more than 25 levels. A plain dimming measures 0%; klein's night edits 20 to 58%.
+    """
+    source = source_of(ctx)
+    if not source:
+        return None, {"why": "no source image to compare with"}
+    before, after, _ = before_after(image, source)
+    soft = lambda im: np.asarray(im.filter(ImageFilter.GaussianBlur(1.5))).astype(int)
+    a, b = soft(before), soft(after)
+    off = np.zeros(a.shape[:2], bool)
+    for c in range(3):
+        level = a[..., c] // 8
+        curve = np.zeros(32)
+        for k in np.unique(level):
+            curve[k] = np.median(b[..., c][level == k])
+        off |= np.abs(b[..., c] - curve[level]) > 25
+    share = round(100.0 * float(off.mean()), 2)
+    return share >= p["min"], {"beyond_one_curve_pct": share, "min": p["min"]}
+
+
 def check_changed(image, p, ctx):
     """The edit did something: enough of the target region differs from the source."""
     source = source_of(ctx)
@@ -481,6 +559,7 @@ CHECKS = {
     "count": check_count, "layout": check_layout, "text": check_text, "hue": check_hue,
     "preserve": check_preserve, "changed": check_changed, "calm": check_calm, "exact_outside": check_exact_outside,
     "structure": check_structure, "luma": check_luma, "size": check_size, "same": check_same,
+    "recolour": check_recolour, "continuous": check_continuous, "local": check_local,
     "vlm": check_vlm, "human": check_human,
 }
 # How far each check type's result can be trusted. Only a deterministic instrument is "measured";
@@ -490,6 +569,7 @@ LEVELS = {
     "count": "measured", "layout": "measured", "text": "measured", "hue": "measured",
     "preserve": "measured", "changed": "measured", "calm": "measured", "exact_outside": "measured",
     "structure": "measured", "luma": "measured", "size": "measured", "same": "measured",
+    "recolour": "measured", "continuous": "measured", "local": "measured",
     "vlm": "vlm", "human": "human",
 }
 if set(LEVELS) != set(CHECKS):

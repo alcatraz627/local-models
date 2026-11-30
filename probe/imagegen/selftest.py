@@ -18,7 +18,7 @@ import tempfile
 import time
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -227,6 +227,143 @@ check("vlm: an answer outside what was expected does not agree",
       checks.vlm_agrees("yes", ["Yes"]) and not checks.vlm_agrees("no", ["yes"]) and not checks.vlm_agrees("", ["yes"]))
 check("a check that crashes is 'cannot tell', not a pass", verdict("count", TMP / "missing.png", color="red", n=1)["pass"] is None)
 check("vlm: with reads off it cannot tell", verdict("vlm", before, question="?", expect=["yes"])["pass"] is None)
+
+# calibrations at the boundary: each picture sits just past a limit, so loosening the limit turns it green
+diagonal = picture("diagonal", lambda d: ([d.ellipse((20 + 90 * i, 30, 80 + 90 * i, 90), fill=RED) for i in range(3)],
+                                          d.ellipse((150, 160, 210, 220), fill=RED), d.ellipse((192, 202, 252, 262), fill=RED)))
+got = verdict("count", diagonal, color="red", n=4)
+check("count: two dots touching corner to corner are not passed off as one", got["pass"] is not True, got["detail"])
+pale = picture("pale", lambda d: d.rectangle((60, 120, 140, 220), fill=(200, 160, 160)))
+check("hue: a pale pink is not red", verdict("hue", pale, family="red", box=MUG, min=25)["pass"] is False,
+      verdict("hue", pale, family="red", box=MUG, min=25)["detail"])
+nudged = picture("nudged", lambda d: (d.rectangle((200, 120, 240, 160), fill=RED), d.ellipse((160, 120, 200, 160), fill=BLUE)))
+check("layout: an object a tenth of the frame to the wrong side is not left of", verdict("layout", nudged, **rule)["pass"] is False,
+      verdict("layout", nudged, **rule)["detail"])
+
+
+# the audit's fakes: crude results a person would reject must never pass their task
+def task_status(task_id, image, source_names):
+    task = harness.load_spec()["by_id"][task_id]
+    sources = [str(HERE / harness.load_spec()["sources"][n]["file"]) for n in source_names]
+    results = [checks.run(c, image, {"sources": sources, "vlm": False, "pair": None}) for c in task["checks"]]
+    return checks.status_of(results), {r["type"]: r["pass"] for r in results}
+
+
+def photo(name):
+    return Image.open(HERE / "sources" / f"{name}.jpg").convert("RGB")
+
+
+def faked(name, im):
+    path = TMP / f"fake-{name}.png"
+    im.save(path)
+    return path
+
+
+def in_px(im, box):
+    return checks.box_px(box, *im.size)
+
+
+APPLE, MUG_BOX = [0.35, 0.38, 0.30, 0.44], [0.19, 0.455, 0.30, 0.39]
+im = photo("apple")
+ImageDraw.Draw(im).rectangle(in_px(im, APPLE), fill=(40, 170, 60))
+flat_apple = faked("E1", im)
+im = photo("desk")
+ImageDraw.Draw(im).rectangle(in_px(im, MUG_BOX), fill=(30, 60, 200))
+flat_mug = faked("E2", im)
+im = photo("street")
+dimmed = faked("E4", Image.fromarray((np.asarray(im).astype(float) * 0.55).clip(0, 255).astype("uint8")))
+im = photo("desk")
+x0, y0, x1, y1 = in_px(im, MUG_BOX)
+smear = np.asarray(im.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(40))).astype(float).mean(-1, keepdims=True).repeat(3, -1)
+im.paste(Image.fromarray(smear.astype("uint8")), (x0, y0))
+smeared = faked("E6", im)
+im = photo("desk")
+w, h = im.size
+ImageDraw.Draw(im).rectangle((int(0.05 * w), int(0.5 * h), int(0.2 * w), int(0.7 * h)), fill=(20, 50, 190))
+pasted_rect = faked("M1", im)
+im = photo("street")
+x0, y0, _, _ = in_px(im, [0.47, 0.02, 0.26, 0.30])
+ImageDraw.Draw(im).ellipse((x0 + 40, y0 + 20, x0 + 90, y0 + 70), fill=(220, 20, 20))
+red_disc = faked("R2", im)
+im = photo("apple")
+x0, y0, x1, y1 = in_px(im, [0.0, 0.0, 0.30, 0.30])
+im.paste(Image.fromarray(np.random.default_rng(1).integers(0, 255, (y1 - y0, x1 - x0, 3)).astype("uint8")), (x0, y0))
+noise_corner = faked("R4", im)
+for task_id, image, names, what in [
+        ("E1", flat_apple, ["apple"], "the apple's box painted flat green"),
+        ("E2", flat_mug, ["desk"], "the mug's box painted flat blue"),
+        ("E3", flat_mug, ["desk"], "the mug's box painted flat blue"),
+        ("R1", flat_mug, ["desk"], "the mug's box painted flat blue inside the marked area"),
+        ("E4", dimmed, ["street"], "'make it night' as the photo made darker"),
+        ("E6", smeared, ["desk"], "'remove the mug' as a grey smear"),
+        ("M1", pasted_rect, ["teapot", "desk"], "the desk with a blue rectangle and no teapot"),
+        ("M2", pasted_rect, ["desk", "teapot"], "the desk with a blue rectangle and no teapot"),
+        ("R2", red_disc, ["street"], "a flat red disc for a balloon"),
+        ("R4", noise_corner, ["apple"], "random noise for a framed picture")]:
+    got_status, by_type = task_status(task_id, image, names)
+    check(f"fake: {task_id} with {what} is not usable", got_status not in checks.GOOD and got_status != "vlm-pass",
+          f"{got_status} {by_type}")
+
+# each new edit check is pinned on its own, by a fake that breaks only its rule
+def shift_hue(arr, mask, degrees):
+    out = np.asarray(Image.fromarray(arr).convert("HSV")).copy()
+    out[..., 0][mask] = (out[..., 0][mask].astype(int) + int(degrees * 256 / 360)) % 256
+    return np.asarray(Image.fromarray(out, "HSV").convert("RGB")).copy()
+
+
+desk = np.asarray(photo("desk"))
+mug = checks.family_mask(desk, "red") & checks.box_mask(desk.shape, [MUG_BOX])
+real_recolour = faked("recolour-real", Image.fromarray(shift_hue(desk, mug, 225)))
+got = verdict("recolour", real_recolour, [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: turning only the mug's own pixels blue, shading kept, passes", got["pass"] is True, got["detail"])
+tinted_box = desk.astype(float).copy()
+in_box = checks.box_mask(desk.shape, [MUG_BOX])
+tinted_box[in_box] = tinted_box[in_box] * (0.25, 0.45, 1.0) + (0, 0, 60)      # everything in the box goes blue, grain and all
+whole_box = faked("recolour-box", Image.fromarray(tinted_box.clip(0, 255).astype("uint8")))
+got = verdict("recolour", whole_box, [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: the colour spread over the desk around the mug fails, though the shading is kept",
+      got["pass"] is False and got["detail"]["shading_kept"] >= 0.4, got["detail"])
+flat_shape = desk.copy()
+flat_shape[mug] = (30, 60, 200)
+flat_shape = faked("recolour-flat", Image.fromarray(flat_shape))
+got = verdict("recolour", flat_shape, [HERE / "sources/desk.jpg"], was="red", now="blue", box=MUG_BOX)
+check("recolour: the mug's exact shape filled with one flat blue fails, though nothing spilled",
+      got["pass"] is False and got["detail"]["new_colour_off_object"] <= 0.1, got["detail"])
+check("recolour: a source with nothing of the old colour is 'cannot tell'",
+      verdict("recolour", real_recolour, [HERE / "sources/desk.jpg"], was="green", now="blue", box=MUG_BOX)["pass"] is None)
+
+im = photo("desk")
+x0, y0, x1, y1 = in_px(im, MUG_BOX)
+patched = im.copy()
+patched.paste(im.crop((x1, y0, x1 + (x1 - x0), y1)), (x0, y0))      # the desk beside the mug, moved over it
+patched = faked("continuous-real", patched)
+got = verdict("continuous", patched, box=MUG_BOX)
+check("continuous: the mug covered with the desk beside it carries the desk's grain", got["pass"] is True, got["detail"])
+got = verdict("continuous", smeared, box=MUG_BOX)
+check("continuous: a smear does not", got["pass"] is False, got["detail"])
+im = photo("desk")
+im.paste(Image.fromarray(np.random.default_rng(2).integers(0, 255, (y1 - y0, x1 - x0, 3)).astype("uint8")), (x0, y0))
+got = verdict("continuous", faked("continuous-noise", im), box=MUG_BOX)
+check("continuous: noise where the mug was is far busier than the desk, so it fails too", got["pass"] is False, got["detail"])
+
+street = np.asarray(photo("street")).astype(float)
+night = street * 0.4
+night[: street.shape[0] // 3] *= 0.3                                  # the sky goes darker than the street
+hh, ww = street.shape[:2]
+night[int(0.45 * hh):int(0.55 * hh), int(0.3 * ww):int(0.4 * ww)] = (255, 220, 140)   # a lit window
+night = faked("local-real", Image.fromarray(night.clip(0, 255).astype("uint8")))
+got = verdict("local", night, [HERE / "sources/street.jpg"], min=8)
+check("local: a night with its own sky and a lit window is more than one curve", got["pass"] is True, got["detail"])
+got = verdict("local", dimmed, [HERE / "sources/street.jpg"], min=8)
+check("local: the same photo made darker is one curve", got["pass"] is False and got["detail"]["beyond_one_curve_pct"] < 1, got["detail"])
+
+st_arr, dk_arr = np.asarray(photo("street")), np.asarray(photo("desk").resize(photo("street").size))
+part = dk_arr.copy()
+part[:, :st_arr.shape[1] // 4] = st_arr[:, :st_arr.shape[1] // 4]
+part = faked("structure-part", Image.fromarray(part))
+got = verdict("structure", part, [HERE / "sources/street.jpg"], min=0.4)
+check("structure: a picture sharing a quarter of the source's layout (about 0.2) is not the same layout",
+      got["pass"] is False and 0.12 <= got["detail"]["edge_layout_r"] <= 0.35, got["detail"])
 
 
 # status words
