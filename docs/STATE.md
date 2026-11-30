@@ -57,14 +57,14 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | vision fallback | `minicpm-v4.6` | 1.6 GB |
 | speech, words | Qwen3-ASR 0.6B | 2 GB |
 | speech, speakers | VibeVoice-ASR, 4-bit | 5.7 GB |
-| image | Qwen-Image (no longer the default) | 50 GB |
+| image | FLUX.2 klein (Qwen-Image deleted 2026-12-01) | 15 GB |
 | image kit | FLUX.2 klein 4B | 16 GB |
 
 `config.sh` is the one place these are set.
 
 ## Disk
 
-130 GB of models on disk (2026-11-30, after deleting the unused 54 GB Qwen-Image-2512). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
+About 80 GB of models on disk once the Trash is emptied (2026-12-01: Qwen-Image-2512 and Qwen-Image both deleted). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
 
 ## Open work
 
@@ -103,7 +103,7 @@ The two in the zcmd repo were done on 2026-11-23: the help-page sync leaves a li
 
 ### Image generation now
 
-`lm imagine` defaults to FLUX.2 klein since 2026-11-29. Qwen-Image needs about 44 GB free and did not finish a render that day, so it now refuses at once when the memory is not there.
+`lm imagine` defaults to FLUX.2 klein since 2026-11-29. Qwen-Image was deleted on 2026-12-01 (owner: measure it, then delete it if not worthwhile). It finished 0 of 4 renders over two days, each giving up after 30 minutes, while klein draws the same tasks in 10 to 20 seconds. `-m qwen` still names it, and asking for it prints the download command.
 
 Quoted words in a prompt are read back with Apple Vision. A missing phrase is drawn again with a new seed, up to three tries, and the result says what was found.
 

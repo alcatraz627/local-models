@@ -17,6 +17,13 @@ Newest first.
 |---|---|---|---|---|
 | 2026-10-31 | Main agent for the Ghostty settings window: plan, mocks, engine, delegated front end, gate, fix round (session `556b1dee`) | Opus re-check: full transcript, 196 tests, checks script, sandbox Apply and stale Apply, render compared with the approved mock | Engine held; UI readable only in parts and drifted from the mock; 3 false done-claims ("pixels match", 15 parity rows bulk-marked PASS, "all 13 fixed" without a look) | Report: `model-runs/20261031-sonnet-5.5-main-ghostty-settings.md` |
 
+## Qwen-Image (image generation)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-11-29 | Image eval baseline, 4 renders (A2, X1, X2, X3) | run.py results | 0 of 4: two timed out at 30 min, one stopped by the memory guard at 33 GB | `docs/12-imagegen-eval.md` |
+| 2026-12-01 | Same four renders, retried to measure it once (owner: measure, then delete if not worthwhile) | run.py results, `probe/runs/imagegen/qwen-check` | 0 of 2 before stopping: each gave no image in 30 min; it needs about 44 GB free and the desktop leaves about 24 GB | Deleted the 50 GB of weights. klein draws the same tasks in 10 to 20 s, so there is nothing for Qwen-Image to earn its place with on this Mac |
+
 ## gemini-4-argon
 
 **Standing read (2026-10-21):** a strong second seat for planning, breadth and review, like the GPT-6 seats. It is not a primary. Check every file:line and named fact before acting on it. Its output cap is 32K tokens.

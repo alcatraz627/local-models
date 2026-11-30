@@ -26,7 +26,7 @@ Measured from the caches on 2026-11-29, not taken from the docs.
 | Model | On disk | Reached by | Can rework a source |
 |---|---|---|---|
 | FLUX.2 klein 4B | 15 GB | `lm imagine -m flux2`, studio default | yes, studio only |
-| Qwen-Image | 49 GB | `lm imagine` default, studio `--model qwen` | no |
+| Qwen-Image | deleted 2026-12-01 | was the `lm imagine` default; `-m qwen` re-downloads it | no |
 
 Not installed: FLUX.1 schnell and dev. `lm imagine -m schnell` refuses with the download command.
 
@@ -230,7 +230,7 @@ Qwen-Image drew nothing. Two renders gave no image in 30 minutes each, and a thi
 - The studio's page. The eval drives the command line, which sends the same request.
 - Looks. Beyond the person's slot on eight renders, nothing judges whether an image is good.
 - Faces staying the same person across an edit.
-- Qwen-Image. The baseline planned four renders of it and none finished, so nothing here says how well it draws.
+- Qwen-Image. It never finished a render here: none of the baseline's, and on 2026-12-01 two more gave no image in 30 minutes each, with ordinary apps open. It was deleted that day. The default switched to klein because Qwen-Image could not run on this Mac's memory, not on any quality comparison.
 - Sizes other than 1024 by 1024 and 1024 by 768.
 
 ## Sources
