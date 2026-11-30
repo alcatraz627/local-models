@@ -57,14 +57,14 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | vision fallback | `minicpm-v4.6` | 1.6 GB |
 | speech, words | Qwen3-ASR 0.6B | 2 GB |
 | speech, speakers | VibeVoice-ASR, 4-bit | 5.7 GB |
-| image | FLUX.2 klein (Qwen-Image deleted 2026-12-01) | 15 GB |
+| image | FLUX.2 klein (Qwen-Image was deleted) | 15 GB |
 | image kit | FLUX.2 klein 4B | 16 GB |
 
 `config.sh` is the one place these are set.
 
 ## Disk
 
-About 80 GB of models on disk once the Trash is emptied (2026-12-01: Qwen-Image-2512 and Qwen-Image both deleted). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
+About 80 GB of models are on disk once the Trash is emptied, now that both Qwen-Image models are deleted. The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
 
 ## Open work
 
@@ -79,7 +79,7 @@ About 80 GB of models on disk once the Trash is emptied (2026-12-01: Qwen-Image-
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
 | Image generation quality | Six failure kinds open; see "Image generation now". |
-| Image kit page | Deferred (owner, 2026-12-01); five audit problems left open. See "Image generation now". |
+| Image kit page | Deferred by the owner; five audit problems left open. See "Image generation now". |
 | Image kit and opencode on Linux and Windows | Neither runs there yet. See "Cross-platform and shared use" below. |
 | lm net between two real machines | Not yet tried. See "Cross-platform and shared use" below. |
 | Server context size | Every model loads with a 262k context. A 64k default would save the code model 4.6 GB. Not changed, because it would cut off longer requests. |
@@ -91,7 +91,7 @@ The long form of each older item is in `docs/LEDGER.md` under "Open items".
 
 ### Speech end state
 
-Goal `9a93c78fcd48`. The requirements and the order of work are in `docs/11-speech-lane.md` under "The end state".
+The requirements and the order of work are in `docs/11-speech-lane.md` under "The end state". The goal record is listed under Sources.
 
 Steps 1 to 3 are done: past runs, voices, and the two screens. The rest waits on the owner's three gates.
 
@@ -103,7 +103,11 @@ The two in the zcmd repo were done on 2026-11-23: the help-page sync leaves a li
 
 ### Image generation now
 
-`lm imagine` defaults to FLUX.2 klein since 2026-11-29. Qwen-Image was deleted on 2026-12-01 (owner: measure it, then delete it if not worthwhile). It finished 0 of 4 renders over two days, each giving up after 30 minutes, while klein draws the same tasks in 10 to 20 seconds. `-m qwen` still names it, and asking for it prints the download command.
+`lm imagine` uses FLUX.2 klein by default. Qwen-Image is gone, measured and then deleted as the owner asked:
+
+- It finished 0 of 4 renders over two days. Each gave up after 30 minutes.
+- Klein draws the same tasks in 10 to 20 seconds.
+- `-m qwen` still names it. Asking for it prints the download command.
 
 Quoted words in a prompt are read back with Apple Vision. A missing phrase is drawn again with a new seed, up to three tries, and the result says what was found.
 
@@ -118,7 +122,11 @@ The image eval in `probe/imagegen/` measures all of this; round 1 is in `docs/12
 
 Some renders wait for a person's verdict, recorded with `run.py verdict ... --by owner`. These are the style and people tasks, and every task that adds or combines objects. No measurement here can tell a teapot from a blue shape, so a person decides those.
 
-Two review rounds hardened the edit checks. A recolour must follow the object's shape and keep its light. A night must be lit in several places, and the picture must not move. A removal must match the colour and grain around it. Every fake the reviews built is now a selftest picture that must not pass.
+Four review rounds hardened the edit checks. Every fake the reviews built is now a selftest picture that must not pass.
+
+- A recolour must follow the object's shape, keep its light and its detail in place, and change the whole object.
+- A night must be lit in several places, and the picture must not move.
+- A removal must match the colour and grain around it, and show no outline.
 
 ### Vision suite now
 
@@ -130,20 +138,28 @@ What the newer cases found:
 
 - No model tested can tell when a word runs over a divider line, and most cannot see a button that sits off centre.
 - Plain `see --ocr` misses very small text, faint grey text and the numbers on red notification badges.
-- Plain `see` prints the text it read before its answer. A caller that keeps only the first line gets that text, not the answer. This is not fixed in `bin/see` yet.
+- Plain `see` used to print the text it read before its answer. That text now goes to stderr, so the first line of plain output is the answer.
 
 Ten cases check that their own image matches their answer key. The other 42 do not yet.
 
 The photo tier holds real generated renders that a person must label. 18 renders wait for the owner's labels, and nothing in the tier is scored until then.
 
-| Case | What it asks |
-|---|---|
-| K04, K05 | what a term means on a dark dashboard, or that it is not there |
-| U08, U09, U10 | which label is cut off, which word crosses a divider, which button is off centre |
-| U11, U12 | whether a status menu asks anything of the reader, and whether the system is healthy |
-| R2, R3, R4, M1, M2 | image-eval edits that add or combine objects, judged by a person |
+The newer cases ask:
 
-The studio is deferred (owner, 2026-12-01). Its problems are structural: where actions sit, the confirm flow, the loading state and the visual direction. Nine audit-and-fix rounds could not reach them, so no more audit rounds go into it. A rebuild starts from the brief in `.claude/output/20261130-1535-studio-rebuild-brief/brief.md` when the owner picks it up.
+- what a term means on a dark dashboard, or that it is not there
+- which label is cut off, which word crosses a divider, which button is off centre
+- whether a status menu asks anything of the reader, and whether the system is healthy
+
+The image-eval edits that add or combine objects are judged by a person. The case names for all of these are under Sources.
+
+The owner deferred the studio. Its problems are structural, and nine audit-and-fix rounds could not reach them, so no more audit rounds go into it:
+
+- where actions sit
+- the confirm flow
+- the loading state
+- the visual direction
+
+A rebuild starts from the brief in `.claude/output/20261130-1535-studio-rebuild-brief/brief.md` when the owner picks it up.
 
 Before the deferral, a UI audit of the kit page on 2026-11-29 found 25 problems, and 20 are fixed or partly fixed. Still open:
 
@@ -260,5 +276,9 @@ Since 2026-11-29 every history writer (`see`, `imagine`, `fleet`, `lm opencode`)
 | Linux engine times | runs on the test VM on 2026-11-20 and 2026-11-23, before it was deleted; its 16 GB card was an NVIDIA T4, and the 24 GB one an L4 |
 | Cold-by-default ruling | owner |
 | Scoped-under-lm ruling | owner |
+| Qwen-Image deleted, studio deferred, `see` first line fixed | owner rulings and commits of 2026-12-01; klein default since 2026-11-29 |
+| Speech end state goal | `9a93c78fcd48` |
+| Newer vision cases | term lookup K04, K05; UI defects U08, U09, U10; status menu U11, U12 |
+| Image edits a person judges | R2, R3, R4, M1, M2 |
 
 Reviewed 2026-11-20.

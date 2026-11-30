@@ -173,7 +173,7 @@ Two checks failed good images in the first run, and one passed a bad read. All t
 | a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
 | a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
 
-The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second and a third review the same day built new fakes against the fixes, and some passed again each time; the table carries every round. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
+The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second, third and fourth review built new fakes against the fixes, and some passed again each time; the table carries every round. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
 
 | Fake | What let it pass | Change |
 |---|---|---|
@@ -183,6 +183,20 @@ The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of
 | a blue rectangle for a teapot, a red disc for a balloon, noise for a framed picture, a red square for a round sign (M1, M2, R2, R3, R4) | colour present, nothing outside the box changed | a person's slot gates the task; no measurement here can tell a teapot from a blue shape |
 | the apple turned green on an all-black frame (E7) | E7 had no check on the rest of the picture | `preserve`, as E1 has |
 | a third review's fakes: a flat sticker keeping a trace of the shading, a blurred mug, a cartoon mug in three bands, a night with no lights, a slab of the surround's average colour over the wall-desk line | a matching pattern with almost nothing left of it; light only relative to the fitted curve; one average for the whole box | `recolour` also needs half the contrast and half the fine detail kept, and a pattern match of 0.88 (real 0.93 or more); `local` needs places brighter than the day photo, in 2 or more patches; `continuous` needs the patch's brightness, row by row, to follow the strip beside it (real 0.69 to 0.74); E4 waits for a person, since where a light sits is a judgment |
+| a fourth review's fakes (below) | grain, a box share, a copied strip | detail in place, the whole object, no outline |
+
+#### The fourth review's fakes
+
+Five fakes passed after the third round's fixes. Each now fails on a rule of its own.
+
+| Fake | New rule | Limit | Real renders | Fakes |
+|---|---|---|---|---|
+| blurred or banded mug, grain added | detail sits where the source's did | 0.8 or more | 0.86 to 0.97 | 0.26 to 0.68 |
+| mug left 40% grey | grey on the mug's own pixels | 8% at most | under 4% | 13 to 32% |
+| handle still red | old colour left on the mug | 2% at most | 0% | 8% |
+| strip beside the box, copied in | outline sharpness against the surface beyond | 6 at most | 1.1 to 1.2 | 19 to 39 |
+
+Grain raised the amount of detail without being the mug's own. Coverage was measured as a share of the box, and the mug fills only 60% of it. A copy of the strip follows its rows perfectly, which the row rule rewarded.
 
 ## How a round works
 
