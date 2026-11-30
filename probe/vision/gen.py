@@ -890,7 +890,8 @@ def glossary_pane(seed, rng):
 def k04(seed, rng, prompt):
     im, rows = glossary_pane(seed, rng)
     term, meaning, keys = rows[[2, 5, 7][seed % 3]]
-    return {"image.png": im}, {"term": term, "definition": meaning, "keywords": keys, "absent": False}, \
+    others = [k for t, _, k in rows if t != term]
+    return {"image.png": im}, {"term": term, "definition": meaning, "keywords": keys, "others": others, "absent": False}, \
         prompt.replace("TERM", term)
 
 

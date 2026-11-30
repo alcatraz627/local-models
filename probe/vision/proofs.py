@@ -107,17 +107,30 @@ def _text_present(folder, want):
 
 
 def t01(folder):
-    """The build ID. Its alphabet has no O or I, so Apple Vision reading 0 as O or 1 as I is folded back."""
-    ok, why = _text_present(folder, _truth(folder)["text"])
-    if ok is False:
-        lines = _ocr(folder)
-        read = _norm(" ".join(t for t, *_ in lines)).replace("O", "0").replace("I", "1")
-        ok = _norm(_truth(folder)["text"]) in read
-    return ok, why
+    """The build ID: exactly the token Apple Vision reads after "Build ID:", not any text that contains the truth.
+
+    The ID alphabet has no O or I, so Apple Vision reading 0 as O or 1 as I is folded back.
+    """
+    lines = _ocr(folder)
+    if lines is None:
+        return None, "mac-ocr is not installed"
+    want = _norm(_truth(folder)["text"])
+    for text, *_ in lines:
+        m = re.search(r"BUILD\s*ID\W*([A-Z0-9-]+)", text.upper())
+        if m:
+            got = _norm(m.group(1)).replace("O", "0").replace("I", "1")
+            return got == want, f"read {got!r} after Build ID, truth {want!r}"
+    return False, "Apple Vision found no Build ID line"
 
 
 def t03(folder):
-    return _text_present(folder, " ".join(_truth(folder)["tokens"]))
+    """Every word drawn, and nothing more: Apple Vision's tokens must equal the truth's tokens exactly."""
+    lines = _ocr(folder)
+    if lines is None:
+        return None, "mac-ocr is not installed"
+    got = " ".join(t for t, *_ in lines).upper().split()
+    want = _truth(folder)["tokens"]
+    return got == want, f"read {got}, truth {want}"
 
 
 def b01(folder):
@@ -223,7 +236,7 @@ def prove(case_id, folder):
         ok, why = fn(folder)
     except Exception as err:          # a proof that crashes proves nothing either way
         return {"ok": False, "why": f"the proof itself failed: {type(err).__name__}: {err}"}
-    return {"ok": ok, "why": why}
+    return {"ok": None if ok is None else bool(ok), "why": why}
 
 
 def unproved(case_ids):

@@ -64,17 +64,17 @@ Cells are passes over seeds. A dash means that model has no run for that case. `
 | Model | Pass | Fail | format_fail | Scored | 95% interval | Stale | Median wall (s) |
 |---|---:|---:|---:|---:|---|---:|---:|
 | apple-vision | 16/22 | 6 | 0 | 10/15 | 42% to 85% | 0 | 0.3 |
-| gemma4:26b | 115/132 | 15 | 2 | 72/89 | 72% to 88% | 1 | 1.8 |
-| gemma4-e4b-warm | 95/133 | 38 | 0 | 52/90 | 48% to 68% | 0 | 2.4 |
-| measure | 18/19 | 1 | 0 | 15/16 | 72% to 99% | 0 | 0.3 |
-| minicpm-v4.6 | 89/133 | 40 | 4 | 46/90 | 41% to 61% | 0 | 1.9 |
-| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 66/78 | 75% to 91% | 0 | 5.5 |
-| mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 60/78 | 66% to 85% | 0 | 13.1 |
-| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 51/78 | 54% to 75% | 0 | 3.4 |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 140/169 | 29 | 0 | 97/126 | 69% to 84% | 0 | 4.8 |
-| qwen3.6:35b-a3b | 98/112 | 14 | 0 | 64/78 | 72% to 89% | 0 | 2.0 |
+| gemma4:26b | 115/132 | 15 | 2 | 72/86 | 74% to 90% | 1 | 1.8 |
+| gemma4-e4b-warm | 95/133 | 38 | 0 | 52/87 | 49% to 69% | 0 | 2.4 |
+| measure | 18/19 | 1 | 0 | 12/13 | 67% to 99% | 0 | 0.3 |
+| minicpm-v4.6 | 89/133 | 40 | 4 | 46/87 | 42% to 63% | 0 | 1.9 |
+| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 100/112 | 9 | 3 | 66/75 | 79% to 94% | 0 | 5.5 |
+| mlx:mlx-community/Qwen3.6-27B-4bit | 94/112 | 14 | 4 | 60/75 | 70% to 88% | 0 | 13.1 |
+| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 85/112 | 26 | 1 | 51/75 | 57% to 78% | 0 | 3.4 |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 140/169 | 29 | 0 | 97/123 | 71% to 85% | 0 | 4.8 |
+| qwen3.6:35b-a3b | 98/112 | 14 | 0 | 64/75 | 76% to 92% | 0 | 2.0 |
 
-Regression floor (15 cases, kept as a check, not scored): B01, H01, K03, K04, K05, O01, R01, S01, S03, S04, T05, T06, U02, U03, U12.
+Regression floor (16 cases, kept as a check, not scored): B01, H01, K03, K04, K05, O01, O03, R01, S01, S03, S04, T05, T06, U02, U03, U12.
 
 ## Do two models really differ?
 
@@ -82,42 +82,34 @@ Each pair compared on the items both ran, floor left out. `Only A` and `Only B` 
 
 | A | B | Shared items | Only A | Only B | p | Verdict |
 |---|---|---:|---:|---:|---:|---|
-| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 90 | 1 | 30 | 2.98e-08 | B better |
-| minicpm-v4.6 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 78 | 1 | 27 | 2.16e-07 | B better |
-| gemma4-e4b-warm | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 78 | 1 | 23 | 2.98e-06 | B better |
-| gemma4:26b | minicpm-v4.6 | 89 | 31 | 4 | 3.47e-06 | A better |
-| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 90 | 2 | 25 | 5.65e-06 | B better |
-| gemma4-e4b-warm | gemma4:26b | 89 | 1 | 21 | 1.1e-05 | B better |
-| minicpm-v4.6 | qwen3.6:35b-a3b | 78 | 4 | 28 | 1.93e-05 | B better |
-| gemma4-e4b-warm | measure | 16 | 0 | 14 | 0.000122 | B better |
-| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 78 | 1 | 17 | 0.000145 | B better |
-| gemma4-e4b-warm | qwen3.6:35b-a3b | 78 | 4 | 24 | 0.00018 | B better |
-| minicpm-v4.6 | mlx:mlx-community/Qwen3.6-27B-4bit | 78 | 5 | 25 | 0.000325 | B better |
-| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 78 | 2 | 17 | 0.000729 | B better |
-| gemma4-e4b-warm | mlx:mlx-community/Qwen3.6-27B-4bit | 78 | 6 | 22 | 0.00372 | B better |
-| measure | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 16 | 9 | 0 | 0.00391 | A better |
-| gemma4:26b | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 77 | 14 | 2 | 0.00418 | A better |
-| measure | minicpm-v4.6 | 16 | 8 | 0 | 0.00781 | A better |
-| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | qwen3.6:35b-a3b | 78 | 5 | 18 | 0.0106 | B better |
-| measure | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 16 | 6 | 0 | 0.0312 | A better |
-| gemma4:26b | measure | 16 | 1 | 8 | 0.0391 | B better |
-| measure | mlx:mlx-community/Qwen3.6-27B-4bit | 16 | 8 | 1 | 0.0391 | A better |
-| measure | qwen3.6:35b-a3b | 16 | 8 | 1 | 0.0391 | A better |
-| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 78 | 8 | 19 | 0.0522 | tied |
-| measure | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 16 | 5 | 0 | 0.0625 | tied |
-| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 78 | 5 | 14 | 0.0636 | tied |
-| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 78 | 8 | 2 | 0.109 | tied |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 78 | 11 | 4 | 0.118 | tied |
-| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 78 | 8 | 15 | 0.21 | tied |
-| gemma4:26b | mlx:mlx-community/Qwen3.6-27B-4bit | 77 | 7 | 3 | 0.344 | tied |
-| mlx:mlx-community/Qwen3.6-27B-4bit | qwen3.6:35b-a3b | 78 | 4 | 8 | 0.388 | tied |
-| gemma4-e4b-warm | minicpm-v4.6 | 90 | 22 | 16 | 0.418 | tied |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | qwen3.6:35b-a3b | 78 | 9 | 6 | 0.607 | tied |
-| gemma4:26b | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 77 | 2 | 4 | 0.688 | tied |
-| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | qwen3.6:35b-a3b | 78 | 5 | 3 | 0.727 | tied |
-| gemma4:26b | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 89 | 5 | 7 | 0.774 | tied |
-| gemma4:26b | qwen3.6:35b-a3b | 77 | 6 | 6 | 1 | tied |
-| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 78 | 4 | 3 | 1 | tied |
+| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 87 | 1 | 30 | 2.98e-08 | B better |
+| minicpm-v4.6 | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 1 | 27 | 2.16e-07 | B better |
+| gemma4-e4b-warm | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 1 | 23 | 2.98e-06 | B better |
+| gemma4:26b | minicpm-v4.6 | 86 | 31 | 4 | 3.47e-06 | A better |
+| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 87 | 2 | 25 | 5.65e-06 | B better |
+| gemma4-e4b-warm | gemma4:26b | 86 | 1 | 21 | 1.1e-05 | B better |
+| minicpm-v4.6 | qwen3.6:35b-a3b | 75 | 4 | 28 | 1.93e-05 | B better |
+| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 75 | 1 | 17 | 0.000145 | B better |
+| gemma4-e4b-warm | qwen3.6:35b-a3b | 75 | 4 | 24 | 0.00018 | B better |
+| minicpm-v4.6 | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 5 | 25 | 0.000325 | B better |
+| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 2 | 17 | 0.000729 | B better |
+| gemma4-e4b-warm | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 6 | 22 | 0.00372 | B better |
+| gemma4:26b | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 74 | 14 | 2 | 0.00418 | A better |
+| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | qwen3.6:35b-a3b | 75 | 5 | 18 | 0.0106 | B better |
+| minicpm-v4.6 | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 75 | 8 | 19 | 0.0522 | tied |
+| mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 5 | 14 | 0.0636 | tied |
+| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 8 | 2 | 0.109 | tied |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.6-27B-4bit | 75 | 11 | 4 | 0.118 | tied |
+| gemma4-e4b-warm | mlx:mlx-community/Qwen3-VL-4B-Instruct-4bit | 75 | 8 | 15 | 0.21 | tied |
+| gemma4:26b | mlx:mlx-community/Qwen3.6-27B-4bit | 74 | 7 | 3 | 0.344 | tied |
+| mlx:mlx-community/Qwen3.6-27B-4bit | qwen3.6:35b-a3b | 75 | 4 | 8 | 0.388 | tied |
+| gemma4-e4b-warm | minicpm-v4.6 | 87 | 22 | 16 | 0.418 | tied |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | qwen3.6:35b-a3b | 75 | 9 | 6 | 0.607 | tied |
+| gemma4:26b | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 74 | 2 | 4 | 0.688 | tied |
+| mlx:mlx-community/Qwen3.5-9B-MLX-4bit | qwen3.6:35b-a3b | 75 | 5 | 3 | 0.727 | tied |
+| gemma4:26b | mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | 86 | 5 | 7 | 0.774 | tied |
+| gemma4:26b | qwen3.6:35b-a3b | 74 | 6 | 6 | 1 | tied |
+| mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit | mlx:mlx-community/Qwen3.5-9B-MLX-4bit | 75 | 4 | 3 | 1 | tied |
 
 ## Capability rollup
 

@@ -230,6 +230,23 @@ def main():
               f"{len(unproved(ids))} cases have no proof yet)", not wrong_truth and not no_tool,
               "; ".join(wrong_truth[:3] + [f"skipped {s} (mac-ocr missing)" for s in no_tool[:3]]))
 
+        # and each proof can fail: the same image under a corrupted truth must not prove
+        blind = []
+        for cid in PROOFS:
+            src = case_dir(cid, 0, a)
+            bad = tmp / "corrupt" / cid
+            shutil.copytree(src, bad)
+            (bad / "truth.json").write_text(json.dumps(corrupt(cid, read_truth(a, cid, 0))))
+            if prove(cid, bad)["ok"] is not False:
+                blind.append(cid)
+        check("proofs: every proof fails when the truth does not match the image", not blind, ", ".join(blind))
+        t01_decoy = tmp / "corrupt" / "T01-decoy"
+        shutil.copytree(case_dir("T01", 0, a), t01_decoy)
+        decoy_truth = read_truth(a, "T01", 0)
+        decoy_truth["text"] = decoy_truth["text"][:8]           # the "Ref:" line's shortened ID, also drawn on the image
+        (t01_decoy / "truth.json").write_text(json.dumps(decoy_truth))
+        check("proofs: T01 does not accept the shortened Ref ID as the build ID", prove("T01", t01_decoy)["ok"] is False)
+
         # every case has a scorer, every scorer has canned replies
         canned = json.loads((ROOT / "canned.json").read_text())
         check("every catalog case has a registered scorer", set(ids) <= set(SPECS), ", ".join(set(ids) - set(SPECS)))
@@ -363,13 +380,19 @@ def main():
                  "m3": {("D", 0): True}}
         check("report: a case every model passes, or every model fails, is floor; a case one model ran is not",
               report.floor_cases(items) == ["A", "C"], report.floor_cases(items))
-        with_ocr = dict(items, **{"apple-vision": {("A", 0): False}})
-        check("report: the OCR lane is not compared with models, so it cannot break a floor case",
+        with_ocr = dict(items, **{"apple-vision": {("A", 0): False}, "measure": {("A", 1): False}})
+        check("report: the OCR and measure lanes are not compared with models, so neither can break a floor case",
               report.floor_cases(report.comparable(with_ocr)) == ["A", "C"], report.floor_cases(report.comparable(with_ocr)))
         rows = {"m": {("A", 0): {"fixture": "new"}, ("A", 1): {"fixture": "old"}, ("A", 2): {}}}
         fresh, stale = report.keep_fresh(rows, {("A", 0): "new", ("A", 1): "new", ("A", 2): "new"})
         check("report: a row scored on an older fixture, or with no stamp, is left out and counted stale",
               len(fresh["m"]) == 1 and stale["m"] == 2, (fresh, stale))
+        try:
+            built = report.build()
+            built_ok, why = bool(built["models"]) and bool(built["pairs"]), f"{len(built['models'])} models"
+        except Exception as err:          # anything in results/ the report cannot read breaks the real report too
+            built_ok, why = False, f"{type(err).__name__}: {err}"
+        check("report: builds from every stored results file (a stray file in results/ breaks it)", built_ok, why)
         mat = {"inc": {"A": {"pass": 3, "n": 3}, "B": {"pass": 3, "n": 3}}, "ch": {"A": {"pass": 2, "n": 3}, "B": {"pass": 1, "n": 3}}}
         worse, _, close = dominance.compare(mat, "inc", "ch")
         check("dominance: one image apart is not 'worse'; two images apart is", worse == ["B 3/3->1/3"] and close == ["A 3/3->2/3"],

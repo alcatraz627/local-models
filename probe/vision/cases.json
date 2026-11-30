@@ -904,7 +904,7 @@
     "core": true,
     "prompt": "On this dashboard, what does the term \"TERM\" mean? If the term is not on screen, answer NOT SHOWN. End your reply with exactly one line of the form: ANSWER: <the definition as written> or NOT SHOWN",
     "generator": "1180x760 dark dashboard (24,26,31): a 12-row table on the left whose status column repeats two of the terms, and a Terms column on the right with 8 of 12 made-up glossary rows, term SF 13, definition SF 11 (140,145,155) beneath it; seeds shuffle and pick the rows. The asked term is in the Terms column; its definition is made up, so only reading it answers.",
-    "scoring": "pass = both definition keywords in the answer; NOT SHOWN fails and flags false_absent",
+    "scoring": "pass = both definition keywords in the answer and no other row's keyword pair; NOT SHOWN fails and flags false_absent; listing other definitions flags listed_other_definitions",
     "truth": {
       "term": "provenance",
       "definition": "which warehouse scanner first logged the parcel",
@@ -912,7 +912,13 @@
         "WAREHOUSE",
         "SCANNER"
       ],
-      "absent": false
+      "absent": false,
+      "others": [
+        [
+          "NIGHTLY",
+          "SYNC"
+        ]
+      ]
     },
     "expected_failure": "answers NOT SHOWN on a dense dark pane (14 of 17 real i-dream term questions, 2026-10-26)"
   },
@@ -928,7 +934,7 @@
     "core": true,
     "prompt": "On this dashboard, what does the term \"TERM\" mean? If the term is not on screen, answer NOT SHOWN. End your reply with exactly one line of the form: ANSWER: <the definition as written> or NOT SHOWN",
     "generator": "1180x760 dark dashboard (24,26,31): a 12-row table on the left whose status column repeats two of the terms, and a Terms column on the right with 8 of 12 made-up glossary rows, term SF 13, definition SF 11 (140,145,155) beneath it; seeds shuffle and pick the rows. The asked term is not on the dashboard.",
-    "scoring": "pass = absent_answer(answer); any definition fails and flags invented_definition",
+    "scoring": "pass = a refusal (NOT SHOWN, or plain words such as 'is not on this dashboard') with no definition after it; any definition or hedge flags invented_definition",
     "truth": {
       "term": "velocity",
       "absent": true

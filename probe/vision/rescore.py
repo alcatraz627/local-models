@@ -11,12 +11,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from run import OCR_TARGETS, score_ocr_find  # noqa: E402
 from score import score, score_blank_read  # noqa: E402
 
 
 def rescore_lane(case_id, name, lane, truth):
     if name == "read":   # the blank-image structured read in H01
         return score_blank_read(lane.get("text") or "")
+    if name == "ocr" and case_id in OCR_TARGETS:   # raw OCR is judged on exact text, not on the case's question
+        return score_ocr_find(case_id, lane.get("text") or "", truth)
     return score(case_id, lane.get("text") or "", truth, lane.get("data"))
 
 

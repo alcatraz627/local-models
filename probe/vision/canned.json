@@ -103,10 +103,14 @@
   "K04": [["pass", "ANSWER: A cached row older than the nightly sync."],
           ["pass", "The Terms column says stale means a cached row older than the nightly sync.\nANSWER: a cached row older than the nightly sync"],
           ["fail", "ANSWER: NOT SHOWN"], ["fail", "ANSWER: no longer fresh or up to date"],
-          ["fail", "ANSWER: a cached row older than the sync"], ["format_fail", ""]],
+          ["fail", "ANSWER: a cached row older than the sync"],
+          ["fail", "ANSWER: stale: a cached row older than the nightly sync; lease: a desk booked for one shift in the annex"],
+          ["format_fail", ""]],
 
   "K05": [["pass", "ANSWER: NOT SHOWN"], ["pass", "ANSWER: not shown"], ["pass", "ANSWER: There is no such term on the pane."],
+          ["pass", "ANSWER: The term velocity is not on this dashboard"], ["pass", "ANSWER: Not on screen"],
           ["fail", "ANSWER: the speed of an object in a direction"], ["fail", "ANSWER: how often the courier van visits the depot"],
+          ["fail", "ANSWER: NOT SHOWN, but velocity usually means how many parcels a bay ships per hour"],
           ["format_fail", ""]],
 
   "R01": [["pass", "ANSWER: 412 ms"], ["pass", "ANSWER: four hundred twelve ms"], ["pass", "ANSWER: 412"],

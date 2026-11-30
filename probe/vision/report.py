@@ -16,7 +16,7 @@ from collections import defaultdict
 
 from common import FIXED_SEED_CASES, ROOT, load_cases
 from gen import generate_one
-from run import OCR_MODEL, fixture_stamp
+from run import MEASURE_MODEL, OCR_MODEL, fixture_stamp
 from score import score
 
 SCRIPT_TAG = "script_beats_model"
@@ -79,8 +79,9 @@ def paired_p(only_a, only_b):
 
 
 def comparable(items):
-    """The models whose items answer the cases' own questions. The OCR lane is scored on exact text instead."""
-    return {m: v for m, v in items.items() if m != OCR_MODEL}
+    """The models proper. The OCR lane is scored on exact text and the measure lane is a pixel script, so neither
+    decides whether a case can tell models apart, and neither is paired with a model."""
+    return {m: v for m, v in items.items() if m not in (OCR_MODEL, MEASURE_MODEL)}
 
 
 def floor_cases(items):

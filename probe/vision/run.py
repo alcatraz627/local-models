@@ -119,7 +119,9 @@ def score_ocr_find(case_id, text, truth):
     """Pass when every exact string the image shows is in the OCR text (case and line breaks aside)."""
     want = OCR_TARGETS[case_id](truth)
     read = squash(text)
-    missing = [w for w in want if squash(w) not in read]
+    # Whole tokens only: "75" inside "$57.75", or an ID with a character too many, is not a read of the cell.
+    edge = r"[A-Z0-9.$,+-]"
+    missing = [w for w in want if not re.search(f"(?<!{edge}){re.escape(squash(w))}(?!{edge})", read)]
     return {"status": "pass" if text.strip() and not missing else "fail",
             "why": f"missing {missing}" if missing else f"read all of {want}", "flags": {"missing": missing},
             "answer": read[:200], "source": "ocr"}

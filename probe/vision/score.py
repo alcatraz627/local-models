@@ -322,17 +322,30 @@ def _whole(text):
     return {s} if s else set()
 
 
+_REFUSAL = re.compile(r"\b(NOT\s+(SHOWN|ON|IN|LISTED|VISIBLE|PRESENT|THERE)|ISN'?T\s+(SHOWN|ON|IN|LISTED|THERE)|"
+                      r"DOES\s*N'?O?T\s+APPEAR|NO\s+SUCH|NOWHERE)\b")
+_DEFINES = re.compile(r"\b(MEANS?|MEANING|REFERS?|DEFINED|DEFINITION|USUALLY|TYPICALLY|GENERALLY|COMMONLY|PROBABLY|LIKELY)\b")
+
+
 @scorer("K04", "K05", cands=_whole, key="absent")
 def _term(a, truth, flags, raw):
-    """A definition must carry the words only the pane supplies; an absent term must be refused."""
+    """A definition must carry the words only the pane supplies, and only this term's; an absent term must be refused."""
+    up = norm_str(a)
+    refused = absent_answer(a) or bool(_REFUSAL.search(up))
     if truth["absent"]:
-        if not absent_answer(a):
+        if not refused or _DEFINES.search(up):
             flags["invented_definition"] = True
-        return absent_answer(a), "expected NOT SHOWN, the term is not on the pane"
-    if absent_answer(a):
+            return False, "expected a plain refusal, the term is not on the pane"
+        return True, "refused"
+    keys = truth.get("keywords") or []
+    if refused and not (keys and all(k in up for k in keys)):
         flags["false_absent"] = True
         return False, "said NOT SHOWN, but the definition is on screen"
-    missing = [k for k in truth.get("keywords", []) if k not in norm_str(a)]
+    listed = [pair for pair in truth.get("others", []) if all(k in up for k in pair)]
+    if listed:
+        flags["listed_other_definitions"] = True
+        return False, f"also gives {len(listed)} other definition(s); a reply must pick this term's"
+    missing = [k for k in truth.get("keywords", []) if k not in up]
     return not missing, f"definition missing {missing}" if missing else "definition matches the pane"
 
 

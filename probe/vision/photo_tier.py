@@ -64,7 +64,10 @@ def constant_best(labelled):
 
 
 def results_path(model):
-    return result_dir() / f"photo-{slug(model)}.jsonl"
+    """Kept in their own folder: the case report and rescore read every .jsonl in results/ as case rows."""
+    folder = result_dir() / "photo"
+    folder.mkdir(exist_ok=True)
+    return folder / f"{slug(model)}.jsonl"
 
 
 def run(model):
@@ -98,7 +101,7 @@ def report():
     for case, best in constant_best(labelled).items():
         warn = "  <- a guess scores this well, so these labels cannot rank models" if best["hits"] * 2 > best["of"] else ""
         print(f"  constant answer {best['answer']!r} on {case}: {best['hits']}/{best['of']}{warn}")
-    for path in sorted(result_dir().glob("photo-*.jsonl")):
+    for path in sorted((result_dir() / "photo").glob("*.jsonl")):
         answers = {}
         for rec in map(json.loads, path.read_text().splitlines()):
             answers[(rec["image"], rec["image_sha"])] = rec
