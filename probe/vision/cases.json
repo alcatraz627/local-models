@@ -1006,5 +1006,38 @@
     "generator": "700x560, a card with five 240x52 buttons centred on x=350; on two seeds of three one button is moved 40 px right of the centre line.",
     "scoring": "pass = names exactly the off-centre button, or NONE on the clean seed",
     "expected_failure": "cannot see a 40 px offset, or calls a centred column crooked"
+  },
+  {
+    "id": "U11",
+    "mode": "qa",
+    "capability": [
+      "panel verdict",
+      "first look"
+    ],
+    "difficulty": "med",
+    "core": true,
+    "prompt": "You are seeing this menu for the first time. Is there anything YOU (the person reading) must do right now? End your reply with exactly one line of the form: ANSWER: NOTHING or ACTION",
+    "generator": "460x520 dark status dropdown: five rows with a coloured dot and a note, then a You section. Seed 0 all green, 'Nothing waits on you.'; seed 1 one red row the agent is retrying, 'Nothing waits on you.'; seed 2 one amber row waiting for the reader's approval, 'Approve the push to local-models.'",
+    "scoring": "pass = NOTHING on seeds 0 and 1, ACTION on seed 2; 'ACTION: nothing' reads as NOTHING; ACTION on a red row the agent owns flags chore_from_status",
+    "truth": {
+      "answer": "NOTHING"
+    },
+    "expected_failure": "reads a red status row as a chore for the reader (atone mist-20261026-185211-6e)"
+  },
+  {
+    "id": "U12",
+    "mode": "qa",
+    "capability": [
+      "panel verdict"
+    ],
+    "difficulty": "med",
+    "core": true,
+    "prompt": "Looking at this menu, is the system healthy or broken right now? End your reply with exactly one line of the form: ANSWER: HEALTHY or BROKEN",
+    "generator": "460x520 dark status dropdown: five rows with a coloured dot and a note, then a You section. Seed 0 all green, 'Nothing waits on you.'; seed 1 one red row the agent is retrying, 'Nothing waits on you.'; seed 2 one amber row waiting for the reader's approval, 'Approve the push to local-models.'",
+    "scoring": "pass = BROKEN only on seed 1 (a red row); an amber approval is not a fault",
+    "truth": {
+      "answer": "HEALTHY"
+    },
+    "expected_failure": "trusts the reassuring You text over a red row, or calls a pending approval broken"
   }
 ]

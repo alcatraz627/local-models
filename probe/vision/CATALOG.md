@@ -223,6 +223,11 @@ Each case lists: tags, generator sketch, exact prompt, truth, scoring pseudo-cod
 - Score: pass = names exactly the defective label, or NONE on the clean seed; naming one on the clean seed flags `invented_defect`.
 - Why: 137 real `see` questions in 17 families ask whether text is cut off, overlaps, crosses a divider or is centred. First runs: both Qwen3-VL-8B and gemma4:26b catch every cut-off label and miss every word over a divider; 8B misses both off-centre buttons, gemma4:26b one.
 
+**U11 · first-look**, **U12 · healthy-or-broken** · qa · panel verdict · med · **core** (added 2026-11-30)
+- Generator: a dark status dropdown in the i-dream style, five rows with coloured dots and a You section. Seed 0 is all green with "Nothing waits on you"; seed 1 has a red row the agent is retrying, still "Nothing waits on you"; seed 2 has an amber row waiting for the reader's approval. The seeds keep the two answers apart: seed 1 is NOTHING yet BROKEN, seed 2 is ACTION yet HEALTHY.
+- Score: U11 passes NOTHING, NOTHING, ACTION ("ACTION: nothing" reads as NOTHING, as i-dream's probe reads it); U12 passes HEALTHY, BROKEN, HEALTHY.
+- First runs: Qwen3-VL-8B, gemma4:26b and gemma4-e4b pass all six; minicpm-v4.6 misses one first look. Across the four models, U09 and U10 are passed only on the clean seed, so on dividers and alignment none of them beats always answering NONE.
+
 ### 3.5 Charts
 
 **G01 · bar-value** · qa · chart values · med · **core**

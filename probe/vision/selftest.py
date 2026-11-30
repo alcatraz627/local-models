@@ -89,7 +89,7 @@ def good_reply(cid, t):
         return ("", ui_data([dict(e) for e in t["elements"]]))
     if cid == "U07":
         return a(t["value"])
-    if cid in ("U08", "U09", "U10"):
+    if cid in ("U08", "U09", "U10", "U11", "U12"):
         return a(t["answer"])
     if cid == "K04":
         return a(t["definition"])
@@ -363,6 +363,9 @@ def main():
                  "m3": {("D", 0): True}}
         check("report: a case every model passes, or every model fails, is floor; a case one model ran is not",
               report.floor_cases(items) == ["A", "C"], report.floor_cases(items))
+        with_ocr = dict(items, **{"apple-vision": {("A", 0): False}})
+        check("report: the OCR lane is not compared with models, so it cannot break a floor case",
+              report.floor_cases(report.comparable(with_ocr)) == ["A", "C"], report.floor_cases(report.comparable(with_ocr)))
         rows = {"m": {("A", 0): {"fixture": "new"}, ("A", 1): {"fixture": "old"}, ("A", 2): {}}}
         fresh, stale = report.keep_fresh(rows, {("A", 0): "new", ("A", 1): "new", ("A", 2): "new"})
         check("report: a row scored on an older fixture, or with no stamp, is left out and counted stale",

@@ -16,7 +16,7 @@ from collections import defaultdict
 
 from common import FIXED_SEED_CASES, ROOT, load_cases
 from gen import generate_one
-from run import fixture_stamp
+from run import OCR_MODEL, fixture_stamp
 from score import score
 
 SCRIPT_TAG = "script_beats_model"
@@ -78,6 +78,11 @@ def paired_p(only_a, only_b):
     return min(1.0, 2 * tail)
 
 
+def comparable(items):
+    """The models whose items answer the cases' own questions. The OCR lane is scored on exact text instead."""
+    return {m: v for m, v in items.items() if m != OCR_MODEL}
+
+
 def floor_cases(items):
     """Cases that cannot tell models apart: every model that ran them passed every item, or failed every item."""
     per_case = defaultdict(list)
@@ -126,7 +131,8 @@ def build(catalog=None):
     cases = load_cases(catalog)
     results, stale = read_results(cases)
     items = {m: {(r["case"], r["seed"]): r["score"]["status"] == "pass" for r in rows} for m, rows in results.items()}
-    floor = floor_cases(items)
+    compared = comparable(items)
+    floor = floor_cases(compared)
     matrix, stats, flags, lift, companion, textmode = {}, {}, {}, {}, {}, {}
     for model, rows in results.items():
         by_case = defaultdict(list)
@@ -175,7 +181,7 @@ def build(catalog=None):
                 rollup[model][cap] = {"rate": sum(rates) / len(rates), "cases": len(rates)}
     return {"models": list(matrix), "cases": [c["id"] for c in cases], "matrix": matrix, "model_stats": stats,
             "capability_rollup": rollup, "script_baseline": baseline_summary(), "crop_lift": lift,
-            "plain_read_companion": companion, "text_mode": textmode, "flags": flags, "floor_cases": floor, "pairs": pairs(items, floor)}
+            "plain_read_companion": companion, "text_mode": textmode, "flags": flags, "floor_cases": floor, "pairs": pairs(compared, floor)}
 
 
 def cell(t):

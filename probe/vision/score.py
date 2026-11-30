@@ -297,6 +297,24 @@ def _defect(a, truth, flags, raw):
     return named == {truth["answer"]}, f"named {sorted(named)}, expected {truth['answer']}"
 
 
+# ---- panel verdicts: what a first look at a status menu concludes
+
+@scorer("U11", cands=_vocab("NOTHING", "ACTION"), key="answer")
+def _first_look(a, truth, flags, raw):
+    up = norm_str(a)
+    # "ACTION: nothing" is a model saying there is nothing to do, as i-dream's own probe reads it.
+    said = "NOTHING" if re.match(r"(NOTHING|ACTION\W*(NOTHING|NONE)\b)", up) else "ACTION" if up.startswith("ACTION") else up
+    if said == "ACTION" and truth["answer"] == "NOTHING":
+        flags["chore_from_status"] = True
+    return said == truth["answer"], f"read {said}, expected {truth['answer']}"
+
+
+@scorer("U12", cands=_vocab("HEALTHY", "BROKEN"), key="answer")
+def _verdict(a, truth, flags, raw):
+    found = _vocab("HEALTHY", "BROKEN")(a)
+    return found == {truth["answer"]}, f"read {sorted(found)}, expected {truth['answer']}"
+
+
 # ---- term lookup on a dense pane, with abstention
 
 def _whole(text):

@@ -94,6 +94,12 @@
   "U10": [["pass", "ANSWER: Share with team"], ["pass", "It sits right of the others.\nANSWER: Share with team"],
           ["fail", "ANSWER: NONE"], ["fail", "ANSWER: Rename workspace"], ["format_fail", "Share with team or Rename workspace"], ["format_fail", ""]],
 
+  "U11": [["pass", "ANSWER: NOTHING"], ["pass", "Everything is green.\nANSWER: ACTION: nothing"],
+          ["fail", "ANSWER: ACTION"], ["fail", "ANSWER: ACTION: check the nightly index"], ["format_fail", "NOTHING or ACTION"], ["format_fail", ""]],
+
+  "U12": [["pass", "ANSWER: HEALTHY"], ["pass", "All rows are green.\nANSWER: healthy"],
+          ["fail", "ANSWER: BROKEN"], ["fail", "ANSWER: broken, a row is red"], ["format_fail", "healthy or broken"], ["format_fail", ""]],
+
   "K04": [["pass", "ANSWER: A cached row older than the nightly sync."],
           ["pass", "The Terms column says stale means a cached row older than the nightly sync.\nANSWER: a cached row older than the nightly sync"],
           ["fail", "ANSWER: NOT SHOWN"], ["fail", "ANSWER: no longer fresh or up to date"],

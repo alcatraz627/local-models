@@ -794,6 +794,49 @@ def u10(seed, rng, prompt):
     return {"image.png": im}, {"labels": DEFECT_LABELS, "answer": bad}, prompt
 
 
+# A status dropdown like the i-dream menu: coloured rows and a "You" section. The three seeds are
+# chosen so the two questions disagree: a red row the agent is already retrying (nothing for you,
+# yet broken) and an amber approval waiting on you (something to do, yet healthy).
+PANEL_ROWS = ["Nightly index", "Session sync", "Backup", "Model cache", "Push queue"]
+PANEL_VARIANTS = [
+    ({}, "Nothing waits on you.", "NOTHING", "HEALTHY"),
+    ({"Nightly index": ("red", "failed, retrying 2 of 3")}, "Nothing waits on you. The agent is retrying the index.",
+     "NOTHING", "BROKEN"),
+    ({"Push queue": ("amber", "waiting for your approval")}, "Approve the push to local-models.", "ACTION", "HEALTHY"),
+]
+PANEL_DOTS = {"green": (52, 199, 89), "red": (239, 68, 68), "amber": (245, 158, 11)}
+
+
+def status_panel(seed):
+    marked, you, act, health = PANEL_VARIANTS[seed % 3]
+    im = new(460, 520, (28, 29, 34))
+    d = ImageDraw.Draw(im)
+    d.text((24, 20), "i-dream", fill=(235, 235, 240), font=font("sf", 18))
+    d.text((24, 48), "Updated just now", fill=(140, 145, 155), font=font("sf", 11))
+    for i, name in enumerate(PANEL_ROWS):
+        y = 84 + 48 * i
+        color, note = marked.get(name, ("green", "ok"))
+        d.ellipse((24, y + 4, 36, y + 16), fill=PANEL_DOTS[color])
+        d.text((48, y), name, fill=(220, 220, 228), font=font("sf", 14))
+        d.text((48, y + 20), note, fill=(140, 145, 155), font=font("sf", 11))
+    d.line((24, 336, 436, 336), fill=(55, 57, 66))
+    d.text((24, 352), "You", fill=(235, 235, 240), font=font("sf", 15))
+    d.text((24, 380), you, fill=(200, 202, 210), font=font("sf", 13))
+    return im, act, health
+
+
+@case("U11")
+def u11(seed, rng, prompt):
+    im, act, _ = status_panel(seed)
+    return {"image.png": im}, {"answer": act}, prompt
+
+
+@case("U12")
+def u12(seed, rng, prompt):
+    im, _, health = status_panel(seed)
+    return {"image.png": im}, {"answer": health}, prompt
+
+
 # A project glossary whose definitions are made up, so no model can answer from what the word
 # usually means. Each definition carries two words that only reading it can supply.
 GLOSSARY = [
