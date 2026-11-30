@@ -483,12 +483,22 @@ CHECKS = {
     "structure": check_structure, "luma": check_luma, "size": check_size, "same": check_same,
     "vlm": check_vlm, "human": check_human,
 }
-LEVELS = {"vlm": "vlm", "human": "human"}
+# How far each check type's result can be trusted. Only a deterministic instrument is "measured";
+# a learned model (a VLM, or a detector such as a segmenter) is "vlm" at best, so it can never give a
+# plain pass. Every check type must be listed, so a new one cannot become a measurement by omission.
+LEVELS = {
+    "count": "measured", "layout": "measured", "text": "measured", "hue": "measured",
+    "preserve": "measured", "changed": "measured", "calm": "measured", "exact_outside": "measured",
+    "structure": "measured", "luma": "measured", "size": "measured", "same": "measured",
+    "vlm": "vlm", "human": "human",
+}
+if set(LEVELS) != set(CHECKS):
+    raise RuntimeError(f"check types without a trust level: {sorted(set(CHECKS) ^ set(LEVELS))}")
 
 
 def run(check, image, ctx):
     kind = check["type"]
-    level = LEVELS.get(kind, "measured")
+    level = LEVELS[kind]
     try:
         ok, detail = CHECKS[kind](image, check, ctx)
     except Exception as err:       # a scorer that crashes must not look like a failed image

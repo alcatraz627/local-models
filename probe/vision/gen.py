@@ -214,6 +214,20 @@ SKIN = [(236, 188, 160), (198, 140, 105), (141, 85, 54), (255, 214, 186)]
 HAND_BG = [(205, 210, 216), (232, 228, 220), (70, 80, 96), (180, 200, 190)]
 
 
+def count_digits(im, skin):
+    """How many digits a drawn hand shows, counted from its pixels rather than from the drawing code.
+
+    Every digit and the palm are outlined, so each one is its own patch of exact skin colour. The palm
+    (with the wrist) is the largest patch; every other patch big enough to be a finger is a digit.
+    """
+    import numpy as np
+    from scipy import ndimage
+
+    labels, n = ndimage.label(np.all(np.asarray(im) == skin, axis=-1))
+    sizes = sorted(np.bincount(labels.ravel())[1:], reverse=True)
+    return sum(1 for s in sizes[1:] if s >= 2000)
+
+
 def hand(seed, rng, digits):
     """An open hand, palm on, with `digits` digits counting the thumb. The count is the truth; nothing else is.
 
@@ -254,6 +268,9 @@ def hand(seed, rng, digits):
     for k in range(3):
         y = cy - ph * 0.1 + k * 70
         d.arc((cx - pw * 0.7, y - 40, cx + pw * 0.7, y + 40), 200, 340, fill=edge, width=3)
+    seen = count_digits(im, skin)
+    if seen != digits:
+        raise ValueError(f"hand drawing shows {seen} digits but its truth says {digits}")
     im = im.rotate(rng.uniform(-25, 25), resample=Image.BICUBIC, fillcolor=bg)
     # Frame the whole hand with a margin, so every digit is in the picture and the count is never ambiguous.
     diff = ImageChops.difference(im, Image.new("RGB", im.size, bg)).convert("L")

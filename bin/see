@@ -749,15 +749,19 @@ elif $MLX; then
   # go to stderr). Loads fresh each call. It must not share memory with a big ollama
   # model — that co-load OOM'd the machine once — so this path arms the guard itself.
   [ -n "$SEE_TMP" ] || SEE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/see-run.XXXXXX")"
-  # safety preflight (adversarial-review fix 2026-09-12): the risky path must not
-  # depend on a human having pre-launched the watchdog. Warn on a big-model co-load,
-  # then ensure the mem-guard backstop is up (idempotent; it is single-instance-locked).
+  # Safety preflight: the risky path must not depend on a human having pre-launched the
+  # watchdog. A big ollama model beside mlx-vlm can run the machine out of memory, so the
+  # auto route falls back and an explicit mlx model refuses, at the same 7 GB line the
+  # vision suite's run.py uses. Then the mem-guard backstop is ensured (single-instance).
   if ollama_up; then
-    _big="$(ollama_cli ps 2>/dev/null | awk 'NR>1 && $4=="GB" && $3+0>=8 {print $1}')"
+    _big="$(ollama_cli ps 2>/dev/null | awk 'NR>1 && $4=="GB" && $3+0>=7 {print $1}')"
     if [ -n "$_big" ] && $MLX_AUTO; then
       fallback_read "a large ollama model is resident ($_big) and mlx beside it can run the machine out of memory"
     fi
-    [ -n "$_big" ] && echo "see: WARNING — a large ollama model is resident ($_big); running mlx-vlm alongside it can OOM the machine. Free it first: ollama stop $_big" >&2
+    if [ -n "$_big" ]; then
+      echo "see: refusing an mlx read while a large ollama model is resident ($_big); beside it mlx-vlm can run the machine out of memory. Free it first: ollama stop $_big" >&2
+      exit 12
+    fi
   fi
   if ! pgrep -f "scripts/mem-guard.py" >/dev/null 2>&1; then
     nohup "$DIR/.venv/bin/python" "$DIR/scripts/mem-guard.py" --threshold-gb 8 --max-runtime 3600 >/dev/null 2>&1 &

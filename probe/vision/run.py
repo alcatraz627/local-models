@@ -7,11 +7,16 @@
     run.py --model measure --cases C02,O03           # `see count` / `see odd`, no model
 
 One JSON line per (case, seed) goes to results/<model-slug>.jsonl. Pairs already
-present for that model are skipped unless --fresh. OCR-lane runs are model
+present for that model are skipped unless --fresh, but only when the fixture they
+were scored on is the same one the generator builds today. OCR-lane runs are model
 independent and go to results/apple-vision.jsonl, once.
+
+A broken setup (a missing venv, a model `see` cannot reach) stops the run instead of
+being recorded, because it says nothing about the model.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
@@ -115,27 +120,55 @@ def execute(lane, case_id, truth):
         verdict = score_blank_read(text)
     else:
         verdict = score(case_id, text, truth, data)
+    # Exit 12 is `see`'s "a prerequisite is missing"; any other failure with no envelope at all means
+    # `see` never got as far as asking the model.
+    setup_broken = code == 12 or (code not in (0, 124) and not env)
     return {"name": lane["name"], "cmd": shlex.join(lane["cmd"]), "text": text, "data": data, "wall_ms": wall_ms,
-            "see_exit_code": code, "stderr": stderr[-400:], "gated": lane.get("gated", True), "score": verdict}
+            "see_exit_code": code, "stderr": stderr[-400:], "gated": lane.get("gated", True), "score": verdict,
+            "setup_broken": setup_broken}
+
+
+def scored(results):
+    """The lane results, or a stop if `see` itself could not run, so a setup fault never counts against a model."""
+    broken = [r for r in results if r.pop("setup_broken")]
+    if broken:
+        r = broken[0]
+        raise SystemExit(f"stopping: `see` could not run (exit {r['see_exit_code']}), nothing recorded.\n"
+                         f"  {r['cmd']}\n  {r['stderr'].strip()}")
+    return results
 
 
 def already_done(path):
-    seen = set()
+    """(case, seed) -> the fixture stamps already scored for it. A row from before stamps existed has None."""
+    seen = {}
     if path.exists():
         for line in path.read_text().splitlines():
             try:
                 row = json.loads(line)
-                seen.add((row["case"], row["seed"]))
+                seen.setdefault((row["case"], row["seed"]), set()).add(row.get("fixture"))
             except (ValueError, KeyError):
                 continue
     return seen
 
 
+def is_done(done, case, seed, stamp):
+    stamps = done.get((case["id"], seed), set())
+    return stamp in stamps or None in stamps
+
+
 def folder_for(case, seed):
-    folder = case_dir(case["id"], seed)
-    if not (folder / "truth.json").exists():
-        generate_one(case["id"], seed, case)
-    return folder
+    """Rebuild the fixture every time. Generation is deterministic and quick, so this costs little and
+    means an edited prompt or a changed generator is never scored on a stale image."""
+    return generate_one(case["id"], seed, case)
+
+
+def fixture_stamp(folder):
+    """A fingerprint of exactly what the model is shown and scored against: images, prompt and truth."""
+    h = hashlib.sha256()
+    for f in sorted(folder.iterdir()):
+        if f.is_file():
+            h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:16]
 
 
 def append(path, row):
@@ -143,9 +176,9 @@ def append(path, row):
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def row_for(model, case, seed, truth, results):
+def row_for(model, case, seed, truth, results, stamp):
     primary = results[0]
-    return {"model": model, "case": case["id"], "seed": seed, "truth": truth, "text": primary["text"],
+    return {"model": model, "case": case["id"], "seed": seed, "fixture": stamp, "truth": truth, "text": primary["text"],
             "data": primary["data"], "wall_ms": primary["wall_ms"], "see_exit_code": primary["see_exit_code"],
             "score": primary["score"], "lanes": {r["name"]: r for r in results}}
 
@@ -178,37 +211,40 @@ def main():
     out_dir = result_dir()
     if not ocr_only:
         path = out_dir / (slug(a.model) + ".jsonl")
-        done = set() if a.fresh else already_done(path)
+        done = {} if a.fresh else already_done(path)
         for case in cases:
             for seed in seeds_for(case["id"], seeds):
-                if (case["id"], seed) in done:
+                folder = folder_for(case, seed)
+                stamp = fixture_stamp(folder)
+                if is_done(done, case, seed, stamp):
                     print(f"skip {case['id']} s{seed} (already in {path.name})")
                     continue
-                folder = folder_for(case, seed)
                 truth = json.loads((folder / "truth.json").read_text())
                 plan = lanes(case, folder, a.model)
                 if a.dry_run:
                     for lane in plan:
                         print(f"[{case['id']} s{seed} {lane['name']}] {shlex.join(lane['cmd'])}")
                     continue
-                append(path, row_for(a.model, case, seed, truth, [execute(l, case["id"], truth) for l in plan]))
+                results = scored([execute(l, case["id"], truth) for l in plan])
+                append(path, row_for(a.model, case, seed, truth, results, stamp))
                 print(f"ran {case['id']} s{seed}")
 
     ocr_path = out_dir / (slug(OCR_MODEL) + ".jsonl")
-    ocr_done = set() if a.fresh else already_done(ocr_path)
+    ocr_done = {} if a.fresh else already_done(ocr_path)
     for case in cases:
         if case["mode"] != "ocr+read":
             continue
         for seed in seeds_for(case["id"], seeds):
-            if (case["id"], seed) in ocr_done:
-                continue
             folder = folder_for(case, seed)
+            stamp = fixture_stamp(folder)
+            if is_done(ocr_done, case, seed, stamp):
+                continue
             truth = json.loads((folder / "truth.json").read_text())
             lane = ocr_lane(folder)
             if a.dry_run:
                 print(f"[{case['id']} s{seed} ocr] {shlex.join(lane['cmd'])}")
                 continue
-            append(ocr_path, row_for(OCR_MODEL, case, seed, truth, [execute(lane, case["id"], truth)]))
+            append(ocr_path, row_for(OCR_MODEL, case, seed, truth, scored([execute(lane, case["id"], truth)]), stamp))
             print(f"ran {case['id']} s{seed} (ocr lane)")
 
     if ocr_only and not any(c["mode"] == "ocr+read" for c in cases):
