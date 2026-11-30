@@ -48,6 +48,10 @@ TC="$(python3 probe/fixtures/text-check.py 2>&1)" \
   && ok "quoted lettering read-back: $(printf '%s' "$TC" | tail -n 1)" || bad "text check: $(printf '%s' "$TC" | rg -m 3 FAIL | tr '\n' ' ')"
 
 echo "── toolkit (lm doctor) ──"
+# The server starts on demand and stops itself after a few idle minutes (bin/lm-serve), so a
+# cold run would find it down here and in the memory-room check. Wake it the way every model
+# caller does first; a server that will not start still fails the doctor below.
+bash -c 'source ./bin/_lib.sh; ollama_ensure' >/dev/null 2>&1 || true
 if ./bin/lm doctor >/dev/null 2>&1; then ok "lm doctor (server, models, venv, PATH)"; else bad "lm doctor — run it directly to see which check"; fi
 
 echo "── docs: the index lists every doc and has no dead link ──"
