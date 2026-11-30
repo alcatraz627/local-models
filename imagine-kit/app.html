@@ -129,11 +129,16 @@
   .head input { min-width: 18em; }
 
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--table); position: relative; }
-  .notices { padding: 12px 18px 0; }
+  /* A setup notice floats over the top of the stage, under the title row: its arrival or change never moves
+     the image, and the title and its buttons stay in reach. The holder takes no height of its own. */
+  .notices { position: relative; height: 0; z-index: 15; }
+  .notices #setup { position: absolute; top: 8px; left: 18px; right: 18px; }
+  .notices #setup .notice { box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
   .notices:has(> #setup:empty) { display: none; }
   /* "Image N is ready" floats over the canvas, so its arrival never moves the image under a drag or a click. */
   #ready { position: absolute; top: 64px; right: 18px; z-index: 20; width: min(26em, calc(100% - 36px)); }
   #ready .ready { box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+  #ready .ready + .ready { margin-top: 8px; }
   #setup:empty, #ready:empty { display: none; }
   .topline { display: flex; align-items: flex-start; gap: 12px; padding: 12px 18px 0; }
   .topline:has(.side:empty) { display: none; }
@@ -209,6 +214,7 @@
   .line:empty, #fail:empty { display: none; }
   /* Requests in progress matter more than old images, so the image strip gives up its room first. */
   .foot .shelf { flex-shrink: 100; }
+  .dl-progress { flex: 1 1 14em; display: grid; gap: .3em; min-width: 0; }
   .foot .job { width: 17em; min-width: 12em; height: calc(var(--control) * 1.7); flex: 0 1 auto; padding: .35em .55em; gap: .3em; align-content: center;
                background: var(--panel); border: 1px solid var(--line); }
   .foot .job { gap: .15em; grid-template-columns: minmax(0, 1fr); }
@@ -295,13 +301,17 @@
     .rail { border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; }
     .threads { flex-direction: row; overflow-x: auto; }
     .tip-side [data-tip]::after { display: none; }
-    main { display: block; }
+    /* The image comes first on a narrow screen: then its title and buttons, then the writing box and the strip. */
+    main { display: flex; flex-direction: column; }
+    .notices { order: 1; height: auto; } .stage { order: 2; } .topline { order: 3; } .composer { order: 4; } .foot { order: 5; }
+    /* The page scrolls here, so a setup notice sits above the image instead of over it. */
+    .notices #setup { position: static; margin: 8px 10px 0; }
     /* Progress and failures take a full row under the strip, so their words have room. */
     .foot { flex-wrap: wrap; }
     .foot #fail, .foot .line { flex: 1 1 100%; max-width: none; }
     #fail .notice { height: auto; }
-    .stage { height: 42vh; min-height: 220px; padding: 8px; }
-    .topline { flex-direction: column-reverse; padding: 10px 10px 0; }
+    .stage { flex: none; height: 46vh; min-height: 220px; padding: 8px; }
+    .topline { flex-direction: column; padding: 4px 10px 8px; }
     .actions { margin-left: 0; flex-wrap: wrap; }
     .actions > [data-tip]::after { right: auto; left: 0; }
     /* On a phone the page scrolls, so the offer sits at the foot of the screen where the reader is typing. */
@@ -311,7 +321,9 @@
     /* The scrolling rail would clip an outside ring to two brackets, so the chosen thread gets a full ring inside its edge. */
     .threads button[data-t][aria-current=true] { outline: 0; background: var(--sunk); box-shadow: inset 0 0 0 2px var(--accent-line); }
     .threads button[data-t] img { width: 40px; height: 40px; border-radius: 7px; flex: none; }
-    .threads button[data-t] .t { display: block; max-width: 11em; white-space: normal; font-size: .88em; line-height: 1.25; text-align: left; }
+    /* Two lines at most, so one long name cannot make the thread row taller than the image. */
+    .threads button[data-t] .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                                 max-width: 11em; white-space: normal; font-size: .88em; line-height: 1.25; text-align: left; }
     .composer { width: calc(100% - 20px); margin-bottom: 10px; }
     .anchor { position: static; }
     .composer .pop { left: .8em; right: auto; }
@@ -330,6 +342,7 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="M5 19L16 8M14 6l4 4M18 3v3M16.5 4.5h3M6 5v2M5 6h2"/></symbol>
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14.5-3M20 4v4h-4M20 15a8 8 0 0 1-14.5 3M4 20v-4h4"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></symbol>
@@ -380,19 +393,19 @@
   <nav class="rail tip-side" aria-label="Threads"><div class="threads" id="threads"></div></nav>
   <div id="railTip" role="tooltip" hidden></div>
   <main>
-    <div class="notices"><div id="setup"></div></div>
     <div id="ready" role="status" aria-live="polite"></div>
     <div class="topline">
       <div class="side" id="detail"></div>
       <div class="actions" id="actions"></div>
     </div>
+    <div class="notices"><div id="setup"></div></div>
     <div class="stage" id="stage"></div>
 
     <form class="composer tip-up" id="changeForm" novalidate>
       <div class="about">
         <div class="mode" id="subject" role="group" aria-label="What your words do" hidden>
           <button type="button" id="modeChange" aria-pressed="true"><svg class="i"><use href="#i-pencil"/></svg><span id="subjectSay"></span></button>
-          <button type="button" id="subjectClear" aria-pressed="false"><svg class="i"><use href="#i-plus"/></svg>New image</button></div>
+          <button type="button" id="subjectClear" aria-pressed="false"><svg class="i"><use href="#i-plus"/></svg><span id="newWord">New image</span></button></div>
         <span class="hint" id="newSay"></span>
         <div class="thumbs" id="thumbs"></div>
         <div class="row" id="useRow" hidden>
@@ -461,7 +474,7 @@ const $ = id => document.getElementById(id);
 const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state = null, sources = [], use = 'edit', armedDelete = null, armedStop = null, seenJobs = '', followJobs = new Set();
-let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null;
+let checkSay = '', beforeImprove = null, moreOpen = false, howOpen = false, lastSent = null, sentRequests = [], readyKept = false, setupDl = null, dlStopped = '', undoOffer = null;
 let awaited = null;          // a new thread whose first image has been asked for and has not landed yet
 let dragging = false;        // true while an area is being dragged on the image
 
@@ -494,7 +507,10 @@ let shelfSeen = null;      // the image the strip last scrolled to, so it scroll
 // Leaving a thread drops everything the reader had open on it, so none of it shows up on the next one:
 // a source on the stage, a marked area, a comparison, a measurement, an open menu, a delete waiting for its second press.
 function letGo() {
-  Object.assign(view, {viewSource: null, mark: null, marking: false, comparing: false, sameStart: false, fresh: false, renaming: false});
+  // Words written for a new image stay a new image when the reader moves elsewhere; they never become a change
+  // to whatever image opens next.
+  const keepFresh = view.fresh && !!$('prompt').value.trim();
+  Object.assign(view, {viewSource: null, mark: null, marking: false, comparing: false, sameStart: false, fresh: keepFresh, renaming: false});
   checkSay = ''; armedDelete = null; armedThread = null; moreOpen = false;
 }
 
@@ -523,6 +539,20 @@ function entry() { const rows = view.thread ? inThread(view.thread) : []; return
 function subject() { const e = entry(); return e && (view.mark || view.marking || view.sameStart || (!sources.length && !view.fresh)) ? e : null; }
 
 // A draft survives a reload: the prompt, the style and the source images in the box.
+// The page's address names the open image (or thread, or a new thread), so a reload or a copied link
+// comes back to the same place instead of the most recent thread.
+function rememberPlace() {
+  const at = view.selected != null ? `#image=${view.selected}` : view.thread ? `#thread=${encodeURIComponent(view.thread)}` : '#new';
+  if (location.hash !== at) try { history.replaceState(null, '', location.pathname + location.search + at); } catch {}
+}
+function restorePlace() {
+  const at = new URLSearchParams(location.hash.slice(1));
+  const img = state.history.find(h => h.id === +at.get('image'));
+  if (img) { view.thread = img.thread; view.selected = img.id; }
+  else if (at.get('thread') && state.history.some(h => h.thread === at.get('thread'))) { view.thread = at.get('thread'); view.selected = null; }
+  else if (at.has('new')) { view.thread = null; view.selected = null; }
+}
+
 function saveDraft() {
   // The draft keeps what its words were about, so a reload never turns words for a new image into a change.
   let about = null; try { const sub = state && subject(); about = sub ? sub.id : null; } catch {}
@@ -585,16 +615,10 @@ function renderModels() {
 function renderSetup() {
   // About the model that will draw what the box sends; a key being changed is about the model picked for it.
   const m = keyFor ? currentModel() : drawer(), box = $('setup');
-  const downloading = live().some(j => j.kind === 'download');
   let html = '';
   if (elsewhere()) html = '';
   else if (m.cloud && (!m.ready || keyFor === m.id)) html = `<div class="notice"><strong>${m.ready ? `Change the key for ${esc(m.name)}` : `${esc(m.name)} needs a key from ${esc(m.who)}`}</strong>
-      This model runs at ${esc(m.who)}, which charges for each image. A key is how it knows the images are yours.
-      <ol style="margin:8px 0 0;padding-left:20px">
-        <li>Open <a href="${esc(m.key_page)}" target="_blank" rel="noopener" style="color:inherit">${esc(m.who)}'s key page</a> and sign in.</li>
-        <li>Create a key and copy it.</li>
-        <li>Paste it here. It is kept on this computer only.</li>
-      </ol>
+      ${esc(m.who)} charges for each image, and the key is how it knows they are yours. Open <a href="${esc(m.key_page)}" target="_blank" rel="noopener" style="color:inherit">${esc(m.who)}'s key page</a>, sign in, create a key and paste it here. It is kept on this computer only.
       <div class="row"><input type="password" id="keyBox" aria-label="Key from ${esc(m.who)}" placeholder="Paste the key" style="flex:1">
         <button type="button" class="primary" id="keySave">${icon('check')}Save key</button>
         ${m.ready ? `<button type="button" id="keyForget">Forget the saved key</button><button type="button" id="keyCancel">Cancel</button>` : ''}</div>
@@ -610,8 +634,19 @@ function renderSetup() {
     html = `<div class="notice bad"><strong>${esc(m.name)} cannot run on this computer</strong>${esc(m.engine_fix)}
       <div style="margin-top:6px">${esc(instead)}</div></div>`;
   } else if (!m.ram_ok) html = `<div class="notice bad"><strong>${esc(m.name)} is too large for this computer</strong>It needs ${m.min_ram_gb} GB of memory and this computer has ${state.ram_gb} GB. Pick another model in the model picker beside the main button.</div>`;
-  else if (!m.ready && !downloading) html = `<div class="notice"><strong>${esc(m.name)} is not downloaded yet</strong>${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb ? `, and ${m.have_gb} GB is already here` : ''}.
-      <div class="row"><button type="button" class="primary" id="dl">${icon('down')}Download ${m.disk_gb} GB</button></div></div>`;
+  else if (!m.ready) {
+    // The notice stays while its download runs, so the reader keeps the why next to the progress and Stop.
+    const dl = live().find(j => j.kind === 'download' && j.label === m.name);
+    const left = m.have_gb ? Math.max(0, Math.round(m.disk_gb - m.have_gb)) : 0;
+    const act = !dl
+      ? `<button type="button" class="primary" id="dl">${icon('down')}${m.have_gb ? `Resume the download (${left} GB left)` : `Download ${m.disk_gb} GB`}</button>`
+      : `<div class="dl-progress"><span class="hint">${dl.state === 'queued' ? 'Waiting its turn' : dl.total ? `${dl.step} of ${dl.total} GB · ${dl.elapsed} s` : 'Starting the download'}</span>
+         <div class="bar"><i style="width:${dl.total ? Math.round(100 * dl.step / dl.total) : 0}%"></i></div></div>
+         <button type="button" id="dlStop" class="${armedStop === dl.id ? 'armed' : ''}">${icon('stop')}${armedStop === dl.id ? 'Confirm stop' : 'Stop the download'}</button>`;
+    html =`<div class="notice"><strong>${esc(m.name)} ${dl ? 'is downloading' : dlStopped === m.id ? 'download stopped' : 'is not downloaded yet'}</strong>${dlStopped === m.id ? 'What came down is kept, so Download picks up where it stopped. ' : ''}${esc(m.blurb)} It is a ${m.disk_gb} GB download, kept on this computer${m.have_gb && !dl ? `, and ${m.have_gb} GB is already here` : ''}.${dl ? ' You can keep working; it draws once the download is done.' : ''}
+      <div class="row">${act}</div></div>`;
+    setupDl = dl ? dl.id : null;
+  }
   // A key confirmation shows whatever model is drawing, since a key is saved from any state.
   if (!html && keyNote) html = `<div class="notice">${esc(keyNote)}</div>`;
   if (put(box, html)) {
@@ -624,7 +659,9 @@ function renderSetup() {
     if ($('keyBox')) $('keyBox').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('keySave').click(); } };
     if ($('keyForget')) $('keyForget').onclick = async () => { await api('/api/key', {provider: m.cloud, key: ''}); done(`The ${m.who} key is forgotten.`); };
     if ($('keyCancel')) $('keyCancel').onclick = () => { keyFor = null; renderSetup(); };
-    if ($('dl')) $('dl').onclick = async () => { showError(await api('/api/download', {model: m.id})); refresh(); };
+    // Starting a download answers an earlier "cannot draw yet" failure, so that stale message goes.
+    if ($('dl')) $('dl').onclick = async () => { dlStopped = ''; const res = showError(await api('/api/download', {model: m.id})); if (res.ok) { put($('fail'), ''); failCount = 0; } refresh(); };
+    if ($('dlStop')) $('dlStop').onclick = () => { if (armedStop === setupDl) dlStopped = m.id; stopJob(setupDl); };
   }
   renderWhereSay();
 }
@@ -640,7 +677,10 @@ function blocked(m) {
   return !m.engine_ok ? 'this computer cannot run it.' : !m.ram_ok ? 'it is too large for this computer.' : !m.ready ? 'it is not downloaded yet.' : '';
 }
 // "Yet" only when the reader can fix it here (a key, a download); a computer that will never run it is "here".
-function cannotSay(m) { return !m.cloud && !elsewhere() && (!m.engine_ok || !m.ram_ok) ? `${m.name} cannot draw here` : `${m.name} cannot draw yet`; }
+function cannotSay(m) {
+  if (!m.cloud && !elsewhere() && (!m.engine_ok || !m.ram_ok)) return `${m.name} cannot draw here`;
+  return live().some(j => j.kind === 'download' && j.label === m.name) ? `${m.name} is downloading` : `${m.name} cannot draw yet`;
+}
 // The model button beside the main button names the model that will draw and where it draws, so nothing
 // leaves the computer unannounced. Its tooltip says it in full.
 function renderWhereSay() {
@@ -649,7 +689,7 @@ function renderWhereSay() {
   // model it uses is a second hop. Both are named, so the label never names the wrong place.
   const where = elsewhere() ? (m.cloud ? `on ${$('where').value}, then ${m.who}` : `on ${$('where').value}`)
     : m.cloud ? `sent to ${m.who}` : 'on this computer';
-  put($('whereSay'), why ? esc(cannotSay(m)).replace(`${esc(m.name)} `, `${esc(m.name)} · `) : `${esc(m.name)} · ${esc(where)}`);
+  put($('whereSay'), why ? esc(cannotSay(m)).replace(`${esc(m.name)} `, `${esc(m.name)} · `).replace('· is ', '· ') : `${esc(m.name)} · ${esc(where)}`);
   $('modelBtn').dataset.tip = why ? `${cannotSay(m)}: ${why}`
     : elsewhere() && m.cloud ? `Your words and source images go to ${$('where').value}, which sends them to ${m.who} to be drawn.`
     : elsewhere() ? `Your words and source images go to ${$('where').value} to be drawn.`
@@ -761,6 +801,9 @@ function renderSources() {
       : view.viewSource ? `A source of image ${sub.id}` : `About image ${sub.id}`;
     $('modeChange').setAttribute('aria-pressed', !!sub);
     $('subjectClear').setAttribute('aria-pressed', !sub);
+    // With images in the box, the pressed segment names them, so the words are plainly about a new image made from them.
+    $('useEdit').textContent = sources.length > 1 ? 'Rework them' : 'Rework it';
+    $('newWord').textContent = has && !sub ? `New image from ${sources.length} source${sources.length > 1 ? 's' : ''}` : 'New image';
     // Images added to the box are reworked into a new image; the open one can be changed once they are removed.
     $('modeChange').setAttribute('aria-disabled', has && !sub);
     if (has && !sub) $('modeChange').dataset.tip = 'Remove the added images to change this one instead';
@@ -801,7 +844,7 @@ function renderSources() {
 }
 
 function stopJob(id) {
-  if (armedStop !== id) { armedStop = id; renderProgress(); return; }
+  if (armedStop !== id) { armedStop = id; renderProgress(); renderSetup(); return; }
   armedStop = null; api('/api/stop', {job: id}).then(() => refresh());
 }
 
@@ -899,6 +942,7 @@ function renderResult() {
   const held = focusIn('#detail, #actions, #head, #shelf');
   const rows = view.thread ? inThread(view.thread) : [], e = rows.find(h => h.id === view.selected) || rows[rows.length - 1];
   view.selected = e ? e.id : null;
+  rememberPlace();
   // A measurement belongs to the image it measured; any other image on screen, however it got there, shows none.
   if (checkSay && (!e || checkFor !== e.id)) { checkSay = ''; checkFor = null; }
   if (!e) {
@@ -929,7 +973,8 @@ function renderResult() {
       // The thread's images leave the writing box with it; a request built on them could not be drawn.
       const gone = armedThread, rows = inThread(gone), refs = rows.map(h => '#' + h.id), urls = rows.map(h => h.url);
       letGo(); sources = sources.filter(s => !refs.includes(s.ref) && !urls.includes(s.url));
-      await api('/api/thread/delete', {id: gone});
+      const res = await api('/api/thread/delete', {id: gone});
+      if (res.ok) offerUndo(res.ids || [], `“${threadTitle(gone).slice(0, 40)}” and its ${rows.length === 1 ? 'image are' : rows.length + ' images are'} deleted`, gone, null);
       view.thread = undefined; view.selected = null; refresh(true);
     };
     if (view.renaming) {
@@ -991,11 +1036,15 @@ function renderResult() {
   on('backToImage', () => { view.viewSource = null; view.mark = null; view.marking = false; renderResult(); });
   on('reuse', () => { moreOpen = false;
     if (sources.length >= 4) { showError({ok: false, message: 'Four source images is the most a request can take.', fix: 'Remove one from the writing box first.'}); renderResult(); return; }
-    sources.push(view.viewSource ? {ref: view.viewSource.ref, url: view.viewSource.url} : {ref: '#' + e.id, url: e.url}); use = 'edit'; view.mark = null; view.marking = false; view.sameStart = false; renderResult(); $('prompt').focus(); });
+    // The source now lives in the box, so the stage goes back to the image and every label speaks of a new image.
+    sources.push(view.viewSource ? {ref: view.viewSource.ref, url: view.viewSource.url} : {ref: '#' + e.id, url: e.url}); use = 'edit'; view.mark = null; view.marking = false; view.sameStart = false; view.viewSource = null; renderResult(); $('prompt').focus(); });
   on('star', async () => { await api('/api/star', {id: e.id}); refresh(true); });
   on('del', async () => {
     if (armedDelete !== e.id) { armedDelete = e.id; renderResult(); $('del').focus(); return; }
-    armedDelete = null; view.selected = null; moreOpen = false; sources = sources.filter(s => s.ref !== '#' + e.id); await api('/api/delete', {id: e.id}); refresh(true);
+    armedDelete = null; view.selected = null; moreOpen = false; sources = sources.filter(s => s.ref !== '#' + e.id);
+    const res = await api('/api/delete', {id: e.id});
+    if (res.ok) offerUndo([e.id], `Image ${e.id} is deleted`, e.thread, e.id);
+    refresh(true);
   });
   $('shelf').innerHTML = rows.map(h => `<button type="button" data-id="${h.id}" aria-current="${h.id === e.id}" aria-label="Image ${h.id}: ${esc(h.prompt)}" style="aspect-ratio: ${h.width || 1} / ${h.height || 1}">
       <img src="${h.url}" alt="" loading="lazy"><span class="n">${h.id}</span>${h.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`).join('');
@@ -1043,6 +1092,7 @@ async function sent(res, words) {
     (res.jobs || []).forEach(id => followJobs.add(id));
     // Kept so the words can be put back in the box if the request fails while it is being drawn.
     lastSent = {words: words ?? '', ids: res.jobs || [], fresh: view.fresh, thread: view.thread, at: view.selected, followed: false};
+    sentRequests.push(lastSent);
     // Every request keeps its own words, so a failure puts back the words of the request that failed.
     (res.jobs || []).forEach(id => jobWords.set(id, {words: words ?? '', fresh: view.fresh}));
     view.viewSource = null;       // the request is on its way, so the stage goes back to the image itself
@@ -1138,6 +1188,7 @@ async function refresh(force) {
     const old = state.jobs.filter(j => j.state === 'failed').slice(-1)[0];
     if (old) showError.seen = old.id;
     $('style').innerHTML = '<option value="">None</option>' + state.styles.map(s => `<option>${s}</option>`).join('');
+    restorePlace();
     loadDraft();
   }
   renderWhere(first); renderModels(); renderSetup();
@@ -1160,19 +1211,25 @@ function land(job) {
   followJobs.delete(job.id);
   const made = state.history.find(h => h.id === job.entry);
   if (!made) return;
-  const mine = lastSent && lastSent.ids.includes(job.id) && !lastSent.followed;
+  // Every request sent from this page is followed, not only the latest: a change sent before a Try again
+  // is still something the reader asked to see. Its first image is shown or offered; extra tries are not.
+  const req = sentRequests.find(r => r.ids.includes(job.id));
+  const mine = !!req && !req.followed;
+  if (req && req !== lastSent && mine) { req.followed = true; ready = made; readyKept = true; return; }
   // Anything the reader has open or is reading about this image counts: a menu, a comparison, a measurement.
   const inHand = $('prompt').value.trim() || view.mark || view.marking || dragging || view.sameStart || view.viewSource || view.renaming
     || view.comparing || moreOpen || checkSay;
   const still = lastSent && view.thread === lastSent.thread && view.selected === lastSent.at;
   if (mine && !inHand && still && (view.thread === made.thread || view.thread === null)) {
     lastSent.followed = true; view.thread = made.thread; view.selected = made.id; lastSent.at = made.id; lastSent.thread = made.thread;
-    if (ready && ready.id < made.id) ready = null;
+    // Opening this image spends an older offer, unless that offer is the result of another request.
+    if (ready && ready.id < made.id && !readyKept) ready = null;
     return;
   }
   // Extra tries join the strip of the thread on screen quietly. The image the reader was waiting for,
   // or one in another thread, is offered.
-  if (mine || made.thread !== view.thread) ready = made;
+  if (mine) lastSent.followed = true;
+  if (mine || made.thread !== view.thread) { ready = made; readyKept = false; }
 }
 
 // The reader takes up the offer: open the image that landed while they were busy.
@@ -1188,11 +1245,32 @@ function renderReady() {
   // An offer for the image already on screen is spent.
   if (ready && view.thread === ready.thread && view.selected === ready.id) ready = null;
   const where = ready && ready.thread !== view.thread ? ` in “${esc(threadTitle(ready.thread))}”` : '';
-  if (put($('ready'), ready ? `<div class="ready"><img src="${ready.url}" alt=""><span>Image ${ready.id} is ready${where}</span>
-      <button type="button" id="showReady">${icon('image')}Show it</button><button type="button" id="dismissReady" class="icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>` : '') && ready) {
-    $('showReady').onclick = showReady;
-    $('dismissReady').onclick = () => { ready = null; renderReady(); };
+  const undo = undoOffer ? `<div class="ready"><span>${esc(undoOffer.say)}</span>
+      <button type="button" id="undoDelete">${icon('undo')}Undo</button><button type="button" id="dismissUndo" class="icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>` : '';
+  const offer = ready ? `<div class="ready"><img src="${ready.url}" alt=""><span>Image ${ready.id} is ready${where}</span>
+      <button type="button" id="showReady">${icon('image')}Show it</button><button type="button" id="dismissReady" class="icon-only" aria-label="Dismiss" data-tip="Dismiss">${icon('x')}</button></div>` : '';
+  if (put($('ready'), undo + offer)) {
+    if ($('showReady')) $('showReady').onclick = showReady;
+    if ($('dismissReady')) $('dismissReady').onclick = () => { ready = null; renderReady(); };
+    if ($('undoDelete')) $('undoDelete').onclick = takeUndo;
+    if ($('dismissUndo')) $('dismissUndo').onclick = () => { undoOffer = null; renderReady(); };
   }
+}
+
+// A delete is said in one line with an Undo that brings the images back from the trash folder. The line
+// goes by itself after a while; the files stay in the trash folder either way.
+function offerUndo(ids, say, thread, selected) {
+  if (!ids.length) return;
+  const mine = undoOffer = {ids, say, thread, selected};
+  setTimeout(() => { if (undoOffer === mine) { undoOffer = null; renderReady(); } }, 12000);
+  renderReady();
+}
+async function takeUndo() {
+  const was = undoOffer; if (!was) return;
+  undoOffer = null;
+  const res = showError(await api('/api/restore', {ids: was.ids}));
+  if (res.ok) { letGo(); view.thread = was.thread; view.selected = was.selected; }
+  await refresh(true); renderThreads(); renderResult();
 }
 
 const POPS = [['addPhoto', 'photoPop'], ['settings', 'settingsPop'], ['help', 'helpPop'], ['viewBtn', 'viewPop'], ['modelBtn', 'modelPop']];

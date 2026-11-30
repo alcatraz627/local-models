@@ -149,6 +149,22 @@ class RenderAndFollowUps(unittest.TestCase):
         self.assertEqual((details["prompt"], details["seed"], details["id"]), ("with details", 61, e["id"]))
         self.assertNotIn("--metadata", kit.command(kit.plan({"prompt": "x"}), "/tmp/o.png"))
 
+    def test_undo_puts_a_deleted_image_and_its_details_back(self):
+        e = kit.render(kit.plan({"prompt": "bring me back", "seed": 81}))
+        details = kit.details_path(e["output"])
+        kit.remove_entry(e["id"])
+        kit.restore_entry(e["id"])
+        self.assertIn(e["id"], [r["id"] for r in kit.read_history()])
+        self.assertTrue(pathlib.Path(e["output"]).is_file())
+        self.assertTrue(details.is_file())
+        self.assertFalse((kit.TRASH / pathlib.Path(e["output"]).name).exists())
+
+    def test_undo_refuses_an_image_that_was_never_deleted(self):
+        e = kit.render(kit.plan({"prompt": "still here", "seed": 82}))
+        with self.assertRaises(kit.KitError) as err:
+            kit.restore_entry(e["id"])
+        self.assertEqual(err.exception.code, "not_deleted")
+
     def test_delete_takes_the_details_file_to_trash_with_the_image(self):
         e = kit.render(kit.plan({"prompt": "delete us both", "seed": 71}))
         details = kit.details_path(e["output"])
@@ -520,6 +536,18 @@ class WebCalls(unittest.TestCase):
         self.assertIn(keep, left)
         self.assertNotIn(first, left)
         self.assertNotIn(second, left)
+
+    def test_a_deleted_thread_comes_back_whole_on_undo(self):
+        self.call("/api/generate", {"prompt": "undo me"})
+        first = self.wait_done()["entry"]
+        self.call("/api/generate", {"follow": "again", "id": first})
+        second = self.wait_done()["entry"]
+        thread = next(r["thread"] for r in self.call("/api/state")[1]["history"] if r["id"] == first)
+        gone = self.call("/api/thread/delete", {"id": thread})[1]
+        self.assertEqual(sorted(gone["ids"]), sorted([first, second]))
+        self.assertEqual(self.call("/api/restore", {"ids": gone["ids"]})[1]["restored"], 2)
+        rows = self.call("/api/state")[1]["history"]
+        self.assertEqual({r["thread"] for r in rows if r["id"] in (first, second)}, {thread})
 
     def test_a_thread_deleted_while_it_draws_does_not_come_back(self):
         self.call("/api/generate", {"prompt": "draw, then delete the thread"})
