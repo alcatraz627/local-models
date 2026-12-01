@@ -712,6 +712,95 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(kit.check_asks(e["id"]), [])
 
 
+class Workspaces(unittest.TestCase):
+    """Separate collections of images: make, list, rename, switch and delete them."""
+
+    def tearDown(self):
+        kit.ws_use("default")
+
+    def test_a_new_workspace_starts_empty_and_keeps_its_own_images(self):
+        made = kit.render(kit.plan({"prompt": "made in default", "seed": 21}))
+        kit.ws_new("Posters A")
+        kit.ws_use("posters a")
+        self.assertEqual(kit.read_history(), [])
+        there = kit.render(kit.plan({"prompt": "made in posters", "seed": 22}))
+        self.assertTrue(str(kit.ws_path("posters-a")) in there["output"])
+        kit.ws_use("Default")
+        self.assertIn(made["id"], [r["id"] for r in kit.read_history()])
+        self.assertNotIn(there["id"], [r["id"] for r in kit.read_history()])
+
+    def test_numbers_run_across_workspaces_so_an_old_number_never_finds_another_picture(self):
+        first = kit.render(kit.plan({"prompt": "one", "seed": 23}))
+        kit.ws_new("Numbers")
+        kit.ws_use("Numbers")
+        second = kit.render(kit.plan({"prompt": "two", "seed": 24}))
+        self.assertGreater(second["id"], first["id"])
+        with self.assertRaises(kit.KitError) as err:
+            kit.get_entry(first["id"])
+        self.assertEqual(err.exception.code, "no_such_image")
+
+    def test_rename_changes_the_name_not_the_folder_and_names_stay_unique(self):
+        kit.ws_new("Drafts")
+        got = kit.ws_rename("drafts", "Final drafts")
+        self.assertEqual((got["slug"], got["name"]), ("drafts", "Final drafts"))
+        self.assertTrue(kit.ws_path("drafts").is_dir())
+        with self.assertRaises(kit.KitError):
+            kit.ws_new("final DRAFTS")
+        with self.assertRaises(kit.KitError):
+            kit.ws_rename("Final drafts", "Default")
+
+    def test_delete_moves_the_folder_to_the_trash_and_spares_default_and_the_one_in_use(self):
+        kit.ws_new("Throwaway")
+        kit.ws_delete("Throwaway")
+        self.assertFalse(kit.ws_path("throwaway").exists())
+        self.assertTrue(any(p.name.startswith("throwaway-") for p in (kit.WS_DIR / ".trash").iterdir()))
+        for name in ("Default",):
+            with self.assertRaises(kit.KitError):
+                kit.ws_delete(name)
+        kit.ws_new("In use")
+        kit.ws_use("In use")
+        with self.assertRaises(kit.KitError) as err:
+            kit.ws_delete("In use")
+        self.assertEqual(err.exception.code, "cannot_delete")
+
+    def test_switching_is_refused_while_something_waits_to_be_drawn(self):
+        kit.ws_new("Busy")
+        job = {"id": 999, "state": "queued"}
+        kit.QUEUE.jobs.append(job)
+        try:
+            with self.assertRaises(kit.KitError) as err:
+                kit.ws_use("Busy")
+            self.assertEqual(err.exception.code, "busy")
+            self.assertEqual(kit.WORKSPACE, "default")
+        finally:
+            kit.QUEUE.jobs.remove(job)
+
+    def test_saved_keys_belong_to_the_computer_not_the_workspace(self):
+        kit.save_key("gemini", "k" * 30)
+        kit.ws_new("Keys")
+        kit.ws_use("Keys")
+        self.assertEqual(kit._saved_keys().get("gemini"), "k" * 30)
+        kit.save_key("gemini", "")
+
+    def test_one_command_can_run_in_another_workspace_without_switching(self):
+        kit.ws_new("Side")
+        env = dict(os.environ, IMAGINE_KIT_WORKSPACE="Side")
+        out = subprocess.run([sys.executable, str(KIT / "kit.py"), "gen", "side job", "--seed", "25", "--json"],
+                             capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(str(kit.ws_path("side")), json.loads(out.stdout.splitlines()[-1])["output"])
+        self.assertEqual(kit.ws_state()["current"], "default")
+
+    def test_the_command_line_lists_makes_and_switches(self):
+        run = lambda *a: subprocess.run([sys.executable, str(KIT / "kit.py"), "workspace", *a, "--json"],
+                                        capture_output=True, text=True, env=os.environ, timeout=60)
+        self.assertEqual(json.loads(run("new", "From", "the", "CLI").stdout)["name"], "From the CLI")
+        names = [w["name"] for w in json.loads(run().stdout)]
+        self.assertIn("From the CLI", names)
+        self.assertEqual(json.loads(run("use", "From the CLI").stdout)["slug"], "from-the-cli")
+        run("use", "Default")
+
+
 class Prompts(unittest.TestCase):
     def test_the_template_keeps_the_idea_and_says_who_wrote_it(self):
         got = kit.improve_prompt("a fox")

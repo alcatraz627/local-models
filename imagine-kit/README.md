@@ -124,6 +124,24 @@ Edit instructions: state the change, where, and what stays. One change per instr
 
 `--json` prints the record, or the error, as JSON. Agent usage: [AGENTS.md](AGENTS.md).
 
+## Workspaces
+
+A workspace is a separate collection of images. There are no accounts. Anyone at this computer can open any workspace.
+
+```bash
+./imagine workspace                    # list them, with * on the one in use
+./imagine workspace new "Posters"
+./imagine workspace use Posters        # new commands and app starts open it
+./imagine workspace rename Posters "Shop posters"
+./imagine workspace delete "Shop posters"   # moves it to data/workspaces/.trash
+IMAGINE_KIT_WORKSPACE=Posters ./imagine gen "..."   # one command, without switching
+```
+
+- Your images from before workspaces are the Default workspace. It cannot be deleted.
+- Image numbers run across all workspaces, so an old number never opens another workspace's picture.
+- Saved keys belong to the computer, not to a workspace.
+- Switching waits until nothing is queued. A running app keeps its workspace until it is switched there or restarted.
+
 ## Data
 
 | Path | Contents |

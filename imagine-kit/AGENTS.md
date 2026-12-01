@@ -49,6 +49,10 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 
 `--area`: left, top, width, height as fractions of the image, 0 to 1. The region plus a 25% margin is cropped, edited alone, blended back. The model sees only the crop. Effects extending past the box are clipped.
 
+## Workspaces
+
+`./imagine workspace [new NAME | use NAME | rename NAME NEW | delete NAME] --json`. Set `IMAGINE_KIT_WORKSPACE=NAME` to work in one workspace without switching the owner's. Do not run `use` on someone else's kit: it moves their app too. Numbers are unique across workspaces. Server: `POST /api/workspace {"action", "name", "to"}`; `/api/state` carries `workspace` and `workspaces`.
+
 ## Output record (`--json`)
 
 | Field | Meaning |

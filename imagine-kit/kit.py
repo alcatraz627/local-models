@@ -55,9 +55,13 @@ class Settings:
     fake_no_engine = env.get("IMAGINE_KIT_FAKE_NO_ENGINE") == "1"
 
 
-DATA, BIN, FAKE = Settings.data, Settings.bin, Settings.fake
-OUT, SRC, TRASH = DATA / "images", DATA / "sources", DATA / "trash"
-HISTORY = DATA / "history.jsonl"
+BIN, FAKE = Settings.bin, Settings.fake
+# The data folder holds the keys and the workspaces. Each workspace is one collection of images with the same
+# layout: images/, sources/, trash/, history.jsonl, threads.json. The data folder itself is the Default
+# workspace, so data from before workspaces existed is Default, untouched. Others live in workspaces/<slug>/.
+ROOT = Settings.data
+WS_FILE, WS_DIR = ROOT / "workspace.json", ROOT / "workspaces"
+DATA = OUT = SRC = TRASH = HISTORY = WORKSPACE = None   # set by ws_bind below, for the workspace in use
 
 # Each model the kit knows. `edit` is the program that takes source images and
 # an instruction; a model without one can only start loosely from one image.
@@ -242,7 +246,7 @@ def api_key(provider):
 
 def _saved_keys():
     try:
-        return json.loads((DATA / "keys.json").read_text())
+        return json.loads((ROOT / "keys.json").read_text())
     except (OSError, ValueError):
         return {}
 
@@ -258,8 +262,8 @@ def save_key(provider, key):
     keys.pop(provider, None)
     if key:
         keys[provider] = key
-    DATA.mkdir(parents=True, exist_ok=True)
-    path = DATA / "keys.json"
+    ROOT.mkdir(parents=True, exist_ok=True)
+    path = ROOT / "keys.json"
     path.write_text(json.dumps(keys) + "\n")
     try:
         os.chmod(path, 0o600)
@@ -279,6 +283,174 @@ def default_model():
 # History: one JSON line per image, holding everything needed to make it again.
 
 _hist_lock = threading.Lock()
+
+
+class record_lock:
+    """Hold the record for one change, against other threads and other processes (the app and a command)."""
+
+    def __enter__(self):
+        _hist_lock.acquire()
+        ROOT.mkdir(parents=True, exist_ok=True)
+        self.fh = open(ROOT / ".record.lock", "w")
+        try:
+            import fcntl
+            fcntl.flock(self.fh, fcntl.LOCK_EX)
+        except ImportError:          # Windows outside WSL has no fcntl; threads are still held
+            pass
+        return self
+
+    def __exit__(self, *exc):
+        self.fh.close()
+        _hist_lock.release()
+
+
+# Workspaces: separate collections. No accounts; anyone at this computer can use any of them.
+
+def ws_state():
+    """{current, names}: the workspace a new command starts in, and each workspace's display name by its folder."""
+    try:
+        state = json.loads(WS_FILE.read_text())
+    except (OSError, ValueError):
+        state = {}
+    state.setdefault("current", "default")
+    state.setdefault("names", {}).setdefault("default", "Default")
+    return state
+
+
+def ws_save(state):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = WS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.replace(WS_FILE)
+
+
+def ws_path(slug):
+    return ROOT if slug == "default" else WS_DIR / slug
+
+
+def ws_bind(slug):
+    """Point every path at one workspace. Only call it when nothing is queued or drawing."""
+    global DATA, OUT, SRC, TRASH, HISTORY, WORKSPACE
+    DATA = ws_path(slug)
+    OUT, SRC, TRASH, HISTORY, WORKSPACE = DATA / "images", DATA / "sources", DATA / "trash", DATA / "history.jsonl", slug
+
+
+def ws_find(name):
+    """The folder name of a workspace given its name or folder name, ignoring case."""
+    names = ws_state()["names"]
+    want = " ".join(str(name).split()).lower()
+    for slug, shown in names.items():
+        if want in (slug, shown.lower()):
+            return slug
+    raise KitError("no_such_workspace", f"There is no workspace called {name}.", "Run: ./imagine workspace")
+
+
+def ws_list():
+    state = ws_state()
+    out = []
+    for slug, name in state["names"].items():
+        hist = ws_path(slug) / "history.jsonl"
+        rows = [json.loads(l) for l in hist.read_text().splitlines() if l.strip()] if hist.is_file() else []
+        out.append({"slug": slug, "name": name, "images": sum(1 for r in rows if not r.get("deleted")),
+                    "current": slug == WORKSPACE})
+    return out
+
+
+def ws_new(name):
+    name = " ".join(str(name).split())[:60]
+    if not name:
+        raise KitError("bad_usage", "Give the workspace a name: ./imagine workspace new \"Posters\"")
+    state = ws_state()
+    if any(name.lower() == shown.lower() for shown in state["names"].values()):
+        raise KitError("workspace_exists", f"There is already a workspace called {name}.")
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "workspace"
+    slug, n = base, 1
+    while slug in state["names"] or slug == "default" or ws_path(slug).exists():
+        n += 1
+        slug = f"{base}-{n}"
+    ws_path(slug).mkdir(parents=True)
+    state["names"][slug] = name
+    ws_save(state)
+    return {"slug": slug, "name": name}
+
+
+def ws_use(name, remember=True):
+    """Switch this process to a workspace. Refused while anything is queued or drawing, so no image lands in the
+    wrong collection. With `remember`, new commands and app starts open it too."""
+    slug = ws_find(name)
+    with QUEUE.lock:
+        if any(j["state"] in ("queued", "running") for j in QUEUE.jobs):
+            raise KitError("busy", "Something is still waiting or drawing.", "Switch when the queue is empty.")
+        with _hist_lock:
+            ws_bind(slug)
+        QUEUE.jobs = []                  # finished jobs point at images in the old workspace
+    if remember:
+        state = ws_state()
+        state["current"] = slug
+        ws_save(state)
+    return {"slug": slug, "name": ws_state()["names"][slug]}
+
+
+def ws_rename(name, new):
+    slug = ws_find(name)
+    new = " ".join(str(new).split())[:60]
+    state = ws_state()
+    if not new:
+        raise KitError("bad_usage", "Give the new name: ./imagine workspace rename OLD NEW")
+    if any(new.lower() == shown.lower() for s, shown in state["names"].items() if s != slug):
+        raise KitError("workspace_exists", f"There is already a workspace called {new}.")
+    state["names"][slug] = new          # the folder keeps its name, so nothing on disk moves
+    ws_save(state)
+    return {"slug": slug, "name": new}
+
+
+def ws_delete(name):
+    """Move a workspace's folder to workspaces/.trash. The Default workspace and the one in use stay."""
+    slug = ws_find(name)
+    if slug == "default":
+        raise KitError("cannot_delete", "The Default workspace cannot be deleted.")
+    if slug == WORKSPACE:
+        raise KitError("cannot_delete", "This workspace is in use.", "Switch to another one first.")
+    state = ws_state()
+    if ws_path(slug).exists():
+        (WS_DIR / ".trash").mkdir(parents=True, exist_ok=True)
+        ws_path(slug).rename(WS_DIR / ".trash" / f"{slug}-{int(time.time())}")
+    shown = state["names"].pop(slug)
+    if state["current"] == slug:
+        state["current"] = "default"
+    ws_save(state)
+    return {"slug": slug, "name": shown}
+
+
+def ws_start():
+    """The workspace a new process opens: IMAGINE_KIT_WORKSPACE if set, else the remembered one."""
+    asked = Settings.env.get("IMAGINE_KIT_WORKSPACE")
+    state = ws_state()
+    slug = state["current"] if state["current"] in state["names"] else "default"
+    if asked:
+        want = asked.strip().lower()
+        slug = next((s for s, shown in state["names"].items() if want in (s, shown.lower())), None)
+        if slug is None:
+            print(f"imagine: no workspace called {asked}; using Default.", file=sys.stderr)
+            slug = "default"
+    ws_bind(slug)
+
+
+def next_id():
+    """One number series across every workspace, so an old number never points at another workspace's image."""
+    top = 0
+    for slug in ws_state()["names"]:
+        hist = ws_path(slug) / "history.jsonl"
+        if hist.is_file():
+            for line in hist.read_text().splitlines():
+                try:
+                    top = max(top, int(json.loads(line).get("id", 0)))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+    return top + 1
+
+
+ws_start()
 
 
 def read_history(include_deleted=False):
@@ -312,7 +484,7 @@ def thread_names():
 
 
 def name_thread(thread, title):
-    with _hist_lock:
+    with record_lock():
         names = thread_names()
         names[str(thread)] = " ".join(str(title).split())[:80]
         DATA.mkdir(parents=True, exist_ok=True)
@@ -327,9 +499,9 @@ def write_history(rows):
 
 
 def add_entry(entry):
-    with _hist_lock:
+    with record_lock():
         rows = read_history(include_deleted=True)
-        entry["id"] = max([r.get("id", 0) for r in rows] + [0]) + 1
+        entry["id"] = max([next_id()] + [r.get("id", 0) + 1 for r in rows])
         if not entry.get("thread"):          # a follow-up stays in its image's thread; anything else starts one
             parent = next((r for r in rows if r.get("id") == entry.get("parent")), None)
             entry["thread"] = parent["thread"] if parent else f"t{time.time_ns()}"
@@ -339,7 +511,7 @@ def add_entry(entry):
 
 
 def update_entry(entry_id, **changes):
-    with _hist_lock:
+    with record_lock():
         rows = read_history(include_deleted=True)
         hit = None
         for row in rows:
@@ -1444,6 +1616,8 @@ def app_state():
             "machine": machine(),
             "servers": [{"name": s["name"], "host": s.get("host", "")} for s in net_servers()],
             "history": history[::-1], "job": job, "jobs": jobs, "thread_names": thread_names(),
+            "workspace": {"slug": WORKSPACE, "name": ws_state()["names"].get(WORKSPACE, WORKSPACE)},
+            "workspaces": ws_list(),
             "library": [{"ref": f.name, "url": "/src/" + f.name} for f in sorted(
                 (f for f in SRC.glob("*") if f.suffix.lower() in (".png", ".jpg")),
                 key=lambda f: f.stat().st_mtime, reverse=True)[:40]] if SRC.is_dir() else []}
@@ -1557,6 +1731,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/delete":
                 remove_entry(int(body["id"]))
                 return self.send(200, {"ok": True})
+            if path == "/api/workspace":
+                action = body.get("action")
+                fns = {"new": lambda: ws_new(body.get("name", "")), "use": lambda: ws_use(body.get("name", "")),
+                       "rename": lambda: ws_rename(body.get("name", ""), body.get("to", "")),
+                       "delete": lambda: ws_delete(body.get("name", ""))}
+                if action not in fns:
+                    raise KitError("bad_request", "action is one of new, use, rename, delete.")
+                return self.send(200, dict(fns[action](), ok=True, workspaces=ws_list()))
             raise KitError("not_found", "No such action.")
         except KitError as err:
             self.send(409 if err.code == "busy" else 400, err.as_dict())
@@ -1598,7 +1780,6 @@ EXAMPLES
   ./imagine gen "put the cup on the desk" --from cup.png --from desk.png
                                                combine up to four source images
   ./imagine rework 12 "warmer light"           change image 12 itself
-  ./imagine again 12                           the same request, a new roll
   ./imagine history                            past images, numbered
 
 COMMANDS
@@ -1607,7 +1788,8 @@ COMMANDS
   again N                        image N's request with a new roll of the dice
   refine N "change"              image N's starting point, with the prompt changed
   rework N "change"              image N itself as the source, changed as you say
-  check N                        image N against its request (counts, quoted words), and its change
+  check N                        image N against its request (counts, words, layout, edits)
+  workspace [new|use|rename|delete NAME]   collections of images; no name lists them
   improve "idea" [--edit]        turn a short idea into a fuller prompt
   history [N]                    the last N images (default 15)
   models                         each model, its size, and whether it is ready
@@ -1763,6 +1945,30 @@ def cli(argv):
             lines.append("Nothing in this request can be measured.")
         lines.append(f"Not checked: {', '.join(report['not_checked'])}. Look at it yourself.")
         return print("\n".join(lines))
+    if cmd == "workspace":
+        as_json = "--json" in rest
+        args = [r for r in rest if r != "--json"]
+        verb = args[0] if args else "list"
+        if verb == "list":
+            rows = ws_list()
+            if as_json:
+                return print(json.dumps(rows))
+            for w in rows:
+                print(f"{'*' if w['current'] else ' '} {w['name']:<24} {w['images']} images")
+            return print("  (* is the one in use; switch with: ./imagine workspace use NAME)", file=sys.stderr)
+        actions = {"new": (ws_new, 1), "use": (ws_use, 1), "rename": (ws_rename, 2), "delete": (ws_delete, 1)}
+        if verb not in actions or len(args) - 1 < actions[verb][1]:
+            raise KitError("bad_usage", "Usage: ./imagine workspace [new NAME | use NAME | rename NAME NEW | delete NAME]")
+        fn, n = actions[verb]
+        names = args[1:] if n == 1 else [args[1], " ".join(args[2:])]
+        got = fn(" ".join(names) if n == 1 else names[0], *([] if n == 1 else [names[1]]))
+        if as_json:
+            return print(json.dumps(got))
+        said = {"new": "Made", "use": "Now using", "rename": "Renamed to", "delete": "Moved to the trash:"}[verb]
+        print(f"{said} {got['name']}")
+        if verb == "use":
+            print("  A running app keeps its workspace until it is switched there or restarted.", file=sys.stderr)
+        return None
     if cmd == "improve":
         editing = "--edit" in rest
         got = improve_prompt(" ".join(r for r in rest if r != "--edit"), editing)
