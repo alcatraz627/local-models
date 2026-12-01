@@ -32,7 +32,7 @@ Not checked: how it looks, hands. Look at it yourself.
 | You asked for | It measures | It cannot see |
 |---|---|---|
 | A number of things with a colour: "five red circles" | Separate shapes of that colour | Things with no colour named ("five cats"), shape or spacing, things on a busy background |
-| Words: `a sign that reads "OPEN"` | Reads the text back and compares it letter for letter | Font, size, placement. Needs `mac-ocr`, so on Linux every text ask is "cannot tell" |
+| Words: `a sign that reads "OPEN"` | Reads the text back and compares it letter for letter | Font, size, placement. Off a Mac it uses Tesseract, which can pass a picture but never fails one: on photos it misses about half the words Apple's reader finds, so a miss there reads "cannot tell" |
 | Where things are: "a red cube on the left and a blue sphere on the right" | The centres of the two coloured shapes, on a plain background | Anything without a colour word, or depth (in front of, behind) |
 | An edit inside `--area` | The share that changed inside and outside the area. Outside must be 0 | Whether the change inside is the right one |
 | A recolour inside `--area`: "make the mug blue" | The new colour sits on the object's own shape and keeps its shading | Recolours without `--area` |

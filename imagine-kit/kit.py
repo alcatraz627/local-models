@@ -2413,7 +2413,7 @@ def doctor():
     line(any_ready, "at least one model is ready", f"Run: ./imagine download klein  (16 GB; {free:.0f} GB free on this disk)")
     for kind, ok, words in checks_on_examples():
         if ok is None:
-            print(f"       check {kind}: cannot run on this computer ({words})")
+            print(f"       check {kind}: could not decide on its example here ({words})")
         else:
             line(ok, "the picture checks load" if kind == "all" else f"check {kind} works on the built-in example", words)
     print("All set. Run: ./imagine" if not problems else f"{problems} thing(s) to fix.")

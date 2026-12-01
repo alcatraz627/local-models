@@ -17,6 +17,7 @@ and LEVELS.
 """
 import importlib.util
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -288,15 +289,30 @@ def ocr_text(image):
     return "\n".join(row.get("text", "") for row in lines)
 
 
+def tesseract_text(image):
+    """The text Tesseract reads in the image, or None when it is not installed. Linux and Windows have it."""
+    if not shutil.which("tesseract"):
+        return None
+    out = subprocess.run(["tesseract", str(image), "stdout", "--psm", "11"], capture_output=True, text=True, timeout=60)
+    return out.stdout
+
+
 def tokens(text):
     return [t.strip(".") for t in re.findall(r"[A-Z0-9$.']+", text.upper()) if t.strip(".")]
 
 
 def check_text(image, p, ctx):
-    """The exact words asked for can be read in the image, in order, by Apple Vision."""
-    read = ocr_text(image)
+    """The exact words asked for can be read in the image, in order, by Apple Vision or else Tesseract.
+
+    Tesseract can only pass a picture, never fail one. On 29 real renders it read the
+    words on 11 of the 21 that Apple's reader passed, and passed none that Apple's
+    reader failed, so a miss from Tesseract says nothing and is reported as cannot tell.
+    """
+    read, reader = (None, "") if os.environ.get("IMAGINE_KIT_OCR") == "tesseract" else (ocr_text(image), "apple")
     if read is None:
-        return None, {"why": "mac-ocr is not installed, so the text cannot be read without a model"}
+        read, reader = tesseract_text(image), "tesseract"
+    if read is None:
+        return None, {"why": "no text reader here: mac-ocr on a Mac, or Tesseract elsewhere (sudo apt install tesseract-ocr)"}
     want, got = tokens(p["text"]), tokens(read)
     at, missing = 0, []
     for word in want:
@@ -308,7 +324,11 @@ def check_text(image, p, ctx):
     whole = f" {' '.join(want)} " in f" {' '.join(got)} "
     # The words must stand together, and a sign that also says something else is a different sign.
     ok = not missing and whole and extra <= p.get("extra", 0)
-    return ok, {"want": p["text"], "read": read, "missing": missing, "other_words": extra, "together": whole}
+    detail = {"want": p["text"], "read": read, "missing": missing, "other_words": extra, "together": whole, "reader": reader}
+    if reader == "tesseract" and not ok:
+        return None, dict(detail, why="Tesseract did not read these words, and it misses words on photos that "
+                                      "Apple's reader finds, so this is not counted as a fail")
+    return ok, detail
 
 
 def check_hue(image, p, ctx):

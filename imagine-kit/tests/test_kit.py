@@ -9,6 +9,7 @@ command line. Run: python3 tests/test_kit.py
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -487,6 +488,25 @@ class RequestChecks(unittest.TestCase):
             self.assertIn("faces", kit.not_checked({"prompt": who}), who)
         self.assertNotIn("hands", kit.not_checked({"prompt": "a hand-drawn map"}))
         self.assertIn("hands", kit.not_checked({"prompt": "two hands holding a cup"}))
+
+    @unittest.skipUnless(HAS_CHECKS and shutil.which("tesseract"), "needs the checks and Tesseract")
+    def test_tesseract_can_pass_a_picture_but_never_fail_one(self):
+        import checks
+        from PIL import ImageDraw, ImageFont
+        im = Image.new("RGB", (900, 300), "white")
+        font = ImageFont.load_default(size=110)
+        ImageDraw.Draw(im).text((40, 80), "HELLO", fill="black", font=font)
+        path = pathlib.Path(TMP) / "hello.png"
+        im.save(path)
+        os.environ["IMAGINE_KIT_OCR"] = "tesseract"
+        try:
+            good = checks.run({"type": "text", "text": "HELLO"}, str(path), {})
+            wrong = checks.run({"type": "text", "text": "GOODBYE"}, str(path), {})
+        finally:
+            del os.environ["IMAGINE_KIT_OCR"]
+        self.assertEqual((good["pass"], good["detail"]["reader"]), (True, "tesseract"))
+        self.assertIsNone(wrong["pass"])
+        self.assertIn("not counted as a fail", wrong["detail"]["why"])
 
     def test_parts_of_one_thing_and_layout_words_are_not_counted(self):
         import asks

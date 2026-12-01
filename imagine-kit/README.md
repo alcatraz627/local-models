@@ -36,7 +36,7 @@ cd local-models/imagine-kit
 | Platform | Prerequisites | Notes |
 |---|---|---|
 | Mac | M1 or newer; `brew install uv` if Python 3.12 is missing | Installs mflux; asks before the model download |
-| Linux | `sudo apt install python3 python3-venv git`; NVIDIA driver (`nvidia-smi` works) | Installs PyTorch and diffusers only if VRAM is 12 GB+; then `./imagine download klein` |
+| Linux | `sudo apt install python3 python3-venv git`; NVIDIA driver (`nvidia-smi` works); `tesseract-ocr` to check words in pictures (optional) | Installs PyTorch and diffusers only if VRAM is 12 GB+; then `./imagine download klein` |
 | Windows | WSL with Ubuntu; see "Windows, step by step" below | Untested on a real Windows machine |
 
 With no usable GPU, `install.sh` installs the app only and skips the engine and model.

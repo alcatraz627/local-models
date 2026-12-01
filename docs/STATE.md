@@ -186,7 +186,7 @@ The owner asked for a suite to work with rather than an image model to hammer, o
 - Workspaces keep separate collections, with no accounts. Built-in examples cannot be deleted.
 - `doctor` runs each check on its example, so a second person sees what works on their computer.
 
-Not done: text reading on Linux (it needs Tesseract), hands and faces (no check exists), and the page, which shows none of this yet because it is deferred.
+Off a Mac, words are read by Tesseract, which can pass a picture but never fails one: on 29 real renders it read the words on 11 of the 21 that Apple's reader passed, and passed none that Apple's reader failed. Not done: hands and faces (no check exists), and the page, which shows none of this yet because it is deferred.
 
 ### Cross-platform and shared use
 
