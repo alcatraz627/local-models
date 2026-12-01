@@ -243,7 +243,7 @@ Qwen-Image drew nothing. Two renders gave no image in 30 minutes each, and a thi
 - The cloud models and drawing on another machine. The owner left them out of this round.
 - The studio's page. The eval drives the command line, which sends the same request.
 - Looks. Beyond the person's slot on eight renders, nothing judges whether an image is good.
-- Faces staying the same person across an edit.
+- Faces staying the same person across an edit. The 2026-12-01 page showed the people and pet edits without their source photos, so the owner could not judge them. The owner did note that the dog and cat edit (PT2) looks uncannily smooth in its textures.
 - Qwen-Image. It never finished a render here: none of the baseline's, and on 2026-12-01 two more gave no image in 30 minutes each, with ordinary apps open. It was deleted that day. The default switched to klein because Qwen-Image could not run on this Mac's memory, not on any quality comparison.
 - Sizes other than 1024 by 1024 and 1024 by 768.
 
@@ -257,12 +257,15 @@ Find the hand's joints with a small keypoint model, then measure the skeleton ag
 
 | Owner's fault | Card | What to measure |
 |---|---|---|
+| Bones broken overall | r14 | each finger's three segments, shortening toward the tip; joint angles inside a human range |
 | Four digits, or a sixth stub | r05, r06, r07 | digits found, by a separate count (see the caveat below) |
 | A stub finger | r06 | each finger's length against its neighbours; a stub is under half |
+| Fingers too thick near the base | r06 | each segment's width against its length, read from the outline |
 | Palm too wide | r11 | palm width over palm length |
-| Thumb too long, set like a finger | r11 | thumb length over index length, and where the thumb's base sits against the wrist |
-| Named fingers not distinct | r05, r11 | the length order: middle longest, little shortest, ring and index between |
+| Thumb too long, set like a finger | r05, r11 | thumb length over index length, the thumb's base against the wrist, and its lower segment's width |
+| Named fingers not distinct, two fingers merged | r05, r11 | the length order (middle longest, little shortest), each finger's width, and one outline per digit |
 | Spacing too even | r15 | how much the gaps between fingertips vary |
+| Two hands merging | r30 | one outline per hand, and five digits on each |
 
 One caveat decides the design: the skeleton cannot count digits.
 
@@ -271,9 +274,13 @@ One caveat decides the design: the skeleton cannot count digits.
 - The count must come from something that can disagree: fingertips on the hand's outline, or the SAM 3 trial queued as task #20.
 - The skeleton then checks proportions only.
 
-Colour faults (r08, r09: redness not spread through the fingers, an oily sheen on the joints) are not skeleton faults and stay with the person.
+Colour and surface faults stay with the person: redness not spread through the fingers (r08), an oily sheen on the joints (r09), fingernails that differ on one hand (r25, r28).
 
-The acceptance bar is the owner's own labels: the check must fail every hand the owner failed on 2026-12-01 (r05 to r10), and must not pass a picture a constant answer would also pass.
+The acceptance bar needs hands that should pass as well as hands that should fail, because every hand the owner judged on 2026-12-01 failed, and a check that always says "fail" would match them all.
+
+- Real hand photographs (CC0, several poses and skin tones) must pass every measure.
+- Each owner-failed hand (r05 to r10, and r11 to r16, r30 where the note names a fault) must fail on the measure its note names, not only on some other measure.
+- Each measure is reported alone, so one that fails everything shows up on the real photographs.
 
 ### Generating with it
 

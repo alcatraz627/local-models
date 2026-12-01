@@ -142,7 +142,13 @@ What the newer cases found:
 
 Ten cases check that their own image matches their answer key. The other 42 do not yet.
 
-The photo tier holds real generated renders that a person must label. 18 renders wait for the owner's labels, and nothing in the tier is scored until then.
+The photo tier holds real generated renders that a person must label. The owner labelled 14 of 18 on 2026-12-01, and Qwen3-VL-8B reads 8 of those 14 right. The labels cannot rank models yet:
+
+- A constant answer of 4 scores 8 of 12 on the hands, because most drawn hands have four digits.
+- The two labelled style pictures are both watercolour, so a constant answer scores both.
+- Two labelled pairs are the same picture from two runs, so they count twice.
+
+The 4 waiting are style pictures. The owner called the anime one AI slop without naming a style, and answered the photograph one both ways on two cards that showed the same picture.
 
 The newer cases ask:
 
