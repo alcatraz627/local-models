@@ -468,6 +468,13 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual([a["text"] for a in asks.read('A poster with the headline "LOCAL MODELS" and the subtitle '
                                                         '“run it yourself”')], ["LOCAL MODELS", "run it yourself"])
 
+    def test_a_colour_that_names_a_new_thing_is_not_a_recolour(self):
+        import asks
+        box = [0.1, 0.1, 0.3, 0.3]
+        for prompt in ("Make the dog wear a red collar", "change it so the cat holds a blue ball",
+                       "Make the sky red and orange"):
+            self.assertEqual([a for a in asks.read(prompt, "edit", box) if a["type"] == "recolour"], [], prompt)
+
     def test_a_recolour_asks_for_the_new_colour_not_the_old_one(self):
         import asks
         box = [0.1, 0.1, 0.3, 0.3]
@@ -577,7 +584,7 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(json.loads(out.stdout)["asks"][0]["type"], "layout", out.stderr)
 
     @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
-    def test_a_recolour_to_the_colour_it_already_was_is_not_checked(self):
+    def test_a_recolour_to_the_colour_it_already_was_says_it_cannot_tell(self):
         from PIL import ImageDraw
         src = pathlib.Path(TMP) / "blue-mug.png"
         im = Image.new("RGB", (400, 300), "white")
@@ -585,7 +592,14 @@ class RequestChecks(unittest.TestCase):
         im.save(src)
         e = kit.render(kit.plan({"prompt": "make the mug blue", "sources": [str(src)], "region": [0.25, 0.25, 0.5, 0.5],
                                  "seed": 4}))
-        self.assertEqual(kit.check_asks(e["id"]), [])
+        got = kit.check_asks(e["id"])
+        self.assertEqual([(a["type"], a["pass"]) for a in got], [("recolour", None)])
+        self.assertIn("blue already", got[0]["words"])
+        grey = pathlib.Path(TMP) / "grey-mug.png"
+        Image.new("RGB", (400, 300), (128, 128, 128)).save(grey)
+        g = kit.render(kit.plan({"prompt": "make the mug blue", "sources": [str(grey)], "region": [0.25, 0.25, 0.5, 0.5],
+                                 "seed": 5}))
+        self.assertIn("no hue", kit.check_asks(g["id"])[0]["words"])
 
     def test_a_number_that_adds_to_what_is_there_is_not_a_total(self):
         import asks
@@ -655,7 +669,7 @@ class RequestChecks(unittest.TestCase):
 
     def test_several_tries_end_with_what_passed_or_what_to_change(self):
         tried = lambda n, *found: {"id": n, "checks": list(found)}
-        self.assertIsNone(kit.tries_summary([tried(1), tried(2)]))
+        self.assertIn("Nothing in this request could be checked", kit.tries_summary([tried(1), tried(2)]))
         passed, failed = {"type": "count", "pass": True}, {"type": "count", "pass": False}
         unknown = {"type": "text", "pass": None, "words": "Asked for the words \"HI\": cannot tell."}
         self.assertEqual(kit.tries_summary([tried(1, failed), tried(2, passed), tried(5, passed, unknown)]),
@@ -821,6 +835,31 @@ class VerdictsAndDoctor(unittest.TestCase):
         self.assertEqual((got.get("count"), got.get("layout")), (True, True))
         self.assertIn(got.get("text"), (True, None))        # None where mac-ocr is missing, never False
 
+    def test_doctor_counts_a_crashing_check_as_broken(self):
+        from unittest import mock
+        import checks
+        crashed = {"pass": None, "detail": {"why": "the check itself failed: boom", "crashed": True}}
+        with mock.patch.object(checks, "run", return_value=crashed):
+            rows = kit.checks_on_examples()
+        self.assertTrue(rows and all(ok is False for _, ok, _ in rows))
+
+    def test_a_verdict_on_an_image_never_checked_checks_it_first(self):
+        e = kit.render(kit.plan({"prompt": "never checked", "seed": 82}))
+        rows = [r for r in kit.read_history(include_deleted=True)]
+        for r in rows:
+            if r["id"] == e["id"]:
+                r.pop("checks", None)
+        kit.write_history(rows)
+        kit.judge(e["id"], "bad", "x")
+        self.assertIn("checks", kit.get_entry(e["id"]))
+
+    def test_a_bad_tries_value_is_a_usage_error_not_a_crash(self):
+        for args in (["fix", "1", "--tries"], ["recipe", "count", "--tries", "three"]):
+            out = subprocess.run([sys.executable, str(KIT / "kit.py"), *args, "--json"], capture_output=True,
+                                 text=True, env=os.environ, timeout=60)
+            self.assertEqual(out.returncode, 2, (args, out.stderr))
+            self.assertEqual(json.loads(out.stdout)["code"], "bad_usage")
+
     def test_doctor_reports_a_check_that_gets_its_example_wrong(self):
         from unittest import mock
         import checks
@@ -853,6 +892,25 @@ class Recipes(unittest.TestCase):
             self.assertIn("1 object", [c["asked"] for c in e["checks"]])
         again = kit.follow_up("again", e["id"])
         self.assertEqual((again["recipe"], again["asks"]), ("product", e["asks"]))
+
+    def test_the_count_recipe_checks_its_count_even_when_the_words_do_not_read_as_one(self):
+        req = kit.recipe_request("count", {"n": "twenty", "colour": "Red", "things": "cat"})
+        self.assertEqual(req["asks"], [{"type": "count", "n": 20, "noun": "cat", "color": "red"}])
+        for bad in ({"n": "lots", "colour": "red", "things": "x"}, {"n": "5", "colour": "white", "things": "x"}):
+            with self.assertRaises(kit.KitError) as err:
+                kit.recipe_request("count", bad)
+            self.assertEqual(err.exception.code, "recipe_slot")
+
+    def test_a_rework_of_a_recipe_image_drops_the_recipes_checks(self):
+        e = kit.render(kit.plan(kit.recipe_request("product", {"thing": "red kettle"}) | {"seed": 93}))
+        rework = kit.follow_up("rework", e["id"], "add a second kettle")
+        self.assertEqual((rework["recipe"], rework["asks"]), ("", []))
+
+    def test_a_saved_recipe_keeps_its_size_and_guidance(self):
+        e = kit.render(kit.plan({"prompt": "a tall poster", "width": 768, "height": 1344, "seed": 94}))
+        kit.save_recipe(e["id"], "tall poster")
+        req = kit.recipe_request("tall-poster", {})
+        self.assertEqual((req["width"], req["height"]), (768, 1344))
 
     def test_a_request_can_be_saved_as_a_recipe_but_not_over_a_built_in_one(self):
         e = kit.render(kit.plan({"prompt": "a {curly} poster", "seed": 92}))
@@ -939,6 +997,16 @@ class Workspaces(unittest.TestCase):
         with open(kit.HISTORY, "a") as f:
             f.write(json.dumps(old) + "\n")
         self.assertEqual(kit.get_entry(old["id"])["output"], got["output"])
+
+    def test_an_old_absolute_path_is_found_again_after_the_folder_moved(self):
+        e = kit.render(kit.plan({"prompt": "moved", "seed": 76}))
+        name = pathlib.Path(e["output"]).name
+        rows = kit.read_history(include_deleted=True)
+        stale = dict(next(r for r in rows if r["id"] == e["id"]), id=e["id"] + 2000,
+                     output=f"/somewhere/that/moved/images/{name}")
+        with open(kit.HISTORY, "a") as f:
+            f.write(json.dumps(stale) + "\n")
+        self.assertEqual(kit.get_entry(stale["id"])["output"], e["output"])
 
     def test_saved_keys_belong_to_the_computer_not_the_workspace(self):
         kit.save_key("gemini", "k" * 30)

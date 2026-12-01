@@ -751,7 +751,7 @@ def run(check, image, ctx):
     try:
         ok, detail = CHECKS[kind](image, check, ctx)
     except Exception as err:       # a scorer that crashes must not look like a failed image
-        ok, detail = None, {"why": f"the check itself failed: {type(err).__name__}: {err}"}
+        ok, detail = None, {"why": f"the check itself failed: {type(err).__name__}: {err}", "crashed": True}
     return {"type": kind, "level": level, "gate": check.get("gate", True), "pass": ok, "detail": detail}
 
 

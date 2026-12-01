@@ -22,6 +22,7 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 | `models[].engine_ok` | Runnable on this machine; `engine_fix` gives the reason if not |
 | `models[].cloud` | Set when the request leaves the machine |
 | `servers` | Remote machines available via `--on` |
+| `checks[]` | Each picture check run on its built-in example: `ok` true, false (broken here) or null (cannot decide here), with `why` |
 
 Plain `./imagine doctor` also runs each picture check on its built-in example. `FIX` means the checks are broken here. "Cannot run" means the check is not available on this computer, such as text reading off a Mac.
 

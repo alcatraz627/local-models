@@ -6,5 +6,13 @@
     "n": "how many, as a word or a number: five",
     "colour": "red, orange, yellow, green, cyan, blue, purple, pink or black (not white: the background is white)",
     "things": "what, in the plural: circles"
-  }
+  },
+  "asks": [
+    {
+      "type": "count",
+      "n": "{n}",
+      "noun": "{things}",
+      "color": "{colour}"
+    }
+  ]
 }

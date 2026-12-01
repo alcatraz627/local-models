@@ -536,7 +536,12 @@ def _stored(path):
 
 def _found(path):
     """A path as the record keeps it, back to an absolute one. Older records hold absolute paths already."""
-    return path if pathlib.Path(path).is_absolute() else str(DATA / path)
+    p = pathlib.Path(path)
+    if not p.is_absolute():
+        return str(DATA / path)
+    if not p.exists() and p.parent.name in ("images", "sources", "trash") and (DATA / p.parent.name / p.name).exists():
+        return str(DATA / p.parent.name / p.name)       # written before paths were relative, then the folder moved
+    return path
 
 
 def read_history(include_deleted=False):
@@ -1065,7 +1070,13 @@ def check_asks(entry_id):
     for ask in wanted:
         if ask["type"] == "recolour" and e.get("sources"):
             ask["was"] = checks.main_colour(e["sources"][0], ask["box"])
-    wanted = [a for a in wanted if a["type"] != "recolour" or (a["was"] and a["was"] != a["now"])]
+    unmeasured = [a for a in wanted if a["type"] == "recolour" and not (a.get("was") and a["was"] != a["now"])]
+    wanted = [a for a in wanted if a not in unmeasured]
+    for a in unmeasured:
+        why = (f"It was {a['now']} already." if a.get("was") == a["now"] else
+               "Its colour before could not be measured: white, grey and black things have no hue to compare.")
+        found.append({"asked": asks.describe(a), "type": "recolour", "pass": None, "detail": {"why": why},
+                      "words": f"Asked for {asks.describe(a)}: cannot tell. {why}"})
     parent = next((r for r in read_history(include_deleted=True) if r.get("id") == e.get("parent")), None)
     if e.get("kind") == "refine" and parent and e["prompt"].startswith(parent["prompt"].rstrip(".")):
         # A refine joins the new words onto the old prompt. New quoted words replace the old ones.
@@ -1101,7 +1112,8 @@ def tries_summary(results):
     """A closing line for several tries: which passed every check, or what to change in the prompt."""
     checked = [e for e in results if e.get("checks")]
     if not checked:
-        return None
+        return "Nothing in this request could be checked, so no try was stopped early. Look at them yourself." \
+            if len(results) > 1 and not any(e.get("checks_skipped") for e in results) else None
     good = [f"#{e['id']}" for e in checked if passed(e)]
     if good:
         return f"Passed every check: {', '.join(good)}."
@@ -1138,6 +1150,11 @@ def judge(entry_id, verdict, why=""):
     """Record a person's verdict on an image: good or bad, and why. Checks measure; this is the judgment."""
     if verdict not in ("good", "bad"):
         raise KitError("bad_usage", "A verdict is good or bad: ./imagine judge N bad \"the hands are wrong\"")
+    if "checks" not in get_entry(entry_id):
+        try:
+            check_all(entry_id)        # so the tally can tell a pass judged bad from an image never checked
+        except Exception:
+            pass
     return update_entry(entry_id, verdict={"verdict": verdict, "why": " ".join(str(why).split())[:300],
                                            "ts": time.strftime("%Y-%m-%dT%H:%M:%S")})
 
@@ -1151,6 +1168,8 @@ def verdict_tally():
             continue
         row = out.setdefault(e["model"], {"good": 0, "bad": 0, "passed_but_bad": [], "failed_but_good": []})
         row[v] += 1
+        if "checks" not in e:
+            row.setdefault("never_checked", []).append(e["id"])
         if v == "bad" and passed(e):
             row["passed_but_bad"].append(e["id"])
         if v == "good" and passed(e) is False:
@@ -1698,12 +1717,45 @@ def recipe_request(name, slots, sources=(), region=None):
     if "area" in needs and not region:
         raise KitError("recipe_area", f"The {name} recipe needs the area around the thing.",
                        "Add --area X,Y,W,H (shares of the image, 0 to 1). Only then can the kit check it.")
-    req = {k: r[k] for k in ("model", "style", "steps", "width", "height") if r.get(k)}
-    req.update(prompt=r["prompt"].format(**{k: " ".join(str(v).split()) for k, v in slots.items()}),
-               sources=list(sources), recipe=name, asks=r.get("asks", []))
+    req = {k: r[k] for k in ("model", "style", "steps", "width", "height", "guidance", "use", "strength")
+           if r.get(k) is not None and r.get(k) != ""}
+    if sources and req.get("use") != "start":
+        req.pop("width", None), req.pop("height", None)        # an edit follows its source's size
+    filled = {k: " ".join(str(v).split()) for k, v in slots.items()}
+    req.update(prompt=r["prompt"].format(**filled), sources=list(sources), recipe=name,
+               asks=[recipe_ask(name, a, filled) for a in r.get("asks", [])])
     if region:
         req["region"] = region
     return req
+
+
+def recipe_ask(name, ask, filled):
+    """A recipe's own check with its blanks filled in, so a count is checked even when the words alone
+    would not be read as one ("twenty-one", "cat"). A blank that cannot be checked is refused by name."""
+    sys.path.insert(0, str(HOME))
+    import asks
+    out = {k: v.format(**filled) if isinstance(v, str) else v for k, v in ask.items()}
+    if out["type"] == "count" and isinstance(out.get("n"), str):
+        word = out["n"].strip().lower()
+        n = asks.NUMBERS.get(word, int(word) if word.isdigit() else None)
+        if not n or not 1 <= n <= 20:
+            raise KitError("recipe_slot", f"The {name} recipe counts from 1 to 20, written as a word or a number.",
+                           "For example: n=five or n=5")
+        out["n"] = n
+    if out["type"] == "count" and out.get("color") is not None:
+        colour = asks.COLOURS.get(str(out["color"]).strip().lower())
+        if not colour or colour in ("white", "gray"):
+            raise KitError("recipe_slot", f"The {name} recipe cannot count {out['color']} things on white.",
+                           "Use red, orange, yellow, green, cyan, blue, purple, pink or black.")
+        out["color"] = colour
+    return out
+
+
+def tries_arg(text):
+    """Read a --tries value: a whole number from 1 to 8, or a usage error a person can act on."""
+    if not str(text or "").isdigit() or not 1 <= int(text) <= 8:
+        raise KitError("bad_usage", "--tries wants a number from 1 to 8.")
+    return int(text)
 
 
 def save_recipe(entry_id, name):
@@ -1717,7 +1769,9 @@ def save_recipe(entry_id, name):
     e = get_entry(entry_id)
     r = {"name": name, "what": f"Saved from #{entry_id}.", "prompt": e["prompt"].replace("{", "{{").replace("}", "}}"),
          "slots": {}, "asks": e.get("asks") or [], "model": e["model"], "style": e.get("style") or "",
-         "steps": e["steps"]}
+         "steps": e["steps"], "width": e.get("width"), "height": e.get("height"), "guidance": e.get("guidance")}
+    if e.get("mode") == "start":
+        r.update(use="start", strength=e.get("strength"))
     if e.get("sources"):
         r["needs"] = ["source"] + (["area"] if e.get("region") else [])
     (ROOT / "recipes").mkdir(parents=True, exist_ok=True)
@@ -1751,7 +1805,7 @@ def follow_up(kind, entry_id, change=""):
     if kind == "rework":
         model = base["model"] if MODELS[base["model"]]["edit"] else "klein"
         base.update(model=model, sources=[f"#{entry_id}"], use="edit", prompt=change.strip(), style="",
-                    steps=None, guidance=None, width=None, height=None, region=None)
+                    steps=None, guidance=None, width=None, height=None, region=None, recipe="", asks=[])
         return base
     raise KitError("bad_request", f"Unknown follow-up: {kind}")
 
@@ -2158,7 +2212,7 @@ def cli(argv):
             elif arg == "--area":
                 region = area_arg(next(it, ""))
             elif arg == "--tries":
-                tries = int(next(it, "1"))
+                tries = tries_arg(next(it, ""))
             elif arg == "--model":
                 model = next(it, None)
             elif "=" in arg:
@@ -2195,9 +2249,7 @@ def cli(argv):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine fix N [--tries K]")
         as_json = "--json" in rest
-        tries = int(rest[rest.index("--tries") + 1]) if "--tries" in rest else 3
-        if not 1 <= tries <= 8:
-            raise KitError("bad_usage", "--tries wants a number from 1 to 8.")
+        tries = tries_arg((rest + [""])[rest.index("--tries") + 1]) if "--tries" in rest else 3
         req = fix_request(int(rest[0].lstrip("#")))
         if not as_json:
             print(f"  Trying again as: {req['prompt']}", file=sys.stderr)
@@ -2333,7 +2385,8 @@ def cli(argv):
             return print(json.dumps({"machine": machine(), "models": models, "default_model": default_model(),
                                      "can_draw": any(s["ready"] and s["ram_ok"] and s.get("engine_ok", True)
                                                      for s in models),
-                                     "servers": [s["name"] for s in net_servers()]}))
+                                     "servers": [s["name"] for s in net_servers()],
+                                     "checks": [{"check": k, "ok": ok, "why": w} for k, ok, w in checks_on_examples()]}))
         return doctor()
     if cmd == "servers":
         known = net_servers()
@@ -2379,6 +2432,9 @@ def checks_on_examples():
                 out.append((ask["type"], False, f"The check crashed: {err}"))
                 continue
             why = (r.get("detail") or {}).get("why", "")
+            if (r.get("detail") or {}).get("crashed"):
+                out.append((ask["type"], False, why))
+                continue
             out.append((ask["type"], r["pass"], why if r["pass"] is None else
                         "" if r["pass"] else f"It got the example wrong: {r.get('detail')}"))
     return out

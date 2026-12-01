@@ -169,7 +169,17 @@ def edits(prompt, region):
             # "change the red car to blue": the colour after "to" is the new one, and red is the old one
             target = re.search(r"\b(?:to|into)\s+(?:an?\s+)?(?:\w+\s+)?(" + names + r")\b", verb.group(1))
             named = re.findall(r"\b(" + names + r")\b", verb.group(1))
-            now = COLOURS[target.group(1)] if target else COLOURS[named[-1]] if named else None
+            clause = verb.group(1)
+            hits = list(re.finditer(r"\b(" + names + r")\b", clause))
+            picked = (target.start(1), target.group(1)) if target else (hits[-1].start(1), hits[-1].group(1)) if hits else None
+            now = COLOURS[picked[1]] if picked else None
+            # "make the mug blue" ends on the colour; "make the dog wear a red collar" adds a red thing
+            follows = re.match(r"\s*([a-z]*)", clause[picked[0] + len(picked[1]):]).group(1) if picked else ""
+            if picked and re.search(r"\b(" + names + r")\s+(?:and|or)\s+$", clause[:picked[0]]):
+                now = None              # "red and orange": two colours, which one hue cannot be checked against
+            if follows and follows not in {"one", "colour", "color", "instead", "again", "too", "now", "and",
+                                           "with", "but", "please", "all", "everywhere"}:
+                now = None
             if now in HUES:
                 out.append({"type": "recolour", "now": now, "box": region, "was": None})
     if re.search(r"\b(make it night|at night|night ?time|nighttime|into night)\b", text):
