@@ -662,6 +662,10 @@ def render(p, on_step=lambda step, total: None, should_stop=lambda: False):
                        f"Download it in the app, or run: ./imagine download {p['model']}")
     OUT.mkdir(parents=True, exist_ok=True)
     out = OUT / f"img-{int(time.time())}-{p['seed']}.png"
+    n = 1
+    while out.exists():          # the same seed twice in one second must not overwrite the first picture
+        n += 1
+        out = OUT / f"img-{int(time.time())}-{p['seed']}-{n}.png"
     started = time.time()
     engine = ENGINES["remote" if p.get("server") else MODELS[p["model"]]["engine"]]
     ok, fix = engine.ready()
@@ -783,7 +787,11 @@ def check_asks(entry_id):
     except ImportError as err:
         raise KitError("needs_checks", f"The picture checks cannot load ({err}).", "Run: ./install.sh")
     found = []
-    wanted = asks.read(e["prompt"], e.get("mode", "gen"))
+    wanted = asks.read(e["prompt"], e.get("mode", "gen"), e.get("region"))
+    for ask in wanted:
+        if ask["type"] == "recolour" and e.get("sources"):
+            ask["was"] = checks.main_colour(e["sources"][0], ask["box"])
+    wanted = [a for a in wanted if a["type"] != "recolour" or (a["was"] and a["was"] != a["now"])]
     parent = next((r for r in read_history(include_deleted=True) if r.get("id") == e.get("parent")), None)
     if e.get("kind") == "refine" and parent and e["prompt"].startswith(parent["prompt"].rstrip(".")):
         # A refine joins the new words onto the old prompt. New quoted words replace the old ones.
@@ -793,6 +801,7 @@ def check_asks(entry_id):
             wanted = [a for a in wanted if a["type"] != "text"] + fresh
     for ask in wanted:
         r = checks.run(ask, e["output"], {"sources": e.get("sources", [])})
+        r["detail"] = json.loads(json.dumps(r["detail"], default=lambda v: v.item() if hasattr(v, "item") else str(v)))
         found.append({"asked": asks.describe(ask), "type": ask["type"], "pass": r["pass"], "detail": r["detail"],
                       "words": ask_words(asks.describe(ask), ask["type"], r)})
     update_entry(entry_id, checks=[{k: a[k] for k in ("asked", "type", "pass", "words")} for a in found])
@@ -876,6 +885,8 @@ def ask_words(asked, kind, r):
             return f"Asked for {asked}: read exactly that."
         read = " ".join(d.get("read", "").split())
         return f"Asked for {asked}: read \"{read}\"." if read else f"Asked for {asked}: no text could be read."
+    if kind == "layout" and not r["pass"] and d.get("problems"):
+        return f"Asked for {asked}: no. {'; '.join(d['problems'])}."
     return f"Asked for {asked}: {'yes' if r['pass'] else 'no'}."
 
 

@@ -630,6 +630,15 @@ def check_same(image, p, ctx):
     return same, {"pixels_differing_pct": differing}
 
 
+def main_colour(image, box):
+    """The colour family most of a box's clearly coloured pixels belong to, or None when few are coloured."""
+    arr = load_rgb(image)
+    inside = box_mask(arr.shape, [box])
+    counts = {fam: int((family_mask(arr, fam) & inside).sum()) for fam in FAMILIES}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0.05 * inside.sum() else None
+
+
 def added_detail(image, source, box=None):
     """How the fine detail of the part an edit added compares with the textured rest of the picture.
 

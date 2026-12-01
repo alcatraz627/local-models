@@ -501,6 +501,51 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(texts("a cafe with 'warm' lighting", "new"), [])
         self.assertEqual(texts("a 'vintage' sign", "new"), [])
 
+    def test_the_reader_finds_positions_and_edits(self):
+        import asks
+        self.assertEqual(asks.read("A blue circle above a red square, on white")[0]["rules"],
+                         [["blue circle", "above", "red square"]])
+        self.assertEqual(asks.read("a red square below a blue circle")[0]["rules"],
+                         [["blue circle", "above", "red square"]])
+        self.assertEqual(asks.read("a yellow star in the top left corner and a green square in the bottom-right corner")[0]
+                         ["rules"], [["yellow star", "in", "top-left"], ["green square", "in", "bottom-right"]])
+        self.assertEqual(asks.read("a red cube left of a red ball"), [])           # one colour: cannot tell apart
+        box = [0.2, 0.2, 0.3, 0.3]
+        self.assertEqual([a["type"] for a in asks.read("make the mug blue", "edit", box)], ["recolour"])
+        self.assertEqual([a["type"] for a in asks.read("make the mug blue", "edit")], [])     # no marked area
+        self.assertEqual([a["type"] for a in asks.read("remove the mug", "edit", box)], ["calm", "continuous"])
+        self.assertEqual([a["type"] for a in asks.read("Make it night.", "edit")], ["local", "structure"])
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_a_position_check_passes_the_right_layout_fails_the_wrong_one_and_its_json_parses(self):
+        from PIL import ImageDraw
+
+        def pair(left, right):
+            def draw(im):
+                d = ImageDraw.Draw(im)
+                d.rectangle((60, 200, 160, 300), fill=left)
+                d.rectangle((340, 200, 440, 300), fill=right)
+            return draw
+        red, blue = (220, 30, 30), (30, 60, 230)
+        good = self._drawn("a red square left of a blue square", pair(red, blue))
+        bad = self._drawn("a red square left of a blue square", pair(blue, red))
+        self.assertEqual([a["pass"] for a in kit.check_asks(good["id"])], [True])
+        self.assertEqual([a["pass"] for a in kit.check_asks(bad["id"])], [False])
+        out = subprocess.run([sys.executable, str(KIT / "kit.py"), "check", str(good["id"]), "--json"],
+                             capture_output=True, text=True, env=os.environ, timeout=60)
+        self.assertEqual(json.loads(out.stdout)["asks"][0]["type"], "layout", out.stderr)
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_a_recolour_to_the_colour_it_already_was_is_not_checked(self):
+        from PIL import ImageDraw
+        src = pathlib.Path(TMP) / "blue-mug.png"
+        im = Image.new("RGB", (400, 300), "white")
+        ImageDraw.Draw(im).rectangle((120, 90, 260, 220), fill=(30, 60, 230))
+        im.save(src)
+        e = kit.render(kit.plan({"prompt": "make the mug blue", "sources": [str(src)], "region": [0.25, 0.25, 0.5, 0.5],
+                                 "seed": 4}))
+        self.assertEqual(kit.check_asks(e["id"]), [])
+
     def test_a_number_that_adds_to_what_is_there_is_not_a_total(self):
         import asks
         self.assertEqual(asks.read("five red circles. add two more red circles"), [])

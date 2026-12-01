@@ -65,7 +65,14 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 ## Verify
 
 1. `./imagine check N --json` returns `{"asks": [...], "change": {...}}`. No model is involved.
-   - `asks`: one entry per part of the request that can be measured, each with `asked`, `type` (`count` or `text`), `pass` and `words`. `pass` is `true`, `false`, or `null` for "cannot tell", which is never a pass. Counts are read only when a colour names them ("five red circles") and only for new images; quoted words only after "reads", "says", "headline" and similar. An empty list means nothing in the request could be measured, not that it passed. Reading text back needs `mac-ocr` (Mac only); without it, text asks are `null`.
+   - `asks`: one entry per part of the request that can be measured, each with `asked`, `type`, `pass` and `words`.
+
+     | Type | When |
+     |---|---|
+     | `count`, `layout` | new images; layout means left of, above or a corner, on a plain background |
+     | `text` | new images and reworks |
+     | `recolour`, `calm`, `continuous` | reworks with `--area` on the object; calm and continuous mean a removal |
+     | `local`, `structure` | a rework that asks for night | `pass` is `true`, `false`, or `null` for "cannot tell", which is never a pass. Counts are read only when a colour names them ("five red circles") and only for new images; quoted words only after "reads", "says", "headline" and similar. An empty list means nothing in the request could be measured, not that it passed. Reading text back needs `mac-ocr` (Mac only); without it, text asks are `null`.
    - `change`: present only when the image has a source. `changed_pct`, and for a region `inside_changed_pct` and `outside_changed_pct`. Region edit: `outside_changed_pct` must be 0. Whole-image edit with a very low `changed_pct`: the instruction was probably ignored.
    - `notes`: sentences worth a look that never decide pass or fail. Today one kind, only for an edit with `--area` that adds something (not a removal): the added part's fine detail against the busier part of the scene. Under 0.65 reads "may look pasted in", over 10 "may stand out". Without `--area` there is no note, because the model redraws so much that the added part cannot be found. The limits come from 9 renders a person judged, and a real dog photo measures 0.40, so treat a note as a reason to look, not a verdict.
    - `not_checked`: what no check looked at, always including "how it looks", plus faces, hands or the style when the request mentions them. Relay it with any pass.

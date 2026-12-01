@@ -112,7 +112,66 @@ def quoted(prompt, mode="new"):
     return out
 
 
-def read(prompt, mode="new"):
+CORNER_WORDS = {"top-left", "top-right", "bottom-left", "bottom-right"}
+THING = r"(?:an?|the)?\s*(?P<{c}>" + "|".join(sorted(COLOURS, key=len, reverse=True)) + r")\s+(?P<{n}>[a-z]+)"
+
+
+def positions(prompt):
+    """A layout check for "a red cube on the left and a blue sphere on the right", "a blue circle above a red
+    square", "a yellow star in the top-left corner", or None when the request names no such arrangement."""
+    text = prompt.lower().replace("top left", "top-left").replace("top right", "top-right") \
+        .replace("bottom left", "bottom-left").replace("bottom right", "bottom-right")
+    objects, rules = {}, []
+    a, b = THING.format(c="c1", n="n1"), THING.format(c="c2", n="n2")
+
+    def name(c, n):
+        return f"{COLOURS[c]} {n}"          # "red square" and "blue square" are two things, not one
+
+    def keep(m):
+        objects[name(m["c1"], m["n1"])], objects[name(m["c2"], m["n2"])] = COLOURS[m["c1"]], COLOURS[m["c2"]]
+        return name(m["c1"], m["n1"]), name(m["c2"], m["n2"])
+
+    for m in re.finditer(a + r"\s+on the left\b.{0,40}?\band\s+" + b + r"\s+on the right\b", text):
+        one, two = keep(m)
+        rules.append([one, "left_of", two])
+    for m in re.finditer(a + r"\s+(?:to the )?(?P<side>left|right) of\s+" + b, text):
+        one, two = keep(m)
+        rules.append([one, "left_of", two] if m["side"] == "left" else [two, "left_of", one])
+    for m in re.finditer(a + r"\s+(?P<way>above|below)\s+" + b, text):
+        one, two = keep(m)
+        rules.append([one, "above", two] if m["way"] == "above" else [two, "above", one])
+    for m in re.finditer(THING.format(c="c1", n="n1") + r"\s+in the (?P<corner>top-left|top-right|bottom-left|bottom-right)",
+                         text):
+        objects[name(m["c1"], m["n1"])] = COLOURS[m["c1"]]
+        rules.append([name(m["c1"], m["n1"]), "in", m["corner"]])
+    if not rules or len(set(objects.values())) < len(objects):
+        return None                       # two things of one colour cannot be told apart by colour
+    return {"type": "layout", "objects": objects, "rules": rules}
+
+
+def edits(prompt, region):
+    """Checks for a rework: recolour or remove inside a marked area, and relighting to night anywhere.
+
+    A recolour or removal needs the marked area, because that is the only place the kit knows the object
+    is. The colour the object was is measured from the source by the caller, not read from the words.
+    """
+    text = prompt.lower()
+    out = []
+    if region and re.search(r"\b(remove|erase|delete|get rid of|take out|take away)\b", text):
+        out.append({"type": "calm", "box": region, "max_ratio": 0.5})
+        out.append({"type": "continuous", "box": region})
+    elif region:
+        m = re.search(r"\b(?:make|turn|paint|colou?r|recolou?r|change)\b[^.]*?\b(?:to\s+|into\s+)?("
+                      + "|".join(sorted(COLOURS, key=len, reverse=True)) + r")\b", text)
+        if m:
+            out.append({"type": "recolour", "now": COLOURS[m.group(1)], "box": region, "was": None})
+    if re.search(r"\b(make it night|at night|night ?time|nighttime|into night)\b", text):
+        out.append({"type": "local", "min": 8})
+        out.append({"type": "structure", "min": 0.4})
+    return out
+
+
+def read(prompt, mode="new", region=None):
     """The checks this request asks for, as dicts checks.run() accepts.
 
     A count is read only for a new picture: in a rework the source already holds
@@ -124,6 +183,11 @@ def read(prompt, mode="new"):
     if mode != "edit":
         for n, colour, noun in counts(prompt):
             asks.append({"type": "count", "n": n, "noun": noun, "color": colour})
+        layout = positions(prompt)
+        if layout:
+            asks.append(layout)
+    else:
+        asks += edits(prompt, region)
     for phrase in quoted(prompt, mode):
         asks.append({"type": "text", "text": phrase, "extra": 99})
     return asks
@@ -135,4 +199,11 @@ def describe(ask):
         return f"{ask['n']} {ask['color']} {ask['noun']}"
     if ask["type"] == "text":
         return f'the words "{ask["text"]}"'
-    return ask["type"]
+    if ask["type"] == "layout":
+        say = {"left_of": "left of", "above": "above", "in": "in the"}
+        return ", ".join(f"{a} {say[rel]} {b}" for a, rel, b in ask["rules"])
+    return {"recolour": f"the marked thing turned {ask.get('now')}, its shading kept",
+            "calm": "the marked thing gone, with no outline left",
+            "continuous": "the gap filled like its surroundings",
+            "local": "a night with its own lights, not just darker",
+            "structure": "the same scene, not a new one"}.get(ask["type"], ask["type"])
