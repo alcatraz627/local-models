@@ -27,7 +27,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Reading documents | `lm doc` | in use |
 | Speech | `lm hear`, `lm hear live` | files tested on one real call; live tested with fed audio, not yet a real voice |
 | Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
-| Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images; tested on this Mac only |
+| Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models; tested on this Mac only |
 | Coding agent | `lm opencode` | works on the code, big, small and sweep models; guide in `docs/opencode.md` |
 | Code review | `lm review` | in use |
@@ -174,6 +174,19 @@ Before the deferral, a UI audit of the kit page on 2026-11-29 found 25 problems,
 - the download flow
 - the mixed labels in the source view
 - the page forgetting the open image on reload
+
+### The kit as a suite you work with (2026-12-01)
+
+The owner asked for a suite to work with rather than an image model to hammer, one that can be handed to someone else with their own keys. The plan is `.claude/output/20261201-1436-kit-suite-plan/plan.md`. Built and pushed on 2026-12-01:
+
+- Every picture is checked when it is drawn: counts, words (Mac), positions, recolours, removals and night edits, read from the request with no model. `CHECKS.md` says what each check sees and misses.
+- `fix N` draws a failed picture again, and `--tries` stops at the first pass.
+- Recipes: six requests known to work, each with its own checks. `recipe save` keeps your own.
+- `judge N good|bad "why"` records a person's verdict, and lists passes judged bad, which is what the checks miss.
+- Workspaces keep separate collections, with no accounts. Built-in examples cannot be deleted.
+- `doctor` runs each check on its example, so a second person sees what works on their computer.
+
+Not done: text reading on Linux (it needs Tesseract), hands and faces (no check exists), and the page, which shows none of this yet because it is deferred.
 
 ### Cross-platform and shared use
 
