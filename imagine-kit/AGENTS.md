@@ -142,11 +142,13 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 | `data/images/NAME.png`, `NAME.metadata.json` | Output and its record |
 | `data/sources/` | Source copies, content-addressed |
 | `data/trash/` | Deleted images |
+| `data/workspaces/<slug>/` | Other workspaces, each laid out like `data/`; `data/workspace.json` names the one in use |
+| `data/recipes/` | Saved recipes, shared by every workspace |
 
 ## HTTP (running app, loopback only)
 
-`GET /api/state`, `POST /api/generate`, `/api/check`, `/api/stop`, `/api/upload`. Default `http://127.0.0.1:7717/`. Shares `data/` with the CLI. Prefer the CLI.
+`GET /api/state`, `POST /api/generate`, `/api/check` (the change fields, plus `report` with asks, notes and not_checked), `/api/judge {id, verdict, why}`, `/api/workspace {action, name, to}`, `/api/stop`, `/api/upload`. Default `http://127.0.0.1:7717/`. Shares `data/` with the CLI. Prefer the CLI.
 
 ## Untested
 
-Windows, 16 GB Mac, NVIDIA 20 GB+, model download on Linux, GPT image against the live API, remote render between two machines.
+Windows, 16 GB Mac, NVIDIA 20 GB+, remote render between two machines, HiDream editing from a source image, SAM 3 off a Mac, and the hand check on real photographs or two hands.

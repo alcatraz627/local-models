@@ -115,13 +115,15 @@ Edit instructions: state the change, where, and what stays. One change per instr
 ./imagine rework 12 "warmer light"
 ./imagine rework 12 "make the sign blue" --area 0.5,0.1,0.3,0.2
 ./imagine again 12
-./imagine check 13       # "Asked for 5 red circles: counted 6." No model involved; text needs mac-ocr (Mac)
+./imagine check 13       # "Asked for 5 red circles: counted 6." Words read back on a Mac, or by Tesseract
 ./imagine gen "five red circles in one row on white" --tries 4   # checks each, stops at the first that passes
 ./imagine fix 13          # draws #13 again where a check failed, up to 3 tries
 ./imagine judge 13 bad "the hands are wrong"   # your verdict; ./imagine judge lists them
 # On an edit that adds one thing, check also notes when it is much smoother or busier than the scene.
+./imagine gen "an open hand, palm out" --model hidream   # the slow, careful model; one hand gets a digit count
 ./imagine history
 ./imagine models
+./imagine doctor        # what runs here, and each check on its built-in example
 ./imagine help
 ```
 
@@ -196,7 +198,10 @@ A new kit, and every new workspace, starts with five images you can try commands
 | `data/history.jsonl` | One record per image, with paths relative to its folder, so a workspace folder can be moved or handed over |
 | `data/threads.json` | Thread names |
 | `data/trash/` | Deleted images |
-| `data/keys.json` | Saved API keys |
+| `data/keys.json` | Saved API keys, for every workspace |
+| `data/workspace.json`, `data/workspaces/` | Which workspace is in use, and the other workspaces, each laid out like `data/` |
+| `data/recipes/` | Recipes you saved, for every workspace |
+| `.venv-hidream/`, `.sam3/` | The optional HiDream and SAM 3 environments, made by `install.sh --hidream` and `--sam3` |
 | `~/.cache/huggingface` | Local model weights |
 
 `IMAGINE_KIT_DATA` relocates `data/`.
@@ -213,12 +218,16 @@ A new kit, and every new workspace, starts with five images you can try commands
 | stopped before it finished, most likely for memory | Out of memory | Smaller size; close other apps |
 | waiting for approval | Remote owner has not approved this device | Owner runs `lm net approve NAME` |
 | The kit is not running | Server process ended | `./imagine` |
+| This is a built-in example | Examples cannot be deleted | Make your own images in another workspace |
+| no workspace called | `IMAGINE_KIT_WORKSPACE` or a name is mistyped | `./imagine workspace` lists the names |
+| the finger counter is not set up | The hand check needs SAM 3 | `./install.sh --sam3` |
 
-## Tested (2026-11-20)
+## Tested
 
 | Setup | Result |
 |---|---|
-| Mac M5 Pro, 64 GB | Clean install; new 11 s, edit 19 s, two-source 30 s, marked area 18 s |
+| Mac M5 Pro, 64 GB (2026-11-20) | Clean install; new 11 s, edit 19 s, two-source 30 s, marked area 18 s |
+| Mac M5 Pro, 64 GB (2026-12-01) | HiDream new image 94 s at 2048; SAM 3 digit count 11.5 s cold; install with `--hidream` and `--sam3` |
 | Ubuntu 24.04, NVIDIA T4 16 GB | Clean install; new 93 s, edit 150 s, two-source 120 s (4-bit) |
 | Gemini image | Edit in 6 s |
 | Remote render | Loopback only, one Mac |
@@ -227,4 +236,4 @@ Untested: Windows, 16 GB Mac, NVIDIA 20 GB+, remote render between two machines.
 
 ## Built on
 
-[mflux](https://github.com/filipstrand/mflux) (Apple Silicon), [diffusers](https://github.com/huggingface/diffusers) (NVIDIA). FLUX.2 klein 4B by Black Forest Labs and Qwen-Image by Alibaba, both Apache 2.0. Code: `kit.py`, `app.html`, `engine_diffusers.py`; tests in `tests/test_kit.py` run without a model.
+[mflux](https://github.com/filipstrand/mflux) (Apple Silicon), [diffusers](https://github.com/huggingface/diffusers) (NVIDIA). FLUX.2 klein 4B by Black Forest Labs and Qwen-Image by Alibaba, both Apache 2.0. HiDream-O1 Dev by HiDream.ai, MIT, through its MLX port. SAM 3 by Meta, through [mlx_sam3](https://github.com/Deekshith-Dade/mlx_sam3). Code: `kit.py`, `asks.py` (reads a request), `checks.py` (measures a picture), `app.html`, `engine_diffusers.py`, `sam_count.py`; tests in `tests/test_kit.py` run without a model.

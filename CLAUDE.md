@@ -42,7 +42,8 @@ the rules for adding one. A new doc needs a row there or `scripts/verify.sh` fai
 
 | Path | What |
 |---|---|
-| `bin/` | the CLIs on PATH — `q` `see` `review` `imagine` `warm` `lm` (front door) |
+| `bin/` | the CLIs — `q` `see` `review` `warm` `lm` are on PATH; `imagine` and the rest are reached as `lm <tool>` |
+| `imagine-kit/` | the standalone image kit (`lm studio`): app, CLI, checks, recipes, workspaces. Own `README.md`, `AGENTS.md`, `CHECKS.md`; uses nothing else in this repo |
 | `lib/` | the non-CLI machinery — extractors, ledgers, gates (`vis-compare.py`, `vis-ledger.py`, `asset-verify.py`, `findings-gate.py`, `e8-dom.py`) |
 | `intents/` | intents-as-data — a `q` intent is a TOML (system prompt + tier + ctx need) |
 | `probe/fixtures/` | model-free behavior checks (`vis-battery.py`, `table-contract.py`) |
@@ -58,6 +59,7 @@ bash scripts/verify.sh                              # live smoke suite
 .venv/bin/python probe/fixtures/vis-battery.py      # model-free image battery (53 assertions)
 python3 probe/fixtures/table-contract.py            # table row and error contract
 .venv/bin/python probe/fixtures/bench-rag-contract.py # benchmark and chunk boundaries
+.venv/bin/python imagine-kit/tests/test_kit.py       # the image kit, stand-in engine, no model
 ```
 
 **Use `.venv/bin/python` for code that needs repo dependencies** such as PIL and sqlite-vec.

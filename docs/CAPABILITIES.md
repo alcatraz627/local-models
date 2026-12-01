@@ -4,7 +4,7 @@ The full menu. Every ability, grouped by category, with real examples — read t
 wondering "can the suite do X?". Most paths stay local. `lm gemini` and `q --web` use the network.
 Current state and architecture live in `STATE.md`; this file is the *what can I order* card.
 
-All commands are on PATH (`q`, `see`, `review`, `imagine`, `warm`, `lm …`) and every one has
+`lm`, `q`, `see`, `review` and `warm` are on PATH; newer tools, `imagine` included, are reached as `lm <tool>`. Every one has
 `-h` help. Per-request residency, `warm` leases, and scheduled warmth control RAM use (see § Residency).
 
 ---
@@ -68,13 +68,13 @@ KEEP IT HANDY
 | `lm fleet <intent> [--prompt P] files...` | ask one question of many independent files | small, depends on file count; -j sets the parallelism s | no |
 | `lm rag index|search|ask ...` | search exact text first, then by meaning | small, indexing: minutes for a big folder; search: under 2 s | no |
 | `lm index [find X]` | repo symbol map: build once, ask where a name is defined | no model, under 1 after the first build s | no |
-| `lm imagine "prompt"` | draw an image locally | mlx, 60-120 with the default model s | no |
+| `lm imagine "prompt"` | draw an image locally | mlx, 10-20 with the default model s | no |
 | `lm hear live [--notes] | lm hear [call|intent|check] <recording> [--speakers] [--json]` | turn speech into text: a voice note, a recording, a whole call | mlx, 3 for a voice note; about a quarter of the recording's length with --speakers s | no |
 | `lm probe <model>` | judge whether a local model is trustworthy | big, minutes s | no |
 | `lm bench <set>` | run a fixed behavior and latency fixture set | small, minutes s | no |
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
 | `lm opencode [-m small|big|code|sweep] [args]` | opencode on a local model, held for the session | code, 30 to load; then interactive s | no |
-| `lm studio [gen|rework|again|history|models|download|servers|doctor] [args]` | the image studio: make and rework images in your browser | image, 10 to 30 per image on this Mac with the default model s | no |
+| `lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]` | the image kit: make, rework and check images, in your browser or here | image, 10 to 30 per image on this Mac with the default model s | no |
 | `lm net [serve|devices|approve NAME|off NAME|on NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
 | `lm timeline [N] [--errors] [--tool T] [--all] [--json]` | your recent calls, newest last | no model, under 1 s | no |
 | `lm last [tool] [--all] [--json]` | your latest call, in full | no model, under 1 s | no |
@@ -285,30 +285,60 @@ review --glow                                   # human-pretty render
 review history · review show -1                 # reviews live in q-history; -1 is the latest REVIEW
 ```
 
-## 5 · Image generation — `imagine`
+## 5 · Image generation — `lm imagine` and the image kit
 
-mflux (MLX Flux/Qwen) on the GPU. **A model must be FULLY downloaded before it will run** —
-`imagine` preflights the HF cache and refuses (exit 12, ~0.5s) on a partial one, printing the
-exact `hf download` command. This is deliberate: a half-downloaded model silently re-enters a
-multi-GB fetch and looks identical to a very slow render (it once burned 38 minutes at 2% CPU).
+Two ways to draw. `lm imagine` is the quick command line over mflux. The image kit (`lm studio`,
+or `imagine-kit/imagine` on its own) is the suite to work with: a browser app plus a command line
+that checks every picture against its request, and can be handed to someone else with their own keys.
+
+### `lm imagine`
+
+FLUX.2 klein 4B by default, 10 to 20 s an image. **A model must be fully downloaded before it
+runs**: `lm imagine` checks the Hugging Face cache and refuses (exit 12, about 0.5 s) on a partial
+one, printing the exact `hf download` command. A half-downloaded model otherwise re-enters a
+multi-GB fetch that looks like a very slow render (it once burned 38 minutes at 2% CPU).
 
 ```bash
-imagine "a cozy reading nook, rainy window"     # default: qwen — quality-first, ~3min
-imagine --enhance "neon ramen bar"              # local prompt-engineer pass first
-imagine -m schnell "quick draft"                # ~46s — the LOOP model (see §13)
-imagine --style watercolor --neg "text, logos" "koi pond"
-imagine --from sketch.png "same but at dusk"    # image-to-image
-imagine refine 12 "warmer light"                # SEED-LOCKED iterate on #12 — the loop's engine
-imagine vary 12 · imagine redo 12               # variations / exact re-roll (fresh roll)
-imagine critique 12                             # local VLM diagnoses the result
-imagine gallery                                 # self-contained outputs/index.html
-imagine history · star 12 · prune -y            # curate the output set
+lm imagine "a cozy reading nook, rainy window"     # klein, 10-20 s
+lm imagine "a sign reading \"OPEN\""               # one short quoted line is drawn and read back
+lm imagine --enhance "neon ramen bar"              # a local model writes a richer prompt first
+lm imagine --from photo.png "make it watercolor"   # start from an input image
+lm imagine refine 12 "warmer light"                # seed-locked: change only what you name
+lm imagine vary 12 · lm imagine redo 12            # new roll / exact re-run
+lm imagine critique out.png "a moody forest"       # local vision critique
+lm imagine history · star 12 · prune -y            # curate the output set
 ```
 
-**Model split:** `qwen` is the default *finisher* (quality; speed was explicitly ruled not to
-matter for final images — `config.sh:25`). `schnell` is the *scratch* model for convergence
-loops, where every round is a throwaway and speed is the whole cost. `refine` is **seed-locked**
-— it changes only what you name and holds the roll; `vary` re-rolls everything.
+`refine` holds the seed and changes only what you name; `vary` re-rolls everything. Qwen-Image
+was measured and deleted (0 of 4 renders finished on this Mac); `-m qwen` prints its download
+command. `schnell` and `dev` are listed in `lm imagine -h --all` but not installed.
+
+### The image kit — `lm studio`
+
+```bash
+lm studio                                          # the browser app on http://127.0.0.1:7717/
+lm studio gen "five red circles in one row on white" --tries 4   # each try checked; stops at a pass
+lm studio check 13                                 # the picture against its request, no model
+lm studio fix 13                                   # draw #13 again where a check failed
+lm studio rework 12 "make the sign blue" --area 0.5,0.1,0.3,0.2  # change only a marked area
+lm studio recipe sign material=chalkboard "words=FRESH BREAD"    # a request known to work
+lm studio judge 13 bad "the hands are wrong"       # your verdict; plain judge lists passes judged bad
+lm studio workspace new "Posters"                  # separate collections, no accounts
+lm studio gen "..." --model hidream                # the slow, careful model (about 100 s)
+lm studio doctor                                   # what runs here, and each check on its example
+```
+
+| Checks on every picture | How |
+|---|---|
+| counts of coloured things, positions | measured on a plain background |
+| quoted words | read back by Apple Vision; off a Mac, Tesseract, which can only pass |
+| recolour, removal, night (edits) | measured against the source |
+| digits on one hand | SAM 3, a vision model, after `./install.sh --sam3` |
+| a marked-area edit | the share changed inside and outside the area |
+
+What each check sees and misses: `imagine-kit/CHECKS.md`. The full guide: `imagine-kit/README.md`;
+for agents, `imagine-kit/AGENTS.md`. Models: klein (default), HiDream-O1 Dev (optional, 17 GB),
+Gemini and GPT image with the user's own key.
 
 ## 6 · Judgment & evals — `lm probe`
 
@@ -548,8 +578,8 @@ git diff | review --findings --json -m small | jq '.data' \
 #   2. .venv/bin/python lib/e8-dom.py cap-a.json cap-b.json
 ```
 
-**Imagegen convergence** (§5 + this stack): `imagine -m schnell` → `see diff --no-read` →
-judge at nudged moments → `imagine refine N "<the verdict's fix_hints>"` (**seed-locked**, or
+**Imagegen convergence** (§5 + this stack): `lm imagine` (klein, 10-20 s) → `see diff --no-read` →
+judge at nudged moments → `lm imagine refine N "<the verdict's fix_hints>"` (**seed-locked**, or
 every divergence reads as new and the ledger becomes meaningless) → repeat. Proven live: one
 refine fixed 3 of 5 divergences.
 

@@ -132,9 +132,13 @@ examples_table() {
   _r 'lm gemini ingest-repo . && lm gemini ask "where is retry handled?"' 'whole-repo Q&A'
   _r 'lm gemini research "current state of X" --json' 'web-shaped, null-when-unsure'
 
-  _s 'IMAGE GEN: imagine (qwen by default, on the GPU)'
+  _s 'IMAGE GEN: imagine (FLUX.2 klein, 10-20 s) and the image kit (lm studio)'
   _r 'lm imagine --enhance "a cozy reading nook"'       'LLM-expanded prompt'
   _r 'lm imagine refine 12 "warmer light"'              'seed-locked iterate on gen 12'
+  _r 'lm studio'                                        'the image kit in your browser'
+  _r 'lm studio gen "five red circles in a row" --tries 4' 'each try checked; stops at a pass'
+  _r 'lm studio recipe sign material=wooden words=OPEN' 'a request known to work, checked'
+  _r 'lm studio fix 13'                                 'draw #13 again where a check failed'
 
   _s 'SPEECH: hear (recordings and voice notes into text)'
   _r 'lm hear memo.m4a'                              'the words, in a few seconds'

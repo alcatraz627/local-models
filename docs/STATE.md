@@ -58,13 +58,15 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | speech, words | Qwen3-ASR 0.6B | 2 GB |
 | speech, speakers | VibeVoice-ASR, 4-bit | 5.7 GB |
 | image | FLUX.2 klein (Qwen-Image was deleted) | 15 GB |
-| image kit | FLUX.2 klein 4B | 16 GB |
+| image kit | FLUX.2 klein 4B (default) | 16 GB |
+| image kit, optional | HiDream-O1 Dev, MLX bf16 | 17 GB |
+| image kit, hand check | SAM 3, MLX | 3.4 GB |
 
-`config.sh` is the one place these are set.
+`config.sh` is the one place these are set, apart from the image kit, which keeps its own list in `imagine-kit/kit.py`.
 
 ## Disk
 
-About 80 GB of models are on disk once the Trash is emptied, now that both Qwen-Image models are deleted. The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
+146 GB of models are on disk on 2026-12-01: 50 GB in Ollama and 96 GB in the Hugging Face cache, including HiDream (17 GB) and SAM 3 (3.4 GB). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
 
 ## Open work
 
@@ -78,7 +80,7 @@ About 80 GB of models are on disk once the Trash is emptied, now that both Qwen-
 | Routing policy | Write down when work goes local, to Gemini, or to the cloud. |
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
-| Image generation quality | Six failure kinds open; see "Image generation now". |
+| Image generation quality | Five failure kinds open; hands now have a digit check. See "Image generation now". |
 | Image kit page | Deferred by the owner; five audit problems left open. See "Image generation now". |
 | Image kit and opencode on Linux and Windows | Neither runs there yet. See "Cross-platform and shared use" below. |
 | lm net between two real machines | Not yet tried. See "Cross-platform and shared use" below. |
@@ -86,6 +88,18 @@ About 80 GB of models are on disk once the Trash is emptied, now that both Qwen-
 | Speculative decoding | One measurement on the MLX path settles a disputed claim. |
 | Pi and phone peer | Waiting on the csync agent and a Pi power fault. |
 | Codex setup | Two acceptance checks remain. Codex is out of quota. |
+
+Parked by the owner on 2026-12-01, to pick up later:
+
+| Item | Next step |
+|---|---|
+| Vision plan D2 to D3 | The style case and the rest of the labelled photo tier (4 style pictures wait on the owner) |
+| Vision plan D4 to D7 | Measure the read methods on the best two models and decide the read path. SAM 3 is now one method |
+| Vision plan D8 to D9 | Rerun the 42 cases for parity, then an adversarial review |
+| Speech models | Try Nemotron 3.5 Transcribe, Granite Speech 5.0, Nemotron 3 Diarization and Voxtral Transcribe 2 |
+| Document reading | Try GLM-OCR or LightOnOCR-2, and Qwen3.5-Omni; design on-demand tool use across `lm` |
+| Small vision model | Try LFM2.5-VL-3B in the vision suite |
+| Eval suite | Review and update both suites end to end |
 
 The long form of each older item is in `docs/LEDGER.md` under "Open items".
 
@@ -116,7 +130,7 @@ The image eval in `probe/imagegen/` measures all of this; round 1 is in `docs/12
 - small text, or a second line under a headline
 - counts above three
 - "no X" requests
-- hands
+- hands, though the kit now counts their digits (see "The kit as a suite")
 - a rework of a large photo coming back smaller
 - the style asked for in a loose start
 
@@ -186,7 +200,8 @@ The owner asked for a suite to work with rather than an image model to hammer, o
 - Workspaces keep separate collections, with no accounts. Built-in examples cannot be deleted.
 - `doctor` runs each check on its example, so a second person sees what works on their computer.
 
-Off a Mac, words are read by Tesseract, which can pass a picture but never fails one: on 29 real renders it read the words on 11 of the 21 that Apple's reader passed, and passed none that Apple's reader failed. - HiDream-O1 Dev is an optional slow model (`./install.sh --hidream`, 17 GB): about 100 s an image, better than klein at counts, words and hands. Trial: `docs/model-runs/20261201-hidream-o1-dev-imagegen-trial.md`.
+- Off a Mac, words are read by Tesseract, which can pass a picture but never fails one. On 29 real renders it read the words on 11 of the 21 that Apple's reader passed, and passed none that Apple's reader failed.
+- HiDream-O1 Dev is an optional slow model (`./install.sh --hidream`, 17 GB): about 100 s an image, better than klein at counts, words and hands. Trial: `docs/model-runs/20261201-hidream-o1-dev-imagegen-trial.md`.
 - A hand check counts digits with SAM 3 (`./install.sh --sam3`), reported as a vision model's read. It matched all 12 owner-labelled hands.
 
 Not done: faces (no check exists), how a hand looks beyond its digit count, and the page, which shows none of this yet because it is deferred.
@@ -232,7 +247,6 @@ Still to do:
 - A run on a real Windows machine. The WSL steps are written in `imagine-kit/README.md` and are untested.
 - OpenAI's image model through the page's key box. On 2026-11-29 the box saved the key, the picker showed it ready, and OpenAI's refusal reached the page in plain words, but no image was made: the key in the Keychain service `openai-api` now gets 401 `invalid_api_key` even on the free model list. It needs a new key; keep test use small (owner, 2026-11-23).
 - A model's reading of a change, through `lm see`. Today the Check button only measures.
-- The kit's own guide, which does not yet describe threads, areas, cloud models or Linux.
 - A run on a card with 20 GB or more, where the kit loads the full model. That path is written and has not run.
 
 The model download on Linux was run on 2026-11-23: `imagine download klein` into an empty cache, then a new image from it in 94 s and a rework in 153 s.
@@ -249,7 +263,7 @@ There is no Linux test machine any more. The owner had the test VM `lm-linux-pro
 
 ## Known failures in the smoke suite
 
-None on 2026-11-23: 52 checks passed, 0 failed. Two long-standing failures were closed that day.
+None on 2026-12-01: 55 checks passed, 0 failed. Two long-standing failures were closed on 2026-11-23.
 
 | Check | What was wrong | Fix |
 |---|---|---|
@@ -303,4 +317,4 @@ Since 2026-11-29 every history writer (`see`, `imagine`, `fleet`, `lm opencode`)
 | Newer vision cases | term lookup K04, K05; UI defects U08, U09, U10; status menu U11, U12 |
 | Image edits a person judges | R2, R3, R4, M1, M2 |
 
-Reviewed 2026-11-20.
+Reviewed 2026-12-01.
