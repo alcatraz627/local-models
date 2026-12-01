@@ -559,6 +559,54 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(out.stdout.count("Asked for 5 red circles"), 3)
         self.assertIn("None passed every check.", out.stdout)       # the stand-in engine draws no circles
 
+    def _edit_of_texture(self, draw_on):
+        import random
+        rnd = random.Random(2)
+        scene = Image.new("RGB", (400, 300))
+        px = scene.load()
+        for x in range(400):
+            for y in range(300):
+                v = 110 + rnd.randrange(-40, 40)
+                px[x, y] = (v, v - 10, v - 20)
+        src = pathlib.Path(TMP) / f"texture-{rnd.random()}.png"
+        scene.save(src)
+        e = kit.render(kit.plan({"prompt": "add a ball", "sources": [str(src)], "seed": 6}))
+        out = scene.copy()
+        draw_on(out)
+        out.save(e["output"])
+        return e
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_a_smooth_thing_pasted_into_a_textured_photo_gets_a_note(self):
+        from PIL import ImageDraw
+        e = self._edit_of_texture(lambda im: ImageDraw.Draw(im).ellipse((150, 100, 230, 180), fill=(200, 40, 40)))
+        notes = kit.check_notes(e["id"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("smoother", notes[0])
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_an_added_thing_with_the_scenes_grain_gets_no_note(self):
+        import random
+        rnd = random.Random(9)
+
+        def grainy_disc(im):
+            px = im.load()
+            for x in range(150, 231):
+                for y in range(100, 181):
+                    if (x - 190) ** 2 + (y - 140) ** 2 <= 40 ** 2:
+                        v = rnd.randrange(-40, 40)
+                        px[x, y] = (200 + v // 2, 40 + v, 40 + v)
+        self.assertEqual(kit.check_notes(self._edit_of_texture(grainy_disc)["id"]), [])
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_a_change_to_the_whole_picture_is_not_judged_as_an_added_thing(self):
+        e = self._edit_of_texture(lambda im: im.paste((20, 20, 60), (0, 0, 400, 210)))   # 70%, texture left below
+        self.assertEqual(kit.check_notes(e["id"]), [])
+
+    def test_a_new_image_has_no_notes(self):
+        e = kit.render(kit.plan({"prompt": "a lighthouse", "seed": 7}))
+        self.assertEqual(kit.check_notes(e["id"]), [])
+
     @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_request_with_nothing_measurable_gives_no_checks(self):
         e = kit.render(kit.plan({"prompt": "a lighthouse on a cliff", "seed": 5}))

@@ -67,7 +67,8 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 1. `./imagine check N --json` returns `{"asks": [...], "change": {...}}`. No model is involved.
    - `asks`: one entry per part of the request that can be measured, each with `asked`, `type` (`count` or `text`), `pass` and `words`. `pass` is `true`, `false`, or `null` for "cannot tell", which is never a pass. Counts are read only when a colour names them ("five red circles") and only for new images; quoted words only after "reads", "says", "headline" and similar. An empty list means nothing in the request could be measured, not that it passed. Reading text back needs `mac-ocr` (Mac only); without it, text asks are `null`.
    - `change`: present only when the image has a source. `changed_pct`, and for a region `inside_changed_pct` and `outside_changed_pct`. Region edit: `outside_changed_pct` must be 0. Whole-image edit with a very low `changed_pct`: the instruction was probably ignored.
-   - `gen --tries N --json` prints each try's record, then a line `{"id", "checks"}` for it, then `{"summary"}`.
+   - `notes`: sentences worth a look that never decide pass or fail. Today one kind: in an edit that added one thing, its fine detail measured against the busier part of the scene. Under 0.65 reads "may look pasted in", over 10 "may stand out". The limits come from 9 renders a person judged; treat a note as a reason to look, not a verdict.
+   - `gen --tries N --json` prints each try's record, then a line `{"id", "checks", "notes"}` for it, then `{"summary"}`.
 2. Read `output` as an image and describe it. If you cannot view images, report the measurement only and say the image was not viewed.
 
 A file existing proves only that a render ran.

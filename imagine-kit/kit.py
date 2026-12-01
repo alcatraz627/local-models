@@ -814,6 +814,30 @@ def tries_summary(results):
     return " ".join(["None passed every check."] + tips)
 
 
+def check_notes(entry_id):
+    """Things worth a look that are not pass or fail: for now, an added part whose detail stands out.
+
+    A note never decides whether a try passed. For an edit with several
+    sources, the scene is the source the result most resembles.
+    """
+    e = get_entry(entry_id)
+    if e.get("mode") != "edit" or not e.get("sources"):
+        return []
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import checks
+        from PIL import Image, ImageChops
+    except ImportError:
+        return []
+    after = Image.open(e["output"]).convert("RGB").resize((256, 256))
+    def distance(src):
+        hist = ImageChops.difference(Image.open(src).convert("RGB").resize((256, 256)), after).convert("L").histogram()
+        return sum(level * n for level, n in enumerate(hist))
+    scene = min(e["sources"], key=distance)
+    note = checks.added_note(e["output"], scene)
+    return [note] if note else []
+
+
 def ask_words(asked, kind, r):
     """One line a person can act on, for one checked part of a request."""
     d = r["detail"]
@@ -1654,12 +1678,15 @@ def cli(argv):
                 if not said_why:
                     print(f"  The tries are not checked: {err.message} {err.fix}".rstrip(), file=sys.stderr)
                     said_why = True
+            notes = check_notes(e["id"])
             if a.json:
                 print(json.dumps({"id": e["id"], "checks": [{k: f[k] for k in ("asked", "type", "pass", "words")}
-                                                           for f in found]}))
+                                                           for f in found], "notes": notes}))
             else:
                 for f in found:
                     print(f"    {f['words']}")
+                for t in notes:
+                    print(f"    Note: {t}")
             results.append((e, found))
         summary = tries_summary(results)
         if summary:
@@ -1687,7 +1714,7 @@ def cli(argv):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine check N")
         n = int(rest[0].lstrip("#"))
-        report = {"asks": check_asks(n)}
+        report = {"asks": check_asks(n), "notes": check_notes(n)}
         if get_entry(n).get("sources"):
             report["change"] = check_change(n)
         if "--json" in rest:
@@ -1695,6 +1722,7 @@ def cli(argv):
         lines = [a["words"] for a in report["asks"]]
         if report.get("change"):
             lines.append(report["change"]["words"])
+        lines += [f"Note: {t}" for t in report["notes"]]
         return print("\n".join(lines) or "Nothing in this request can be measured. Look at it yourself.")
     if cmd == "improve":
         editing = "--edit" in rest

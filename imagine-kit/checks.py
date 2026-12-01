@@ -630,6 +630,61 @@ def check_same(image, p, ctx):
     return same, {"pixels_differing_pct": differing}
 
 
+def added_detail(image, source):
+    """How the fine detail of the part an edit added compares with the textured rest of the picture.
+
+    Something pasted in often looks wrong because it is smoother, or far busier,
+    than the photo around it. Returns the ratio against the busier 40% of the
+    scene, and the added part's share of the frame, or None with a reason when
+    the edit added nothing small enough to compare (a restyle changes everything).
+    An added part with exactly the scene's grain measures about 0.8, not 1.
+
+    This is a note, not a verdict: its limits come from 9 renders across 3
+    scenes (docs/12-imagegen-eval.md).
+    """
+    before, after, _ = before_after(image, source)
+    moved = changed_mask(before, after)
+    lab, n = measure.ndimage.label(measure.ndimage.binary_opening(moved, iterations=2))
+    if n == 0:
+        return None, "nothing was added"
+    sizes = measure.ndimage.sum(moved, lab, range(1, n + 1))
+    obj = measure.ndimage.binary_fill_holes(lab == (1 + int(np.argmax(sizes))))
+    share = float(obj.mean())
+    if share > ADDED_SHARE_MAX or share < 0.0005:
+        return None, f"the change covers {share:.0%} of the picture, so it is not one added thing"
+    reach = max(6, int(0.04 * min(obj.shape)))
+    scene = ~measure.ndimage.binary_dilation(obj, iterations=reach)
+    gray = np.asarray(after.convert("L")).astype(float)
+    fine = np.abs(gray - measure.ndimage.gaussian_filter(gray, 1.0))
+    texture = measure.ndimage.gaussian_filter(fine, 4)
+    busy = scene & (texture > np.percentile(texture[scene], 60))
+    if busy.sum() < 100:
+        return None, "the rest of the picture has no texture to compare with"
+    return {"ratio": round(float(fine[obj].mean() / max(fine[busy].mean(), 1e-6)), 2), "share": round(share, 4)}, None
+
+
+# An edit that changes more than this share of the frame is a restyle or relight, not one added thing.
+ADDED_SHARE_MAX = 0.4
+# The added part's detail against the scene's, outside which the kit notes that it may look pasted in.
+# A balloon a person failed as not fitting measured 0.46 to 0.48; a matched grain measures about 0.8.
+# A frame a person called too detailed measured 12.3, one they called better 9.2.
+ADDED_SMOOTH_BELOW, ADDED_BUSY_ABOVE = 0.65, 10.0
+
+
+def added_note(image, source):
+    """One sentence when the added part's detail stands out from the scene, else None."""
+    got, _ = added_detail(image, source)
+    if not got:
+        return None
+    if got["ratio"] < ADDED_SMOOTH_BELOW:
+        return (f"The added part is smoother than the rest of the picture ({got['ratio']} of its detail), "
+                "so it may look pasted in.")
+    if got["ratio"] > ADDED_BUSY_ABOVE:
+        return (f"The added part is far more detailed than the rest of the picture ({got['ratio']} times), "
+                "so it may stand out.")
+    return None
+
+
 CHECKS = {
     "count": check_count, "layout": check_layout, "text": check_text, "hue": check_hue,
     "preserve": check_preserve, "changed": check_changed, "calm": check_calm, "exact_outside": check_exact_outside,

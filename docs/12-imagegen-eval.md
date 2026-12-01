@@ -238,6 +238,22 @@ What one setting changed, over the same task and seed:
 
 Qwen-Image drew nothing. Two renders gave no image in 30 minutes each, and a third was stopped by the memory guard 15 seconds in, at 33 GB, with the desktop in ordinary use.
 
+## A note for an added thing that does not fit
+
+The kit's `check` adds a note, never a verdict, when an edit adds one thing whose fine detail stands out from the scene. It compares the added part with the busier part of the rest of the picture.
+
+| Render | Person's verdict | Ratio | Note |
+|---|---|---|---|
+| Balloon in the sky (2 pictures) | fail, does not fit | 0.46 to 0.48 | smoother, may look pasted in |
+| Round sign made red (2) | fail, bad photoshop | 0.80 | none |
+| Teapot on the desk (3) | pass | 1.45 to 1.69 | none |
+| Framed picture, called better | pass | 9.2 | none |
+| Framed picture, called too detailed | pass | 12.3 | busier, may stand out |
+
+- A thing with exactly the scene's grain measures about 0.8, so the sign's 0.80 cannot be told from a good match. The sign's fault is flat colour, which the recolour checks cover.
+- The limits (0.65 and 10) are fitted to these 9 pictures from 3 scenes. That is why it is a note.
+- A change over 40% of the picture is a restyle or relight and gets no note.
+
 ## What it does not cover yet
 
 - The cloud models and drawing on another machine. The owner left them out of this round.
