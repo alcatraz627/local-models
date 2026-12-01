@@ -447,6 +447,14 @@ class ThreadsQueueAndAreas(unittest.TestCase):
         self.assertEqual(kit.thread_names()[first["thread"]], "Bicycle poster")
 
 
+try:
+    import numpy  # noqa: F401
+    import scipy  # noqa: F401
+    HAS_CHECKS = Image is not None
+except ImportError:
+    HAS_CHECKS = False
+
+
 class RequestChecks(unittest.TestCase):
     """The kit reads a request for what can be measured, and checks the picture against it."""
 
@@ -456,19 +464,39 @@ class RequestChecks(unittest.TestCase):
                          [{"type": "count", "n": 5, "noun": "circles", "color": "red"}])
         self.assertEqual(asks.read("8 green triangles in two rows of four, on white"),
                          [{"type": "count", "n": 8, "noun": "triangles", "color": "green"}])
-        self.assertEqual(asks.read('A poster with the headline "LOCAL MODELS" and the subtitle “run it yourself”'),
-                         [{"type": "text", "text": "LOCAL MODELS run it yourself"}])
+        self.assertEqual([a["text"] for a in asks.read('A poster with the headline "LOCAL MODELS" and the subtitle '
+                                                        '“run it yourself”')], ["LOCAL MODELS", "run it yourself"])
 
     def test_parts_of_one_thing_and_layout_words_are_not_counted(self):
         import asks
         for prompt in ("one open hand, all five fingers spread apart, on a plain grey background",
                        "Five separate digits: a short thumb, then four fingers",
-                       "a car with four wheels on white", "two lines of black text", "it's John's car"):
+                       "a car with four red wheels on white", "two lines of black text", "it's John's car",
+                       "a tree with 3 brown branches", "an old car with 2 yellow headlights", "nine black lives"):
             self.assertEqual(asks.read(prompt), [], prompt)
+
+    def test_a_count_with_no_colour_is_not_read_because_the_instrument_cannot_tell_things_apart(self):
+        import asks
+        for prompt in ("two kids playing with 3 balls", "a woman with two children", "five guys on white"):
+            self.assertEqual(asks.read(prompt), [], prompt)
+
+    def test_numbers_inside_quoted_words_and_quotes_for_tone_are_not_asks(self):
+        import asks
+        self.assertEqual(asks.read('a poster that says "5 red cats"'), [{"type": "text", "text": "5 red cats", "extra": 99}])
+        self.assertEqual(asks.read('a "vintage" cozy cafe'), [])
+
+    def test_a_sign_changed_from_one_word_to_another_asks_only_for_the_new_word(self):
+        import asks
+        self.assertEqual([a["text"] for a in asks.read("change the sign from 'OPEN' to 'CLOSED'", "edit")], ["CLOSED"])
+
+    def test_a_refined_prompt_asks_for_its_newest_number(self):
+        import asks
+        self.assertEqual(asks.read("five red circles on white. Make it three red circles"),
+                         [{"type": "count", "n": 3, "noun": "circles", "color": "red"}])
 
     def test_a_rework_is_not_counted_because_its_source_already_holds_things(self):
         import asks
-        self.assertEqual(asks.read("add three apples to the table", "edit"), [])
+        self.assertEqual(asks.read("add three red apples to the table", "edit"), [])
 
     def _drawn(self, prompt, draw):
         e = kit.render(kit.plan({"prompt": prompt, "seed": 3}))
@@ -477,7 +505,7 @@ class RequestChecks(unittest.TestCase):
         im.save(e["output"])
         return e
 
-    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_count_that_is_right_passes_and_one_that_is_off_says_what_it_counted(self):
         from PIL import ImageDraw
 
@@ -490,7 +518,7 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(off[0]["pass"], False)
         self.assertIn("counted 4", off[0]["words"])
 
-    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_busy_picture_cannot_be_counted_and_never_passes(self):
         import random
         rnd = random.Random(1)
@@ -504,7 +532,7 @@ class RequestChecks(unittest.TestCase):
         self.assertIsNone(found[0]["pass"])
         self.assertIn("cannot tell", found[0]["words"])
 
-    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_check_is_kept_on_the_image_record(self):
         from PIL import ImageDraw
         e = self._drawn("three blue squares on white",
@@ -523,6 +551,7 @@ class RequestChecks(unittest.TestCase):
         self.assertTrue(missed.startswith("None passed every check."))
         self.assertIn("spelled out", missed)
 
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_gen_with_tries_checks_each_and_sums_up(self):
         out = subprocess.run([sys.executable, str(KIT / "kit.py"), "gen", "five red circles on white", "--tries", "3",
                               "--seed", "40"], capture_output=True, text=True, env=os.environ, timeout=120)
@@ -530,6 +559,7 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(out.stdout.count("Asked for 5 red circles"), 3)
         self.assertIn("None passed every check.", out.stdout)       # the stand-in engine draws no circles
 
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_request_with_nothing_measurable_gives_no_checks(self):
         e = kit.render(kit.plan({"prompt": "a lighthouse on a cliff", "seed": 5}))
         self.assertEqual(kit.check_asks(e["id"]), [])

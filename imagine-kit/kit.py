@@ -807,6 +807,9 @@ def tries_summary(results):
     if good:
         return f"Passed every check: {', '.join(good)}."
     failed = sorted({a["type"] for _, found in checked for a in found if a["pass"] is False})
+    if not failed:
+        why = next(a["detail"].get("why", "") for _, found in checked for a in found if a["pass"] is None)
+        return f"Could not check any try. {why}".strip()
     tips = [HINTS[t] for t in failed if t in HINTS]
     return " ".join(["None passed every check."] + tips)
 
@@ -1641,14 +1644,20 @@ def cli(argv):
             req.update(width=int(hit.group(1)), height=int(hit.group(2)))
         if a.tries == 1:
             return run(req, a.json)
-        results = []
+        results, said_why = [], False
         for i in range(a.tries):
             e = run(dict(req, seed=None if a.seed is None else a.seed + i), a.json)
             try:
                 found = check_asks(e["id"])
-            except KitError:
+            except KitError as err:
                 found = []
-            if not a.json:
+                if not said_why:
+                    print(f"  The tries are not checked: {err.message} {err.fix}".rstrip(), file=sys.stderr)
+                    said_why = True
+            if a.json:
+                print(json.dumps({"id": e["id"], "checks": [{k: f[k] for k in ("asked", "type", "pass", "words")}
+                                                           for f in found]}))
+            else:
                 for f in found:
                     print(f"    {f['words']}")
             results.append((e, found))

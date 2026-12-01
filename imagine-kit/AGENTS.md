@@ -41,10 +41,11 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 | Edit a region | `./imagine rework N "INSTRUCTION" --area X,Y,W,H --json` |
 | Same request, new seed | `./imagine again N --json` |
 | Same seed, prompt extended | `./imagine refine N "ADDITION" --json` |
-| Measure a change | `./imagine check N --json` |
+| Check against the request, measure a change | `./imagine check N --json` |
+| Several tries, each checked | `./imagine gen "PROMPT" --tries 4 --json` |
 | List | `./imagine history [N]`, `./imagine models --json` |
 
-`gen` flags: `--from`, `--model klein|qwen|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`. Follow-ups accept `--area`, `--on`, `--json`.
+`gen` flags: `--from`, `--model klein|qwen|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`, `--tries 1-8`. Follow-ups accept `--area`, `--on`, `--json`.
 
 `--area`: left, top, width, height as fractions of the image, 0 to 1. The region plus a 25% margin is cropped, edited alone, blended back. The model sees only the crop. Effects extending past the box are clipped.
 
@@ -63,7 +64,10 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 
 ## Verify
 
-1. `./imagine check N --json` returns `changed_pct`, and for a region `inside_changed_pct` and `outside_changed_pct`. Deterministic pixel diff against the first source. Region edit: `outside_changed_pct` must be 0. Whole-image edit with a very low `changed_pct`: the instruction was probably ignored.
+1. `./imagine check N --json` returns `{"asks": [...], "change": {...}}`. No model is involved.
+   - `asks`: one entry per part of the request that can be measured, each with `asked`, `type` (`count` or `text`), `pass` and `words`. `pass` is `true`, `false`, or `null` for "cannot tell", which is never a pass. Counts are read only when a colour names them ("five red circles") and only for new images; quoted words only after "reads", "says", "headline" and similar. An empty list means nothing in the request could be measured, not that it passed. Reading text back needs `mac-ocr` (Mac only); without it, text asks are `null`.
+   - `change`: present only when the image has a source. `changed_pct`, and for a region `inside_changed_pct` and `outside_changed_pct`. Region edit: `outside_changed_pct` must be 0. Whole-image edit with a very low `changed_pct`: the instruction was probably ignored.
+   - `gen --tries N --json` prints each try's record, then a line `{"id", "checks"}` for it, then `{"summary"}`.
 2. Read `output` as an image and describe it. If you cannot view images, report the measurement only and say the image was not viewed.
 
 A file existing proves only that a render ran.

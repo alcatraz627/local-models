@@ -7,9 +7,15 @@ whichever engine drew the picture.
 
     read(prompt, mode) -> [check, ...]   each check is a dict checks.run() accepts
 
-It finds nothing rather than guess: a number in front of a part of a whole
-("five fingers", "four wheels") or of a layout word ("two rows") is not a count
-of separate things, so it is left alone.
+It finds nothing rather than guess, because a wrong ask fails a right picture:
+
+- A count needs a colour ("five red circles"). The count instrument tells objects
+  apart by colour on a plain background; it cannot tell a ball from a child, so
+  "two kids with 3 balls" is not something it can measure.
+- A number in front of a part of a whole ("five fingers") or a layout word
+  ("two rows") is not a count of separate things.
+- Quoted words are words to show only after a word such as "reads", "says" or
+  "headline". Quotes used for tone ('a "vintage" cafe') are left alone.
 """
 import re
 
@@ -23,11 +29,17 @@ COLOURS.update(grey="gray", crimson="red", scarlet="red", navy="blue", teal="cya
 # Things that are parts of one whole, or words for arrangement and measure, not separate objects.
 NOT_SEPARATE = set("""
 fingers digits thumbs knuckles nails fingernails joints segments toes eyes ears legs arms hands feet teeth
-lips petals leaves wheels windows doors buttons
-wings horns spots stripes dots layers sides corners edges rows columns lines words letters steps times
-minutes hours days years seconds percent degrees inches feet meters metres colours colors shades tones
+lips petals leaves branches wheels headlights windows doors buttons wings horns spots stripes dots layers
+sides corners edges rows columns lines words letters steps times minutes hours days years seconds percent
+degrees inches meters metres colours colors shades tones lives dollars euros pounds cents
 """.split())
 PLURAL_IRREGULAR = {"people", "children", "men", "women", "mice", "geese", "sheep", "fish", "deer"}
+# A quoted phrase is text to show only when one of these comes shortly before it.
+TEXT_CUES = set("""
+read reads reading say says saying said text word words written writing lettering letters spell spells
+spelling headline title subtitle heading label caption tagline slogan sign banner logo wordmark
+""".split())
+QUOTE = re.compile(r'"([^"]{1,80})"|“([^”]{1,80})”|(?<![A-Za-z])\'([^\']{1,80})\'(?![A-Za-z])')
 
 
 def number(word):
@@ -38,9 +50,9 @@ def number(word):
 
 
 def counts(prompt):
-    """[(n, colour or None, noun)] for each "N [adjectives] things" in the request."""
+    """[(n, colour, noun)] for each "N <colour> things" in the request, outside quoted text."""
     found = []
-    words = re.findall(r"[A-Za-z]+|\d+", prompt)
+    words = re.findall(r"[A-Za-z]+|\d+", QUOTE.sub(" ", prompt))
     for i, w in enumerate(words):
         n = number(w)
         if n is None or n < 2 or n > 40:
@@ -56,42 +68,55 @@ def counts(prompt):
             if low in NOT_SEPARATE:
                 break
             if low in PLURAL_IRREGULAR or (low.endswith("s") and not low.endswith("ss") and len(low) > 3):
-                found.append((n, colour, low))
+                if colour:
+                    found.append((n, colour, low))
                 break
             if not low.isalpha() or number(low) is not None:
                 break
-    return found
+    latest = {}
+    for n, colour, noun in found:        # a refined prompt repeats a thing; the newest number is the ask
+        latest.pop((colour, noun), None)
+        latest[(colour, noun)] = n
+    return [(n, colour, noun) for (colour, noun), n in latest.items()]
 
 
 def quoted(prompt):
-    """The words inside quotation marks, in order: double quotes, curly quotes, or single quotes used as quotes."""
-    parts = re.findall(r'"([^"]{1,80})"|“([^”]{1,80})”|(?<![A-Za-z])\'([^\']{1,80})\'(?![A-Za-z])', prompt)
-    return [next(g for g in groups if g) for groups in parts]
+    """The phrases the picture should show: quoted words that follow a word such as "reads" or "headline".
+
+    In "from 'OPEN' to 'CLOSED'" only the second word is asked for.
+    """
+    out = []
+    for m in QUOTE.finditer(prompt):
+        phrase = next(g for g in m.groups() if g)
+        before = re.findall(r"[A-Za-z]+", prompt[max(0, m.start() - 60):m.start()].lower())[-6:]
+        if not before or before[-1] == "from":
+            continue
+        if set(before) & TEXT_CUES or before[-1] in ("to", "with"):
+            out.append(phrase)
+    return out
 
 
-def read(prompt, mode="gen"):
+def read(prompt, mode="new"):
     """The checks this request asks for, as dicts checks.run() accepts.
 
     A count is read only for a new picture: in a rework the source already holds
     things, so a number in the instruction does not say how many the result has.
+    Each phrase is its own text check, and other text in the picture is allowed,
+    because a photo or a poster often carries words the request did not mention.
     """
     asks = []
     if mode != "edit":
         for n, colour, noun in counts(prompt):
-            ask = {"type": "count", "n": n, "noun": noun}
-            if colour:
-                ask["color"] = colour
-            asks.append(ask)
-    text = quoted(prompt)
-    if text:
-        asks.append({"type": "text", "text": " ".join(text)})
+            asks.append({"type": "count", "n": n, "noun": noun, "color": colour})
+    for phrase in quoted(prompt):
+        asks.append({"type": "text", "text": phrase, "extra": 99})
     return asks
 
 
 def describe(ask):
     """The request part a check stands for, in a person's words."""
     if ask["type"] == "count":
-        return f"{ask['n']} {ask.get('color', '') + ' ' if ask.get('color') else ''}{ask['noun']}"
+        return f"{ask['n']} {ask['color']} {ask['noun']}"
     if ask["type"] == "text":
         return f'the words "{ask["text"]}"'
     return ask["type"]
