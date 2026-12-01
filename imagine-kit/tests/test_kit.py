@@ -908,6 +908,18 @@ class Workspaces(unittest.TestCase):
         finally:
             kit.QUEUE.jobs.remove(job)
 
+    def test_records_keep_paths_inside_the_workspace_relative_so_the_folder_can_move(self):
+        e = kit.render(kit.plan({"prompt": "portable", "sources": [str(a_png("portable.png", 9))], "seed": 75}))
+        raw = json.loads(kit.HISTORY.read_text().splitlines()[-1])
+        self.assertFalse(pathlib.Path(raw["output"]).is_absolute(), raw["output"])
+        self.assertFalse(any(pathlib.Path(src).is_absolute() for src in raw["sources"]))
+        got = kit.get_entry(e["id"])
+        self.assertTrue(pathlib.Path(got["output"]).is_absolute() and pathlib.Path(got["output"]).is_file())
+        old = dict(raw, id=raw["id"] + 1000, output=got["output"])          # a record written before this change
+        with open(kit.HISTORY, "a") as f:
+            f.write(json.dumps(old) + "\n")
+        self.assertEqual(kit.get_entry(old["id"])["output"], got["output"])
+
     def test_saved_keys_belong_to_the_computer_not_the_workspace(self):
         kit.save_key("gemini", "k" * 30)
         kit.ws_new("Keys")

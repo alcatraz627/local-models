@@ -191,7 +191,7 @@ A new kit, and every new workspace, starts with four images you can try commands
 |---|---|
 | `data/images/` | Outputs, each with `NAME.metadata.json` |
 | `data/sources/` | Source images, content-addressed |
-| `data/history.jsonl` | One record per image |
+| `data/history.jsonl` | One record per image, with paths relative to its folder, so a workspace folder can be moved or handed over |
 | `data/threads.json` | Thread names |
 | `data/trash/` | Deleted images |
 | `data/keys.json` | Saved API keys |

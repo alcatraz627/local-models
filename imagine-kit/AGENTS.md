@@ -134,7 +134,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 
 | Path | Contents |
 |---|---|
-| `data/history.jsonl` | One record per image, append-only |
+| `data/history.jsonl` | One record per image. Image and source paths are relative to the workspace folder; `--json` and the server give them absolute |
 | `data/images/NAME.png`, `NAME.metadata.json` | Output and its record |
 | `data/sources/` | Source copies, content-addressed |
 | `data/trash/` | Deleted images |

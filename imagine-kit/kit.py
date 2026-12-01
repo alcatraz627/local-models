@@ -492,8 +492,8 @@ def seed_examples(slug):
             sources = []
             if ex.get("source"):
                 src_dir.mkdir(parents=True, exist_ok=True)
-                sources = [str(src_dir / f"example-{ex['key']}-source.jpg")]
-                shutil.copyfile(HOME / "examples" / ex["source"], sources[0])
+                shutil.copyfile(HOME / "examples" / ex["source"], src_dir / f"example-{ex['key']}-source.jpg")
+                sources = [f"sources/example-{ex['key']}-source.jpg"]      # relative, as every record keeps it
             entry_id = max([next_id()] + [r.get("id", 0) + 1 for r in rows])
             rows.append({"id": entry_id, "example": ex["key"], "prompt": ex["prompt"], "style": "",
                          "full_prompt": ex["prompt"], "model": ex["model"], "mode": "edit" if sources else "new",
@@ -501,7 +501,7 @@ def seed_examples(slug):
                          "width": ex["width"], "height": ex["height"], "quant": None, "seed": ex["seed"],
                          "parent": None, "kind": "new", "server": "", "thread": f"example-{ex['key']}",
                          "region": ex.get("region"), "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                         "output": str(output), "secs": 0, "star": False, "note": ex["what"]})
+                         "output": f"images/{output.name}", "secs": 0, "star": False, "note": ex["what"]})
             added += 1
         if added:
             base.mkdir(parents=True, exist_ok=True)
@@ -516,13 +516,36 @@ if not Settings.no_examples and WORKSPACE == "default" and not HISTORY.exists():
     seed_examples("default")              # a first run starts with something to look at and check
 
 
+def _paths(row, change):
+    """The row with its image and source paths passed through `change`."""
+    row = dict(row)
+    if row.get("output"):
+        row["output"] = change(row["output"])
+    if row.get("sources"):
+        row["sources"] = [change(src) for src in row["sources"]]
+    return row
+
+
+def _stored(path):
+    """A path as the record keeps it: relative to the workspace folder when inside it, so the folder can move."""
+    try:
+        return str(pathlib.Path(path).relative_to(DATA))
+    except ValueError:
+        return path
+
+
+def _found(path):
+    """A path as the record keeps it, back to an absolute one. Older records hold absolute paths already."""
+    return path if pathlib.Path(path).is_absolute() else str(DATA / path)
+
+
 def read_history(include_deleted=False):
     if not HISTORY.is_file():
         return []
     rows = []
     for line in HISTORY.read_text().splitlines():
         try:
-            rows.append(json.loads(line))
+            rows.append(_paths(json.loads(line), _found))
         except ValueError:
             continue
     # An image made before threads existed joins the thread of the image it came from.
@@ -557,7 +580,7 @@ def name_thread(thread, title):
 def write_history(rows):
     DATA.mkdir(parents=True, exist_ok=True)
     tmp = HISTORY.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    tmp.write_text("".join(json.dumps(_paths(r, _stored)) + "\n" for r in rows))
     tmp.replace(HISTORY)
 
 
