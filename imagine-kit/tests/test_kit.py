@@ -504,6 +504,32 @@ class RequestChecks(unittest.TestCase):
         self.assertIsNone(found[0]["pass"])
         self.assertIn("cannot tell", found[0]["words"])
 
+    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    def test_a_check_is_kept_on_the_image_record(self):
+        from PIL import ImageDraw
+        e = self._drawn("three blue squares on white",
+                        lambda im: [ImageDraw.Draw(im).rectangle((40 + 150 * i, 200, 120 + 150 * i, 280),
+                                                                 fill=(30, 60, 230)) for i in range(3)])
+        kit.check_asks(e["id"])
+        self.assertEqual([(c["asked"], c["pass"]) for c in kit.get_entry(e["id"])["checks"]], [("3 blue squares", True)])
+
+    def test_several_tries_end_with_what_passed_or_what_to_change(self):
+        self.assertIsNone(kit.tries_summary([({"id": 1}, []), ({"id": 2}, [])]))
+        passed, failed = {"type": "count", "pass": True}, {"type": "count", "pass": False}
+        unknown = {"type": "text", "pass": None}
+        self.assertEqual(kit.tries_summary([({"id": 1}, [failed]), ({"id": 2}, [passed]), ({"id": 5}, [passed, unknown])]),
+                         "Passed every check: #2.")
+        missed = kit.tries_summary([({"id": 3}, [{"type": "count", "pass": False}]), ({"id": 4}, [{"type": "count", "pass": None}])])
+        self.assertTrue(missed.startswith("None passed every check."))
+        self.assertIn("spelled out", missed)
+
+    def test_gen_with_tries_checks_each_and_sums_up(self):
+        out = subprocess.run([sys.executable, str(KIT / "kit.py"), "gen", "five red circles on white", "--tries", "3",
+                              "--seed", "40"], capture_output=True, text=True, env=os.environ, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.count("Asked for 5 red circles"), 3)
+        self.assertIn("None passed every check.", out.stdout)       # the stand-in engine draws no circles
+
     def test_a_request_with_nothing_measurable_gives_no_checks(self):
         e = kit.render(kit.plan({"prompt": "a lighthouse on a cliff", "seed": 5}))
         self.assertEqual(kit.check_asks(e["id"]), [])

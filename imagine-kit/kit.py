@@ -785,9 +785,30 @@ def check_asks(entry_id):
     found = []
     for ask in asks.read(e["prompt"], e.get("mode", "gen")):
         r = checks.run(ask, e["output"], {"sources": e.get("sources", [])})
-        found.append({"asked": asks.describe(ask), "pass": r["pass"], "detail": r["detail"],
+        found.append({"asked": asks.describe(ask), "type": ask["type"], "pass": r["pass"], "detail": r["detail"],
                       "words": ask_words(asks.describe(ask), ask["type"], r)})
+    update_entry(entry_id, checks=[{k: a[k] for k in ("asked", "type", "pass", "words")} for a in found])
     return found
+
+
+# What to try next when a check fails, from the image eval's runs.
+HINTS = {
+    "count": "Counts come out right more often when the arrangement is spelled out: \"in one row\", \"in two rows of four\".",
+    "text": "Short text comes out right more often than long text; put each line in its own quotes.",
+}
+
+
+def tries_summary(results):
+    """A closing line for several tries: which passed every check, or what to change in the prompt."""
+    checked = [(e, found) for e, found in results if found]
+    if not checked:
+        return None
+    good = [f"#{e['id']}" for e, found in checked if all(a["pass"] for a in found)]
+    if good:
+        return f"Passed every check: {', '.join(good)}."
+    failed = sorted({a["type"] for _, found in checked for a in found if a["pass"] is False})
+    tips = [HINTS[t] for t in failed if t in HINTS]
+    return " ".join(["None passed every check."] + tips)
 
 
 def ask_words(asked, kind, r):
@@ -1534,7 +1555,7 @@ COMMANDS
 OPTIONS FOR gen
   --from IMAGE          a source image; repeat for up to four
   --loose [0.1-0.9]     start loosely from the first source, not a strict edit
-  --model NAME          klein (default), qwen, gemini or gpt
+  --model NAME          klein (default), qwen, gemini or gpt    --tries N  up to 8, each checked
   --style NAME          photo, cinematic, illustration, watercolor, anime, 3d, product
   --size WxH  --steps N  --seed N   output size (default follows the source), steps, a seed to repeat a result
   --area X,Y,W,H        with one source or rework: keep the change inside this part (shares, 0 to 1)
@@ -1588,6 +1609,7 @@ def cli(argv):
         if sys.stderr.isatty():
             print(file=sys.stderr)
         print_entry(e, as_json)
+        return e
 
     if cmd == "gen":
         ap = argparse.ArgumentParser(prog="imagine gen", add_help=False)
@@ -1602,7 +1624,10 @@ def cli(argv):
         ap.add_argument("--json", action="store_true")
         ap.add_argument("--on", dest="server")
         ap.add_argument("--area")
+        ap.add_argument("--tries", type=int, default=1)
         a = ap.parse_args(rest)
+        if not 1 <= a.tries <= 8:
+            raise KitError("bad_usage", "--tries wants a number from 1 to 8.")
         req = {"prompt": " ".join(a.prompt), "sources": a.sources, "model": a.model, "style": a.style,
                "steps": a.steps, "seed": a.seed, "server": a.server}
         if a.area:
@@ -1614,7 +1639,23 @@ def cli(argv):
             if not hit:
                 raise KitError("bad_usage", f"--size wants WIDTHxHEIGHT, for example 1024x768, not {a.size}.")
             req.update(width=int(hit.group(1)), height=int(hit.group(2)))
-        return run(req, a.json)
+        if a.tries == 1:
+            return run(req, a.json)
+        results = []
+        for i in range(a.tries):
+            e = run(dict(req, seed=None if a.seed is None else a.seed + i), a.json)
+            try:
+                found = check_asks(e["id"])
+            except KitError:
+                found = []
+            if not a.json:
+                for f in found:
+                    print(f"    {f['words']}")
+            results.append((e, found))
+        summary = tries_summary(results)
+        if summary:
+            print(json.dumps({"summary": summary}) if a.json else summary)
+        return None
     if cmd in ("again", "refine", "rework"):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", f"Usage: ./imagine {cmd} N" + ('' if cmd == 'again' else ' "change"'))
