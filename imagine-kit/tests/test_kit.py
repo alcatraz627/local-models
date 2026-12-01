@@ -285,6 +285,32 @@ except ImportError:
     Image = None
 
 
+class HiDream(unittest.TestCase):
+    """The optional slow model: its own environment, the generator script from its download, the seed last."""
+
+    def test_the_command_runs_the_script_from_the_download_with_the_seed_last(self):
+        p = kit.plan({"prompt": "five red circles", "model": "hidream", "seed": 7})
+        self.assertEqual((p["steps"], p["model"]), (28, "hidream"))
+        cmd = kit.HiDreamEngine().command(p, pathlib.Path("/tmp/out.png"), pathlib.Path("/snap"))
+        self.assertTrue(cmd[1].endswith("scripts/hidream_o1/generate_hidream_o1_mlx.py"))
+        self.assertEqual(cmd[-2:], ["--seed", "7"])
+        self.assertEqual(cmd[cmd.index("--num-inference-steps") + 1], "28")
+        self.assertEqual(cmd[cmd.index("--model-path") + 1], "/snap")
+
+    def test_without_its_environment_it_names_the_install_step(self):
+        from unittest import mock
+        engine = kit.HiDreamEngine()
+        with mock.patch.object(kit.HiDreamEngine, "python", pathlib.Path("/no/such/python")), \
+                mock.patch.object(kit, "machine", return_value={"chip": "apple"}):
+            ok, fix = engine.ready()
+        self.assertEqual((ok, fix), (False, "Run: ./install.sh --hidream"))
+
+    def test_it_draws_through_the_kit_and_is_checked_like_any_model(self):
+        e = kit.render(kit.plan({"prompt": "five red circles on white", "model": "hidream", "seed": 8}))
+        self.assertEqual(e["model"], "hidream")
+        self.assertIn("checks", e)
+
+
 class CloudModels(unittest.TestCase):
     """Two models run at a company. They need its key, and the kit says plainly where a request goes."""
 

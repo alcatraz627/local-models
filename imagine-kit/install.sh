@@ -9,16 +9,20 @@
 #   ./install.sh              set up, then ask before the 16 GB model download
 #   ./install.sh --yes        set up and download without asking
 #   ./install.sh --no-model   set up only
+#   ./install.sh --hidream    also set up HiDream-O1, the slow, careful model
+#                             (Mac, 32 GB; then: ./imagine download hidream, 17 GB)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MFLUX_VERSION="0.18.0"       # the version this kit was tested with
 PYTHON_VERSION="3.12"        # constraints.txt lists versions tested on this Python
 ASK=ask
+HIDREAM=no
 for arg in "$@"; do
   case "$arg" in
     -y|--yes)    ASK=yes ;;
     --no-model)  ASK=no ;;
-    -h|--help)   sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --hidream)   HIDREAM=yes ;;
+    -h|--help)   sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install.sh: unknown option: $arg (try: ./install.sh --help)" >&2; exit 2 ;;
   esac
 done
@@ -101,6 +105,21 @@ say "Installing the image engine (mflux $MFLUX_VERSION). This downloads about 1 
 
 chmod +x "$HERE/imagine"
 say "The engine is installed."
+
+# HiDream-O1 needs newer MLX libraries than mflux, so it gets its own environment.
+# These are the versions it was run with on 2026-12-01; its port warns that newer ones can break it.
+if [ "$HIDREAM" = yes ]; then
+  command -v uv >/dev/null 2>&1 || stop "HiDream needs uv to set up its environment: brew install uv"
+  say "Setting up HiDream-O1's environment. This downloads about 300 MB."
+  uv venv --quiet --clear --python "$PYTHON_VERSION" "$HERE/.venv-hidream" \
+    || stop "uv could not make HiDream's environment. Check the network, then run ./install.sh --hidream again."
+  uv pip install --quiet --python "$HERE/.venv-hidream/bin/python" \
+    mlx==0.32.5 mlx-vlm==0.8.1 transformers==5.24.1 safetensors numpy pillow tqdm sentencepiece \
+    || stop "HiDream's libraries did not install. Run ./install.sh --hidream again and read the error above it."
+  "$HERE/.venv-hidream/bin/python" -c "import mlx_vlm, mlx.core" 2>"$HERE/.venv-hidream/install-check.log" \
+    || stop "HiDream's environment installed but does not start. The reason is in $HERE/.venv-hidream/install-check.log"
+  say "HiDream's environment is ready. Get the model with: ./imagine download hidream  (17 GB)"
+fi
 
 if "$HERE/imagine" models | grep -q "^klein .* ready"; then
   say "The default model is already downloaded."

@@ -87,6 +87,16 @@ MODELS = {
         "args": [],
         "steps": 20, "guidance": 4, "licence": "Apache 2.0",
     },
+    "hidream": {
+        "name": "HiDream-O1 Dev",
+        "blurb": "Slow, about two minutes an image, and better at counts, words and hands. Needs a 32 GB Mac.",
+        "repo": "mlx-community/HiDream-O1-Image-Dev-mlx-bf16",
+        "include": ["model.safetensors", "extras/*", "scripts/*", "*.json", "*.txt", "*.jinja"],
+        # The weights are 16.4 GB on disk; the generator script ships inside the same download.
+        "disk_gb": 17, "min_ram_gb": 32, "grant_gb": 32, "engine": "hidream",
+        "gen": "", "edit": None, "args": [],
+        "steps": 28, "guidance": None, "licence": "MIT",
+    },
 }
 
 # Models that run at a company, not on this computer. Each needs that company's
@@ -1344,6 +1354,57 @@ class MfluxEngine:
                 subprocess.run(["zrecover", "revoke", grant], capture_output=True)
 
 
+def hf_snapshot(repo):
+    """The folder holding a downloaded model's files, or None when it is not downloaded."""
+    cache = hf_cache(repo)
+    try:
+        return cache / "snapshots" / (cache / "refs" / "main").read_text().strip()
+    except OSError:
+        return None
+
+
+class HiDreamEngine:
+    """Draws with HiDream-O1 on an Apple Silicon Mac, from its own small environment.
+
+    It runs the generator script that ships inside the model's download, so the
+    kit holds none of the model's code. The environment is separate from the
+    main one because the libraries it needs pin a different version of MLX.
+    """
+
+    name = "the HiDream engine"
+    python = HOME / ".venv-hidream" / "bin" / "python"
+
+    def ready(self):
+        if machine()["chip"] != "apple":
+            return False, "HiDream runs only on a Mac with an M-series chip. Pick another model."
+        if not self.python.exists():
+            return False, "Run: ./install.sh --hidream"
+        return True, ""
+
+    def command(self, p, out, snap):
+        """The exact command for one image. The seed comes last, so the memory guard can match it."""
+        return [str(self.python), str(snap / "scripts" / "hidream_o1" / "generate_hidream_o1_mlx.py"),
+                "--model-path", str(snap), "--prompt", p["full_prompt"], "--output", str(out),
+                "--width", str(p["width"]), "--height", str(p["height"]),
+                "--num-inference-steps", str(p["steps"]), "--seed", str(p["seed"])]
+
+    def run(self, p, out, on_step, should_stop):
+        snap = hf_snapshot(MODELS[p["model"]]["repo"])
+        if not snap or not (snap / "scripts" / "hidream_o1" / "generate_hidream_o1_mlx.py").is_file():
+            raise KitError("model_missing", "HiDream-O1 is not downloaded yet.", "Run: ./imagine download hidream")
+        grant = memory_grant("generate_hidream_o1_mlx.py", p["seed"], MODELS[p["model"]]["grant_gb"])
+        try:
+            run_engine_process(self.command(p, out, snap), p, out, on_step, should_stop)
+        finally:
+            if grant:
+                subprocess.run(["zrecover", "revoke", grant], capture_output=True)
+        try:
+            from PIL import Image
+            p["width"], p["height"] = Image.open(out).size        # the size it snapped to, not the size asked for
+        except (ImportError, OSError):
+            pass
+
+
 def card_plan(gpu_gb, sources):
     """How to load the model on an NVIDIA card of this size: (bits, longest side of a source image).
 
@@ -1631,7 +1692,8 @@ class OpenAIEngine:
         p["cloud_model"] = model
 
 
-ENGINES = {"mflux": MfluxEngine(), "diffusers": DiffusersEngine(), "fake": FakeEngine(), "remote": RemoteEngine(),
+ENGINES = {"mflux": MfluxEngine(), "diffusers": DiffusersEngine(), "hidream": HiDreamEngine(), "fake": FakeEngine(),
+           "remote": RemoteEngine(),
            "gemini": GeminiEngine(), "openai": OpenAIEngine()}
 if platform.system() != "Darwin":
     MODELS["klein"]["engine"] = "diffusers"         # off a Mac, the one model the second engine can draw with
@@ -2108,7 +2170,7 @@ COMMANDS
 OPTIONS FOR gen
   --from IMAGE          a source image; repeat for up to four
   --loose [0.1-0.9]     start loosely from the first source, not a strict edit
-  --model NAME          klein (default), qwen, gemini or gpt    --tries N  up to 8, each checked
+  --model NAME          klein (default), hidream, qwen, gemini, gpt   --tries N  up to 8, checked
   --style NAME          photo, cinematic, illustration, watercolor, anime, 3d, product
   --size WxH  --steps N  --seed N   output size (default follows the source), steps, a seed to repeat a result
   --area X,Y,W,H        with one source or rework: keep the change inside this part (shares, 0 to 1)

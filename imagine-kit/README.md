@@ -28,7 +28,7 @@ Browser app and CLI for generating and editing images: text to image, edit one i
 ```bash
 git clone https://github.com/alcatraz627/local-models
 cd local-models/imagine-kit
-./install.sh        # --yes downloads the model without asking, --no-model skips it
+./install.sh        # --yes downloads the model without asking, --no-model skips it, --hidream adds the slow model
 ./imagine           # serves the app on http://127.0.0.1:7717/
 ./imagine doctor    # what this machine can run, and what is missing
 ```
@@ -101,6 +101,7 @@ Edit instructions: state the change, where, and what stays. One change per instr
 |---|---|---|---|---|---|
 | `klein` | FLUX.2 klein 4B | local | yes | 16 GB | Default, 4 steps |
 | `qwen` | Qwen-Image | local, Mac only | no | 50 GB | 64 GB RAM; best at text in images |
+| `hidream` | HiDream-O1 Dev | local, Mac only | no | 17 GB | 32 GB RAM; about 100 s an image. Better than klein at counts, words and hands. Set up with `./install.sh --hidream`, then `./imagine download hidream`. Draws at its own trained sizes (2048 for a square) |
 | `gemini` | Gemini image | Google | yes | | Model id is discovered from the API; override with `IMAGINE_KIT_GEMINI_MODEL` |
 | `gpt` | GPT image | OpenAI | yes | | Override with `IMAGINE_KIT_OPENAI_MODEL` |
 

@@ -52,7 +52,7 @@ Plain `./imagine doctor` also runs each picture check on its built-in example. `
 | Verdicts so far, and passes judged bad | `./imagine judge --json` |
 | List | `./imagine history [N]`, `./imagine models --json` |
 
-`gen` flags: `--from`, `--model klein|qwen|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`, `--tries 1-8`. Follow-ups accept `--area`, `--on`, `--json`.
+`gen` flags: `--from`, `--model klein|qwen|hidream|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`, `--tries 1-8`. Follow-ups accept `--area`, `--on`, `--json`.
 
 `--area`: left, top, width, height as fractions of the image, 0 to 1. The region plus a 25% margin is cropped, edited alone, blended back. The model sees only the crop. Effects extending past the box are clipped.
 
@@ -105,7 +105,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 
 | `code` | Action |
 |---|---|
-| `model_missing` | Ask, then `./imagine download klein` |
+| `model_missing` | Ask, then `./imagine download klein` (or `hidream`, 17 GB) |
 | `not_installed` | Follow `fix`: `./install.sh` or another model |
 | `needs_key` | Report the key page; do not search for keys |
 | `bad_key` | Report; do not retry |
