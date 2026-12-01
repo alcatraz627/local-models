@@ -114,7 +114,7 @@ Edit instructions: state the change, where, and what stays. One change per instr
 ./imagine rework 12 "warmer light"
 ./imagine rework 12 "make the sign blue" --area 0.5,0.1,0.3,0.2
 ./imagine again 12
-./imagine check 13
+./imagine check 13       # "Asked for 5 red circles: counted 6." No model involved
 ./imagine history
 ./imagine models
 ./imagine help

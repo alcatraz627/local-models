@@ -447,6 +447,68 @@ class ThreadsQueueAndAreas(unittest.TestCase):
         self.assertEqual(kit.thread_names()[first["thread"]], "Bicycle poster")
 
 
+class RequestChecks(unittest.TestCase):
+    """The kit reads a request for what can be measured, and checks the picture against it."""
+
+    def test_the_reader_finds_counts_and_quoted_words(self):
+        import asks
+        self.assertEqual(asks.read("Exactly five red circles on a plain white background."),
+                         [{"type": "count", "n": 5, "noun": "circles", "color": "red"}])
+        self.assertEqual(asks.read("8 green triangles in two rows of four, on white"),
+                         [{"type": "count", "n": 8, "noun": "triangles", "color": "green"}])
+        self.assertEqual(asks.read('A poster with the headline "LOCAL MODELS" and the subtitle “run it yourself”'),
+                         [{"type": "text", "text": "LOCAL MODELS run it yourself"}])
+
+    def test_parts_of_one_thing_and_layout_words_are_not_counted(self):
+        import asks
+        for prompt in ("one open hand, all five fingers spread apart, on a plain grey background",
+                       "Five separate digits: a short thumb, then four fingers",
+                       "a car with four wheels on white", "two lines of black text", "it's John's car"):
+            self.assertEqual(asks.read(prompt), [], prompt)
+
+    def test_a_rework_is_not_counted_because_its_source_already_holds_things(self):
+        import asks
+        self.assertEqual(asks.read("add three apples to the table", "edit"), [])
+
+    def _drawn(self, prompt, draw):
+        e = kit.render(kit.plan({"prompt": prompt, "seed": 3}))
+        im = Image.new("RGB", (512, 512), "white")
+        draw(im)
+        im.save(e["output"])
+        return e
+
+    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    def test_a_count_that_is_right_passes_and_one_that_is_off_says_what_it_counted(self):
+        from PIL import ImageDraw
+
+        def dots(n):
+            return lambda im: [ImageDraw.Draw(im).ellipse((40 + 90 * i, 200, 100 + 90 * i, 260), fill=(220, 30, 30))
+                               for i in range(n)]
+        right = kit.check_asks(self._drawn("five red circles on white", dots(5))["id"])
+        self.assertEqual([a["pass"] for a in right], [True])
+        off = kit.check_asks(self._drawn("five red circles on white", dots(4))["id"])
+        self.assertEqual(off[0]["pass"], False)
+        self.assertIn("counted 4", off[0]["words"])
+
+    @unittest.skipIf(Image is None, "needs Pillow, which the kit's own environment has")
+    def test_a_busy_picture_cannot_be_counted_and_never_passes(self):
+        import random
+        rnd = random.Random(1)
+
+        def noise(im):
+            px = im.load()
+            for x in range(512):
+                for y in range(512):
+                    px[x, y] = (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256))
+        found = kit.check_asks(self._drawn("three blue squares", noise)["id"])
+        self.assertIsNone(found[0]["pass"])
+        self.assertIn("cannot tell", found[0]["words"])
+
+    def test_a_request_with_nothing_measurable_gives_no_checks(self):
+        e = kit.render(kit.plan({"prompt": "a lighthouse on a cliff", "seed": 5}))
+        self.assertEqual(kit.check_asks(e["id"]), [])
+
+
 class Prompts(unittest.TestCase):
     def test_the_template_keeps_the_idea_and_says_who_wrote_it(self):
         got = kit.improve_prompt("a fox")

@@ -767,6 +767,45 @@ def check_change(entry_id):
     return report
 
 
+def check_asks(entry_id):
+    """Check an image against what its request asked for: how many things, and which words.
+
+    The request is read with plain rules (asks.py) and each part is measured
+    (checks.py), with no model, so the answer is the same whichever engine drew
+    it. A part that cannot be measured on this picture says so; it is never
+    reported as a pass.
+    """
+    e = get_entry(entry_id)
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import asks
+        import checks
+    except ImportError as err:
+        raise KitError("needs_checks", f"The picture checks cannot load ({err}).", "Run: ./install.sh")
+    found = []
+    for ask in asks.read(e["prompt"], e.get("mode", "gen")):
+        r = checks.run(ask, e["output"], {"sources": e.get("sources", [])})
+        found.append({"asked": asks.describe(ask), "pass": r["pass"], "detail": r["detail"],
+                      "words": ask_words(asks.describe(ask), ask["type"], r)})
+    return found
+
+
+def ask_words(asked, kind, r):
+    """One line a person can act on, for one checked part of a request."""
+    d = r["detail"]
+    if r["pass"] is None:
+        return f"Asked for {asked}: cannot tell. {d.get('why', '')}".strip()
+    if kind == "count":
+        got = d.get("counted")
+        return f"Asked for {asked}: counted {got}." + ("" if r["pass"] else f" Not {d['want']}.")
+    if kind == "text":
+        if r["pass"]:
+            return f"Asked for {asked}: read exactly that."
+        read = " ".join(d.get("read", "").split())
+        return f"Asked for {asked}: read \"{read}\"." if read else f"Asked for {asked}: no text could be read."
+    return f"Asked for {asked}: {'yes' if r['pass'] else 'no'}."
+
+
 def details_path(image):
     """The file beside an image that holds its full record, so the picture can travel with its recipe."""
     return pathlib.Path(image).with_suffix(".metadata.json")
@@ -1484,7 +1523,7 @@ COMMANDS
   again N                        image N's request with a new roll of the dice
   refine N "change"              image N's starting point, with the prompt changed
   rework N "change"              image N itself as the source, changed as you say
-  check N                        measure what image N changed from its source
+  check N                        image N against its request (counts, quoted words), and its change
   improve "idea" [--edit]        turn a short idea into a fuller prompt
   history [N]                    the last N images (default 15)
   models                         each model, its size, and whether it is ready
@@ -1597,8 +1636,16 @@ def cli(argv):
     if cmd == "check":
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine check N")
-        report = check_change(int(rest[0].lstrip("#")))
-        return print(json.dumps(report) if "--json" in rest else report["words"])
+        n = int(rest[0].lstrip("#"))
+        report = {"asks": check_asks(n)}
+        if get_entry(n).get("sources"):
+            report["change"] = check_change(n)
+        if "--json" in rest:
+            return print(json.dumps(report))
+        lines = [a["words"] for a in report["asks"]]
+        if report.get("change"):
+            lines.append(report["change"]["words"])
+        return print("\n".join(lines) or "Nothing in this request can be measured. Look at it yourself.")
     if cmd == "improve":
         editing = "--edit" in rest
         got = improve_prompt(" ".join(r for r in rest if r != "--edit"), editing)
