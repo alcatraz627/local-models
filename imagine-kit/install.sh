@@ -93,7 +93,7 @@ else
 fi
 
 say "Installing the image engine (mflux $MFLUX_VERSION). This downloads about 1 GB the first time."
-"${INSTALL[@]}" "mflux==$MFLUX_VERSION"
+"${INSTALL[@]}" "mflux==$MFLUX_VERSION" scipy
 [ -x "$HERE/.venv/bin/mflux-generate-flux2" ] || stop "the image engine did not install. Run ./install.sh again and read the error above it."
 # Installed is not the same as working: start the engine once and make sure it loads.
 "$HERE/.venv/bin/mflux-generate-flux2" --help >/dev/null 2>"$HERE/.venv/install-check.log" \

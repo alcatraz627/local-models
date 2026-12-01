@@ -171,6 +171,8 @@ else
   printf '%s\n' "$VB" | awk '/FAIL/ {print "       " $0}'
 fi
 ./.venv/bin/python probe/vision/selftest.py >/dev/null 2>&1 && ok "vision harness selftest (probe/vision, model-free)" || bad "vision harness selftest failing: run probe/vision/selftest.py"
+# The image kit carries its own copy of the pixel measurer so it can be shared alone; the two must stay one.
+cmp -s lib/measure.py imagine-kit/measure.py && ok "image kit's measurer is the same file as lib/measure.py" || bad "imagine-kit/measure.py differs from lib/measure.py: copy the changed one over the other"
 MC="$(./.venv/bin/python probe/fixtures/measure-check.py 2>&1)"; mcrc=$?
 if [ "$mcrc" -eq 0 ]; then
   ok "measure lane (see count / see odd): $(printf '%s' "$MC" | tail -1)"
