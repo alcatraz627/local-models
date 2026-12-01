@@ -87,7 +87,7 @@ Keys: `GEMINI_API_KEY`, `OPENAI_API_KEY`, or the app's key box (stored in `data/
 | Same start, new words | Same seed and sources, prompt extended |
 | Mark an area | Drag a box; the edit is confined to it. Works on any image in the thread and on source images |
 | Compare | Toggle between the image and its first source |
-| Check | Percent of pixels changed, inside and outside a marked area; no model involved |
+| Check | Percent of pixels changed, inside and outside a marked area; no model involved. See [CHECKS.md](CHECKS.md) |
 | Use as source, Star, Save, Delete | Delete moves files to `data/trash/` |
 | Improve my prompt | Rewrites via a local Ollama model if one is running, else a template; has undo |
 
@@ -122,7 +122,7 @@ Edit instructions: state the change, where, and what stays. One change per instr
 ./imagine help
 ```
 
-`--json` prints the record, or the error, as JSON. Agent usage: [AGENTS.md](AGENTS.md).
+`--json` prints the record, or the error, as JSON. Agent usage: [AGENTS.md](AGENTS.md). What `check` measures, what it misses and what to try when it fails: [CHECKS.md](CHECKS.md).
 
 ## Workspaces
 

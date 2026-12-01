@@ -85,6 +85,7 @@ New workspaces, and a first run, hold four built-in images. Their records carry 
    - `notes`: sentences worth a look that never decide pass or fail. Today one kind, only for an edit with `--area` that adds something (not a removal): the added part's fine detail against the busier part of the scene. Under 0.65 reads "may look pasted in", over 10 "may stand out". Without `--area` there is no note, because the model redraws so much that the added part cannot be found. The limits come from 9 renders a person judged, and a real dog photo measures 0.40, so treat a note as a reason to look, not a verdict.
    - `not_checked`: what no check looked at, always including "how it looks", plus faces, hands or the style when the request mentions them. Relay it with any pass.
    - `gen --tries N --json` prints each try's record, then a line `{"id", "checks", "notes"}` for it, then `{"summary"}` when at least one try had something to check.
+   - Per-type limits and what to try on a failure: `CHECKS.md`. Relay its "cannot see" column when a pass might be over-read.
 2. Read `output` as an image and describe it. If you cannot view images, report the measurement only and say the image was not viewed.
 
 A file existing proves only that a render ran.
