@@ -274,6 +274,20 @@ One caveat decides the design: the skeleton cannot count digits.
 - The count must come from something that can disagree: fingertips on the hand's outline, or the SAM 3 trial queued as task #20.
 - The skeleton then checks proportions only.
 
+### What the probe found
+
+The probe ran MediaPipe's hand landmarker on the 10 owner-labelled hand renders and on 10 real CC0 hand photographs. The skeleton is not a usable check on its own.
+
+| Finding | Evidence |
+|---|---|
+| It always returns five fingers | 21 points at 87 to 99% confidence on every four- and six-digit render |
+| A missing digit can show as two fingertips on one finger | one four-digit render had two tips 0.6 apart where real gaps were about 2 |
+| That gap does not separate real hands from bad ones | real five-finger hands measured 0.76 to 1.42 (a relaxed or holding hand bunches the fingers); bad renders 0.60 to 1.61 |
+| Finger length order caught 2 of 6 four-digit renders | and passed every real hand |
+| It found no hand in 5 of the 10 real photographs | a dark background, a hand holding a flower, an elderly hand at the frame edge |
+
+So MediaPipe is not added to the kit. A digit count needs an instrument that segments fingers (the SAM 3 trial, task #20) or a person. The probe script, overlays and photo manifest are in Sources.
+
 Colour and surface faults stay with the person: redness not spread through the fingers (r08), an oily sheen on the joints (r09), fingernails that differ on one hand (r25, r28).
 
 The acceptance bar needs hands that should pass as well as hands that should fail, because every hand the owner judged on 2026-12-01 failed, and a check that always says "fail" would match them all.
@@ -300,6 +314,7 @@ Task P1w rewords P1: a hairless hand and wrist (the owner, r09: "just go hairles
 | Installed models and sizes | `du -sh` on the two cache folders under `~/.cache/huggingface/hub` |
 | mflux versions | the `dist-info` folder in each environment |
 | The klein program's options | `mflux-generate-flux2 --help`, `mflux-generate-flux2-edit --help` |
+| The hand skeleton probe, 2026-12-01 | MediaPipe hand landmarker 1.2.3, script and overlays in the session scratchpad; photos and licences in `.claude/output/20261201-1436-hand-photos/manifest.md` |
 | Efficacy as the measure | owner |
 | Baseline figures | `probe/runs/imagegen/baseline1/summary.md` and `results.jsonl` |
 | The memory guard stopping Qwen-Image | `zrecover log`, the line at 2026-11-30T03:15:05 |
