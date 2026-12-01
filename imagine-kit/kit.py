@@ -850,6 +850,19 @@ def check_notes(entry_id):
     return [note] if note else []
 
 
+def not_checked(e):
+    """What the checks did not look at, so a pass is not read as "it looks right"."""
+    text = f"{e.get('prompt', '')} {e.get('style') or ''}".lower()
+    out = ["how it looks"]
+    if re.search(r"\b(face|faces|person|people|man|men|woman|women|child|children|portrait|smile|him|her)\b", text):
+        out.append("faces")
+    if re.search(r"\b(hand|hands|finger|fingers|digit|digits)\b", text):
+        out.append("hands")
+    if e.get("style") or re.search(r"\b(watercolou?r|anime|illustration|cinematic|3d|oil painting|sketch)\b", text):
+        out.append("the style")
+    return out
+
+
 def ask_words(asked, kind, r):
     """One line a person can act on, for one checked part of a request."""
     d = r["detail"]
@@ -1726,7 +1739,7 @@ def cli(argv):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine check N")
         n = int(rest[0].lstrip("#"))
-        report = {"asks": check_asks(n), "notes": check_notes(n)}
+        report = {"asks": check_asks(n), "notes": check_notes(n), "not_checked": not_checked(get_entry(n))}
         if get_entry(n).get("sources"):
             report["change"] = check_change(n)
         if "--json" in rest:
@@ -1735,7 +1748,10 @@ def cli(argv):
         if report.get("change"):
             lines.append(report["change"]["words"])
         lines += [f"Note: {t}" for t in report["notes"]]
-        return print("\n".join(lines) or "Nothing in this request can be measured. Look at it yourself.")
+        if not lines:
+            lines.append("Nothing in this request can be measured.")
+        lines.append(f"Not checked: {', '.join(report['not_checked'])}. Look at it yourself.")
+        return print("\n".join(lines))
     if cmd == "improve":
         editing = "--edit" in rest
         got = improve_prompt(" ".join(r for r in rest if r != "--edit"), editing)

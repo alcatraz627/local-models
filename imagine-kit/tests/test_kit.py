@@ -647,6 +647,16 @@ class RequestChecks(unittest.TestCase):
                                   prompt="remove the ball")
         self.assertEqual(kit.check_notes(e["id"]), [])
 
+    def test_every_check_says_what_it_did_not_look_at(self):
+        self.assertEqual(kit.not_checked({"prompt": "five red circles"}), ["how it looks"])
+        self.assertEqual(kit.not_checked({"prompt": "make him smile", "style": ""}), ["how it looks", "faces"])
+        self.assertEqual(kit.not_checked({"prompt": "an open hand", "style": "watercolor"}),
+                         ["how it looks", "hands", "the style"])
+        e = kit.render(kit.plan({"prompt": "a lighthouse", "seed": 8}))
+        out = subprocess.run([sys.executable, str(KIT / "kit.py"), "check", str(e["id"])], capture_output=True,
+                             text=True, env=os.environ, timeout=60)
+        self.assertIn("Not checked: how it looks.", out.stdout, out.stderr)
+
     def test_a_new_image_has_no_notes(self):
         e = kit.render(kit.plan({"prompt": "a lighthouse", "seed": 7}))
         self.assertEqual(kit.check_notes(e["id"]), [])
