@@ -117,6 +117,7 @@ Edit instructions: state the change, where, and what stays. One change per instr
 ./imagine check 13       # "Asked for 5 red circles: counted 6." No model involved; text needs mac-ocr (Mac)
 ./imagine gen "five red circles in one row on white" --tries 4   # checks each, stops at the first that passes
 ./imagine fix 13          # draws #13 again where a check failed, up to 3 tries
+./imagine judge 13 bad "the hands are wrong"   # your verdict; ./imagine judge lists them
 # On an edit that adds one thing, check also notes when it is much smoother or busier than the scene.
 ./imagine history
 ./imagine models

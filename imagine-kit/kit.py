@@ -1106,6 +1106,30 @@ def check_all(entry_id):
     return report
 
 
+def judge(entry_id, verdict, why=""):
+    """Record a person's verdict on an image: good or bad, and why. Checks measure; this is the judgment."""
+    if verdict not in ("good", "bad"):
+        raise KitError("bad_usage", "A verdict is good or bad: ./imagine judge N bad \"the hands are wrong\"")
+    return update_entry(entry_id, verdict={"verdict": verdict, "why": " ".join(str(why).split())[:300],
+                                           "ts": time.strftime("%Y-%m-%dT%H:%M:%S")})
+
+
+def verdict_tally():
+    """Verdicts per model, and where a person and the checks disagreed: a pass judged bad is what checks miss."""
+    out = {}
+    for e in read_history():
+        v = (e.get("verdict") or {}).get("verdict")
+        if not v:
+            continue
+        row = out.setdefault(e["model"], {"good": 0, "bad": 0, "passed_but_bad": [], "failed_but_good": []})
+        row[v] += 1
+        if v == "bad" and passed(e):
+            row["passed_but_bad"].append(e["id"])
+        if v == "good" and passed(e) is False:
+            row["failed_but_good"].append(e["id"])
+    return out
+
+
 ARRANGED = re.compile(r"\b(row|rows|line|lines|column|columns|grid|circle|ring)\b", re.I)
 
 
@@ -1859,6 +1883,9 @@ class Handler(BaseHTTPRequestHandler):
                 ids = body.get("ids")
                 restore_entries(ids)
                 return self.send(200, {"ok": True, "restored": len(ids)})
+            if path == "/api/judge":
+                e = judge(int(body["id"]), body.get("verdict"), body.get("why", ""))
+                return self.send(200, {"ok": True, "verdict": e["verdict"]})
             if path == "/api/check":
                 report = check_all(int(body["id"]))
                 return self.send(200, dict(report.get("change", {}), report=report, ok=True))
@@ -1930,7 +1957,7 @@ COMMANDS
   check N | fix N                image N against its request; fix draws it again where a check failed
   workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
   improve "idea" [--edit]        turn a short idea into a fuller prompt
-  history [N]                    the last N images (default 15)
+  history [N] | judge N good|bad "why"   past images; record your own verdict on one
   models                         each model, its size, and whether it is ready
   download MODEL                 fetch a model; safe to stop and run again
   doctor                         check that everything needed is in place
@@ -2019,6 +2046,24 @@ def cli(argv):
             print(json.dumps({"summary": summary}) if as_json else summary)
         return results
 
+    if cmd == "judge":
+        if not rest:
+            tally = verdict_tally()
+            if "--json" in rest:
+                return print(json.dumps(tally))
+            if not tally:
+                return print('No verdicts yet. Give one: ./imagine judge N good|bad "why"')
+            for model, row in tally.items():
+                print(f"{model:<8} {row['good']} good, {row['bad']} bad")
+                if row["passed_but_bad"]:
+                    print(f"         passed the checks but judged bad: {', '.join(f'#{n}' for n in row['passed_but_bad'])}")
+            return None
+        if rest == ["--json"]:
+            return print(json.dumps(verdict_tally()))
+        if len(rest) < 2 or not rest[0].lstrip("#").isdigit():
+            raise KitError("bad_usage", 'Usage: ./imagine judge N good|bad "why"   (no N: the verdicts so far)')
+        e = judge(int(rest[0].lstrip("#")), rest[1], " ".join(r for r in rest[2:] if r != "--json"))
+        return print(json.dumps(e["verdict"]) if "--json" in rest else f"#{e['id']}: {e['verdict']['verdict']}.")
     if cmd == "fix":
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine fix N [--tries K]")
@@ -2183,6 +2228,35 @@ def cli(argv):
     raise KitError("bad_usage", f"There is no command called {cmd}.", "Run: ./imagine help")
 
 
+def checks_on_examples():
+    """Run each picture check on the shipped example made for it: (kind, True/False/None, words).
+
+    The examples are known to pass, so a failure here means the checks are broken
+    on this computer, and None means a check cannot run here at all (text reading
+    needs mac-ocr, which only Macs have).
+    """
+    try:
+        sys.path.insert(0, str(HOME))
+        import asks
+        import checks
+    except ImportError as err:
+        return [("all", False, f"The picture checks cannot load ({err}). Run: ./install.sh")]
+    out = []
+    for ex in json.loads((HOME / "examples" / "examples.json").read_text())["examples"]:
+        image = HOME / "examples" / ex["file"]
+        ctx = {"sources": [str(HOME / "examples" / ex["source"])] if ex.get("source") else []}
+        for ask in asks.read(ex["prompt"], "edit" if ex.get("source") else "new", ex.get("region")):
+            try:
+                r = checks.run(ask, str(image), ctx)
+            except Exception as err:            # a crash is a broken check, which doctor exists to report
+                out.append((ask["type"], False, f"The check crashed: {err}"))
+                continue
+            why = (r.get("detail") or {}).get("why", "")
+            out.append((ask["type"], r["pass"], why if r["pass"] is None else
+                        "" if r["pass"] else f"It got the example wrong: {r.get('detail')}"))
+    return out
+
+
 def doctor():
     """Check each thing a render needs and say how to fix what is missing. Exits 1 on any problem."""
     problems = 0
@@ -2210,6 +2284,11 @@ def doctor():
         note = "ready" if s["ready"] else f"not downloaded ({s['have_gb']} of {s['disk_gb']} GB)"
         print(f"  {'ok  ' if s['ready'] else '    '} model {key}: {note}" + ("" if s["ram_ok"] else ", too large for this computer"))
     line(any_ready, "at least one model is ready", f"Run: ./imagine download klein  (16 GB; {free:.0f} GB free on this disk)")
+    for kind, ok, words in checks_on_examples():
+        if ok is None:
+            print(f"       check {kind}: cannot run on this computer ({words})")
+        else:
+            line(ok, "the picture checks load" if kind == "all" else f"check {kind} works on the built-in example", words)
     print("All set. Run: ./imagine" if not problems else f"{problems} thing(s) to fix.")
     sys.exit(1 if problems else 0)
 

@@ -783,6 +783,32 @@ class CheckDoorAndFix(unittest.TestCase):
         self.assertIn("Stopped: #", out.getvalue())
 
 
+class VerdictsAndDoctor(unittest.TestCase):
+    """A person's verdict is kept on the image, and doctor proves the checks work on this computer."""
+
+    def test_a_verdict_is_kept_and_a_pass_judged_bad_is_counted_as_a_miss(self):
+        e = kit.render(kit.plan({"prompt": "a verdict test", "seed": 81}))
+        kit.update_entry(e["id"], checks=[{"asked": "x", "type": "count", "pass": True, "words": ""}])
+        got = kit.judge(e["id"], "bad", "  the  hands are wrong ")
+        self.assertEqual((got["verdict"]["verdict"], got["verdict"]["why"]), ("bad", "the hands are wrong"))
+        self.assertIn(e["id"], kit.verdict_tally()[e["model"]]["passed_but_bad"])
+        with self.assertRaises(kit.KitError):
+            kit.judge(e["id"], "meh")
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_doctor_runs_each_check_on_its_example_and_they_pass(self):
+        got = {kind: ok for kind, ok, _ in kit.checks_on_examples()}
+        self.assertEqual((got.get("count"), got.get("layout")), (True, True))
+        self.assertIn(got.get("text"), (True, None))        # None where mac-ocr is missing, never False
+
+    def test_doctor_reports_a_check_that_gets_its_example_wrong(self):
+        from unittest import mock
+        import checks
+        with mock.patch.object(checks, "run", return_value={"pass": False, "detail": {"counted": 9}}):
+            rows = kit.checks_on_examples()
+        self.assertTrue(rows and all(ok is False for _, ok, _ in rows))
+
+
 class Workspaces(unittest.TestCase):
     """Separate collections of images: make, list, rename, switch and delete them."""
 

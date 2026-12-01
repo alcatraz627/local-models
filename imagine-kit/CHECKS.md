@@ -58,6 +58,8 @@ Every picture is checked when it is drawn, so `gen` already prints its check lin
 
 ## What no check covers
 
+When you judge a picture yourself, record it: `./imagine judge N bad "why"`. Plain `./imagine judge` lists pictures that passed every check but that you judged bad. Those show what the checks miss.
+
 Faces, hands, style and overall quality are not measured. A person judged 46 renders while the checks were built, and these were the faults they found most often. When the request mentions people, hands or a style, the report adds them under "Not checked". Look at the picture before you use it.
 
 The note about an added thing ("may look pasted in", "may stand out") compares the fine detail of the added part with the scene. The limits come from nine renders a person judged. A real photo once measured past the limit, so treat a note as a reason to look closer.

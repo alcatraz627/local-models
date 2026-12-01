@@ -23,6 +23,8 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 | `models[].cloud` | Set when the request leaves the machine |
 | `servers` | Remote machines available via `--on` |
 
+Plain `./imagine doctor` also runs each picture check on its built-in example. `FIX` means the checks are broken here. "Cannot run" means the check is not available on this computer, such as text reading off a Mac.
+
 | State | Action |
 |---|---|
 | `can_draw: true` | Generate |
@@ -44,6 +46,8 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 | Check against the request, measure a change | `./imagine check N --json` |
 | Several tries, each checked, stop at the first pass | `./imagine gen "PROMPT" --tries 4 --json` |
 | Try again where a check failed | `./imagine fix N [--tries K] --json` (default 3) |
+| Record a person's verdict | `./imagine judge N good\|bad "why"`. Only when the person gave it; never judge for them |
+| Verdicts so far, and passes judged bad | `./imagine judge --json` |
 | List | `./imagine history [N]`, `./imagine models --json` |
 
 `gen` flags: `--from`, `--model klein|qwen|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`, `--tries 1-8`. Follow-ups accept `--area`, `--on`, `--json`.
