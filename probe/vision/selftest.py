@@ -411,7 +411,8 @@ def main():
             check("report: the unreadable count reaches REPORT.md and report.json, not only the terminal",
                   "Unreadable result lines" in shown and "unreadable_lines" in built, shown[:0])
         import photo_tier
-        row = dict(photo_tier.rows()[0], truth=4, labelled_by="owner")
+        row = {k: v for k, v in photo_tier.rows()[0].items() if k != "labelled_sha"}
+        row.update(truth=4, labelled_by="owner")
         sha = photo_tier.image_sha(row["image"])
         check("photo tier: an owner's label counts only for the exact image it was given for",
               photo_tier.scorable(dict(row, labelled_sha=sha)) and not photo_tier.scorable(dict(row, labelled_sha="other"))
