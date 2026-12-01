@@ -43,6 +43,7 @@ Numbered in the order they were written. Each one records what was decided or de
 | [09-local-fleet.md](09-local-fleet.md) | Batch work across many files. | design |
 | [10-visual-compare-design.md](10-visual-compare-design.md) | Checking that one image faithfully copies another. | design |
 | [11-speech-lane.md](11-speech-lane.md) | Speech to text: `lm hear`. | design |
+| [hear-app-direction.md](hear-app-direction.md) | A Granola-like app on `lm hear`: the agreed direction, before planning. | plan |
 | [12-imagegen-eval.md](12-imagegen-eval.md) | Testing the local image tools: the tasks, the checks and how a round works. | design |
 
 ## History

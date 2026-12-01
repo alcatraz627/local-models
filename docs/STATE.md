@@ -100,6 +100,7 @@ Parked by the owner on 2026-12-01, to pick up later:
 | Document reading | Try GLM-OCR or LightOnOCR-2, and Qwen3.5-Omni; design on-demand tool use across `lm` |
 | Small vision model | Try LFM2.5-VL-3B in the vision suite |
 | Eval suite | Review and update both suites end to end |
+| Granola-like app on `lm hear` | A fable planning session next. Direction: `docs/hear-app-direction.md` |
 
 The long form of each older item is in `docs/LEDGER.md` under "Open items".
 
