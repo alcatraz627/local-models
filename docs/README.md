@@ -65,6 +65,7 @@ One report per review or trial, named by date. Never edited after the fact; a la
 | [reviews/20261022-model-comparison.md](reviews/20261022-model-comparison.md) | Seven models on 42 vision cases; the basis for today's vision default. |
 | [reviews/20261120-lm-and-the-z-tool-standard.md](reviews/20261120-lm-and-the-z-tool-standard.md) | The lm commands measured against the z- tool standard, with what to align. |
 | [model-runs/20261031-sonnet-5.5-main-ghostty-settings.md](model-runs/20261031-sonnet-5.5-main-ghostty-settings.md) | Sonnet 5.5 as the main agent on one build. |
+| [model-runs/20261201-hidream-o1-dev-imagegen-trial.md](model-runs/20261201-hidream-o1-dev-imagegen-trial.md) | HiDream-O1 Dev against klein 4B on the image eval. |
 
 ## Research
 

@@ -29,7 +29,7 @@ Newest first.
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
 | 2026-12-01 | FLUX.2 klein 9B as a step up from 4B | Hugging Face model metadata; mflux 0.x lists `flux2-klein-9b` | Not pulled. Gated, and under the FLUX non-commercial licence | The kit is meant to be shared, so a non-commercial model cannot be its default or a recommendation. It could still be a personal-only choice |
-| 2026-12-01 | HiDream-O1-Image-Dev | Hugging Face model metadata | Not pulled yet. MIT licence, 35 GB, runs through transformers; an MLX bf16 port exists (`mlx-community/HiDream-O1-Image-Dev-mlx-bf16`) | A trial needs its own runner (not mflux) and takes the stores to about 161 GB, inside the trial band. Delete plan: if it does not beat klein 4B on the eval's checked tasks, delete it the same day |
+| 2026-12-01 | HiDream-O1-Image-Dev, MLX bf16 port (17.5 GB) | Ten eval tasks against klein 4B, same seed, scored by the kit's checks; four hand seeds judged by eye | 7 of 9 checked asks against klein's 5; five digits on 4 of 4 hands against 3 of 4; about 100 s per 1024 image against 12 s | Kept (stores at 144 GB). Draws grey where asked for white and adds unasked things. Report: `model-runs/20261201-hidream-o1-dev-imagegen-trial.md` |
 
 ## gemini-4-argon
 

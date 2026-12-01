@@ -45,6 +45,7 @@ Write a claim only when you checked it. Mark anything else UNCONFIRMED.
 | Date | Model | Role | Report |
 |---|---|---|---|
 | 2026-10-31 | claude-sonnet-5-5 | main agent, UI plus engine build | `20261031-sonnet-5.5-main-ghostty-settings.md` |
+| 2026-12-01 | HiDream-O1-Image-Dev | image generation against klein 4B | `20261201-hidream-o1-dev-imagegen-trial.md` |
 
 ## Where the gcc points here
 
