@@ -247,6 +247,45 @@ Qwen-Image drew nothing. Two renders gave no image in 30 minutes each, and a thi
 - Qwen-Image. It never finished a render here: none of the baseline's, and on 2026-12-01 two more gave no image in 30 minutes each, with ordinary apps open. It was deleted that day. The default switched to klein because Qwen-Image could not run on this Mac's memory, not on any quality comparison.
 - Sizes other than 1024 by 1024 and 1024 by 768.
 
+## Proposal: check hands against a skeleton
+
+Not built. The owner's labels on 2026-12-01 failed every hand render, and the faults were about bones, not pixels: four digits where five were asked, a half-length stub between two fingers, a palm too wide, a thumb shaped like a finger, fingers spaced too evenly, and index, middle and ring fingers of the same length. The owner's direction was to start from the skeleton as a way to check and to generate, without replacing how hands are drawn now.
+
+### The check
+
+Find the hand's joints with a small keypoint model, then measure the skeleton against simple anatomy. Each of the owner's faults becomes a number with a limit:
+
+| Owner's fault | Card | What to measure |
+|---|---|---|
+| Four digits, or a sixth stub | r05, r06, r07 | digits found, by a separate count (see the caveat below) |
+| A stub finger | r06 | each finger's length against its neighbours; a stub is under half |
+| Palm too wide | r11 | palm width over palm length |
+| Thumb too long, set like a finger | r11 | thumb length over index length, and where the thumb's base sits against the wrist |
+| Named fingers not distinct | r05, r11 | the length order: middle longest, little shortest, ring and index between |
+| Spacing too even | r15 | how much the gaps between fingertips vary |
+
+One caveat decides the design: the skeleton cannot count digits.
+
+- A hand keypoint model such as MediaPipe Hands always returns 21 points, five chains of four, so it fits five fingers to any hand-like shape.
+- That claim is from the model's documentation and is the first thing to probe.
+- The count must come from something that can disagree: fingertips on the hand's outline, or the SAM 3 trial queued as task #20.
+- The skeleton then checks proportions only.
+
+Colour faults (r08, r09: redness not spread through the fingers, an oily sheen on the joints) are not skeleton faults and stay with the person.
+
+The acceptance bar is the owner's own labels: the check must fail every hand the owner failed on 2026-12-01 (r05 to r10), and must not pass a picture a constant answer would also pass.
+
+### Generating with it
+
+Two ways in, in order of cost:
+
+1. **Pick, don't fix.** Draw several seeds and keep the one whose skeleton scores best. This changes nothing about how a hand is drawn; the check only chooses.
+2. **Draw from a skeleton.** Give klein's edit mode a reference image of a correct hand pose (a rendered skeleton or a plain photo of a hand) and ask for a photograph in that pose. Whether klein follows a pose from a reference image is unknown and needs a probe before any build.
+
+### Prompt side
+
+Task P1w rewords P1: a hairless hand and wrist (the owner, r09: "just go hairless its fine"), and each digit named with its length and where the thumb sits. It is a separate task so the owner's verdicts on P1 stay attached to the images they judged.
+
 ## Sources
 
 | Fact | From |

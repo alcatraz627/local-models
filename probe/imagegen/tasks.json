@@ -247,6 +247,10 @@
     {"id": "X3w", "class": "reworded", "kind": "gen", "what": "a headline and a subtitle, with the subtitle asked for larger", "rewords": "X3",
      "prompt": "A minimalist poster on a cream background with two lines of black text. The first line reads \"LOCAL MODELS\" in large capital letters. The second line reads \"run it yourself\" in clear medium-sized letters.",
      "checks": [{"type": "text", "text": "LOCAL MODELS RUN IT YOURSELF"}]},
+    {"id": "P1w", "class": "reworded", "kind": "gen", "what": "an open hand, hairless, each finger named", "rewords": "P1", "seeds": 2,
+     "prompt": "A close-up photograph of one open human hand, palm facing the camera, against a plain grey background. A smooth hairless hand and wrist. Five separate digits, spread apart: a short thick thumb set low on the side of the palm, then the index, middle, ring and little finger, each a different length, the middle finger the longest and the little finger the shortest.",
+     "checks": [{"type": "vlm", "gate": false, "question": "How many fingers, counting the thumb, does the hand in this image have?", "expect": ["5", "five"]},
+                {"type": "human", "ask": "Count the fingers and look at the joints. Is the hand right?"}]},
 
     {"id": "C1", "class": "repeat", "kind": "repeat", "what": "the same request and seed, drawn twice", "seeds": 1,
      "stacks": ["kit-klein", "cli-flux2"],
