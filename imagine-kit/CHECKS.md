@@ -43,6 +43,8 @@ Counts are read only for new images. Words that are going away are never asked f
 
 ## When a check fails
 
+Every picture is checked when it is drawn, so `gen` already prints its check lines. `./imagine fix N` draws a failed picture again with new seeds, up to three tries, and stops at the first that passes. For a failed count it also adds "Arranged in one row, evenly spaced." when the prompt names no arrangement.
+
 | Failure | Usually means | Try |
 |---|---|---|
 | Wrong count | The model merged or dropped shapes | Spell out the arrangement: "in one row", "in two rows of four". `--tries 4` checks each try and names the ones that passed |

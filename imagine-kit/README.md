@@ -115,7 +115,8 @@ Edit instructions: state the change, where, and what stays. One change per instr
 ./imagine rework 12 "make the sign blue" --area 0.5,0.1,0.3,0.2
 ./imagine again 12
 ./imagine check 13       # "Asked for 5 red circles: counted 6." No model involved; text needs mac-ocr (Mac)
-./imagine gen "five red circles in one row on white" --tries 4   # checks each, names the ones that passed
+./imagine gen "five red circles in one row on white" --tries 4   # checks each, stops at the first that passes
+./imagine fix 13          # draws #13 again where a check failed, up to 3 tries
 # On an edit that adds one thing, check also notes when it is much smoother or busier than the scene.
 ./imagine history
 ./imagine models

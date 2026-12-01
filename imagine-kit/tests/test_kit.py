@@ -613,14 +613,18 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual([(c["asked"], c["pass"]) for c in kit.get_entry(e["id"])["checks"]], [("3 blue squares", True)])
 
     def test_several_tries_end_with_what_passed_or_what_to_change(self):
-        self.assertIsNone(kit.tries_summary([({"id": 1}, []), ({"id": 2}, [])]))
+        tried = lambda n, *found: {"id": n, "checks": list(found)}
+        self.assertIsNone(kit.tries_summary([tried(1), tried(2)]))
         passed, failed = {"type": "count", "pass": True}, {"type": "count", "pass": False}
-        unknown = {"type": "text", "pass": None}
-        self.assertEqual(kit.tries_summary([({"id": 1}, [failed]), ({"id": 2}, [passed]), ({"id": 5}, [passed, unknown])]),
+        unknown = {"type": "text", "pass": None, "words": "Asked for the words \"HI\": cannot tell."}
+        self.assertEqual(kit.tries_summary([tried(1, failed), tried(2, passed), tried(5, passed, unknown)]),
                          "Passed every check: #2.")
-        missed = kit.tries_summary([({"id": 3}, [{"type": "count", "pass": False}]), ({"id": 4}, [{"type": "count", "pass": None}])])
+        missed = kit.tries_summary([tried(3, failed), tried(4, dict(unknown, type="count"))])
         self.assertTrue(missed.startswith("None passed every check."))
         self.assertIn("spelled out", missed)
+        self.assertIn("cannot tell", kit.tries_summary([tried(6, unknown)]))
+        in_a_row = dict(tried(7, failed), prompt="five red balls in a row")
+        self.assertEqual(kit.tries_summary([in_a_row]), "None passed every check.")
 
     @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_gen_with_tries_checks_each_and_sums_up(self):
@@ -710,6 +714,52 @@ class RequestChecks(unittest.TestCase):
     def test_a_request_with_nothing_measurable_gives_no_checks(self):
         e = kit.render(kit.plan({"prompt": "a lighthouse on a cliff", "seed": 5}))
         self.assertEqual(kit.check_asks(e["id"]), [])
+
+
+class CheckDoorAndFix(unittest.TestCase):
+    """Every picture is checked when it is drawn, and a failed check leads to the next try."""
+
+    def test_a_render_carries_its_checks_whichever_door_made_it(self):
+        e = kit.render(kit.plan({"prompt": "five red circles on white", "seed": 61}))
+        self.assertIn("checks", e)
+        self.assertEqual(kit.get_entry(e["id"])["checks"], e["checks"])
+        if HAS_CHECKS:
+            self.assertEqual([c["asked"] for c in e["checks"]], ["5 red circles"])
+
+    def test_again_and_refine_keep_a_marked_area(self):
+        first = kit.render(kit.plan({"prompt": "add a ball", "sources": [str(a_png("area-src.png", 5))],
+                                     "region": [0.1, 0.1, 0.3, 0.3], "seed": 62}))
+        self.assertEqual(kit.follow_up("again", first["id"])["region"], [0.1, 0.1, 0.3, 0.3])
+        self.assertEqual(kit.follow_up("refine", first["id"], "a red ball")["region"], [0.1, 0.1, 0.3, 0.3])
+        self.assertIsNone(kit.follow_up("rework", first["id"], "make it blue")["region"])
+        again = kit.render(kit.plan(kit.follow_up("again", first["id"])))
+        self.assertEqual(again["region"], [0.1, 0.1, 0.3, 0.3])
+
+    def test_fix_adds_an_arrangement_to_a_failed_count_and_refuses_when_nothing_failed(self):
+        e = kit.render(kit.plan({"prompt": "five red circles on white", "seed": 63}))
+        kit.update_entry(e["id"], checks=[{"asked": "5 red circles", "type": "count", "pass": False, "words": ""}])
+        req = kit.fix_request(e["id"])
+        self.assertEqual((req["kind"], req["parent"]), ("fix", e["id"]))
+        self.assertTrue(req["prompt"].endswith("Arranged in one row, evenly spaced."), req["prompt"])
+        row = kit.render(kit.plan({"prompt": "five red circles in one row on white", "seed": 64}))
+        kit.update_entry(row["id"], checks=[{"asked": "5 red circles", "type": "count", "pass": False, "words": ""}])
+        self.assertEqual(kit.fix_request(row["id"])["prompt"], "five red circles in one row on white")
+        for checks in ([{"asked": "x", "type": "count", "pass": True, "words": ""}],
+                       [{"asked": "x", "type": "text", "pass": None, "words": ""}]):
+            kit.update_entry(row["id"], checks=checks)
+            with self.assertRaises(kit.KitError) as err:
+                kit.fix_request(row["id"])
+            self.assertEqual(err.exception.code, "nothing_to_fix")
+
+    def test_tries_stop_at_the_first_picture_that_passes(self):
+        import contextlib
+        import io
+        from unittest import mock
+        before = len(kit.read_history())
+        with mock.patch.object(kit, "passed", side_effect=lambda e: True if e["seed"] == 66 else None), contextlib.redirect_stdout(io.StringIO()) as out:
+            kit.cli(["gen", "five red circles on white", "--tries", "4", "--seed", "65"])
+        self.assertEqual(len(kit.read_history()) - before, 2)
+        self.assertIn("Stopped: #", out.getvalue())
 
 
 class Workspaces(unittest.TestCase):

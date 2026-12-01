@@ -42,7 +42,8 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 | Same request, new seed | `./imagine again N --json` |
 | Same seed, prompt extended | `./imagine refine N "ADDITION" --json` |
 | Check against the request, measure a change | `./imagine check N --json` |
-| Several tries, each checked | `./imagine gen "PROMPT" --tries 4 --json` |
+| Several tries, each checked, stop at the first pass | `./imagine gen "PROMPT" --tries 4 --json` |
+| Try again where a check failed | `./imagine fix N [--tries K] --json` (default 3) |
 | List | `./imagine history [N]`, `./imagine models --json` |
 
 `gen` flags: `--from`, `--model klein|qwen|gemini|gpt`, `--style`, `--size WxH`, `--steps N`, `--seed N`, `--loose [0.1-0.9]`, `--area X,Y,W,H`, `--on MACHINE`, `--tries 1-8`. Follow-ups accept `--area`, `--on`, `--json`.
@@ -69,6 +70,7 @@ New workspaces, and a first run, hold four built-in images. Their records carry 
 | `region` | The area, if one was given |
 | `server`, `cloud_model` | Where it ran, if not local |
 | `secs` | Wall time |
+| `checks`, `notes` | Measured when the image was drawn, by every door. `checks_skipped` says why when the checks could not run |
 
 ## Verify
 
@@ -84,7 +86,8 @@ New workspaces, and a first run, hold four built-in images. Their records carry 
    - `change`: present only when the image has a source. `changed_pct`, and for a region `inside_changed_pct` and `outside_changed_pct`. Region edit: `outside_changed_pct` must be 0. Whole-image edit with a very low `changed_pct`: the instruction was probably ignored.
    - `notes`: sentences worth a look that never decide pass or fail. Today one kind, only for an edit with `--area` that adds something (not a removal): the added part's fine detail against the busier part of the scene. Under 0.65 reads "may look pasted in", over 10 "may stand out". Without `--area` there is no note, because the model redraws so much that the added part cannot be found. The limits come from 9 renders a person judged, and a real dog photo measures 0.40, so treat a note as a reason to look, not a verdict.
    - `not_checked`: what no check looked at, always including "how it looks", plus faces, hands or the style when the request mentions them. Relay it with any pass.
-   - `gen --tries N --json` prints each try's record, then a line `{"id", "checks", "notes"}` for it, then `{"summary"}` when at least one try had something to check.
+   - `gen --tries N --json` prints each try's record, then a line `{"id", "checks", "notes"}` for it. It stops at the first try that passes every check and prints `{"stopped"}`. Last comes `{"summary"}` when at least one try had something to check.
+   - `fix N` refuses with `nothing_to_fix` when no check failed. Otherwise it draws new seeds of the same request, adds "Arranged in one row, evenly spaced." to a failed count that names no arrangement, and stops at the first pass.
    - Per-type limits and what to try on a failure: `CHECKS.md`. Relay its "cannot see" column when a pass might be over-read.
 2. Read `output` as an image and describe it. If you cannot view images, report the measurement only and say the image was not viewed.
 
@@ -108,6 +111,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 | `unreachable` | One retry, then report |
 | `no_such_image`, `no_such_server` | `./imagine history`, `./imagine servers` |
 | `queue_full` | Wait |
+| `nothing_to_fix` | No check failed; look at the image, or `again N` |
 | `example_kept` | Leave it; examples cannot be deleted |
 
 ## Constraints

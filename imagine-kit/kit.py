@@ -921,6 +921,11 @@ def render(p, on_step=lambda step, total: None, should_stop=lambda: False):
     entry.update(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), output=str(out), secs=round(time.time() - started),
                  star=False)
     entry = add_entry(entry)
+    try:
+        check_all(entry["id"])
+    except Exception as err:                # a fault in a check must never cost the person the picture
+        update_entry(entry["id"], checks_skipped=f"The checks failed: {err}")
+    entry = get_entry(entry["id"])
     details_path(out).write_text(json.dumps(entry, indent=2) + "\n")
     return entry
 
@@ -1049,20 +1054,76 @@ HINTS = {
 }
 
 
+def passed(e):
+    """True when an image's checks all passed, False when one failed, None when nothing could be decided."""
+    found = e.get("checks") or []
+    if any(a["pass"] is False for a in found):
+        return False
+    return True if found and all(a["pass"] for a in found) else None
+
+
 def tries_summary(results):
     """A closing line for several tries: which passed every check, or what to change in the prompt."""
-    checked = [(e, found) for e, found in results if found]
+    checked = [e for e in results if e.get("checks")]
     if not checked:
         return None
-    good = [f"#{e['id']}" for e, found in checked if all(a["pass"] for a in found)]
+    good = [f"#{e['id']}" for e in checked if passed(e)]
     if good:
         return f"Passed every check: {', '.join(good)}."
-    failed = sorted({a["type"] for _, found in checked for a in found if a["pass"] is False})
+    failed = sorted({a["type"] for e in checked for a in e["checks"] if a["pass"] is False})
     if not failed:
-        why = next(a["detail"].get("why", "") for _, found in checked for a in found if a["pass"] is None)
-        return f"Could not check any try. {why}".strip()
-    tips = [HINTS[t] for t in failed if t in HINTS]
+        return "Could not check any try. " + next(a["words"] for e in checked for a in e["checks"])
+    spelled = all(ARRANGED.search(e.get("prompt", "")) for e in checked)    # the count hint would only repeat it
+    tips = [HINTS[t] for t in failed if t in HINTS and not (t == "count" and spelled)]
     return " ".join(["None passed every check."] + tips)
+
+
+def check_all(entry_id):
+    """Everything the kit can say about one image without a model, saved on its record.
+
+    Returns {asks, notes, not_checked, change?}. Every door uses this one call:
+    a render runs it on what it drew, `check N` and the app's Check run it on
+    demand, so a record's checks never depend on which door made it.
+    """
+    e = get_entry(entry_id)
+    report = {"asks": [], "notes": check_notes(entry_id), "not_checked": not_checked(e)}
+    skipped = None
+    try:
+        report["asks"] = check_asks(entry_id)
+    except KitError as err:
+        skipped = report["skipped"] = f"{err.message} {err.fix}".strip()
+    if e.get("sources"):
+        report["change"] = check_change(entry_id)
+    update_entry(entry_id, checks=[{k: a[k] for k in ("asked", "type", "pass", "words")} for a in report["asks"]],
+                 notes=report["notes"], checks_skipped=skipped)
+    return report
+
+
+ARRANGED = re.compile(r"\b(row|rows|line|lines|column|columns|grid|circle|ring)\b", re.I)
+
+
+def fix_request(entry_id):
+    """The request for another go at an image whose checks failed, changed where the eval found a change helps.
+
+    Every failed check gets a new seed. A failed count with no arrangement in the
+    prompt also gets "Arranged in one row, evenly spaced.", which the eval found
+    makes counts come out right more often. Refuses when nothing failed.
+    """
+    e = get_entry(entry_id)
+    if not e.get("checks") and not e.get("checks_skipped"):
+        e = dict(e, checks=[{k: a[k] for k in ("asked", "type", "pass", "words")} for a in check_asks(entry_id)])
+    verdict = passed(e)
+    if verdict is True:
+        raise KitError("nothing_to_fix", f"Every check on #{entry_id} passed.", "Look at it yourself; checks do not see how it looks.")
+    if verdict is None:
+        raise KitError("nothing_to_fix", f"No check on #{entry_id} failed, so there is nothing to fix.",
+                       f"For another roll of the dice: ./imagine again {entry_id}")
+    req = follow_up("again", entry_id)
+    failed = {a["type"] for a in e["checks"] if a["pass"] is False}
+    if "count" in failed and not ARRANGED.search(req["prompt"]):
+        req["prompt"] = f"{req['prompt'].rstrip().rstrip('.')}. Arranged in one row, evenly spaced."
+    req["kind"] = "fix"
+    return req
 
 
 def check_notes(entry_id):
@@ -1554,9 +1615,11 @@ def follow_up(kind, entry_id, change=""):
     e = get_entry(entry_id)
     base = {k: e.get(k) for k in ("prompt", "style", "model", "sources", "strength", "steps", "guidance",
                                   "width", "height", "quant", "server")}
-    base.update(parent=entry_id, kind=kind, use="edit" if e["mode"] == "edit" else "start")
+    base.update(parent=entry_id, kind=kind, use="edit" if e["mode"] == "edit" else "start", region=e.get("region"))
     if e.get("example") and not model_status(base["model"])["ready"]:
         base["model"] = default_model()       # an example was drawn with klein; use what this computer has
+    if e.get("region"):
+        base.update(width=None, height=None)        # an area edit keeps its source's size, whatever that is
     if kind == "again":
         return base
     if not change.strip():
@@ -1567,7 +1630,7 @@ def follow_up(kind, entry_id, change=""):
     if kind == "rework":
         model = e["model"] if MODELS[e["model"]]["edit"] else "klein"
         base.update(model=model, sources=[f"#{entry_id}"], use="edit", prompt=change.strip(), style="",
-                    steps=None, guidance=None, width=None, height=None)
+                    steps=None, guidance=None, width=None, height=None, region=None)
         return base
     raise KitError("bad_request", f"Unknown follow-up: {kind}")
 
@@ -1788,7 +1851,8 @@ class Handler(BaseHTTPRequestHandler):
                 restore_entries(ids)
                 return self.send(200, {"ok": True, "restored": len(ids)})
             if path == "/api/check":
-                return self.send(200, dict(check_change(int(body["id"])), ok=True))
+                report = check_all(int(body["id"]))
+                return self.send(200, dict(report.get("change", {}), report=report, ok=True))
             if path == "/api/improve":
                 return self.send(200, dict(improve_prompt(body.get("prompt", ""), bool(body.get("editing"))), ok=True))
             if path == "/api/star":
@@ -1854,7 +1918,7 @@ COMMANDS
   again N                        image N's request with a new roll of the dice
   refine N "change"              image N's starting point, with the prompt changed
   rework N "change"              image N itself as the source, changed as you say
-  check N                        image N against its request (counts, words, layout, edits)
+  check N | fix N                image N against its request; fix draws it again where a check failed
   workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
   improve "idea" [--edit]        turn a short idea into a fuller prompt
   history [N]                    the last N images (default 15)
@@ -1893,6 +1957,10 @@ def print_entry(e, as_json=False):
     else:
         print(f"#{e['id']}  {e['output']}\n    {e['model']} · {e['steps']} steps · seed {e['seed']} · "
               f"{e['width']}x{e['height']} · {e['secs']} s")
+        for a in e.get("checks") or []:
+            print(f"    {a['words']}")
+        for t in e.get("notes") or []:
+            print(f"    Note: {t}")
 
 
 def cli(argv):
@@ -1922,6 +1990,37 @@ def cli(argv):
         print_entry(e, as_json)
         return e
 
+    def run_tries(req, tries, as_json, seed=None):
+        """Draw up to `tries` images of one request, each checked, and stop at the first that passes every check."""
+        results, said_why = [], False
+        for i in range(tries):
+            e = run(dict(req, seed=None if seed is None else seed + i), as_json)
+            if e.get("checks_skipped") and not said_why:
+                print(f"  The tries are not checked: {e['checks_skipped']}", file=sys.stderr)
+                said_why = True
+            if as_json:
+                print(json.dumps({"id": e["id"], "checks": e.get("checks") or [], "notes": e.get("notes") or []}))
+            results.append(e)
+            if passed(e) and i < tries - 1:
+                print(json.dumps({"stopped": f"#{e['id']} passed every check; {tries - i - 1} tries not drawn."})
+                      if as_json else f"Stopped: #{e['id']} passed every check, so the other {tries - i - 1} were not drawn.")
+                break
+        summary = tries_summary(results)
+        if summary:
+            print(json.dumps({"summary": summary}) if as_json else summary)
+        return results
+
+    if cmd == "fix":
+        if not rest or not rest[0].lstrip("#").isdigit():
+            raise KitError("bad_usage", "Usage: ./imagine fix N [--tries K]")
+        as_json = "--json" in rest
+        tries = int(rest[rest.index("--tries") + 1]) if "--tries" in rest else 3
+        if not 1 <= tries <= 8:
+            raise KitError("bad_usage", "--tries wants a number from 1 to 8.")
+        req = fix_request(int(rest[0].lstrip("#")))
+        if not as_json:
+            print(f"  Trying again as: {req['prompt']}", file=sys.stderr)
+        return run_tries(req, tries, as_json) and None
     if cmd == "gen":
         ap = argparse.ArgumentParser(prog="imagine gen", add_help=False)
         ap.add_argument("prompt", nargs="+")
@@ -1952,30 +2051,7 @@ def cli(argv):
             req.update(width=int(hit.group(1)), height=int(hit.group(2)))
         if a.tries == 1:
             return run(req, a.json)
-        results, said_why = [], False
-        for i in range(a.tries):
-            e = run(dict(req, seed=None if a.seed is None else a.seed + i), a.json)
-            try:
-                found = check_asks(e["id"])
-            except KitError as err:
-                found = []
-                if not said_why:
-                    print(f"  The tries are not checked: {err.message} {err.fix}".rstrip(), file=sys.stderr)
-                    said_why = True
-            notes = check_notes(e["id"])
-            if a.json:
-                print(json.dumps({"id": e["id"], "checks": [{k: f[k] for k in ("asked", "type", "pass", "words")}
-                                                           for f in found], "notes": notes}))
-            else:
-                for f in found:
-                    print(f"    {f['words']}")
-                for t in notes:
-                    print(f"    Note: {t}")
-            results.append((e, found))
-        summary = tries_summary(results)
-        if summary:
-            print(json.dumps({"summary": summary}) if a.json else summary)
-        return None
+        return run_tries(req, a.tries, a.json, a.seed)
     if cmd in ("again", "refine", "rework"):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", f"Usage: ./imagine {cmd} N" + ('' if cmd == 'again' else ' "change"'))
@@ -1998,9 +2074,9 @@ def cli(argv):
         if not rest or not rest[0].lstrip("#").isdigit():
             raise KitError("bad_usage", "Usage: ./imagine check N")
         n = int(rest[0].lstrip("#"))
-        report = {"asks": check_asks(n), "notes": check_notes(n), "not_checked": not_checked(get_entry(n))}
-        if get_entry(n).get("sources"):
-            report["change"] = check_change(n)
+        report = check_all(n)
+        if report.get("skipped") and "--json" not in rest:
+            print(f"  Not checked against the request: {report['skipped']}", file=sys.stderr)
         if "--json" in rest:
             return print(json.dumps(report))
         lines = [a["words"] for a in report["asks"]]
