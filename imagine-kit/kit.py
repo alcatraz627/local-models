@@ -53,6 +53,7 @@ class Settings:
     fake_ram_gb = int(env.get("IMAGINE_KIT_FAKE_RAM_GB", "0"))
     fake_gpu_gb = int(env.get("IMAGINE_KIT_FAKE_GPU_GB", "0"))
     fake_no_engine = env.get("IMAGINE_KIT_FAKE_NO_ENGINE") == "1"
+    no_examples = env.get("IMAGINE_KIT_NO_EXAMPLES") == "1"     # test runs and harnesses that need an empty kit
 
 
 BIN, FAKE = Settings.bin, Settings.fake
@@ -371,6 +372,8 @@ def ws_new(name):
     ws_path(slug).mkdir(parents=True)
     state["names"][slug] = name
     ws_save(state)
+    if not Settings.no_examples:
+        seed_examples(slug)
     return {"slug": slug, "name": name}
 
 
@@ -450,7 +453,63 @@ def next_id():
     return top + 1
 
 
+def examples_in(slug):
+    """The built-in example keys a workspace already holds."""
+    hist = ws_path(slug) / "history.jsonl"
+    if not hist.is_file():
+        return set()
+    keys = set()
+    for line in hist.read_text().splitlines():
+        try:
+            keys.add(json.loads(line).get("example"))
+        except ValueError:
+            continue
+    return keys - {None}
+
+
+def seed_examples(slug):
+    """Put the shipped examples into a workspace, once each. They are ordinary images that cannot be deleted,
+    so `check`, `again` and `rework` work on them by number. Returns how many were added."""
+    shipped = json.loads((HOME / "examples" / "examples.json").read_text())["examples"]
+    have = examples_in(slug)
+    base = ws_path(slug)
+    out_dir, src_dir, hist = base / "images", base / "sources", base / "history.jsonl"
+    added = 0
+    with record_lock():
+        rows = []
+        if hist.is_file():
+            rows = [json.loads(l) for l in hist.read_text().splitlines() if l.strip()]
+        for ex in shipped:
+            if ex["key"] in have:
+                continue
+            out_dir.mkdir(parents=True, exist_ok=True)
+            output = out_dir / f"example-{ex['key']}.jpg"
+            shutil.copyfile(HOME / "examples" / ex["file"], output)
+            sources = []
+            if ex.get("source"):
+                src_dir.mkdir(parents=True, exist_ok=True)
+                sources = [str(src_dir / f"example-{ex['key']}-source.jpg")]
+                shutil.copyfile(HOME / "examples" / ex["source"], sources[0])
+            entry_id = max([next_id()] + [r.get("id", 0) + 1 for r in rows])
+            rows.append({"id": entry_id, "example": ex["key"], "prompt": ex["prompt"], "style": "",
+                         "full_prompt": ex["prompt"], "model": ex["model"], "mode": "edit" if sources else "new",
+                         "sources": sources, "strength": None, "steps": ex["steps"], "guidance": None,
+                         "width": ex["width"], "height": ex["height"], "quant": None, "seed": ex["seed"],
+                         "parent": None, "kind": "new", "server": "", "thread": f"example-{ex['key']}",
+                         "region": ex.get("region"), "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                         "output": str(output), "secs": 0, "star": False, "note": ex["what"]})
+            added += 1
+        if added:
+            base.mkdir(parents=True, exist_ok=True)
+            tmp = hist.with_suffix(".tmp")
+            tmp.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            tmp.replace(hist)
+    return added
+
+
 ws_start()
+if not Settings.no_examples and WORKSPACE == "default" and not HISTORY.exists():
+    seed_examples("default")              # a first run starts with something to look at and check
 
 
 def read_history(include_deleted=False):
@@ -534,6 +593,9 @@ def get_entry(entry_id):
 def remove_entry(entry_id):
     """Take an image out of the history. Its files move to data/trash, so it can be put back by hand."""
     e = get_entry(entry_id)
+    if e.get("example"):
+        raise KitError("example_kept", "This is a built-in example. Examples cannot be deleted.",
+                       "Make your own images in another workspace if you want a clean shelf.")
     TRASH.mkdir(parents=True, exist_ok=True)
     for src in (pathlib.Path(e["output"]), details_path(e["output"])):
         if src.is_file():
@@ -1493,6 +1555,8 @@ def follow_up(kind, entry_id, change=""):
     base = {k: e.get(k) for k in ("prompt", "style", "model", "sources", "strength", "steps", "guidance",
                                   "width", "height", "quant", "server")}
     base.update(parent=entry_id, kind=kind, use="edit" if e["mode"] == "edit" else "start")
+    if e.get("example") and not model_status(base["model"])["ready"]:
+        base["model"] = default_model()       # an example was drawn with klein; use what this computer has
     if kind == "again":
         return base
     if not change.strip():
@@ -1713,10 +1777,12 @@ class Handler(BaseHTTPRequestHandler):
                 # A whole thread goes the way single images go: each image and its details file to the trash folder.
                 # Its requests still in the line stop first, or the image they make would bring the thread back.
                 QUEUE.stop_thread(body["id"])
-                ids = [r["id"] for r in read_history() if r.get("thread") == body["id"]]
+                rows = [r for r in read_history() if r.get("thread") == body["id"]]
+                ids = [r["id"] for r in rows if not r.get("example")]       # examples stay; the rest go
                 for entry_id in ids:
                     remove_entry(entry_id)
-                return self.send(200, {"ok": True, "removed": len(ids), "ids": ids})
+                return self.send(200, {"ok": True, "removed": len(ids), "ids": ids,
+                                       "kept": [r["id"] for r in rows if r.get("example")]})
             if path == "/api/restore":
                 ids = body.get("ids")
                 restore_entries(ids)
@@ -1789,7 +1855,7 @@ COMMANDS
   refine N "change"              image N's starting point, with the prompt changed
   rework N "change"              image N itself as the source, changed as you say
   check N                        image N against its request (counts, words, layout, edits)
-  workspace [new|use|rename|delete NAME]   collections of images; no name lists them
+  workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
   improve "idea" [--edit]        turn a short idea into a fuller prompt
   history [N]                    the last N images (default 15)
   models                         each model, its size, and whether it is ready
@@ -1969,6 +2035,11 @@ def cli(argv):
         if verb == "use":
             print("  A running app keeps its workspace until it is switched there or restarted.", file=sys.stderr)
         return None
+    if cmd == "examples":
+        if rest[:1] != ["add"]:
+            raise KitError("bad_usage", "Usage: ./imagine examples add   (puts the built-in examples in this workspace)")
+        n = seed_examples(WORKSPACE)
+        return print(f"Added {n} examples." if n else "This workspace already has every example.")
     if cmd == "improve":
         editing = "--edit" in rest
         got = improve_prompt(" ".join(r for r in rest if r != "--edit"), editing)

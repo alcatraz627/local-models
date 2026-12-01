@@ -1,0 +1,55 @@
+{
+  "examples": [
+    {
+      "key": "count",
+      "file": "count.jpg",
+      "prompt": "Five red circles in one horizontal row with wide gaps between them, on a plain white background. Flat vector illustration, solid colours, no shadows.",
+      "seed": 2077779630,
+      "steps": 4,
+      "what": "A count the kit checks: 5 counted. Spacing is not checked; the gaps came out narrow, not wide.",
+      "width": 1024,
+      "height": 1024,
+      "model": "klein"
+    },
+    {
+      "key": "text",
+      "file": "text.jpg",
+      "prompt": "A wooden shop sign that reads \"OPEN\" in white capital letters. A photograph, with the sign filling most of the frame.",
+      "seed": 101,
+      "steps": 8,
+      "what": "Words in a picture: the check reads them back (Mac).",
+      "width": 1024,
+      "height": 1024,
+      "model": "klein"
+    },
+    {
+      "key": "layout",
+      "file": "layout.jpg",
+      "prompt": "A red cube on the left and a blue sphere on the right, on a plain white background. A simple 3D render with soft even light.",
+      "seed": 101,
+      "steps": 4,
+      "what": "Where things are: the check measures left and right.",
+      "width": 1024,
+      "height": 1024,
+      "model": "klein"
+    },
+    {
+      "key": "area",
+      "file": "area.jpg",
+      "prompt": "Add a small framed picture hanging on the wall.",
+      "seed": 101,
+      "steps": 4,
+      "what": "A change kept inside a marked area; nothing outside it moved.",
+      "width": 1024,
+      "height": 768,
+      "model": "klein",
+      "source": "area-source.jpg",
+      "region": [
+        0.0,
+        0.0,
+        0.3,
+        0.3
+      ]
+    }
+  ]
+}

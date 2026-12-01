@@ -142,6 +142,22 @@ IMAGINE_KIT_WORKSPACE=Posters ./imagine gen "..."   # one command, without switc
 - Saved keys belong to the computer, not to a workspace.
 - Switching waits until nothing is queued. A running app keeps its workspace until it is switched there or restarted.
 
+## Examples
+
+A new kit, and every new workspace, starts with four images you can try commands on.
+
+| Number in a fresh kit | What it shows |
+|---|---|
+| #1 | A count: `./imagine check 1` counts five red circles |
+| #2 | Words in a picture: the check reads back "OPEN" (Mac) |
+| #3 | Where things are: a red cube left of a blue sphere |
+| #4 | A marked-area edit: a small frame added, nothing outside the area moved |
+
+- Examples cannot be deleted. Deleting their thread removes the images made from them and keeps the example.
+- `again`, `rework` and `check` work on them like on any image.
+- Your own images from before examples existed are left alone. Run `./imagine examples add` to add the examples to the workspace in use.
+- `IMAGINE_KIT_NO_EXAMPLES=1` starts with an empty shelf.
+
 ## Data
 
 | Path | Contents |

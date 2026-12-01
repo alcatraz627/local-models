@@ -20,7 +20,7 @@ import urllib.request
 
 KIT = pathlib.Path(__file__).resolve().parents[1]
 TMP = tempfile.mkdtemp(prefix="imagine-kit-test-")
-os.environ.update(IMAGINE_KIT_FAKE="1", IMAGINE_KIT_DATA=TMP, IMAGINE_KIT_FAKE_STEP_S="0.01",
+os.environ.update(IMAGINE_KIT_FAKE="1", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=TMP, IMAGINE_KIT_FAKE_STEP_S="0.01",
                   IMAGINE_KIT_FAKE_RAM_GB="64")
 sys.path.insert(0, str(KIT))
 import kit  # noqa: E402
@@ -799,6 +799,77 @@ class Workspaces(unittest.TestCase):
         self.assertIn("From the CLI", names)
         self.assertEqual(json.loads(run("use", "From the CLI").stdout)["slug"], "from-the-cli")
         run("use", "Default")
+
+
+class Examples(unittest.TestCase):
+    """The built-in examples: real images a new workspace starts with, which cannot be deleted."""
+
+    def setUp(self):
+        self.slug = kit.ws_new(f"Examples {time.time_ns()}")["slug"]
+        kit.seed_examples(self.slug)
+        kit.ws_use(self.slug)
+
+    def tearDown(self):
+        kit.ws_use("default")
+
+    def shown(self):
+        return {r["example"]: r for r in kit.read_history() if r.get("example")}
+
+    def test_a_workspace_gets_each_example_once(self):
+        shipped = {e["key"] for e in json.loads((KIT / "examples" / "examples.json").read_text())["examples"]}
+        self.assertEqual(set(self.shown()), shipped)
+        self.assertEqual(kit.seed_examples(self.slug), 0)
+        self.assertEqual(len(kit.read_history()), len(shipped))
+        for r in self.shown().values():
+            self.assertTrue(pathlib.Path(r["output"]).is_file())
+            for src in r["sources"]:
+                self.assertTrue(pathlib.Path(src).is_file())
+
+    def test_an_example_cannot_be_deleted_one_at_a_time_or_with_its_thread(self):
+        ex = self.shown()["count"]
+        with self.assertRaises(kit.KitError) as err:
+            kit.remove_entry(ex["id"])
+        self.assertEqual(err.exception.code, "example_kept")
+        self.assertTrue(pathlib.Path(ex["output"]).is_file())
+        child = kit.render(kit.plan(kit.follow_up("again", ex["id"])))
+        server = kit.ThreadingHTTPServer(("127.0.0.1", 0), kit.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/api/thread/delete",
+                                         data=json.dumps({"id": ex["thread"]}).encode())
+            with urllib.request.urlopen(req, timeout=10) as r:
+                got = json.loads(r.read())
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual((got["ids"], got["kept"]), ([child["id"]], [ex["id"]]))
+        self.assertIn(ex["id"], [r["id"] for r in kit.read_history()])
+
+    def test_follow_ups_work_on_an_example_by_number(self):
+        ex = self.shown()["layout"]
+        got = kit.render(kit.plan(kit.follow_up("again", ex["id"])))
+        self.assertEqual((got["parent"], got["thread"]), (ex["id"], ex["thread"]))
+        self.assertNotIn("example", got)
+
+    @unittest.skipUnless(HAS_CHECKS, "checks need numpy and scipy")
+    def test_the_examples_pass_their_own_checks(self):
+        shown = self.shown()
+        counted = kit.check_asks(shown["count"]["id"])
+        self.assertEqual([(a["type"], a["pass"]) for a in counted], [("count", True)])
+        placed = kit.check_asks(shown["layout"]["id"])
+        self.assertTrue(placed and all(a["pass"] for a in placed if a["type"] == "layout"), placed)
+        change = kit.check_change(shown["area"]["id"])
+        self.assertEqual(change["outside_changed_pct"], 0)
+
+    def test_switched_off_examples_leave_a_new_workspace_empty(self):
+        kit.ws_use("default")
+        before = kit.Settings.no_examples
+        kit.Settings.no_examples = True
+        try:
+            slug = kit.ws_new(f"Bare {time.time_ns()}")["slug"]
+        finally:
+            kit.Settings.no_examples = before
+        self.assertEqual(kit.examples_in(slug), set())
 
 
 class Prompts(unittest.TestCase):

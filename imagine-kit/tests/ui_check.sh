@@ -19,7 +19,7 @@ FAILS=0
 SRV=""
 
 start() {   # start a kit server with the given env assignments, on a fresh or kept data folder
-  env IMAGINE_KIT_FAKE=1 IMAGINE_KIT_FAKE_RAM_GB=64 IMAGINE_KIT_NET="$DATA/no-other-machines" "$@" python3 "$KIT/kit.py" app --port "$PORT" --no-open >/dev/null 2>&1 &
+  env IMAGINE_KIT_FAKE=1 IMAGINE_KIT_NO_EXAMPLES=1 IMAGINE_KIT_FAKE_RAM_GB=64IMAGINE_KIT_NET="$DATA/no-other-machines" "$@" python3 "$KIT/kit.py" app --port "$PORT" --no-open >/dev/null 2>&1 &
   SRV=$!
   for _ in $(seq 1 50); do curl -s -o /dev/null "$BASE/api/state" && return 0; sleep 0.1; done
   echo "ui_check: the server did not start" >&2; exit 1

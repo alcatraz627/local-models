@@ -27,7 +27,7 @@ STAND_IN.chmod(STAND_IN.stat().st_mode | stat.S_IEXEC)
 REPO = pathlib.Path(__file__).resolve().parents[2]
 os.environ.update(LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN),
                   LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
-                  IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
+                  IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
 sys.path.insert(0, str(REPO / "lib"))
 sys.path.insert(0, str(REPO / "imagine-kit"))
 import kit    # noqa: E402

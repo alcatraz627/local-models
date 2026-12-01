@@ -53,6 +53,10 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 
 `./imagine workspace [new NAME | use NAME | rename NAME NEW | delete NAME] --json`. Set `IMAGINE_KIT_WORKSPACE=NAME` to work in one workspace without switching the owner's. Do not run `use` on someone else's kit: it moves their app too. Numbers are unique across workspaces. Server: `POST /api/workspace {"action", "name", "to"}`; `/api/state` carries `workspace` and `workspaces`.
 
+## Examples
+
+New workspaces, and a first run, hold four built-in images. Their records carry `"example": "count" | "text" | "layout" | "area"`. Deleting one fails with `example_kept`. A thread delete returns their ids in `kept`. Use them to try `check` and follow-ups without rendering. `./imagine examples add` puts them in the workspace in use. `IMAGINE_KIT_NO_EXAMPLES=1` turns seeding off, which suits scratch runs.
+
 ## Output record (`--json`)
 
 | Field | Meaning |
@@ -103,6 +107,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 | `unreachable` | One retry, then report |
 | `no_such_image`, `no_such_server` | `./imagine history`, `./imagine servers` |
 | `queue_full` | Wait |
+| `example_kept` | Leave it; examples cannot be deleted |
 
 ## Constraints
 

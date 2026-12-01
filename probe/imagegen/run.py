@@ -276,7 +276,7 @@ def improved(spec, task, run_dir, env):
 
 def draw_kit(spec, job, run_dir, out, fake):
     task, stack = job["task"], spec["stacks"][job["stack"]]
-    env = {"IMAGINE_KIT_DATA": str(run_dir / "kitdata")}
+    env = {"IMAGINE_KIT_DATA": str(run_dir / "kitdata"), "IMAGINE_KIT_NO_EXAMPLES": "1"}
     if fake:
         env.update(IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0")
     prompt, note = task["prompt"], {}
