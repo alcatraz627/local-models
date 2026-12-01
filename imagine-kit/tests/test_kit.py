@@ -809,6 +809,42 @@ class VerdictsAndDoctor(unittest.TestCase):
         self.assertTrue(rows and all(ok is False for _, ok, _ in rows))
 
 
+class Recipes(unittest.TestCase):
+    """Ready-made requests with slots, which carry their own checks."""
+
+    def test_every_shipped_recipe_fills_and_says_what_is_missing(self):
+        got = kit.recipes()
+        self.assertTrue({"count", "sign", "product", "recolour", "remove", "night"} <= set(got))
+        with self.assertRaises(kit.KitError) as err:
+            kit.recipe_request("recolour", {"thing": "mug"}, ["x.png"], [0, 0, 0.5, 0.5])
+        self.assertEqual(err.exception.code, "recipe_slot")
+        self.assertIn("colour", err.exception.message)
+        for name, code in (("night", "recipe_source"), ("remove", "recipe_area")):
+            with self.assertRaises(kit.KitError) as err:
+                kit.recipe_request(name, {"thing": "cup"}, ["x.png"] if name == "remove" else [])
+            self.assertEqual(err.exception.code, code)
+        req = kit.recipe_request("sign", {"material": "metal", "words": "  OPEN   LATE "})
+        self.assertIn('reads "OPEN LATE"', req["prompt"])
+
+    def test_a_recipes_own_check_is_run_and_kept_through_follow_ups(self):
+        e = kit.render(kit.plan(kit.recipe_request("product", {"thing": "red kettle"}) | {"seed": 91}))
+        self.assertEqual((e["recipe"], e["asks"][0]["noun"]), ("product", "object"))
+        if HAS_CHECKS:
+            self.assertIn("1 object", [c["asked"] for c in e["checks"]])
+        again = kit.follow_up("again", e["id"])
+        self.assertEqual((again["recipe"], again["asks"]), ("product", e["asks"]))
+
+    def test_a_request_can_be_saved_as_a_recipe_but_not_over_a_built_in_one(self):
+        e = kit.render(kit.plan({"prompt": "a {curly} poster", "seed": 92}))
+        kit.save_recipe(e["id"], "My Poster")
+        r = kit.recipes()["my-poster"]
+        self.assertEqual(kit.recipe_request("my-poster", {})["prompt"], "a {curly} poster")
+        self.assertTrue(r["saved"])
+        with self.assertRaises(kit.KitError) as err:
+            kit.save_recipe(e["id"], "sign")
+        self.assertEqual(err.exception.code, "recipe_exists")
+
+
 class Workspaces(unittest.TestCase):
     """Separate collections of images: make, list, rename, switch and delete them."""
 

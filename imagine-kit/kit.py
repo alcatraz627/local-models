@@ -851,6 +851,7 @@ def plan(req):
         "region": region or None,               # the marked area as left, top, width, height, each 0 to 1
         "low_ram": tight,
         "server": req.get("server") or "",        # the machine that draws it; empty means this one
+        "recipe": req.get("recipe") or "", "asks": req.get("asks") or [],
     }
 
 
@@ -925,6 +926,8 @@ def render(p, on_step=lambda step, total: None, should_stop=lambda: False):
                                "thread", "region")}
     if p.get("cloud_model"):
         entry["cloud_model"] = p["cloud_model"]         # the exact model the company's service used
+    if p.get("recipe"):
+        entry.update(recipe=p["recipe"], asks=p.get("asks") or [])
     entry.update(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), output=str(out), secs=round(time.time() - started),
                  star=False)
     entry = add_entry(entry)
@@ -1034,6 +1037,8 @@ def check_asks(entry_id):
         raise KitError("needs_checks", f"The picture checks cannot load ({err}).", "Run: ./install.sh")
     found = []
     wanted = asks.read(e["prompt"], e.get("mode", "gen"), e.get("region"))
+    have = {a["type"] for a in wanted}
+    wanted += [dict(a) for a in e.get("asks") or [] if a["type"] not in have]     # a recipe's own checks
     for ask in wanted:
         if ask["type"] == "recolour" and e.get("sources"):
             ask["was"] = checks.main_colour(e["sources"][0], ask["box"])
@@ -1637,6 +1642,66 @@ def download(key, on_step=lambda step, total: None, should_stop=lambda: False):
                        (err[-1] if err else "") + " Run it again to resume.")
 
 
+def recipe_dirs():
+    """Where recipes live: the ones shipped with the kit, then the ones saved on this computer."""
+    return [HOME / "recipes", ROOT / "recipes"]
+
+
+def recipes():
+    """Every recipe by name. A saved recipe never replaces a shipped one of the same name."""
+    found = {}
+    for d in recipe_dirs():
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            try:
+                r = json.loads(f.read_text())
+            except ValueError:
+                continue
+            found.setdefault(r.get("name") or f.stem, dict(r, saved=d != HOME / "recipes"))
+    return found
+
+
+def recipe_request(name, slots, sources=(), region=None):
+    """A request from a recipe with its slots filled. Says which slot or input is missing, by name."""
+    r = recipes().get(name)
+    if not r:
+        raise KitError("no_such_recipe", f"There is no recipe called {name}.", "Run: ./imagine recipe")
+    missing = [k for k in r.get("slots", {}) if not str(slots.get(k, "")).strip()]
+    if missing:
+        raise KitError("recipe_slot", f"The {name} recipe still needs a value for {', '.join(missing)}.",
+                       "; ".join(f"{k}: {r['slots'][k]}" for k in missing))
+    needs = r.get("needs", [])
+    if "source" in needs and not sources:
+        raise KitError("recipe_source", f"The {name} recipe works on a photo.", "Add --from PHOTO.")
+    if "area" in needs and not region:
+        raise KitError("recipe_area", f"The {name} recipe needs the area around the thing.",
+                       "Add --area X,Y,W,H (shares of the image, 0 to 1). Only then can the kit check it.")
+    req = {k: r[k] for k in ("model", "style", "steps", "width", "height") if r.get(k)}
+    req.update(prompt=r["prompt"].format(**{k: " ".join(str(v).split()) for k, v in slots.items()}),
+               sources=list(sources), recipe=name, asks=r.get("asks", []))
+    if region:
+        req["region"] = region
+    return req
+
+
+def save_recipe(entry_id, name):
+    """Keep an image's request as a recipe, to draw again by name. Saved for every workspace on this computer."""
+    name = re.sub(r"[^a-z0-9-]+", "-", str(name).lower()).strip("-")
+    if not name:
+        raise KitError("bad_usage", "Give the recipe a name: ./imagine recipe save N poster")
+    have = recipes().get(name)
+    if have and not have["saved"]:
+        raise KitError("recipe_exists", f"{name} is a built-in recipe.", "Pick another name.")
+    e = get_entry(entry_id)
+    r = {"name": name, "what": f"Saved from #{entry_id}.", "prompt": e["prompt"].replace("{", "{{").replace("}", "}}"),
+         "slots": {}, "asks": e.get("asks") or [], "model": e["model"], "style": e.get("style") or "",
+         "steps": e["steps"]}
+    if e.get("sources"):
+        r["needs"] = ["source"] + (["area"] if e.get("region") else [])
+    (ROOT / "recipes").mkdir(parents=True, exist_ok=True)
+    (ROOT / "recipes" / f"{name}.json").write_text(json.dumps(r, indent=2) + "\n")
+    return r
+
+
 def follow_up(kind, entry_id, change=""):
     """Build the request for a second try at a past image.
 
@@ -1646,7 +1711,7 @@ def follow_up(kind, entry_id, change=""):
     """
     e = get_entry(entry_id)
     base = {k: e.get(k) for k in ("prompt", "style", "model", "sources", "strength", "steps", "guidance",
-                                  "width", "height", "quant", "server")}
+                                  "width", "height", "quant", "server", "recipe", "asks")}
     base.update(parent=entry_id, kind=kind, use="edit" if e["mode"] == "edit" else "start", region=e.get("region"))
     if e.get("example") and not model_status(base["model"])["ready"]:
         base["model"] = default_model()       # an example was drawn with klein; use what this computer has
@@ -1958,8 +2023,8 @@ COMMANDS
   workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
   improve "idea" [--edit]        turn a short idea into a fuller prompt
   history [N] | judge N good|bad "why"   past images; record your own verdict on one
-  models                         each model, its size, and whether it is ready
-  download MODEL                 fetch a model; safe to stop and run again
+  models | download MODEL       each model and whether it is ready; fetch one (safe to stop)
+  recipe [NAME name=value]       ready-made requests that check themselves; no name lists them
   doctor                         check that everything needed is in place
   servers | server add NAME ADDRESS   other machines that can draw for this one
 
@@ -2046,6 +2111,45 @@ def cli(argv):
             print(json.dumps({"summary": summary}) if as_json else summary)
         return results
 
+    if cmd == "recipe":
+        as_json = "--json" in rest
+        args = [r for r in rest if r != "--json"]
+        if not args:
+            got = recipes()
+            if as_json:
+                return print(json.dumps(got))
+            for name, r in got.items():
+                slots = " ".join(f"{k}=..." for k in r.get("slots", {}))
+                print(f"  {name:<10} {r.get('what', '')}\n             ./imagine recipe {name} {slots}".rstrip())
+            return None
+        if args[0] == "save":
+            if len(args) != 3 or not args[1].lstrip("#").isdigit():
+                raise KitError("bad_usage", "Usage: ./imagine recipe save N NAME")
+            r = save_recipe(int(args[1].lstrip("#")), args[2])
+            return print(json.dumps(r) if as_json else f"Saved. Draw it again with: ./imagine recipe {r['name']}")
+        name, slots, sources, region, tries, model = args[0], {}, [], None, 1, None
+        it = iter(args[1:])
+        for arg in it:
+            if arg == "--from":
+                sources.append(next(it, ""))
+            elif arg == "--area":
+                region = area_arg(next(it, ""))
+            elif arg == "--tries":
+                tries = int(next(it, "1"))
+            elif arg == "--model":
+                model = next(it, None)
+            elif "=" in arg:
+                k, v = arg.split("=", 1)
+                slots[k] = v
+            else:
+                raise KitError("bad_usage", f"Recipe values are written name=value, not {arg}.",
+                               f"Run: ./imagine recipe   to see what {name} needs.")
+        if not 1 <= tries <= 8:
+            raise KitError("bad_usage", "--tries wants a number from 1 to 8.")
+        req = recipe_request(name, slots, sources, region)
+        if model:
+            req["model"] = model
+        return run(req, as_json) and None if tries == 1 else run_tries(req, tries, as_json) and None
     if cmd == "judge":
         if not rest:
             tally = verdict_tally()

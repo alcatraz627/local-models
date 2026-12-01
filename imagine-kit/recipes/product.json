@@ -1,0 +1,16 @@
+{
+  "name": "product",
+  "what": "One object alone on a plain white background, as for a shop listing.",
+  "prompt": "A {thing} on a plain white background, centred, with nothing else in the frame. A product photo, soft even light.",
+  "slots": {
+    "thing": "what it is: blue ceramic mug"
+  },
+  "asks": [
+    {
+      "type": "count",
+      "n": 1,
+      "noun": "object",
+      "color": null
+    }
+  ]
+}

@@ -126,6 +126,30 @@ Edit instructions: state the change, where, and what stays. One change per instr
 
 `--json` prints the record, or the error, as JSON. Agent usage: [AGENTS.md](AGENTS.md). What `check` measures, what it misses and what to try when it fails: [CHECKS.md](CHECKS.md).
 
+## Recipes
+
+A recipe is a request that is known to work, with blanks to fill. Each one checks its own result.
+
+```bash
+./imagine recipe                                     # list them, with the blanks each needs
+./imagine recipe count n=four colour=green things=triangles --tries 3
+./imagine recipe sign material=chalkboard "words=FRESH BREAD"
+./imagine recipe product "thing=blue ceramic mug"     # checks there is one object on a plain background
+./imagine recipe recolour thing=mug colour=blue --from photo.jpg --area 0.4,0.3,0.2,0.3
+./imagine recipe save 13 poster                      # keep #13's request as your own recipe
+```
+
+| Recipe | Makes | Checks |
+|---|---|---|
+| count | A number of coloured things in a row | The count |
+| sign | Words on a sign | Every letter, read back (Mac) |
+| product | One object on plain white | One object, plain background |
+| recolour | One thing in a photo, recoloured | The new colour sits on the thing |
+| remove | One thing taken out of a photo | The spot matches its surroundings |
+| night | A daytime photo at night | Its own lights, same layout |
+
+Saved recipes live in `data/recipes/` and work in every workspace. They cannot take a built-in recipe's name.
+
 ## Workspaces
 
 A workspace is a separate collection of images. There are no accounts. Anyone at this computer can open any workspace.

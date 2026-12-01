@@ -1,0 +1,12 @@
+{
+  "name": "remove",
+  "what": "Take one thing out of a photo. Needs --from and an --area around the thing.",
+  "prompt": "Remove the {thing}, and fill its place with the surface around it.",
+  "slots": {
+    "thing": "what to take out: cup"
+  },
+  "needs": [
+    "source",
+    "area"
+  ]
+}

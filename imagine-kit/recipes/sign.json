@@ -1,0 +1,9 @@
+{
+  "name": "sign",
+  "what": "Words on a sign, read back to check every letter (Mac).",
+  "prompt": "A {material} sign that reads \"{words}\" in white capital letters. A photograph, with the sign filling most of the frame.",
+  "slots": {
+    "material": "wooden, metal, chalkboard",
+    "words": "the text, short is best: OPEN"
+  }
+}

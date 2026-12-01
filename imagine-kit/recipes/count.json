@@ -1,0 +1,10 @@
+{
+  "name": "count",
+  "what": "A number of coloured things, laid out so they can be counted.",
+  "prompt": "{n} {colour} {things} in one row, evenly spaced, on a plain white background. Flat vector illustration, solid colours, no shadows.",
+  "slots": {
+    "n": "how many, as a word or a number: five",
+    "colour": "red, orange, yellow, green, cyan, blue, purple, pink or black (not white: the background is white)",
+    "things": "what, in the plural: circles"
+  }
+}

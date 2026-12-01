@@ -1,0 +1,9 @@
+{
+  "name": "night",
+  "what": "Turn a daytime photo into night with its own lights. Needs --from.",
+  "prompt": "Make it night: a dark sky and lights on in the windows. Keep the buildings and the layout the same.",
+  "slots": {},
+  "needs": [
+    "source"
+  ]
+}

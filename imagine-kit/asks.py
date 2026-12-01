@@ -203,7 +203,7 @@ def read(prompt, mode="new", region=None):
 def describe(ask):
     """The request part a check stands for, in a person's words."""
     if ask["type"] == "count":
-        return f"{ask['n']} {ask['color']} {ask['noun']}"
+        return " ".join(str(w) for w in (ask["n"], ask.get("color"), ask["noun"]) if w)
     if ask["type"] == "text":
         return f'the words "{ask["text"]}"'
     if ask["type"] == "layout":

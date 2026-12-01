@@ -1,0 +1,13 @@
+{
+  "name": "recolour",
+  "what": "Change the colour of one thing in a photo. Needs --from and an --area around the thing.",
+  "prompt": "Make the {thing} {colour}. Keep its shape, its shading and everything else the same.",
+  "slots": {
+    "thing": "what to recolour: mug",
+    "colour": "red, orange, yellow, green, cyan, blue, purple or pink"
+  },
+  "needs": [
+    "source",
+    "area"
+  ]
+}

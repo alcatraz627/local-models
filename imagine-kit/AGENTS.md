@@ -46,6 +46,7 @@ Plain `./imagine doctor` also runs each picture check on its built-in example. `
 | Check against the request, measure a change | `./imagine check N --json` |
 | Several tries, each checked, stop at the first pass | `./imagine gen "PROMPT" --tries 4 --json` |
 | Try again where a check failed | `./imagine fix N [--tries K] --json` (default 3) |
+| A request known to work, with its own checks | `./imagine recipe NAME key=value ... [--from F] [--area X,Y,W,H] [--tries N] --json`; `./imagine recipe --json` lists them and their slots |
 | Record a person's verdict | `./imagine judge N good\|bad "why"`. Only when the person gave it; never judge for them |
 | Verdicts so far, and passes judged bad | `./imagine judge --json` |
 | List | `./imagine history [N]`, `./imagine models --json` |
@@ -115,6 +116,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 | `unreachable` | One retry, then report |
 | `no_such_image`, `no_such_server` | `./imagine history`, `./imagine servers` |
 | `queue_full` | Wait |
+| `no_such_recipe`, `recipe_slot`, `recipe_source`, `recipe_area` | Relay `message` and `fix`; they name the missing value |
 | `nothing_to_fix` | No check failed; look at the image, or `again N` |
 | `workspace_gone` | Another process deleted this workspace; report it |
 | `example_kept` | Leave it; examples cannot be deleted |
