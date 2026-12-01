@@ -148,7 +148,7 @@ The photo tier holds real generated renders that a person must label. The owner 
 - The two labelled style pictures are both watercolour, so a constant answer scores both.
 - Two labelled pairs are the same picture from two runs, so they count twice.
 
-The 4 waiting are style pictures. The owner called the anime one AI slop without naming a style, and answered the photograph one both ways on two cards that showed the same picture.
+The 4 waiting are style pictures. The owner called the anime one AI slop without naming a style, and ruled that the photograph one would not pass for a real photograph, without naming what it reads as.
 
 The newer cases ask:
 
