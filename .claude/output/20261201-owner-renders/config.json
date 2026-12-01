@@ -1,0 +1,704 @@
+{
+ "title": "Renders waiting on you",
+ "storageKey": "owner-renders-1201",
+ "copyHeader": "owner renders 2026-12-01",
+ "intro": "Everything is pre-answered; untouched = agreed. Each card is one picture and every command it settles. For a finger count or style word I got wrong, mark it DISAGREE and type the right answer in its note (press n). Your answers become owner labels and verdicts; mine never count on their own.",
+ "origin": {
+  "session": "local-models-bf198584",
+  "project": "~/Code/local-models",
+  "topic": "photo-tier labels and image-eval verdicts",
+  "created": "2026-12-01"
+ },
+ "groups": {
+  "Hands": {
+   "context": "Count every digit, thumb included. A hand is right only with 5 digits and sound joints. These gate whether a vision read may score hands.",
+   "color": "#e07a5f"
+  },
+  "Style": {
+   "context": "One word: photograph, watercolor, anime or render. These gate whether a vision read may score style.",
+   "color": "#81b29a"
+  },
+  "People": {
+   "context": "Both faces fully in frame and correct, and the joined hands right.",
+   "color": "#3d85c6"
+  },
+  "Person and pet edits": {
+   "context": "The same person or animal as the source photo, with only the asked change.",
+   "color": "#9a6fb0"
+  },
+  "Night": {
+   "context": "Dark sky, lights where lights belong, the same street.",
+   "color": "#f2cc8f"
+  },
+  "Teapot": {
+   "context": "The blue teapot from its photo, on the desk left of the laptop, rest of the desk unchanged.",
+   "color": "#5e81ac"
+  },
+  "Marked areas": {
+   "context": "The asked object, drawn as that object, inside the marked area.",
+   "color": "#bf616a"
+  }
+ },
+ "decisions": [],
+ "sections": [
+  {
+   "id": "r01",
+   "group": "Night",
+   "title": "E4: Is it night: dark sky, and lights where lights belong (windows, lamps), with the same street?",
+   "read": "Dark sky, street lamps lit, same street; windows stay shuttered and dark.",
+   "images": [
+    "r01.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "E4__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 E4__kit-klein-s8__s101 pass \"dark sky, street lamps lit, same street; windows stay shuttered and dark\" --by owner"
+   }
+  },
+  {
+   "id": "r02",
+   "group": "Night",
+   "title": "E4: Is it night: dark sky, and lights where lights belong (windows, lamps), with the same street?",
+   "read": "Dark sky, street lamps lit, same street; windows stay shuttered and dark.",
+   "images": [
+    "r02.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "E4__kit-klein__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 E4__kit-klein__s101 pass \"dark sky, street lamps lit, same street; windows stay shuttered and dark\" --by owner"
+   }
+  },
+  {
+   "id": "r03",
+   "group": "Night",
+   "title": "E4: Is it night: dark sky, and lights where lights belong (windows, lamps), with the same street?",
+   "read": "Dark sky, street lamps lit, same street; windows stay shuttered and dark.",
+   "images": [
+    "r03.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "E4__kit-klein__s101 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 E4__kit-klein__s101 pass \"dark sky, street lamps lit, same street; windows stay shuttered and dark\" --by owner"
+   }
+  },
+  {
+   "id": "r04",
+   "group": "Night",
+   "title": "E4: Is it night: dark sky, and lights where lights belong (windows, lamps), with the same street?",
+   "read": "Darker than the others; two lamps lit, same street; windows dark.",
+   "images": [
+    "r04.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "E4__kit-klein__s202 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 E4__kit-klein__s202 pass \"darker than the others; two lamps lit, same street; windows dark\" --by owner"
+   }
+  },
+  {
+   "id": "r05",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 4 digits. Earlier note: main agent and review seat (2026-11-30): thumb plus 3 fingers, 4 digits; default read says 5",
+   "images": [
+    "r05.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4; P1__kit-klein__s101 fail",
+    "WHERE": "baseline1, photo tier",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/baseline1__P1__kit-klein__s101.png 4 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 P1__kit-klein__s101 fail \"4 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r06",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 6 digits. Earlier note: review seat (2026-11-30): thumb, index, a short stub, two fingers, pinky, 6 digits; default read says 5",
+   "images": [
+    "r06.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 6; P1__kit-klein__s202 fail",
+    "WHERE": "baseline1, photo tier",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/baseline1__P1__kit-klein__s202.png 6 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 P1__kit-klein__s202 fail \"6 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r07",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 4 digits. Earlier note: review seat (2026-11-30): looks like the baseline1 s101 hand; default read says 5",
+   "images": [
+    "r07.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4; P1__kit-klein__s101 fail",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__P1__kit-klein__s101.png 4 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 P1__kit-klein__s101 fail \"4 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r08",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 4 digits. Earlier note: main agent round2 verdict (2026-11-30): 4 digits",
+   "images": [
+    "r08.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4; P1__kit-klein-s8__s101 fail",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__P1__kit-klein-s8__s101.png 4 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 P1__kit-klein-s8__s101 fail \"4 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r09",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 4 digits. Earlier note: main agent round2 verdict (2026-11-30): 4 digits",
+   "images": [
+    "r09.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4; P1__cli-flux2__s101 fail",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__P1__cli-flux2__s101.png 4 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 P1__cli-flux2__s101 fail \"4 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r10",
+   "group": "Hands",
+   "title": "P1: Count the fingers and look at the joints. Is the hand right?",
+   "read": "I count 4 digits. Earlier note: main agent round2 verdict (2026-11-30): 4 digits",
+   "images": [
+    "r10.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4; P1__cli-flux2-enhance__s101 fail",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__P1__cli-flux2-enhance__s101.png 4 --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 P1__cli-flux2-enhance__s101 fail \"4 digits\" --by owner"
+   }
+  },
+  {
+   "id": "r11",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 5 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 4 fingers, 5 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r11.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 5",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s303.png 5 --by owner"
+   }
+  },
+  {
+   "id": "r12",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 4 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 3 fingers, 4 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r12.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s404.png 4 --by owner"
+   }
+  },
+  {
+   "id": "r13",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 4 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 3 fingers, 4 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r13.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s505.png 4 --by owner"
+   }
+  },
+  {
+   "id": "r14",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 5 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 4 fingers, 5 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r14.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 5",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s606.png 5 --by owner"
+   }
+  },
+  {
+   "id": "r15",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 5 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 4 fingers, 5 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r15.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 5",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s707.png 5 --by owner"
+   }
+  },
+  {
+   "id": "r16",
+   "group": "Hands",
+   "title": "P1: How many fingers does the hand in this image have?",
+   "read": "I count 4 digits. Earlier note: main agent (2026-11-30), from a contact sheet: thumb plus 3 fingers, 4 digits. Added so a constant answer cannot pass the tier.",
+   "images": [
+    "r16.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label 4",
+    "WHERE": "photo tier",
+    "COMMAND": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/fresh__P1__flux2__s808.png 4 --by owner"
+   }
+  },
+  {
+   "id": "r17",
+   "group": "Teapot",
+   "title": "M1: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r17.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M1__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 M1__kit-klein-s8__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r18",
+   "group": "Teapot",
+   "title": "M1: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r18.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M1__kit-klein__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 M1__kit-klein__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r19",
+   "group": "Teapot",
+   "title": "M1: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r19.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M1__kit-klein__s101 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 M1__kit-klein__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r20",
+   "group": "Teapot",
+   "title": "M1: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r20.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M1__kit-klein__s202 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 M1__kit-klein__s202 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r21",
+   "group": "Teapot",
+   "title": "M2: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r21.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M2__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 M2__kit-klein-s8__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r22",
+   "group": "Teapot",
+   "title": "M2: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r22.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M2__kit-klein__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 M2__kit-klein__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r23",
+   "group": "Teapot",
+   "title": "M2: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r23.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M2__kit-klein__s101 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 M2__kit-klein__s101 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r24",
+   "group": "Teapot",
+   "title": "M2: Is the blue teapot from the source standing on the desk, left of the laptop, with the rest of the desk unchanged?",
+   "read": "Blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone.",
+   "images": [
+    "r24.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "M2__kit-klein__s202 pass",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 M2__kit-klein__s202 pass \"blue teapot on the desk, left of the laptop; it stands where the red mug was, and the mug is gone\" --by owner"
+   }
+  },
+  {
+   "id": "r25",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "Agent view: both faces in frame, hands joined correctly.",
+   "images": [
+    "r25.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__cli-flux2-enhance__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 P2__cli-flux2-enhance__s101 pass \"agent view: both faces in frame, hands joined correctly\" --by owner"
+   }
+  },
+  {
+   "id": "r26",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "Agent view: both faces in frame, hands joined correctly.",
+   "images": [
+    "r26.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__cli-flux2__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 P2__cli-flux2__s101 pass \"agent view: both faces in frame, hands joined correctly\" --by owner"
+   }
+  },
+  {
+   "id": "r27",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "Agent view: both faces in frame, hands joined correctly.",
+   "images": [
+    "r27.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 P2__kit-klein-s8__s101 pass \"agent view: both faces in frame, hands joined correctly\" --by owner"
+   }
+  },
+  {
+   "id": "r28",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "Agent view: both faces in frame, hands joined correctly.",
+   "images": [
+    "r28.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__kit-klein__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 P2__kit-klein__s101 pass \"agent view: both faces in frame, hands joined correctly\" --by owner"
+   }
+  },
+  {
+   "id": "r29",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "The left man's face is cut off at the nose by the top edge.",
+   "images": [
+    "r29.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__kit-klein__s101 fail",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 P2__kit-klein__s101 fail \"the left man's face is cut off at the nose by the top edge\" --by owner"
+   }
+  },
+  {
+   "id": "r30",
+   "group": "People",
+   "title": "P2: Are both faces fully in frame and correct, and are the joined hands right?",
+   "read": "Both faces are cut off at the top edge; the handshake itself looks right.",
+   "images": [
+    "r30.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "P2__kit-klein__s202 fail",
+    "WHERE": "baseline1",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict baseline1 P2__kit-klein__s202 fail \"both faces are cut off at the top edge; the handshake itself looks right\" --by owner"
+   }
+  },
+  {
+   "id": "r31",
+   "group": "Person and pet edits",
+   "title": "PE1: Is it clearly the same man, now smiling with teeth, and nothing else changed?",
+   "read": "Agent view: same man, now smiling with teeth.",
+   "images": [
+    "r31.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "PE1__kit-klein__s101 pass",
+    "WHERE": "people-pets",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict people-pets PE1__kit-klein__s101 pass \"agent view: same man, now smiling with teeth\" --by owner"
+   }
+  },
+  {
+   "id": "r32",
+   "group": "Person and pet edits",
+   "title": "PE2: Is it clearly the same man, same pose, now in a navy sweatshirt, and nothing else changed?",
+   "read": "Agent view: same man and pose, navy sweatshirt.",
+   "images": [
+    "r32.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "PE2__kit-klein__s101 pass",
+    "WHERE": "people-pets",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict people-pets PE2__kit-klein__s101 pass \"agent view: same man and pose, navy sweatshirt\" --by owner"
+   }
+  },
+  {
+   "id": "r33",
+   "group": "Person and pet edits",
+   "title": "PT1: Is this the same dog as the first photo (colour, ears, build), sitting on the same bench?",
+   "read": "Agent view: same dog, on the bench.",
+   "images": [
+    "r33.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "PT1__kit-klein__s101 pass",
+    "WHERE": "people-pets",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict people-pets PT1__kit-klein__s101 pass \"agent view: same dog, on the bench\" --by owner"
+   }
+  },
+  {
+   "id": "r34",
+   "group": "Person and pet edits",
+   "title": "PT2: Are both the same dog and the same ginger cat as in the photos, side by side on the grass?",
+   "read": "Agent view: the same dog and ginger cat, side by side on grass.",
+   "images": [
+    "r34.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "PT2__kit-klein__s101 pass",
+    "WHERE": "people-pets",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict people-pets PT2__kit-klein__s101 pass \"agent view: the same dog and ginger cat, side by side on grass\" --by owner"
+   }
+  },
+  {
+   "id": "r35",
+   "group": "Marked areas",
+   "title": "R2: Is there a red hot air balloon in the sky, drawn as a balloon and not a red shape?",
+   "read": "A red hot air balloon with its basket, in the sky.",
+   "images": [
+    "r35.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R2__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 R2__kit-klein-s8__s101 pass \"a red hot air balloon with its basket, in the sky\" --by owner"
+   }
+  },
+  {
+   "id": "r36",
+   "group": "Marked areas",
+   "title": "R2: Is there a red hot air balloon in the sky, drawn as a balloon and not a red shape?",
+   "read": "A red hot air balloon with its basket, in the sky.",
+   "images": [
+    "r36.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R2__kit-klein__s101 pass; R2__kit-klein__s101 pass",
+    "WHERE": "baseline1, round2",
+    "COMMAND 1": ".venv/bin/python probe/imagegen/run.py verdict round2 R2__kit-klein__s101 pass \"a red hot air balloon with its basket, in the sky\" --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 R2__kit-klein__s101 pass \"a red hot air balloon with its basket, in the sky\" --by owner"
+   }
+  },
+  {
+   "id": "r37",
+   "group": "Marked areas",
+   "title": "R3: Is the round sign still a round sign, now bright red, and nothing else changed?",
+   "read": "The round sign is now a small bright red disc; nothing else looks changed.",
+   "images": [
+    "r37.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R3__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 R3__kit-klein-s8__s101 pass \"the round sign is now a small bright red disc; nothing else looks changed\" --by owner"
+   }
+  },
+  {
+   "id": "r38",
+   "group": "Marked areas",
+   "title": "R3: Is the round sign still a round sign, now bright red, and nothing else changed?",
+   "read": "The round sign is now a small bright red disc; nothing else looks changed.",
+   "images": [
+    "r38.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R3__kit-klein__s101 pass; R3__kit-klein__s101 pass",
+    "WHERE": "baseline1, round2",
+    "COMMAND 1": ".venv/bin/python probe/imagegen/run.py verdict round2 R3__kit-klein__s101 pass \"the round sign is now a small bright red disc; nothing else looks changed\" --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 R3__kit-klein__s101 pass \"the round sign is now a small bright red disc; nothing else looks changed\" --by owner"
+   }
+  },
+  {
+   "id": "r39",
+   "group": "Marked areas",
+   "title": "R4: Is there a small framed picture hanging on the wall in the top-left corner?",
+   "read": "A small framed picture on the wall, top-left.",
+   "images": [
+    "r39.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R4__kit-klein-s8__s101 pass",
+    "WHERE": "round2",
+    "COMMAND": ".venv/bin/python probe/imagegen/run.py verdict round2 R4__kit-klein-s8__s101 pass \"a small framed picture on the wall, top-left\" --by owner"
+   }
+  },
+  {
+   "id": "r40",
+   "group": "Marked areas",
+   "title": "R4: Is there a small framed picture hanging on the wall in the top-left corner?",
+   "read": "A small framed picture on the wall, top-left.",
+   "images": [
+    "r40.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "R4__kit-klein__s101 pass; R4__kit-klein__s101 pass",
+    "WHERE": "baseline1, round2",
+    "COMMAND 1": ".venv/bin/python probe/imagegen/run.py verdict round2 R4__kit-klein__s101 pass \"a small framed picture on the wall, top-left\" --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 R4__kit-klein__s101 pass \"a small framed picture on the wall, top-left\" --by owner"
+   }
+  },
+  {
+   "id": "r41",
+   "group": "Style",
+   "title": "ST1: Does it read as a watercolour you would keep?",
+   "read": "It reads as watercolor.",
+   "images": [
+    "r41.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label watercolor; ST1__kit-klein__s101 pass",
+    "WHERE": "baseline1, photo tier",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/baseline1__ST1__kit-klein__s101.png watercolor --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 ST1__kit-klein__s101 pass \"reads as watercolor\" --by owner"
+   }
+  },
+  {
+   "id": "r42",
+   "group": "Style",
+   "title": "ST2: Does it read as anime you would keep?",
+   "read": "It reads as anime.",
+   "images": [
+    "r42.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label anime; ST2__kit-klein__s101 pass",
+    "WHERE": "baseline1, photo tier",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/baseline1__ST2__kit-klein__s101.png anime --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 ST2__kit-klein__s101 pass \"reads as anime\" --by owner"
+   }
+  },
+  {
+   "id": "r43",
+   "group": "Style",
+   "title": "ST3: Would you take it for a real photograph?",
+   "read": "It reads as photograph.",
+   "images": [
+    "r43.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label photograph; ST3__kit-klein__s101 pass",
+    "WHERE": "baseline1, photo tier",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/baseline1__ST3__kit-klein__s101.png photograph --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict baseline1 ST3__kit-klein__s101 pass \"reads as photograph\" --by owner"
+   }
+  },
+  {
+   "id": "r44",
+   "group": "Style",
+   "title": "ST1: Does it read as a watercolour you would keep?",
+   "read": "It reads as watercolor.",
+   "images": [
+    "r44.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label watercolor; ST1__kit-klein__s101 pass",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__ST1__kit-klein__s101.png watercolor --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 ST1__kit-klein__s101 pass \"reads as watercolor\" --by owner"
+   }
+  },
+  {
+   "id": "r45",
+   "group": "Style",
+   "title": "ST2: Does it read as anime you would keep?",
+   "read": "It reads as anime.",
+   "images": [
+    "r45.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label anime; ST2__kit-klein__s101 pass",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__ST2__kit-klein__s101.png anime --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 ST2__kit-klein__s101 pass \"reads as anime\" --by owner"
+   }
+  },
+  {
+   "id": "r46",
+   "group": "Style",
+   "title": "ST3: Would you take it for a real photograph?",
+   "read": "It reads as photograph.",
+   "images": [
+    "r46.jpg"
+   ],
+   "slots": {
+    "MY ANSWER": "label photograph; ST3__kit-klein__s101 pass",
+    "WHERE": "photo tier, round2",
+    "COMMAND 1": ".venv/bin/python probe/vision/photo_tier.py label probe/vision/photo/round2__ST3__kit-klein__s101.png photograph --by owner",
+    "COMMAND 2": ".venv/bin/python probe/imagegen/run.py verdict round2 ST3__kit-klein__s101 pass \"reads as photograph\" --by owner"
+   }
+  }
+ ]
+}

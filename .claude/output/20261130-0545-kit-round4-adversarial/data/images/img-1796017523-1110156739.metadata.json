@@ -1,0 +1,27 @@
+{
+  "prompt": "beta",
+  "style": "",
+  "full_prompt": "beta",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/images/img-1796016566-609231450.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 1024,
+  "quant": 8,
+  "seed": 1110156739,
+  "parent": 58,
+  "kind": "rework",
+  "server": "",
+  "thread": "t1795990382668180000",
+  "region": null,
+  "ts": "2026-11-30T11:15:31",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0545-kit-round4-adversarial/data/images/img-1796017523-1110156739.png",
+  "secs": 8,
+  "star": false,
+  "id": 69
+}

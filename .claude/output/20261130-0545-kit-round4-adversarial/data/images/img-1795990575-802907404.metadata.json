@@ -1,0 +1,27 @@
+{
+  "prompt": "make it night",
+  "style": "",
+  "full_prompt": "make it night",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/images/img-1795990392-1991811204.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 1024,
+  "quant": 8,
+  "seed": 802907404,
+  "parent": 40,
+  "kind": "rework",
+  "server": "",
+  "thread": "t1795990382668180000",
+  "region": null,
+  "ts": "2026-11-30T03:46:18",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/images/img-1795990575-802907404.png",
+  "secs": 2,
+  "star": false,
+  "id": 44
+}

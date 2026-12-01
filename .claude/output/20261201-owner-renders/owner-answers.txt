@@ -1,0 +1,43 @@
+owner renders 2026-12-01 (pasted into /catchup, verbatim):
+r01: agree: Yes, okayish enough, I'd say 7/10 in accuracy and details like sky with stars and light. Good but not thebest but acceptable
+r02: agree: 7/10
+r03: agree: 7/19
+r04: agree: 7/10 again, this ones much less ambient light diffusion but still coherent
+r05: agree: 3 fingers + 1 thumb = 4 digits, thumb lower half is not proper, the index/middle fingers are not different enough, the single last ring/pinky finger is an amalgamation with characteristics of both
+r06: agree: The finger between index and middle is shown just half (short stub). Also the fingers are too thick between the base and the middle segment of the triad that makes a non-thumb finger
+r07: agree: Same feedback  as r05
+r08: agree: The hand is more veiny but the blood indicating redness is not diffused properly in the fingers (top third is too red while the bottom two are not red enough in the fngers)
+r09: agree: Joints have a weird color diffusion issue going on like an oil rainbow shine, the hair at the right side of the wrist n the photo look like they don't belong, just go hairless its fine
+r10: agree: Better but still the issues as r09
+r11: agree: 5 fngers but the palm is too wide and the finger space distribution for the 4 fingers isoff and the thumb is too long and shaped more like a normal digit than a thumb and index/middle/ring fingers are not distinct enough as they should be as named fingers
+r12: agree: 4
+r13: agree: 4
+r14: agree: The basic skeletal anatomy is so fucking broken here maybe start with that as a a way to generate / validate, ideate but don't trash the way the hands are generated
+r15: agree: 5 but the spacing between fingers is so even its striaght up wrong
+r16: agree: 4
+r22: agree: teapot is flipped compared to r21
+r23: agree: flipped (not bad just calling it out)
+r24: agree: unflipped
+r25: agree: No faces in the frame, just the chin + fingernails are inconsistent for the same hand
+r26: agree: No faces fully, just the chin and teeth
+r27: agree: Still nothing above chin and teeth but everything else is more consistent
+r28: agree: Fingernails and finger thickness is a bit weird for the thumb, and no faces above teeth
+r29: agree: No face above teeth
+r30: agree: Hands are fucked up and merging (straight up fail) + no facce above teeth
+r31: agree: You know you can't just show me JUST the output and expect me to "agree" on the "is this the same man"? And I'm not filling such a long fucking stupid form again you lost your fucking chance you motherfucking asshole /atone
+r32: agree: No fucking clue, wish I knew what the source image is
+r33: agree: No fucking clue, wish I knew what the source image is
+r34: agree: No fucking clue, wish I knew what the source image is
+Also this image looks uncanny in smoothness of textures
+r35: agree: The hot air does not fit coherently visually
+r36: agree: Same feedback
+r37: agree: Looks like a bad photoshop edit, stands out as not belonging to the image
+r38: agree: Same as r37
+r39: agree: Yes but the small frame is too detailed against the main image
+r40: agree: Better detail depth in this one
+r41: agree: This is one of the cheap watercolor fakes you'll get at tourist slop places. The bordersmudge is too artificial, the sky looks incomplete, this lacks some character or error or blotting of an actual watercolor, looks like a shitty instagram image filter that is not even good enough for that
+r42: agree: This is stereotypical AI slop smell, I would get people lecturing me about the unethical AI art if I was seen anywhere close to this image IS HOW FUCKING BAD IT IS AS "anime"
+r43: agree: Its close enough to "good enough" but can still be made more realistic in small details here and there. I hate this one the least in this ENTIRE decision page
+r44: agree: Just as bad as r41
+r45: agree: r43 same feedback,the clouds, the cliffs, the water hitting it, lighthouse shape and coloring and shadows and so on, all bad
+r46: agree: Nope

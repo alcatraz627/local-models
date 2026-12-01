@@ -1,0 +1,30 @@
+{
+  "prompt": "a robot with a watering can",
+  "style": "",
+  "full_prompt": "a robot with a watering can",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/sources/3b89a238434ebace.png",
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/sources/1e3d58d547104611.png",
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/sources/267957f19c14b7ff.png",
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/sources/6aa9813267af657f.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 1024,
+  "quant": 8,
+  "seed": 683726761,
+  "parent": null,
+  "kind": "new",
+  "server": "",
+  "thread": "t1795990382668180000",
+  "region": null,
+  "ts": "2026-11-30T03:48:52",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0340-kit-ui-reaudit/data/images/img-1795990729-683726761.png",
+  "secs": 2,
+  "star": false,
+  "id": 46
+}

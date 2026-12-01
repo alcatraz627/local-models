@@ -1,0 +1,32 @@
+{
+  "prompt": "make the bicycle blue",
+  "style": "",
+  "full_prompt": "make the bicycle blue",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972062-1520226979.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 256,
+  "height": 256,
+  "quant": 8,
+  "seed": 611351049,
+  "parent": 1,
+  "kind": "rework",
+  "server": "",
+  "thread": "t1795972063170403000",
+  "region": [
+    0.3,
+    0.3,
+    0.3,
+    0.3
+  ],
+  "ts": "2026-11-29T22:37:43",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972063-611351049.png",
+  "secs": 0,
+  "star": false,
+  "id": 4
+}

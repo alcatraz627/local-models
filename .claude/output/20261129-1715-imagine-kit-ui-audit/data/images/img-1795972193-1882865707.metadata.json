@@ -1,0 +1,27 @@
+{
+  "prompt": "make it night, with a street lamp",
+  "style": "",
+  "full_prompt": "make it night, with a street lamp",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972062-1520226979.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 1024,
+  "quant": 8,
+  "seed": 1882865707,
+  "parent": 2,
+  "kind": "again",
+  "server": "",
+  "thread": "t1795972063170403000",
+  "region": null,
+  "ts": "2026-11-29T22:40:01",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972193-1882865707.png",
+  "secs": 8,
+  "star": false,
+  "id": 26
+}

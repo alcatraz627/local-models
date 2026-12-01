@@ -1,0 +1,27 @@
+{
+  "prompt": "a new teapot",
+  "style": "",
+  "full_prompt": "a new teapot",
+  "model": "klein",
+  "mode": "start",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0545-kit-round4-adversarial/data/sources/3b3bd17de293109e.png"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 1024,
+  "quant": 8,
+  "seed": 1868165773,
+  "parent": null,
+  "kind": "new",
+  "server": "",
+  "thread": "t1795990382668180000",
+  "region": null,
+  "ts": "2026-11-30T11:19:36",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261130-0545-kit-round4-adversarial/data/images/img-1796017776-1868165773.png",
+  "secs": 0,
+  "star": false,
+  "id": 72
+}

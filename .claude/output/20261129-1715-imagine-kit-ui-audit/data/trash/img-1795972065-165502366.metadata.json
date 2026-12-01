@@ -1,0 +1,27 @@
+{
+  "prompt": "A moody portrait in a rainy alley",
+  "style": "",
+  "full_prompt": "A moody portrait in a rainy alley",
+  "model": "klein",
+  "mode": "start",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/sources/7ef8bea44937d7f5.jpg"
+  ],
+  "strength": 0.4,
+  "steps": 4,
+  "guidance": null,
+  "width": 592,
+  "height": 1024,
+  "quant": 8,
+  "seed": 165502366,
+  "parent": null,
+  "kind": "new",
+  "server": "",
+  "thread": "t1795972065241795000",
+  "region": null,
+  "ts": "2026-11-29T22:37:45",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972065-165502366.png",
+  "secs": 0,
+  "star": false,
+  "id": 9
+}

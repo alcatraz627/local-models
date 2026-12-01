@@ -1,0 +1,28 @@
+{
+  "prompt": "Put the sun from the second picture into the first. Keep the frame the same.",
+  "style": "",
+  "full_prompt": "Put the sun from the second picture into the first. Keep the frame the same.",
+  "model": "klein",
+  "mode": "edit",
+  "sources": [
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/sources/f59443b4cddf2756.png",
+    "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/sources/7ef8bea44937d7f5.jpg"
+  ],
+  "strength": 0.5,
+  "steps": 4,
+  "guidance": null,
+  "width": 1024,
+  "height": 576,
+  "quant": 8,
+  "seed": 1022836175,
+  "parent": 8,
+  "kind": "again",
+  "server": "",
+  "thread": "t1795972064980498000",
+  "region": null,
+  "ts": "2026-11-29T22:45:59",
+  "output": "/Users/alcatraz627/Code/local-models/.claude/output/20261129-1715-imagine-kit-ui-audit/data/images/img-1795972558-1022836175.png",
+  "secs": 0,
+  "star": false,
+  "id": 47
+}
