@@ -29,7 +29,13 @@ Newest first.
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
 | 2026-12-01 | FLUX.2 klein 9B as a step up from 4B | Hugging Face model metadata; mflux 0.x lists `flux2-klein-9b` | Not pulled. Gated, and under the FLUX non-commercial licence | The kit is meant to be shared, so a non-commercial model cannot be its default or a recommendation. It could still be a personal-only choice |
-| 2026-12-01 | HiDream-O1-Image-Dev, MLX bf16 port (17.5 GB) | Ten eval tasks against klein 4B, same seed, scored by the kit's checks; four hand seeds judged by eye | 7 of 9 checked asks against klein's 5; five digits on 4 of 4 hands against 3 of 4; about 100 s per 1024 image against 12 s | Kept (stores at 144 GB). Draws grey where asked for white and adds unasked things. Report: `model-runs/20261201-hidream-o1-dev-imagegen-trial.md` |
+| 2026-12-01 | HiDream-O1-Image-Dev, MLX bf16 port (17.5 GB) | Ten eval tasks against klein 4B, same seed, scored by the kit's checks; four hand seeds judged by eye | 7 of 9 checked asks against klein's 5; five digits on 4 of 4 hands against 2 of 4 (corrected after SAM 3 found a sixth digit I missed); about 100 s per 1024 image against 12 s | Kept (stores at 144 GB). Draws grey where asked for white and adds unasked things. Report: `model-runs/20261201-hidream-o1-dev-imagegen-trial.md` |
+
+## SAM 3 (segmentation, MLX port)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-01 | Count digits on hand renders, prompt "finger" | Mask count against 12 owner labels (4, 5 and 6 digits) and 8 agent-counted trial hands | 12 of 12 owner-labelled exact; 7 of 8 agent-counted, and the miss was the agent's own error. Prompt "fingertip" 2 of 12 | 3.4 GB, about 0.7 s an image. A learned detector, so level `vlm`. Details: `12-imagegen-eval.md`, "SAM 3 counts digits" |
 
 ## gemini-4-argon
 

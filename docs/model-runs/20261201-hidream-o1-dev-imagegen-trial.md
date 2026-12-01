@@ -10,7 +10,7 @@ verdict: Better than klein at counts, words and hands, and about 8 times slower.
 
 ## What to take from it
 
-HiDream follows a request more closely than klein. Of 9 measured parts of the eval's prompts, it passed 7 and klein passed 5. It drew an open hand with five digits on all 4 seeds, against 3 of 4 for klein, and it shows none of the red fingertips and banded joints the owner flagged in klein's hands. It costs about 100 s per 1024 image against klein's 12 s. It ignores "plain white background" on flat prompts (it draws grey), and it adds things nobody asked for: a man's photo on a poster, invented lines on a menu.
+HiDream follows a request more closely than klein. Of 9 measured parts of the eval's prompts, it passed 7 and klein passed 5. It drew an open hand with five digits on all 4 seeds, against 2 of 4 for klein, and it shows none of the red fingertips and banded joints the owner flagged in klein's hands. It costs about 100 s per 1024 image against klein's 12 s. It ignores "plain white background" on flat prompts (it draws grey), and it adds things nobody asked for: a man's photo on a poster, invented lines on a menu.
 
 Use klein for quick drafts and edits. Reach for HiDream when the count, the words or the hands matter more than the wait.
 
@@ -30,7 +30,7 @@ HiDream ran from the community MLX port, in its own venv, against klein at the s
 
 ## How it was checked
 
-Each picture went through the kit's own checks (`imagine-kit/checks.py`), so the pass counts need no model judgment. Hands, the bicycle and the look of each picture were judged by eye from the contact sheets below. Not checked: edits, other sizes, and the owner's taste. HiDream can edit from a reference image, but that was not tried.
+Each picture went through the kit's own checks (`imagine-kit/checks.py`), so the pass counts need no model judgment. Hands, the bicycle and the look of each picture were judged by eye from the contact sheets below. The first reading of the hands, from the contact sheet, counted klein's seed 102 as five digits. SAM 3 later counted six, and the full-size image has six: a second thumb-like digit on the right. The table carries the corrected count. Not checked: edits, other sizes, and the owner's taste. HiDream can edit from a reference image, but that was not tried.
 
 | Task | Asked | HiDream | klein |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Each picture went through the kit's own checks (`imagine-kit/checks.py`), so the
 | X2 | "FRESH BREAD DAILY" | fail (extra invented lines) | fail ("DALY") |
 | X3 | "LOCAL MODELS", "run it yourself" | pass, pass | pass, fail ("youresf") |
 | X4 | "$24.99" | pass | pass |
-| P1, 4 seeds | an open hand, five digits | 4 of 4 | 3 of 4 (seed 101 has four digits) |
+| P1, 4 seeds | an open hand, five digits | 4 of 4 | 2 of 4 (seed 101 has four digits, seed 102 six) |
 
 One klein render first came back as a truncated file, because the guard had killed it part way. It was deleted and redrawn before counting.
 

@@ -289,7 +289,7 @@ One caveat decides the design: the skeleton cannot count digits.
 
 - A hand keypoint model such as MediaPipe Hands always returns 21 points, five chains of four, so it fits five fingers to any hand-like shape.
 - That claim is from the model's documentation and is the first thing to probe.
-- The count must come from something that can disagree: fingertips on the hand's outline, or the SAM 3 trial queued as task #20.
+- The count must come from something that can disagree: fingertips on the hand's outline, or a segmenter such as SAM 3 (tried below).
 - The skeleton then checks proportions only.
 
 ### What the probe found
@@ -304,7 +304,21 @@ The probe ran MediaPipe's hand landmarker on the 10 owner-labelled hand renders 
 | Finger length order caught 2 of 6 four-digit renders | and passed every real hand |
 | It found no hand in 5 of the 10 real photographs | a dark background, a hand holding a flower, an elderly hand at the frame edge |
 
-So MediaPipe is not added to the kit. A digit count needs an instrument that segments fingers (the SAM 3 trial, task #20) or a person. The probe script, overlays and photo manifest are in Sources.
+So MediaPipe is not added to the kit. A digit count needs an instrument that segments fingers, or a person. The probe script, overlays and photo manifest are in Sources.
+
+### SAM 3 counts digits (2026-12-01)
+
+SAM 3, a segmenter asked for "finger", returned one mask per digit on every owner-labelled hand. It is a learned detector, so its count is a vision-model read (level `vlm`), never a measurement.
+
+| Set | Prompt "finger" | Prompt "fingertip" |
+|---|---|---|
+| 12 renders the owner labelled (four, five and six digits) | 12 of 12 exact | 2 of 12 |
+| 8 trial hands the main agent counted | 7 of 8; the miss was the agent's error | 2 of 8 |
+
+- The one disagreement was klein's seed 102 in the HiDream trial. The main agent counted five from a contact sheet; SAM 3 counted six, and the full-size image has six.
+- It catches the renders the vision models misread: every four-digit hand that the default read called five.
+- Cost: 3.4 GB of weights (`mlx-community/sam3-image`), a runner from `github.com/Deekshith-Dade/mlx_sam3` in its own Python 3.13 environment, about 0.7 s an image once loaded, and a 6-minute first download.
+- Not yet tried: real photographs, two hands in one picture, and hands holding things.
 
 Colour and surface faults stay with the person: redness not spread through the fingers (r08), an oily sheen on the joints (r09), fingernails that differ on one hand (r25, r28).
 
