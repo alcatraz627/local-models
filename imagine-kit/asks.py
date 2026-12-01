@@ -36,9 +36,15 @@ degrees inches meters metres colours colors shades tones lives dollars euros pou
 PLURAL_IRREGULAR = {"people", "children", "men", "women", "mice", "geese", "sheep", "fish", "deer"}
 # A quoted phrase is text to show only when one of these comes shortly before it.
 TEXT_CUES = set("""
-read reads reading say says saying said text word words written writing lettering letters spell spells
-spelling headline title subtitle heading label caption tagline slogan sign banner logo wordmark
+read reads reading say says saying said text word words written writing lettering spell spells
+spelling headline title subtitle heading label caption tagline slogan
 """.split())
+# Words before a quote that mean the quoted words should be gone, not shown.
+GONE_CUES = {"remove", "removed", "delete", "erase", "without", "replace", "translate", "not", "no", "from"}
+# In a rework, "to" or "with" introduces the new words only after a word that changes something.
+CHANGE_VERBS = {"change", "changed", "replace", "swap", "switch", "turn", "make", "rename"}
+# A number next to one of these adds to what is there; it is not the total.
+MORE = {"more", "another", "extra", "additional", "fewer", "less"}
 QUOTE = re.compile(r'"([^"]{1,80})"|“([^”]{1,80})”|(?<![A-Za-z])\'([^\']{1,80})\'(?![A-Za-z])')
 
 
@@ -59,6 +65,7 @@ def counts(prompt):
             continue
         if i > 0 and words[i - 1].lower() in ("of", "by", "x"):
             continue                     # "two rows of four", "3 by 4": the second number is not a count
+        adds = (i > 0 and words[i - 1].lower() in MORE) or (i + 1 < len(words) and words[i + 1].lower() in MORE)
         colour = None
         for nxt in words[i + 1:i + 5]:
             low = nxt.lower()
@@ -67,9 +74,11 @@ def counts(prompt):
                 continue
             if low in NOT_SEPARATE:
                 break
+            if low in MORE:
+                continue
             if low in PLURAL_IRREGULAR or (low.endswith("s") and not low.endswith("ss") and len(low) > 3):
                 if colour:
-                    found.append((n, colour, low))
+                    found.append((None if adds else n, colour, low))
                 break
             if not low.isalpha() or number(low) is not None:
                 break
@@ -77,21 +86,28 @@ def counts(prompt):
     for n, colour, noun in found:        # a refined prompt repeats a thing; the newest number is the ask
         latest.pop((colour, noun), None)
         latest[(colour, noun)] = n
-    return [(n, colour, noun) for (colour, noun), n in latest.items()]
+    # "two more red circles" adds to an unknown total, so that thing is not counted at all.
+    return [(n, colour, noun) for (colour, noun), n in latest.items() if n is not None]
 
 
-def quoted(prompt):
+def quoted(prompt, mode="new"):
     """The phrases the picture should show: quoted words that follow a word such as "reads" or "headline".
 
-    In "from 'OPEN' to 'CLOSED'" only the second word is asked for.
+    Words to be taken away are never asked for: "remove the word 'SALE'", "'NEW'
+    instead of 'OLD'", "replace 'SALE' with 'NEW'" (asks for NEW), "translate 'EXIT'".
+    In a rework, "change the sign to 'CLOSED'" asks for CLOSED.
     """
     out = []
     for m in QUOTE.finditer(prompt):
         phrase = next(g for g in m.groups() if g)
         before = re.findall(r"[A-Za-z]+", prompt[max(0, m.start() - 60):m.start()].lower())[-6:]
-        if not before or before[-1] == "from":
+        if not before:
             continue
-        if set(before) & TEXT_CUES or before[-1] in ("to", "with"):
+        if before[-1] in GONE_CUES or before[-2:] == ["instead", "of"] or set(before[-4:]) & {"remove", "delete", "erase"}:
+            continue
+        earlier = set(re.findall(r"[a-z]+", prompt[:m.start()].lower()))
+        follows_change = before[-1] in ("to", "with") and mode == "edit" and bool(earlier & CHANGE_VERBS)
+        if set(before) & TEXT_CUES or follows_change:
             out.append(phrase)
     return out
 
@@ -108,7 +124,7 @@ def read(prompt, mode="new"):
     if mode != "edit":
         for n, colour, noun in counts(prompt):
             asks.append({"type": "count", "n": n, "noun": noun, "color": colour})
-    for phrase in quoted(prompt):
+    for phrase in quoted(prompt, mode):
         asks.append({"type": "text", "text": phrase, "extra": 99})
     return asks
 

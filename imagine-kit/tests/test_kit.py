@@ -489,6 +489,32 @@ class RequestChecks(unittest.TestCase):
         import asks
         self.assertEqual([a["text"] for a in asks.read("change the sign from 'OPEN' to 'CLOSED'", "edit")], ["CLOSED"])
 
+    def test_words_to_be_taken_away_are_never_asked_for(self):
+        import asks
+        texts = lambda p, m="edit": [a["text"] for a in asks.read(p, m)]
+        self.assertEqual(texts("Remove the word 'SALE' from the sign"), [])
+        self.assertEqual(texts("Say 'CLOSED' instead of 'OPEN'"), ["CLOSED"])
+        self.assertEqual(texts("Replace 'SALE' with 'NEW'"), ["NEW"])
+        self.assertEqual(texts("Translate 'EXIT' into French"), [])
+        self.assertEqual(texts("the sign reads 'OPEN', not 'CLOSED'", "new"), ["OPEN"])
+        self.assertEqual(texts("change the text, replace 'SALE' with 'NEW'"), ["NEW"])
+        self.assertEqual(texts("a cafe with 'warm' lighting", "new"), [])
+        self.assertEqual(texts("a 'vintage' sign", "new"), [])
+
+    def test_a_number_that_adds_to_what_is_there_is_not_a_total(self):
+        import asks
+        self.assertEqual(asks.read("five red circles. add two more red circles"), [])
+        self.assertEqual(asks.read("five red circles and two blue squares"),
+                         [{"type": "count", "n": 5, "noun": "circles", "color": "red"},
+                          {"type": "count", "n": 2, "noun": "squares", "color": "blue"}])
+
+    def test_a_refine_with_new_quoted_words_asks_only_for_them(self):
+        first = kit.render(kit.plan({"prompt": 'a shop sign that reads "OPEN"', "seed": 11}))
+        second = kit.render(kit.plan(kit.follow_up("refine", first["id"], 'Make the sign read "CLOSED"')))
+        found = kit.check_asks(second["id"]) if HAS_CHECKS else None
+        if found is not None:
+            self.assertEqual([a["asked"] for a in found], ['the words "CLOSED"'])
+
     def test_a_refined_prompt_asks_for_its_newest_number(self):
         import asks
         self.assertEqual(asks.read("five red circles on white. Make it three red circles"),
@@ -559,7 +585,7 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual(out.stdout.count("Asked for 5 red circles"), 3)
         self.assertIn("None passed every check.", out.stdout)       # the stand-in engine draws no circles
 
-    def _edit_of_texture(self, draw_on):
+    def _edit_of_texture(self, draw_on, prompt="add a ball", region=(0.3, 0.25, 0.35, 0.4)):
         import random
         rnd = random.Random(2)
         scene = Image.new("RGB", (400, 300))
@@ -570,7 +596,10 @@ class RequestChecks(unittest.TestCase):
                 px[x, y] = (v, v - 10, v - 20)
         src = pathlib.Path(TMP) / f"texture-{rnd.random()}.png"
         scene.save(src)
-        e = kit.render(kit.plan({"prompt": "add a ball", "sources": [str(src)], "seed": 6}))
+        req = {"prompt": prompt, "sources": [str(src)], "seed": 6}
+        if region:
+            req["region"] = list(region)
+        e = kit.render(kit.plan(req))
         out = scene.copy()
         draw_on(out)
         out.save(e["output"])
@@ -600,7 +629,22 @@ class RequestChecks(unittest.TestCase):
 
     @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
     def test_a_change_to_the_whole_picture_is_not_judged_as_an_added_thing(self):
-        e = self._edit_of_texture(lambda im: im.paste((20, 20, 60), (0, 0, 400, 210)))   # 70%, texture left below
+        e = self._edit_of_texture(lambda im: im.paste((20, 20, 60), (0, 0, 400, 210)),   # 70%, texture left below
+                                  region=(0, 0, 1, 0.7))
+        self.assertEqual(kit.check_notes(e["id"]), [])
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_an_edit_with_no_marked_area_gets_no_note_because_the_added_part_cannot_be_found(self):
+        from PIL import ImageDraw
+        e = self._edit_of_texture(lambda im: ImageDraw.Draw(im).ellipse((150, 100, 230, 180), fill=(200, 40, 40)),
+                                  region=None)
+        self.assertEqual(kit.check_notes(e["id"]), [])
+
+    @unittest.skipUnless(HAS_CHECKS, "needs Pillow, numpy and scipy, which the kit's own environment has")
+    def test_a_removal_is_not_judged_as_an_addition(self):
+        from PIL import ImageDraw
+        e = self._edit_of_texture(lambda im: ImageDraw.Draw(im).ellipse((150, 100, 230, 180), fill=(110, 100, 90)),
+                                  prompt="remove the ball")
         self.assertEqual(kit.check_notes(e["id"]), [])
 
     def test_a_new_image_has_no_notes(self):

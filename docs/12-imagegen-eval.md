@@ -253,6 +253,8 @@ The kit's `check` adds a note, never a verdict, when an edit adds one thing whos
 - A thing with exactly the scene's grain measures about 0.8, so the sign's 0.80 cannot be told from a good match. The sign's fault is flat colour, which the recolour checks cover.
 - The limits (0.65 and 10) are fitted to these 9 pictures from 3 scenes. That is why it is a note.
 - A change over 40% of the picture is a restyle or relight and gets no note.
+- It runs only on edits with a marked area. Without one, klein repaints so much that the largest change is often not the addition: on a whole-image balloon edit it measured a repainted wall.
+- Smooth subjects read low on their own: an unedited dog photo measures 0.40. An added animal may draw the note when it fits.
 
 ## What it does not cover yet
 

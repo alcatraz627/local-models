@@ -783,7 +783,15 @@ def check_asks(entry_id):
     except ImportError as err:
         raise KitError("needs_checks", f"The picture checks cannot load ({err}).", "Run: ./install.sh")
     found = []
-    for ask in asks.read(e["prompt"], e.get("mode", "gen")):
+    wanted = asks.read(e["prompt"], e.get("mode", "gen"))
+    parent = next((r for r in read_history(include_deleted=True) if r.get("id") == e.get("parent")), None)
+    if e.get("kind") == "refine" and parent and e["prompt"].startswith(parent["prompt"].rstrip(".")):
+        # A refine joins the new words onto the old prompt. New quoted words replace the old ones.
+        fresh = [a for a in asks.read(e["prompt"][len(parent["prompt"].rstrip(".")):], e.get("mode", "gen"))
+                 if a["type"] == "text"]
+        if fresh:
+            wanted = [a for a in wanted if a["type"] != "text"] + fresh
+    for ask in wanted:
         r = checks.run(ask, e["output"], {"sources": e.get("sources", [])})
         found.append({"asked": asks.describe(ask), "type": ask["type"], "pass": r["pass"], "detail": r["detail"],
                       "words": ask_words(asks.describe(ask), ask["type"], r)})
@@ -817,11 +825,15 @@ def tries_summary(results):
 def check_notes(entry_id):
     """Things worth a look that are not pass or fail: for now, an added part whose detail stands out.
 
-    A note never decides whether a try passed. For an edit with several
-    sources, the scene is the source the result most resembles.
+    A note never decides whether a try passed. It is given only for an edit
+    with a marked area: there the change is known to sit inside the box, while
+    a whole-image edit is redrawn so widely that the largest change is often
+    not the added thing. A removal is not an addition, so it gets no note.
     """
     e = get_entry(entry_id)
-    if e.get("mode") != "edit" or not e.get("sources"):
+    if e.get("mode") != "edit" or not e.get("sources") or not e.get("region"):
+        return []
+    if re.search(r"\b(remove|erase|delete|get rid of|take out|take away)\b", e["prompt"], re.I):
         return []
     try:
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -834,7 +846,7 @@ def check_notes(entry_id):
         hist = ImageChops.difference(Image.open(src).convert("RGB").resize((256, 256)), after).convert("L").histogram()
         return sum(level * n for level, n in enumerate(hist))
     scene = min(e["sources"], key=distance)
-    note = checks.added_note(e["output"], scene)
+    note = checks.added_note(e["output"], scene, e["region"])
     return [note] if note else []
 
 

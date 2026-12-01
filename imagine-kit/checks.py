@@ -630,7 +630,7 @@ def check_same(image, p, ctx):
     return same, {"pixels_differing_pct": differing}
 
 
-def added_detail(image, source):
+def added_detail(image, source, box=None):
     """How the fine detail of the part an edit added compares with the textured rest of the picture.
 
     Something pasted in often looks wrong because it is smoother, or far busier,
@@ -644,6 +644,10 @@ def added_detail(image, source):
     """
     before, after, _ = before_after(image, source)
     moved = changed_mask(before, after)
+    if box is not None:
+        # A marked-area edit leaves everything outside its box untouched, so the added thing is inside it.
+        # Without a box an image model redraws much of the picture and the largest change is often not the addition.
+        moved &= box_mask(moved.shape, [box])
     lab, n = measure.ndimage.label(measure.ndimage.binary_opening(moved, iterations=2))
     if n == 0:
         return None, "nothing was added"
@@ -671,9 +675,9 @@ ADDED_SHARE_MAX = 0.4
 ADDED_SMOOTH_BELOW, ADDED_BUSY_ABOVE = 0.65, 10.0
 
 
-def added_note(image, source):
-    """One sentence when the added part's detail stands out from the scene, else None."""
-    got, _ = added_detail(image, source)
+def added_note(image, source, box):
+    """One sentence when the part added inside a marked area stands out from the scene, else None."""
+    got, _ = added_detail(image, source, box)
     if not got:
         return None
     if got["ratio"] < ADDED_SMOOTH_BELOW:
