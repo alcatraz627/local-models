@@ -200,6 +200,11 @@ def read(prompt, mode="new", region=None):
     if mode != "edit":
         for n, colour, noun in counts(prompt):
             asks.append({"type": "count", "n": n, "noun": noun, "color": colour})
+        low = prompt.lower()
+        # One hand, so five digits; two hands or a crowd cannot be told apart by a finger count.
+        one_hand = re.search(r"\bhand\b(?!-)", low) and not re.search(r"\bhands\b|\b(two|both|pair of) hand", low)
+        if one_hand and not re.search(r"\b(fist|gloved?|mitten)\b", low):
+            asks.append({"type": "digits", "n": 5})
         layout = positions(prompt)
         if layout:
             asks.append(layout)
@@ -216,6 +221,8 @@ def describe(ask):
         return " ".join(str(w) for w in (ask["n"], ask.get("color"), ask["noun"]) if w)
     if ask["type"] == "text":
         return f'the words "{ask["text"]}"'
+    if ask["type"] == "digits":
+        return f"{ask['n']} digits on the hand"
     if ask["type"] == "layout":
         say = {"left_of": "left of", "above": "above", "in": "in the"}
         return ", ".join(f"{a} {say[rel]} {b}" for a, rel, b in ask["rules"])

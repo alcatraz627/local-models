@@ -1,4 +1,5 @@
 .venv/
 .venv-hidream/
+.sam3/
 data/
 __pycache__/

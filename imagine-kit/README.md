@@ -28,7 +28,7 @@ Browser app and CLI for generating and editing images: text to image, edit one i
 ```bash
 git clone https://github.com/alcatraz627/local-models
 cd local-models/imagine-kit
-./install.sh        # --yes downloads the model without asking, --no-model skips it, --hidream adds the slow model
+./install.sh        # --yes downloads the model without asking, --no-model skips it, --hidream adds the slow model, --sam3 the hand check
 ./imagine           # serves the app on http://127.0.0.1:7717/
 ./imagine doctor    # what this machine can run, and what is missing
 ```
@@ -172,7 +172,7 @@ IMAGINE_KIT_WORKSPACE=Posters ./imagine gen "..."   # one command, without switc
 
 ## Examples
 
-A new kit, and every new workspace, starts with four images you can try commands on.
+A new kit, and every new workspace, starts with five images you can try commands on.
 
 | Number in a fresh kit | What it shows |
 |---|---|
@@ -180,6 +180,7 @@ A new kit, and every new workspace, starts with four images you can try commands
 | #2 | Words in a picture: the check reads back "OPEN" (Mac) |
 | #3 | Where things are: a red cube left of a blue sphere |
 | #4 | A marked-area edit: a small frame added, nothing outside the area moved |
+| #5 | One hand: the hand check counts five fingers (after `./install.sh --sam3`) |
 
 - Examples cannot be deleted. Deleting their thread removes the images made from them and keeps the example.
 - `again`, `rework` and `check` work on them like on any image.

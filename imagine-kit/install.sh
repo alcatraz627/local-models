@@ -11,18 +11,23 @@
 #   ./install.sh --no-model   set up only
 #   ./install.sh --hidream    also set up HiDream-O1, the slow, careful model
 #                             (Mac, 32 GB; then: ./imagine download hidream, 17 GB)
+#   ./install.sh --sam3       also set up SAM 3, which counts fingers for the hand
+#                             check (Mac; 3.4 GB of weights on first use)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MFLUX_VERSION="0.18.0"       # the version this kit was tested with
 PYTHON_VERSION="3.12"        # constraints.txt lists versions tested on this Python
 ASK=ask
 HIDREAM=no
+SAM3=no
+SAM3_COMMIT="9eacae749049e2b864fe63f90f3dd17c689bee03"   # the mlx_sam3 version the hand check was measured with
 for arg in "$@"; do
   case "$arg" in
     -y|--yes)    ASK=yes ;;
     --no-model)  ASK=no ;;
     --hidream)   HIDREAM=yes ;;
-    -h|--help)   sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --sam3)      SAM3=yes ;;
+    -h|--help)   sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install.sh: unknown option: $arg (try: ./install.sh --help)" >&2; exit 2 ;;
   esac
 done
@@ -119,6 +124,27 @@ if [ "$HIDREAM" = yes ]; then
   "$HERE/.venv-hidream/bin/python" -c "import mlx_vlm, mlx.core" 2>"$HERE/.venv-hidream/install-check.log" \
     || stop "HiDream's environment installed but does not start. The reason is in $HERE/.venv-hidream/install-check.log"
   say "HiDream's environment is ready. Get the model with: ./imagine download hidream  (17 GB)"
+fi
+
+# SAM 3 counts fingers for the hand check. Its MLX port is a separate project that
+# needs Python 3.13, so it gets its own folder: the source (for its word list) and an environment.
+if [ "$SAM3" = yes ]; then
+  command -v uv >/dev/null 2>&1 || stop "SAM 3 needs uv to set up its environment: brew install uv"
+  command -v git >/dev/null 2>&1 || stop "SAM 3 needs git to fetch its code"
+  say "Setting up SAM 3 for the hand check. This downloads about 500 MB now and 3.4 GB on first use."
+  if [ ! -d "$HERE/.sam3/src/.git" ]; then
+    git clone --quiet https://github.com/Deekshith-Dade/mlx_sam3.git "$HERE/.sam3/src" \
+      || stop "could not fetch SAM 3's code. Check the network, then run ./install.sh --sam3 again."
+  fi
+  git -C "$HERE/.sam3/src" fetch --quiet origin "$SAM3_COMMIT" 2>/dev/null || true
+  git -C "$HERE/.sam3/src" checkout --quiet "$SAM3_COMMIT" || stop "SAM 3's code is not at the tested version."
+  uv venv --quiet --clear --python 3.13 "$HERE/.sam3/venv" \
+    || stop "uv could not make SAM 3's environment (it needs Python 3.13)."
+  uv pip install --quiet --python "$HERE/.sam3/venv/bin/python" "$HERE/.sam3/src" \
+    || stop "SAM 3's libraries did not install. Run ./install.sh --sam3 again and read the error above it."
+  "$HERE/.sam3/venv/bin/python" -c "import sam3" 2>"$HERE/.sam3/install-check.log" \
+    || stop "SAM 3 installed but does not start. The reason is in $HERE/.sam3/install-check.log"
+  say "SAM 3 is ready. The hand check counts fingers on any new picture of one hand."
 fi
 
 if "$HERE/imagine" models | grep -q "^klein .* ready"; then

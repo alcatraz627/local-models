@@ -50,6 +50,17 @@
         0.3,
         0.3
       ]
+    },
+    {
+      "key": "hand",
+      "file": "hand.jpg",
+      "prompt": "A close-up photograph of one open human hand, palm facing the camera, all five fingers spread apart, against a plain grey background.",
+      "seed": 1608588569,
+      "steps": 4,
+      "what": "One hand: the hand check counts its fingers (needs ./install.sh --sam3).",
+      "width": 1024,
+      "height": 1024,
+      "model": "klein"
     }
   ]
 }

@@ -480,6 +480,10 @@ try:
     HAS_CHECKS = Image is not None
 except ImportError:
     HAS_CHECKS = False
+if HAS_CHECKS:
+    import checks as _checks
+    # The finger counter is a 3.4 GB model; tests stand in for it, so they never depend on one being installed.
+    _checks.SAM3_PYTHON = pathlib.Path(TMP) / "no-sam3" / "python"
 
 
 class RequestChecks(unittest.TestCase):
@@ -541,13 +545,38 @@ class RequestChecks(unittest.TestCase):
         self.assertIsNone(wrong["pass"])
         self.assertIn("not counted as a fail", wrong["detail"]["why"])
 
+    def test_one_hand_asks_for_five_digits_and_two_hands_do_not(self):
+        import asks
+        digits = lambda p, mode="new": [a for a in asks.read(p, mode) if a["type"] == "digits"]
+        self.assertEqual(digits("A close-up of one open hand, palm out"), [{"type": "digits", "n": 5}])
+        for prompt in ("two hands holding a cup", "two hands, the left hand open and the right hand closed",
+                       "a hand-drawn map", "a clenched fist", "a gloved hand"):
+            self.assertEqual(digits(prompt), [], prompt)
+        self.assertEqual(digits("make the hand bigger", "edit"), [])
+
+    def test_the_digit_check_is_a_vision_models_read_and_says_so(self):
+        import checks
+        from unittest import mock
+        self.assertEqual(checks.LEVELS["digits"], "vlm")
+        fake = mock.Mock(returncode=0, stdout='{"count": 6, "scores": [], "secs": 1}\n', stderr="")
+        with mock.patch.object(checks, "SAM3_PYTHON", pathlib.Path(sys.executable)), \
+                mock.patch.object(checks.subprocess, "run", return_value=fake):
+            r = checks.run({"type": "digits", "n": 5}, "x.png", {})
+        self.assertEqual((r["pass"], r["level"], r["detail"]["counted"]), (False, "vlm", 6))
+        words = kit.ask_words("5 digits on the hand", "digits", r)
+        self.assertIn("a vision model (SAM 3) counted 6. Not 5.", words)
+        with mock.patch.object(checks, "SAM3_PYTHON", pathlib.Path("/no/such/python")):
+            off = checks.run({"type": "digits", "n": 5}, "x.png", {})
+        self.assertIsNone(off["pass"])
+        self.assertIn("./install.sh --sam3", off["detail"]["why"])
+
     def test_parts_of_one_thing_and_layout_words_are_not_counted(self):
         import asks
         for prompt in ("one open hand, all five fingers spread apart, on a plain grey background",
                        "Five separate digits: a short thumb, then four fingers",
                        "a car with four red wheels on white", "two lines of black text", "it's John's car",
                        "a tree with 3 brown branches", "an old car with 2 yellow headlights", "nine black lives"):
-            self.assertEqual(asks.read(prompt), [], prompt)
+            self.assertEqual([a for a in asks.read(prompt) if a["type"] == "count"], [], prompt)
 
     def test_a_count_with_no_colour_is_not_read_because_the_instrument_cannot_tell_things_apart(self):
         import asks

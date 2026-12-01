@@ -37,6 +37,7 @@ Not checked: how it looks, hands. Look at it yourself.
 | An edit inside `--area` | The share that changed inside and outside the area. Outside must be 0 | Whether the change inside is the right one |
 | A recolour inside `--area`: "make the mug blue" | The new colour sits on the object's own shape and keeps its shading | Recolours without `--area`. A white, grey or black thing, or one already that colour, reads "cannot tell". "A red collar" adds a thing and is not read as a recolour |
 | A removal inside `--area`: "remove the cup" | The spot has far fewer edges than before, and its grain matches the surface around it | Removals without `--area`, or the wrong object removed |
+| One hand: "an open hand, palm out" | Five digits, counted by SAM 3 as one mask per finger. It is a vision model, so the line says so. It matched all 12 hands a person had labelled, with four, five and six digits. Needs `./install.sh --sam3` | Two hands, fists and gloves; whether the fingers look natural; nails, skin and colour |
 | Night: "make it night" | Parts of the scene changed in ways plain dimming cannot explain, and the layout stayed | Whether it looks like night |
 
 Counts are read only for new images. Words that are going away are never asked for: in `remove the word "OPEN"` nothing is checked, and in `replace the sign with one that says "CLOSED"` only "CLOSED" is.
@@ -60,6 +61,6 @@ Every picture is checked when it is drawn, so `gen` already prints its check lin
 
 When you judge a picture yourself, record it: `./imagine judge N bad "why"`. Plain `./imagine judge` lists pictures that passed every check but that you judged bad. Those show what the checks miss.
 
-Faces, hands, style and overall quality are not measured. A person judged 46 renders while the checks were built, and these were the faults they found most often. When the request mentions people, hands or a style, the report adds them under "Not checked". Look at the picture before you use it.
+Faces, style, the look of hands and overall quality are not measured. The hand check counts digits only. A person judged 46 renders while the checks were built, and these were the faults they found most often. When the request mentions people, hands or a style, the report adds them under "Not checked". Look at the picture before you use it.
 
 The note about an added thing ("may look pasted in", "may stand out") compares the fine detail of the added part with the scene. The limits come from nine renders a person judged. A real photo once measured past the limit, so treat a note as a reason to look closer.

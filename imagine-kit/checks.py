@@ -297,6 +297,27 @@ def tesseract_text(image):
     return out.stdout
 
 
+SAM3_PYTHON = pathlib.Path(__file__).resolve().parent / ".sam3" / "venv" / "bin" / "python"
+
+
+def check_digits(image, p, ctx):
+    """One hand has the asked number of digits, counted by SAM 3 as one mask per finger.
+
+    SAM 3 is a learned detector, so this is a vision model's count (level vlm). Asked
+    for "finger" it matched all 12 owner-labelled renders, including four- and
+    six-digit hands that vision models read as five (docs/12-imagegen-eval.md).
+    """
+    if not SAM3_PYTHON.exists():
+        return None, {"why": "the finger counter is not set up (./install.sh --sam3)"}
+    out = subprocess.run([str(SAM3_PYTHON), str(SAM3_PYTHON.parents[3] / "sam_count.py"), str(image), "finger"],
+                         capture_output=True, text=True, timeout=300)
+    lines = [line for line in out.stdout.splitlines() if line.startswith("{")]
+    if out.returncode != 0 or not lines:
+        return None, {"why": "the finger counter did not run: " + (out.stderr.strip().splitlines() or ["no output"])[-1]}
+    counted = json.loads(lines[-1])["count"]
+    return counted == p["n"], {"counted": counted, "want": p["n"], "reader": "SAM 3, a vision model"}
+
+
 def tokens(text):
     return [t.strip(".") for t in re.findall(r"[A-Z0-9$.']+", text.upper()) if t.strip(".")]
 
@@ -722,7 +743,7 @@ CHECKS = {
     "count": check_count, "layout": check_layout, "text": check_text, "hue": check_hue,
     "preserve": check_preserve, "changed": check_changed, "calm": check_calm, "exact_outside": check_exact_outside,
     "structure": check_structure, "luma": check_luma, "size": check_size, "same": check_same,
-    "recolour": check_recolour, "continuous": check_continuous, "local": check_local,
+    "recolour": check_recolour, "continuous": check_continuous, "local": check_local, "digits": check_digits,
 }
 # How far each check type's result can be trusted. Only a deterministic instrument is "measured";
 # a learned model (a VLM, or a detector such as a segmenter) is "vlm" at best, so it can never give a
@@ -732,6 +753,7 @@ LEVELS = {
     "preserve": "measured", "changed": "measured", "calm": "measured", "exact_outside": "measured",
     "structure": "measured", "luma": "measured", "size": "measured", "same": "measured",
     "recolour": "measured", "continuous": "measured", "local": "measured",
+    "digits": "vlm",            # SAM 3 is a learned detector: its count is a model's read, never a measurement
 }
 
 

@@ -1250,7 +1250,8 @@ def not_checked(e):
                  r"kid|kids|crowd|lady|guy|selfie|portrait|smile|him|her)\b", text):
         out.append("faces")
     if re.search(r"\b(hand|hands|finger|fingers|digit|digits)\b(?!-)", text):
-        out.append("hands")
+        counted = any(c.get("type") == "digits" and c.get("pass") is not None for c in e.get("checks") or [])
+        out.append("how the hands look" if counted else "hands")
     if e.get("style") or re.search(r"\b(watercolou?r|anime|illustration|cinematic|3d|oil painting|sketch)\b", text):
         out.append("the style")
     return out
@@ -1269,6 +1270,8 @@ def ask_words(asked, kind, r):
             return f"Asked for {asked}: read exactly that."
         read = " ".join(d.get("read", "").split())
         return f"Asked for {asked}: read \"{read}\"." if read else f"Asked for {asked}: no text could be read."
+    if kind == "digits":
+        return f"Asked for {asked}: a vision model (SAM 3) counted {d.get('counted')}." + ("" if r["pass"] else f" Not {d['want']}.")
     if kind == "layout" and not r["pass"] and d.get("problems"):
         return f"Asked for {asked}: no. {'; '.join(d['problems'])}."
     return f"Asked for {asked}: {'yes' if r['pass'] else 'no'}."
