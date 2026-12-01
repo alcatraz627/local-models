@@ -340,10 +340,13 @@ def ws_find(name):
     """The folder name of a workspace given its name or folder name, ignoring case."""
     names = ws_state()["names"]
     want = " ".join(str(name).split()).lower()
-    for slug, shown in names.items():
-        if want in (slug, shown.lower()):
-            return slug
-    raise KitError("no_such_workspace", f"There is no workspace called {name}.", "Run: ./imagine workspace")
+    # A name wins over a folder name: after "Posters" is renamed "Dogs", its folder is still posters,
+    # and a new workspace called Posters must be the one "Posters" means.
+    by_name = [slug for slug, shown in names.items() if shown.lower() == want]
+    hit = by_name[0] if by_name else want if want in names else None
+    if hit is None:
+        raise KitError("no_such_workspace", f"There is no workspace called {name}.", "Run: ./imagine workspace")
+    return hit
 
 
 def ws_list():
@@ -431,19 +434,20 @@ def ws_start():
     state = ws_state()
     slug = state["current"] if state["current"] in state["names"] else "default"
     if asked:
-        want = asked.strip().lower()
-        slug = next((s for s, shown in state["names"].items() if want in (s, shown.lower())), None)
-        if slug is None:
-            print(f"imagine: no workspace called {asked}; using Default.", file=sys.stderr)
-            slug = "default"
+        try:
+            slug = ws_find(asked)
+        except KitError:
+            print(f"imagine: IMAGINE_KIT_WORKSPACE names no workspace called {asked}. "
+                  "Run ./imagine workspace to see the names.", file=sys.stderr)
+            raise SystemExit(2)
     ws_bind(slug)
 
 
 def next_id():
     """One number series across every workspace, so an old number never points at another workspace's image."""
     top = 0
-    for slug in ws_state()["names"]:
-        hist = ws_path(slug) / "history.jsonl"
+    # Every history under the data folder, listed or not: a deleted workspace's numbers stay used.
+    for hist in [ROOT / "history.jsonl", *WS_DIR.glob("*/history.jsonl"), *WS_DIR.glob(".trash/*/history.jsonl")]:
         if hist.is_file():
             for line in hist.read_text().splitlines():
                 try:
@@ -894,6 +898,9 @@ def render(p, on_step=lambda step, total: None, should_stop=lambda: False):
         raise KitError("model_missing", f"{status['name']} is not downloaded yet "
                        f"({status['have_gb']} of {status['disk_gb']} GB).",
                        f"Download it in the app, or run: ./imagine download {p['model']}")
+    if WORKSPACE != "default" and WORKSPACE not in ws_state()["names"]:
+        raise KitError("workspace_gone", "This workspace was deleted by another window or command.",
+                       "Restart the app, or switch to another workspace.")
     OUT.mkdir(parents=True, exist_ok=True)
     out = OUT / f"img-{int(time.time())}-{p['seed']}.png"
     n = 1
@@ -1158,9 +1165,10 @@ def not_checked(e):
     """What the checks did not look at, so a pass is not read as "it looks right"."""
     text = f"{e.get('prompt', '')} {e.get('style') or ''}".lower()
     out = ["how it looks"]
-    if re.search(r"\b(face|faces|person|people|man|men|woman|women|child|children|portrait|smile|him|her)\b", text):
+    if re.search(r"\b(face|faces|person|people|man|men|woman|women|child|children|girl|girls|boy|boys|baby|"
+                 r"kid|kids|crowd|lady|guy|selfie|portrait|smile|him|her)\b", text):
         out.append("faces")
-    if re.search(r"\b(hand|hands|finger|fingers|digit|digits)\b", text):
+    if re.search(r"\b(hand|hands|finger|fingers|digit|digits)\b(?!-)", text):
         out.append("hands")
     if e.get("style") or re.search(r"\b(watercolou?r|anime|illustration|cinematic|3d|oil painting|sketch)\b", text):
         out.append("the style")
@@ -1618,6 +1626,7 @@ def follow_up(kind, entry_id, change=""):
     base.update(parent=entry_id, kind=kind, use="edit" if e["mode"] == "edit" else "start", region=e.get("region"))
     if e.get("example") and not model_status(base["model"])["ready"]:
         base["model"] = default_model()       # an example was drawn with klein; use what this computer has
+        base.update(steps=None, guidance=None, quant=None)      # the new model's own defaults
     if e.get("region"):
         base.update(width=None, height=None)        # an area edit keeps its source's size, whatever that is
     if kind == "again":
@@ -1628,7 +1637,7 @@ def follow_up(kind, entry_id, change=""):
         base.update(seed=e["seed"], prompt=f"{e['prompt'].rstrip('.')}. {change.strip()}")
         return base
     if kind == "rework":
-        model = e["model"] if MODELS[e["model"]]["edit"] else "klein"
+        model = base["model"] if MODELS[base["model"]]["edit"] else "klein"
         base.update(model=model, sources=[f"#{entry_id}"], use="edit", prompt=change.strip(), style="",
                     steps=None, guidance=None, width=None, height=None, region=None)
         return base

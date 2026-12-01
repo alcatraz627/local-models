@@ -467,6 +467,27 @@ class RequestChecks(unittest.TestCase):
         self.assertEqual([a["text"] for a in asks.read('A poster with the headline "LOCAL MODELS" and the subtitle '
                                                         '“run it yourself”')], ["LOCAL MODELS", "run it yourself"])
 
+    def test_a_recolour_asks_for_the_new_colour_not_the_old_one(self):
+        import asks
+        box = [0.1, 0.1, 0.3, 0.3]
+        for prompt in ("change the red car to blue", "make the car blue", "paint the red car blue",
+                       "turn the red car into a deep blue one", "recolour the red car to the blue"):
+            got = [a for a in asks.read(prompt, "edit", box) if a["type"] == "recolour"]
+            self.assertEqual([a["now"] for a in got], ["blue"], prompt)
+        self.assertEqual(asks.read("make the mug white", "edit", box), [])
+
+    def test_colourless_things_are_not_given_a_layout_check(self):
+        import asks
+        self.assertEqual([a for a in asks.read("a white cube on the left and a red sphere on the right")
+                          if a["type"] == "layout"], [])
+        self.assertEqual(asks.read("five black circles on white")[0]["color"], "black")    # counts still work
+
+    def test_not_checked_names_people_and_skips_hand_drawn(self):
+        for who in ("a girl on a swing", "a boy with a kite", "a crowd at a concert"):
+            self.assertIn("faces", kit.not_checked({"prompt": who}), who)
+        self.assertNotIn("hands", kit.not_checked({"prompt": "a hand-drawn map"}))
+        self.assertIn("hands", kit.not_checked({"prompt": "two hands holding a cup"}))
+
     def test_parts_of_one_thing_and_layout_words_are_not_counted(self):
         import asks
         for prompt in ("one open hand, all five fingers spread apart, on a plain grey background",
@@ -841,6 +862,44 @@ class Workspaces(unittest.TestCase):
         self.assertIn(str(kit.ws_path("side")), json.loads(out.stdout.splitlines()[-1])["output"])
         self.assertEqual(kit.ws_state()["current"], "default")
 
+    def test_a_name_wins_over_a_renamed_workspaces_folder(self):
+        old = kit.ws_new("Placards")["slug"]          # one word, so its folder is spelled like its name
+        kit.ws_rename("Placards", "Hounds")
+        new = kit.ws_new("Placards")["slug"]
+        self.assertEqual((old, new), ("placards", "placards-2"))
+        self.assertEqual(kit.ws_find("Placards"), new)
+        self.assertEqual(kit.ws_find("Hounds"), old)
+        self.assertEqual(kit.ws_delete("Placards")["slug"], new)
+        self.assertTrue(kit.ws_path(old).is_dir())
+
+    def test_a_deleted_workspaces_numbers_are_never_given_out_again(self):
+        kit.ws_new("Gone soon")
+        kit.ws_use("Gone soon")
+        high = kit.render(kit.plan({"prompt": "in the doomed one", "seed": 71}))["id"]
+        kit.ws_use("Default")
+        kit.ws_delete("Gone soon")
+        self.assertGreater(kit.render(kit.plan({"prompt": "after", "seed": 72}))["id"], high)
+
+    def test_drawing_into_a_workspace_deleted_elsewhere_is_refused(self):
+        kit.ws_new("Deleted elsewhere")
+        kit.ws_use("Deleted elsewhere")
+        state = kit.ws_state()
+        state["names"].pop("deleted-elsewhere")
+        kit.ws_save(state)                       # what another process's delete leaves behind
+        with self.assertRaises(kit.KitError) as err:
+            kit.render(kit.plan({"prompt": "orphan", "seed": 73}))
+        self.assertEqual(err.exception.code, "workspace_gone")
+        kit.ws_bind("default")
+
+    def test_a_mistyped_workspace_for_one_command_stops_instead_of_drawing_in_default(self):
+        before = len(kit.read_history())
+        env = dict(os.environ, IMAGINE_KIT_WORKSPACE="No such place")
+        out = subprocess.run([sys.executable, str(KIT / "kit.py"), "gen", "lost", "--seed", "74"],
+                             capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(out.returncode, 2, out.stderr)
+        self.assertIn("No such place", out.stderr)
+        self.assertEqual(len(kit.read_history()), before)
+
     def test_the_command_line_lists_makes_and_switches(self):
         run = lambda *a: subprocess.run([sys.executable, str(KIT / "kit.py"), "workspace", *a, "--json"],
                                         capture_output=True, text=True, env=os.environ, timeout=60)
@@ -894,6 +953,17 @@ class Examples(unittest.TestCase):
             server.server_close()
         self.assertEqual((got["ids"], got["kept"]), ([child["id"]], [ex["id"]]))
         self.assertIn(ex["id"], [r["id"] for r in kit.read_history()])
+
+    def test_an_example_reworks_with_the_model_this_computer_has(self):
+        ex = self.shown()["area"]
+        from unittest import mock
+        real = kit.model_status
+        no_klein = lambda m: dict(real(m), ready=False) if m == "klein" else real(m)
+        with mock.patch.object(kit, "model_status", side_effect=no_klein), \
+                mock.patch.object(kit, "default_model", return_value="gemini"):
+            self.assertEqual(kit.follow_up("rework", ex["id"], "make it blue")["model"], "gemini")
+            again = kit.follow_up("again", ex["id"])
+        self.assertEqual((again["model"], again["steps"]), ("gemini", None))
 
     def test_follow_ups_work_on_an_example_by_number(self):
         ex = self.shown()["layout"]

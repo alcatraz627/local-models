@@ -52,7 +52,7 @@ Shell interface for generating and editing images. Run from this folder. `lm stu
 
 ## Workspaces
 
-`./imagine workspace [new NAME | use NAME | rename NAME NEW | delete NAME] --json`. Set `IMAGINE_KIT_WORKSPACE=NAME` to work in one workspace without switching the owner's. Do not run `use` on someone else's kit: it moves their app too. Numbers are unique across workspaces. Server: `POST /api/workspace {"action", "name", "to"}`; `/api/state` carries `workspace` and `workspaces`.
+`./imagine workspace [new NAME | use NAME | rename NAME NEW | delete NAME] --json`. Set `IMAGINE_KIT_WORKSPACE=NAME` to work in one workspace without switching the owner's. A name that matches no workspace stops the command with exit 2. Do not run `use` on someone else's kit: it moves their app too. Numbers are unique across workspaces. Server: `POST /api/workspace {"action", "name", "to"}`; `/api/state` carries `workspace` and `workspaces`.
 
 ## Examples
 
@@ -112,6 +112,7 @@ Exit 0 success, 2 usage, 1 other, 130 interrupted. With `--json`, stdout carries
 | `no_such_image`, `no_such_server` | `./imagine history`, `./imagine servers` |
 | `queue_full` | Wait |
 | `nothing_to_fix` | No check failed; look at the image, or `again N` |
+| `workspace_gone` | Another process deleted this workspace; report it |
 | `example_kept` | Leave it; examples cannot be deleted |
 
 ## Constraints

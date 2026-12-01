@@ -142,6 +142,7 @@ IMAGINE_KIT_WORKSPACE=Posters ./imagine gen "..."   # one command, without switc
 - Image numbers run across all workspaces, so an old number never opens another workspace's picture.
 - Saved keys belong to the computer, not to a workspace.
 - Switching waits until nothing is queued. A running app keeps its workspace until it is switched there or restarted.
+- A mistyped `IMAGINE_KIT_WORKSPACE` stops the command, so nothing lands in the wrong collection.
 
 ## Examples
 

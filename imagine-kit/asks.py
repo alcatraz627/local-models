@@ -24,6 +24,8 @@ NUMBERS = {w: i for i, w in enumerate(
     "sixteen seventeen eighteen nineteen twenty".split())}
 # The colour names checks.py measures, and a few common words for them.
 COLOURS = {c: c for c in ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "black", "white", "gray")}
+# Layout and recolour find things by hue, so black, white and gray cannot be told from the background there.
+HUES = {"red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"}
 COLOURS.update(grey="gray", crimson="red", scarlet="red", navy="blue", teal="cyan", turquoise="cyan",
                violet="purple", magenta="pink", golden="yellow", gold="yellow")
 # Things that are parts of one whole, or words for arrangement and measure, not separate objects.
@@ -144,8 +146,8 @@ def positions(prompt):
                          text):
         objects[name(m["c1"], m["n1"])] = COLOURS[m["c1"]]
         rules.append([name(m["c1"], m["n1"]), "in", m["corner"]])
-    if not rules or len(set(objects.values())) < len(objects):
-        return None                       # two things of one colour cannot be told apart by colour
+    if not rules or len(set(objects.values())) < len(objects) or not set(objects.values()) <= HUES:
+        return None                       # two things of one colour, or a colourless thing, cannot be found by hue
     return {"type": "layout", "objects": objects, "rules": rules}
 
 
@@ -161,10 +163,15 @@ def edits(prompt, region):
         out.append({"type": "calm", "box": region, "max_ratio": 0.5})
         out.append({"type": "continuous", "box": region})
     elif region:
-        m = re.search(r"\b(?:make|turn|paint|colou?r|recolou?r|change)\b[^.]*?\b(?:to\s+|into\s+)?("
-                      + "|".join(sorted(COLOURS, key=len, reverse=True)) + r")\b", text)
-        if m:
-            out.append({"type": "recolour", "now": COLOURS[m.group(1)], "box": region, "was": None})
+        verb = re.search(r"\b(?:make|turn|paint|colou?r|recolou?r|change)\b([^.]*)", text)
+        names = "|".join(sorted(COLOURS, key=len, reverse=True))
+        if verb:
+            # "change the red car to blue": the colour after "to" is the new one, and red is the old one
+            target = re.search(r"\b(?:to|into)\s+(?:an?\s+)?(?:\w+\s+)?(" + names + r")\b", verb.group(1))
+            named = re.findall(r"\b(" + names + r")\b", verb.group(1))
+            now = COLOURS[target.group(1)] if target else COLOURS[named[-1]] if named else None
+            if now in HUES:
+                out.append({"type": "recolour", "now": now, "box": region, "was": None})
     if re.search(r"\b(make it night|at night|night ?time|nighttime|into night)\b", text):
         out.append({"type": "local", "min": 8})
         out.append({"type": "structure", "min": 0.4})
