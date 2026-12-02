@@ -69,7 +69,30 @@ Newest first.
 
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
+| 2026-12-03 | Second review of the CLI/TUI standard, zterminal | each finding reproduced and fixed with a test | 6 findings: 6 held, 0 false | Caught what the Claude pass missed; see below |
+| 2026-12-02 | Adversarial review of a plan, ntfsutil | each finding re-run on image files | 7 findings: 7 held, 0 false | No padding; see below |
 | 2026-11-05 | Release vs PRD review, winhere-pim | defects read against code and live runs | 7 defects: 1 false, 1 that matters, 5 small | Verdict overstated; see below |
+
+### 2026-12-03 second review, CLI/TUI standard and zterminal
+
+- **Task:** attack the gcc CLI/TUI standard and the zterminal fixes after a Claude opus review had already been fixed. Model gpt-6.2-sol.
+- **How it ran:** `codex exec -s workspace-write` in a scratch worktree, stores pointed at /tmp.
+- **What it caught that the first pass missed:**
+  - A record missing its subject is valid JSON, so the inbox still read as empty.
+  - `done ID -x` still marked the message done.
+  - The colour gate ignored stderr and `TERM=dumb`.
+- **Lesson:** a second prosecutor from another model family earns its cost on work a first pass already "fixed".
+
+### 2026-12-02 plan review, ntfsutil
+
+- **Task:** attack the plan for automatic NTFS mounting on macOS before it was built.
+- **How it ran:** `codex exec -s workspace-write` in a scratch copy of the repo. About 12 minutes.
+- **From its own runs:** three of the seven findings.
+  - `ntfsinfo -m` fails on a dirty volume.
+  - ntfs-3g mounts a dirty volume read-write.
+  - `ntfsfix -n` passes a dirty volume.
+- **Limit:** FUSE mounts fail inside its sandbox, so it cannot test a mount itself.
+- **Lesson:** the brief asked what would hurt the owner, not for a verdict per line. That is what kept padding out.
 
 ### 2026-11-05 release vs PRD review
 
