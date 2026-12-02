@@ -128,7 +128,7 @@ examples_table() {
 
   _s 'CONNECTED GEMINI: external service, wrapper-only'
   _r 'lm gemini models'                              'the model pick-list (* = default)'
-  _r 'lm gemini -m gemini-3.8-flash "…"'             'pick a model for one call'
+  _r 'lm gemini -m gemini-4-neon "…"'             'pick a model for one call'
   _r 'lm gemini ingest-repo . && lm gemini ask "where is retry handled?"' 'whole-repo Q&A'
   _r 'lm gemini research "current state of X" --json' 'web-shaped, null-when-unsure'
 

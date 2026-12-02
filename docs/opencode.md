@@ -12,7 +12,7 @@ opencode is a terminal coding agent. This page explains how to run it on the mod
 lm opencode                                  # the code model, interactive
 lm opencode -m big                           # another tier: small, big, code, sweep
 lm opencode run --auto "fix the failing test" # one task, no screen
-lm opencode -m google/gemini-3.8-flash       # a cloud model; nothing local is loaded
+lm opencode -m google/gemini-4-hydrogen      # a cloud model; nothing local is loaded
 ```
 
 Use `lm opencode`, not bare `opencode`. The launcher does three things a bare run does not:

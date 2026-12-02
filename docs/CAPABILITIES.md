@@ -432,7 +432,7 @@ lm opencode run "fix the failing test"          # headless one-shot
 ### The gemini lane — `lm gemini` (wrapper-only, never the binary directly)
 
 Throughput + huge-context work on a separate, abundant budget (default
-`gemini-3.8-flash`, opt-in `-m gemini-4-argon`; read-only posture — it generates text, never edits or executes).
+`gemini-4-hydrogen`, opt-in `-m gemini-4-neon`, cheap fallback `-m gemini-3.8-flash`; read-only posture — it generates text, never edits or executes).
 
 ```bash
 lm gemini "brainstorm 20 names for this tool"    # one-shot
@@ -443,7 +443,7 @@ lm gemini ask "where is auth handled?"           # query the session (--session 
 lm gemini digest <dir|files...>                  # one-shot corpus digest -> JSON claims, each quote grep-verified (fail-closed)
 lm gemini research "official site of X?"         # web-shaped lookup -> JSON, null-when-unsure, 420s default cap
 lm gemini --json "..."                           # {ok, text, model, ms, session, transport, served} for agents
-cat pack.md | lm gemini -m gemini-4-argon "review"  # over 200 KB piped: goes to the API directly (gemini-cli hangs on big stdin)
+cat pack.md | lm gemini -m gemini-4-neon "review"   # over 200 KB piped: goes to the API directly (gemini-cli hangs on big stdin)
 lm gemini --direct "..." · --cli "..."           # force the transport; direct has no tools or @image, shows thought summaries live
 lm gemini history · show -1                      # every call logged (gem-history.jsonl, incl. bytes_in/bytes_out)
 ```

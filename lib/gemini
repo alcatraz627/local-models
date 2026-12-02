@@ -18,7 +18,7 @@
 #   lm gemini research "question"     web-shaped lookup → JSON, null-when-unsure, long timeout
 #   lm gemini history [N] · show N    past calls (gem-history.jsonl, q-style numbering)
 #
-# Contract: default model is the newest Flash, gemini-4-argon is the opt-in pick (user
+# Contract: default model is the newest fast tier (gemini-4-hydrogen), gemini-4-neon is the opt-in pick (user
 # decision; Pro models excluded); read-only posture (--approval-mode plan: gemini can generate text,
 # never edit/execute here); auth/tier failures are a STRUCTURED gemini_unavailable
 # error the calling agent must FLAG to the user before falling back to claude/lm.
@@ -31,8 +31,8 @@ source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 lm_identify
 
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.8-flash}"
-GEMINI_MODELS="${GEMINI_MODELS:-gemini-3.8-flash gemini-4-argon}"
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
+GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
 GEMINI_DEFAULT="$GEMINI_MODEL"   # the config/env default, before any -m override — shown in the bad-model error
 LOG="$DIR/logs/gem-history.jsonl"
 SESS_DIR="$DIR/logs/gemini-sessions"

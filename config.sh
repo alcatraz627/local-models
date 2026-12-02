@@ -72,11 +72,13 @@ RAG_EMBED_MODEL="${RAG_EMBED_MODEL:-nomic-embed-text}"
 # Gemini lane (`lm gemini`) — the abundant-context complement (wrapper-only, read-only).
 # GEMINI_MODEL is the default model; `lm gemini -m <model>` overrides per call.
 # GEMINI_MODELS is the pick-list `lm gemini` validates against and shows, so a typo
-# errors early instead of burning a call. One Flash (the newest) is the default; Argon
-# is the opt-in stronger seat for high-stakes digests (about 5x the cost, same sweep
-# score on the 2026-10-21 test). Pro models are excluded by owner choice.
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.8-flash}"
-GEMINI_MODELS="${GEMINI_MODELS:-gemini-3.8-flash gemini-4-argon}"
+# errors early instead of burning a call. The latest models (owner, 2026-12-03): Gemini 4
+# Hydrogen, the fast tier, is the default; Neon is the opt-in stronger seat for high-stakes
+# digests. gemini-3.8-flash stays as the cheap fallback. gemini-4-argon is gone: Google
+# stopped serving it to new users by 2026-12-03. Pro-class models (Carbon) stay excluded
+# by owner choice.
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
+GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
 # Piped context at or above this many bytes skips gemini-cli and goes straight to
 # the API (lib/gemini-direct.py): the CLI once hung 16 minutes on a 1.9 MB pack
 # that the API answered in 115s. Only one-shot and digest calls qualify (no session).
