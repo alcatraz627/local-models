@@ -44,6 +44,8 @@ HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
+LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
+  && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
 TC="$(python3 probe/fixtures/text-check.py 2>&1)" \
   && ok "quoted lettering read-back: $(printf '%s' "$TC" | tail -n 1)" || bad "text check: $(printf '%s' "$TC" | rg -m 3 FAIL | tr '\n' ' ')"
 

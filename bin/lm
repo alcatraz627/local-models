@@ -678,7 +678,9 @@ verb="${1:-}"
 case "$verb" in
   '')        front_door ;;
   -h|--help) front_door ;;
-  more)      shift; if wants_help "$@"; then verb_help more; else overview; fi ;;
+  more)      shift; if wants_help "$@"; then verb_help more
+             elif [ $# -gt 0 ]; then usage_fail "lm more" "unexpected '$1' (it takes no options)"
+             else overview; fi ;;
   how)       shift; if wants_help "$@"; then verb_help how; exit 0; fi
              lm_verbs how "$@" ${VERBS_COLOR[@]+"${VERBS_COLOR[@]}"} || exit $? ;;
   --capabilities|capabilities)
@@ -774,7 +776,9 @@ case "$verb" in
             "lm_$verb" "$JSON_ONLY" ;;
   timeline) shift; lm_timeline "$@" ;;
   last)     shift; lm_last "$@" ;;
-  examples) shift; if wants_help "$@"; then verb_help examples; exit 0; fi; examples_table ;;
+  examples) shift; if wants_help "$@"; then verb_help examples; exit 0; fi
+            [ $# -eq 0 ] || usage_fail "lm examples" "unexpected '$1' (it takes no options)"
+            examples_table ;;
   --version|-V|version) echo "lm ${LM_VERSION:-unknown}" ;;
   *) # Several words, or one with spaces, is a question typed straight after lm.
      if [ $# -gt 1 ] || [[ "$verb" == *" "* ]]; then ask_q "$@"; fi
