@@ -19,6 +19,7 @@ Newest first.
 - Hydrogen took 584s, timed out once and retried, and part of its answer was served by `gemini-3-flash-preview`. It said "no findings".
 - Neon and 3.8 Flash each exited 11 after 755s, the wrapper's 300s cap retried once at 1.5x. Neither returned anything.
 - All three Gemini runs went through `lm gemini --file <diff>` with the lockfiles left out. The diff was small, so the slowness is the backend, not the input.
+- Inside Clanky the same thing happens: on versable-builder #22 at 31c3a2c (13 files) the seat's Gemini fallback, `gemini-3.8-flash`, took 243s and wrote a 185-character review with no findings block, so the outcome was `review.not_cleared` (2026-12-05, execution `clanky-seat-c5wnz`).
 - Before this run, Codex seats looked broken. The cause was the adapter's per-project cap of 3 seats a day, with the refusal never shown to the caller. That cap is now 12, and refusals show in `codex-gcc status`.
 
 ## Large-change review: three Gemini models (2026-12-05)
@@ -51,6 +52,7 @@ Newest first.
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
 | 2026-12-04 | One 7-file diff reviewed by codex, gemini-4-hydrogen and gemini-4-neon | Main agent read each finding against the code | codex 5 of 5 real; hydrogen 2 of 2; neon gave nothing | Use codex first, hydrogen second. See "Review lanes" below |
+| 2026-12-05 | Four small card diffs (ep 438, internal 14, walmart-mvp 143, speedway 164) on hydrogen; ep 438 also on neon | Outcome read; each diff also passed its own tests | hydrogen "no findings" on all four; neon "no findings" on ep 438, no timeout | Tiers set: normal = sol / hydrogen, smart = astra / neon (`review-lane.py --tier`). Astra not yet run: Codex was gated at 100% of the 5h window |
 
 ### Review lanes
 
