@@ -21,6 +21,17 @@ Newest first.
 - All three Gemini runs went through `lm gemini --file <diff>` with the lockfiles left out. The diff was small, so the slowness is the backend, not the input.
 - Before this run, Codex seats looked broken. The cause was the adapter's per-project cap of 3 seats a day, with the refusal never shown to the caller. That cap is now 12, and refusals show in `codex-gcc status`.
 
+## Large-change review: three Gemini models (2026-12-05)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-05 | Two stacked PRs against main | Each run's outcome read | Whole change: neon and hydrogen failed. Seam slice: neon and hydrogen failed again, flash "no findings" | Gemini is not a lane for large changes; codex was gated |
+
+- The whole change was 38,492 lines in 121 files. Neon stopped at MAX_TOKENS after 257s. Hydrogen stopped with MALFORMED_FUNCTION_CALL after 23s.
+- The seam slice was 18 files, about 4,200 lines, passed with `review-lane.py review --paths`. Neon stopped at MAX_TOKENS again (254s) and hydrogen with MALFORMED_FUNCTION_CALL again (136s). Flash finished in 144s and reported nothing.
+- Codex could not run: the gcc usage gate had closed it at 99% of its 5-hour window.
+- Takeaway: on small diffs (under a few hundred lines) neon and flash catch real bugs; on thousands of lines, only flash answers, and a clean "no findings" from it is weak evidence.
+
 ## Planted-bug review: codex against three Gemini models (2026-12-04, evening)
 
 | Date | Task | Checked how | Result | Note |
