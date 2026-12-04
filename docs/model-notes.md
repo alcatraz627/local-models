@@ -9,6 +9,18 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## Real-diff review of winhere-pim #123: codex against three Gemini models (2026-12-04, night)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-04 | Registry-kit build change, winhere-pim #123 (Dockerfile, Cloud Build, deploy script, workflows, docs), same diff to all four | Main agent read the finding against the code, then proved the fix with a build-only Cloud Build | codex found 1 real issue; hydrogen "no findings"; neon and flash failed | Codex first. Gemini is not a review lane on a real diff today |
+
+- Codex ran through the companion's `review` (about 4 minutes). It found that the image tag was interpolated into a `bash -c` program in `cloudbuild.yaml` and `scripts/deploy.mjs`. Clanky and a Sonnet review had both passed that diff. The fix shipped on that pull request.
+- Hydrogen took 584s, timed out once and retried, and part of its answer was served by `gemini-3-flash-preview`. It said "no findings".
+- Neon and 3.8 Flash each exited 11 after 755s, the wrapper's 300s cap retried once at 1.5x. Neither returned anything.
+- All three Gemini runs went through `lm gemini --file <diff>` with the lockfiles left out. The diff was small, so the slowness is the backend, not the input.
+- Before this run, Codex seats looked broken. The cause was the adapter's per-project cap of 3 seats a day, with the refusal never shown to the caller. That cap is now 12, and refusals show in `codex-gcc status`.
+
 ## Planted-bug review: codex against three Gemini models (2026-12-04, evening)
 
 | Date | Task | Checked how | Result | Note |
