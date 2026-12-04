@@ -9,6 +9,34 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## Planted-bug review: codex against three Gemini models (2026-12-04, evening)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-04 | Diff with 3 planted issues | Issues known before the runs | codex, neon and flash 3 of 3; hydrogen 1 of 3 | Codex first, neon second |
+
+- The diff (7 files, winhere-pim) put back two known correctness bugs and one doc mismatch. The bugs: an untick warning that blames exports it does not affect, and a BOM added to a plain-ASCII CSV.
+- Times: codex 219s, neon 363s, flash 626s, hydrogen 118s. No false findings and no timeouts. Each ran through `review-lane.py review`.
+- Neon finished this time, unlike the earlier run below.
+- Codex reproduced the BOM bug with a script before reporting it.
+- Neon and flash wrote the most exact failure scenarios. Flash is slow.
+- Hydrogen is fastest, but it missed the BOM and the doc mismatch.
+- On an earlier diff with no known bugs, hydrogen and flash reported nothing, and neon reported two low CSS issues.
+
+## Code review of one diff: codex gpt-6.2-sol against Gemini 4 (2026-12-04)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-04 | One 7-file diff reviewed by codex, gemini-4-hydrogen and gemini-4-neon | Main agent read each finding against the code | codex 5 of 5 real; hydrogen 2 of 2; neon gave nothing | Use codex first, hydrogen second. See "Review lanes" below |
+
+### Review lanes
+
+- Codex (gpt-6.2-sol) took about 3 minutes and proved each finding with a probe.
+- Hydrogen found one thing Codex missed and raised no false finding.
+- Neon ran about 30 minutes, then failed with "gemini backend unavailable" (exit 11). It is not fit as a review lane yet.
+- The `lm` lane does not list gemini-4-carbon, so carbon was not tried.
+- Report: slack-automation `.claude/output/20261204-2230-review-lanes/comparison.md`, on commit `3b6b51c5`.
+
 ## claude-sonnet-5-5 as the main agent
 
 **Standing read (2026-11-01):** a sound main seat for backend and safety work with tests. A weak judge of its own UI and of a sub-agent's report. It follows the gcc's procedure closely and the owner's intent loosely.
