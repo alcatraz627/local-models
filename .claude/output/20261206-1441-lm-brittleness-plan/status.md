@@ -74,9 +74,9 @@ A `q` call on a model woken with a timed lease turned it into a pin with no end 
 | Line | Status | Evidence |
 |---|---|---|
 | Plan with csync, by Fable, reviewed by Sol | pass | `phone-plan.md`, `sol-review-phone.md` (18 findings, all accepted), `phone-review-response.md`; one new owner question about a home-network route |
-| Status request from an approved device | open | |
-| Wake a named model on request | open | |
-| Unapproved device refused | open | |
+| Status request from an approved device | pass | Live on port 5119 after merge and restart: a test device got the loaded list and server state |
+| Wake a named model on request | pass | Live: small woken for exactly 30 minutes; a device without the manager mark got `not_manager`; releasing small left sweep loaded; `all` refused. `phone-slice1-report.md`, 26 contract tests |
+| Unapproved device refused | pass | Live: status before approval returned `waiting`; every call is in `lm net log` with the device name |
 
 ## Transcription
 
