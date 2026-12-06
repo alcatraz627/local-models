@@ -1,0 +1,25 @@
+===== $ see   (no args, pty, color on) =====
+^D[1m[36msee[0m [2m— read an image into text with a local vision model (the image never leaves this Mac)[0m
+
+[1;33mUSAGE[0m
+  [36msee <image> ["question"]        [0m [2mdescribe an image or answer a question; text, IDs and counts are[0m
+                                   [2mmeasured first[0m
+  [36msee paste ["q"]                 [0m [2mread the image on your clipboard (Cmd-Ctrl-Shift-4 puts a[0m
+                                   [2mscreenshot there)[0m
+  [36msee latest ["q"]                [0m [2mread your newest screenshot[0m
+  [36msee <image> --ocr               [0m [2mthe exact text, no model, about a second[0m
+  [36msee count <img> [--color C]     [0m [2mcount objects by measuring pixels: exact, instant, no model[0m
+  [36msee diff <A> <B>                [0m [2mwhat changed between two images, and where (plain summary first)[0m
+  [36msee more ["q"]                  [0m [2mfollow up on the last image you read[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m see ~/Desktop/shot.png "what is the build id?"
+     [2m# exact text is read first, then the model[0m
+  [2m$[0m see paste "what does the error say?"         [2m# straight from the clipboard[0m
+  [2m$[0m see count squares.png --color red            [2m# only the red objects[0m
+  [2m$[0m see shot.png -m big "what state is the toggle in?"
+     [2m# the bigger Ollama vision model; see -m lists[0m
+     [2mevery name[0m
+
+  [2msee -h --all   shows the other 39 rows (every flag, the rest of the examples)[0m
+[?25h

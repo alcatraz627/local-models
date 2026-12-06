@@ -1,0 +1,22 @@
+===== $ lm imagine   (no args, stdout not a tty, NO_COLOR=1) =====
+imagine — draw an image on this Mac's GPU, offline and free (default model: flux2)
+
+USAGE
+  lm imagine "<prompt>"            generate with the default model (flux2 takes 10-20 seconds)
+  lm imagine refine N "delta"      keep the look of entry N and change the prompt a little
+  lm imagine vary N                same prompt as entry N, new roll of the dice
+  lm imagine history, show N       recent images, numbered (★ = starred) · one in full
+  lm imagine star N, prune         keep one safe · list (or -y: Trash) the images you did not star
+
+EXAMPLES
+  $ lm imagine "a neon city at night, rain"      
+  $ lm imagine --enhance "tired developer at 3am"
+     # a model writes a richer prompt first
+  $ lm imagine "a sign reading \"OPEN\""         # one short quoted line is drawn and checked
+  $ lm imagine refine 12 "warmer light"          # steer entry 12 without losing it
+  $ lm imagine -m qwen "a poster that says OPEN LATE"
+     # the model that draws text best; lm imagine -m
+     lists them
+
+  lm imagine -h --all   shows the other 27 rows (every flag, the rest of the examples)
+[exit 0]

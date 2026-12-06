@@ -1,0 +1,3 @@
+===== $ lm last   (no args, stdout not a tty, NO_COLOR=1) =====
+lm last: none of your calls from this terminal yet (lm last --all takes the newest from anyone)
+[exit 12]

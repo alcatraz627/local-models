@@ -1,0 +1,26 @@
+===== $ lm index -h   (stdout not a tty, NO_COLOR=1) =====
+index — lean repo symbol map: build once, answer "where is X" instantly
+
+USAGE
+  lm index [dir]                   build/refresh the symbol map (default: cwd)
+  lm index find <sym> [dir]        file:line lookup — auto-rebuilds when stale
+  lm index status [dir]            map location, size, freshness
+
+NOTES
+  maps live centrally (logs/index/) — indexing a repo never writes into it
+  engine: universal-ctags if installed (brew install universal-ctags), else built-in rg patterns
+[exit 0]
+
+===== $ lm index -h --all   (stdout not a tty, NO_COLOR=1) =====
+index — lean repo symbol map: build once, answer "where is X" instantly
+
+USAGE
+  lm index [dir]                   build/refresh the symbol map (default: cwd)
+  lm index find <sym> [dir]        file:line lookup — auto-rebuilds when stale
+  lm index status [dir]            map location, size, freshness
+
+NOTES
+  maps live centrally (logs/index/) — indexing a repo never writes into it
+  engine: universal-ctags if installed (brew install universal-ctags), else built-in rg patterns
+[exit 0]
+

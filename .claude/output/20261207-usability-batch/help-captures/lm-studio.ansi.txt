@@ -1,0 +1,20 @@
+===== $ lm studio -h   (pty, color on) =====
+^D[1m[36mlm help studio[0m [2m— the image kit: make, rework and check images, in your browser or here[0m
+
+[1;33mSTART[0m
+  [36mlm studio                                   [0m [2mopen the studio in your browser[0m
+  [36mlm studio gen "make the jacket red" --from photo.jpg[0m
+                                               [2mrework one photo from the command line[0m
+  [36mlm studio models                            [0m [2mthe image models, and whether each is downloaded[0m
+  [36mlm studio download klein                    [0m [2mfetch the default image model (16 GB)[0m
+
+===== $ lm studio -h --all   (pty, color on) =====
+^D[1m[36mlm help studio[0m [2m— the image kit: make, rework and check images, in your browser or here[0m
+
+[1;33mSTART[0m
+  [36mlm studio                                   [0m [2mopen the studio in your browser[0m
+  [36mlm studio gen "make the jacket red" --from photo.jpg[0m
+                                               [2mrework one photo from the command line[0m
+  [36mlm studio models                            [0m [2mthe image models, and whether each is downloaded[0m
+  [36mlm studio download klein                    [0m [2mfetch the default image model (16 GB)[0m
+

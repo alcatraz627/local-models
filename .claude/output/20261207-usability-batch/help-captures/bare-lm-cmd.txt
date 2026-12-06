@@ -1,0 +1,9 @@
+===== $ lm cmd   (no args, stdout not a tty, NO_COLOR=1) =====
+lm cmd — one shell command, checked before you run it
+
+USAGE
+  lm cmd "task"                    one shell command; it checks the program and each --flag against
+                                   its own --help
+  $ lm cmd "list the 5 largest files in ~/Downloads"
+     
+[exit 2]

@@ -1,0 +1,2 @@
+===== $ lm timeline   (no args, pty, color on) =====
+^D12-07 02:34  agent#22     passed  google/gemini-4-hydrogen  0 steps  5.7 s

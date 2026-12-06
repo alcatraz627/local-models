@@ -1,0 +1,15 @@
+===== $ lm status   (no args, stdout not a tty, NO_COLOR=1) =====
+server   up · 127.0.0.1:11434
+memory   29 GB available · pressure normal · swap 2.3 GB
+loaded   ollama models: size · when they unload · which tier
+  none (idle, ~0 RAM)
+mlx      none running
+models   on disk
+  granite4:tiny-h            566b725534ea    4.2 GB    2 months ago       tier sweep
+  minicpm-v4.6:latest        e95583acac77    1.6 GB    2 months ago       tier vision
+  nomic-embed-text:latest    0a109f422b47    274 MB    5 months ago       tier embed
+  qwen3.6:35b-a3b            07d35212591f    23 GB     5 months ago       tier code
+  gemma4-e4b-warm:latest     f7e173a5b6a0    6.1 GB    6 months ago       tier small
+  gemma4:e4b-it-qat          ee6656371218    6.1 GB    6 months ago    
+  gemma4:26b                 5571076f3d70    17 GB     6 months ago       tier big
+[exit 0]

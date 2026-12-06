@@ -1,0 +1,34 @@
+===== $ lm net -h   (stdout not a tty, NO_COLOR=1) =====
+lm help net — let other devices use this machine's models, and use theirs
+
+START
+  lm net                                       this device, the servers it knows, and the devices
+                                               that asked to use it
+  lm net serve                                 offer this machine's models to approved devices until
+                                               you press Ctrl-C
+  lm net approve m5air                         approve a device once, for everything; works before
+                                               it first asks
+  lm net manage pi                             also let an approved device load and release models
+                                               here, for a set time
+  lm net add studio 100.64.0.7                 remember another machine as a server and ask it for
+                                               approval
+  lm net log                                   who used what, allowed or refused
+[exit 0]
+
+===== $ lm net -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm help net — let other devices use this machine's models, and use theirs
+
+START
+  lm net                                       this device, the servers it knows, and the devices
+                                               that asked to use it
+  lm net serve                                 offer this machine's models to approved devices until
+                                               you press Ctrl-C
+  lm net approve m5air                         approve a device once, for everything; works before
+                                               it first asks
+  lm net manage pi                             also let an approved device load and release models
+                                               here, for a set time
+  lm net add studio 100.64.0.7                 remember another machine as a server and ask it for
+                                               approval
+  lm net log                                   who used what, allowed or refused
+[exit 0]
+

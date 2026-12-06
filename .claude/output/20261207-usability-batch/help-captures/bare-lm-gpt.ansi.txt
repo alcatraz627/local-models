@@ -1,0 +1,16 @@
+===== $ lm gpt   (no args, pty, color on) =====
+^D[1m[36mlm gpt[0m [2m— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac[0m
+[2mCodex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.[0m
+
+[1;33mUSAGE[0m
+  [36mlm gpt "prompt"                 [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gpt --file doc "prompt"      [0m [2msame, with a file as the context[0m
+  [36mlm gpt models                   [0m [2mthe pick-list and which is the default[0m
+  [36mlm gpt history, show N          [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gpt "what breaks?"             [2m# a second opinion on a change[0m
+  [2m$[0m lm gpt -m astra --effort high "..."          [2m# another model, thinking harder[0m
+  [2m$[0m lm gpt -m                                    [2m# every model name -m takes[0m
+
+  [2mlm gpt -h --all   shows the other 8 rows (every flag, the rest of the examples)[0m

@@ -1,0 +1,8 @@
+===== $ lm doc   (no args, stdout not a tty, NO_COLOR=1) =====
+lm doc — ask about, or summarize, a file
+
+USAGE
+  lm doc <file>                    summarize the file (PDF, Word, HTML, text, spreadsheet)
+  lm doc <file> "q"                answer a question from the file
+  It says how much of the file it read. More options: q -h
+[exit 2]

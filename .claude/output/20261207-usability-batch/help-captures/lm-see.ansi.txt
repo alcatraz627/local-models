@@ -1,0 +1,116 @@
+===== $ lm see -h   (pty, color on) =====
+^D[1m[36msee[0m [2m— read an image into text with a local vision model (the image never leaves this Mac)[0m
+
+[1;33mUSAGE[0m
+  [36msee <image> ["question"]        [0m [2mdescribe an image or answer a question; text, IDs and counts are[0m
+                                   [2mmeasured first[0m
+  [36msee paste ["q"]                 [0m [2mread the image on your clipboard (Cmd-Ctrl-Shift-4 puts a[0m
+                                   [2mscreenshot there)[0m
+  [36msee latest ["q"]                [0m [2mread your newest screenshot[0m
+  [36msee <image> --ocr               [0m [2mthe exact text, no model, about a second[0m
+  [36msee count <img> [--color C]     [0m [2mcount objects by measuring pixels: exact, instant, no model[0m
+  [36msee diff <A> <B>                [0m [2mwhat changed between two images, and where (plain summary first)[0m
+  [36msee more ["q"]                  [0m [2mfollow up on the last image you read[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m see ~/Desktop/shot.png "what is the build id?"
+     [2m# exact text is read first, then the model[0m
+  [2m$[0m see paste "what does the error say?"         [2m# straight from the clipboard[0m
+  [2m$[0m see count squares.png --color red            [2m# only the red objects[0m
+  [2m$[0m see shot.png -m big "what state is the toggle in?"
+     [2m# the bigger Ollama vision model; see -m lists[0m
+     [2mevery name[0m
+
+  [2msee -h --all   shows the other 39 rows (every flag, the rest of the examples)[0m
+[?25h
+===== $ lm see -h --all   (pty, color on) =====
+^D[1m[36msee[0m [2m— read an image into text with a local vision model (the image never leaves this Mac)[0m
+
+[1;33mUSAGE[0m
+  [36msee <image> ["question"]        [0m [2mdescribe an image or answer a question; text, IDs and counts are[0m
+                                   [2mmeasured first[0m
+  [36msee paste ["q"]                 [0m [2mread the image on your clipboard (Cmd-Ctrl-Shift-4 puts a[0m
+                                   [2mscreenshot there)[0m
+  [36msee latest ["q"]                [0m [2mread your newest screenshot[0m
+  [36msee <image> --ocr               [0m [2mthe exact text, no model, about a second[0m
+  [36msee count <img> [--color C]     [0m [2mcount objects by measuring pixels: exact, instant, no model[0m
+  [36msee diff <A> <B>                [0m [2mwhat changed between two images, and where (plain summary first)[0m
+  [36msee more ["q"]                  [0m [2mfollow up on the last image you read[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m see ~/Desktop/shot.png "what is the build id?"
+     [2m# exact text is read first, then the model[0m
+  [2m$[0m see paste "what does the error say?"         [2m# straight from the clipboard[0m
+  [2m$[0m see count squares.png --color red            [2m# only the red objects[0m
+  [2m$[0m see shot.png -m big "what state is the toggle in?"
+     [2m# the bigger Ollama vision model; see -m lists[0m
+     [2mevery name[0m
+  [36msee <image> --ui                [0m [2mUI mode: enumerated elements, layout, hierarchy, icons, patterns[0m
+  [36msee --menubar ["q"]             [0m [2mcapture the live macOS menu-bar strip, then read it (implies[0m
+                                   [2m--ui)[0m
+  [36msee <image> --ui --json         [0m [2mUI mode as a schema-constrained object in .data[0m
+                                   [2m(regions/elements/...)[0m
+  [36msee <image> --json              [0m [2mmachine mode: one JSON object for agents/GUIs[0m
+  [36msee diff <A> <B> --only E5      [0m [2mslice rerun of one extractor: returns the delta, no model call[0m
+  [36msee odd <img>                   [0m [2mfind the one item that differs among repeated items, by[0m
+                                   [2mmeasurement; says ambiguous rather than guess[0m
+  [36msee history [N], show N         [0m [2mpast reads, numbered (default 15) · one full read (-1 = your[0m
+                                   [2mlatest; --all: anyone's)[0m
+  [36msee open [N]                    [0m [2mprint (and reveal, if TTY) the artifact folder of read N (default[0m
+                                   [2m-1)[0m
+  [36msee note [N] "text"             [0m [2mappend a note to read N's artifact folder (default -1)[0m
+  [36msee reshoot <loop-dir>          [0m [2mreplay the loop recipe (web: playwright capture; static:[0m
+                                   [2mcandidate file) into a new round image[0m
+  [2m$[0m see dashboard.png --ui                       [2m# sectioned inventory of a website/app/widget UI[0m
+  [2m$[0m see shot.png --region left --ui              [2m# crop first, then read: small crops read[0m
+                                                 [2mnear-perfectly[0m
+  [2m$[0m see shot.png --crop 800x600+0+120 "?"        [2m# exact pixel window (WxH+X+Y from top-left)[0m
+  [2m$[0m see more "what does the badge say?"          [2m# drill into the image you just read[0m
+  [2m$[0m see diff logo-a.png logo-b.png --json        [2m# full evidence pack in .evidence + judged prose[0m
+  [2m$[0m see diff a.png b.png --only E5 --grid 32     [2m# refine one extractor, get the delta (no model)[0m
+  [2m$[0m see diff a.png b.png --no-read --json        [2m# loop rounds: evidence pack only, no model[0m
+  [2m$[0m see count dots.png --filled-only --json      [2m# solid dots only, hollow rings dropped[0m
+  [2m$[0m see odd grid.png --json                      [2m# the outlier among repeated items, or ambiguous[0m
+  [2m$[0m see --menubar "which app is focused?"        [2m# grab + read the top strip (crop-first beats[0m
+                                                 [2mfull-screen)[0m
+  [2m$[0m see panel.png --ui --json | jq .data         [2m# structured elements array for an agent[0m
+
+[1;33mOPTIONS[0m
+  [32m--ocr                           [0m [2mEXACT text via Apple Vision (no model, ~instant); composes with[0m
+                                   [2m--crop[0m
+  [32m--ui                            [0m [2mUI-inventory read for screenshots/mocks[0m
+                                   [2m(KIND/LAYOUT/HIERARCHY/ELEMENTS/ICONS/PATTERNS/PALETTE)[0m
+  [32m--no-measure                    [0m [2mskip the exact-first step: go straight to the model read[0m
+  [32m--menubar                       [0m [2mscreencapture the main-display top strip and --ui it (needs[0m
+                                   [2mScreen Recording perm)[0m
+  [32m--crop WxH+X+Y                  [0m [2mread only this pixel window of the image (crop-then-read lifts[0m
+                                   [2mrecall)[0m
+  [32m--region NAME                   [0m [2mnamed crop: top|bottom (third) · left|right (half) · center[0m
+                                   [2m(middle quarter)[0m
+  [32m--only E5[,E6]                  [0m [2mdiff only: re-run just these extractors (E3/E4/E5/E6), return the[0m
+                                   [2mdelta, no model[0m
+  [32m--grid N                        [0m [2mdiff only: grid resolution 4-64 for E5/E6 (default 8 icons / 16[0m
+                                   [2mUIs)[0m
+  [32m--no-read                       [0m [2mdiff only: evidence pack and plain summary, no model read[0m
+  [32m--color C                       [0m [2mcount only: objects of this colour (red green blue yellow orange[0m
+                                   [2mpurple gray black white, or #hex)[0m
+  [32m--filled-only                   [0m [2mcount only: drop hollow outlines, keep solid shapes[0m
+  [32m--min-area N                    [0m [2mcount/odd: ignore blobs smaller than N pixels (default scales[0m
+                                   [2mwith image size)[0m
+  [32m--json                          [0m [2mone JSON object on stdout, no ANSI; with --ui adds parsed .data[0m
+                                   [2m(schema-constrained)[0m
+  [32m--glow                          [0m [2mrender the read through glow (TTY-only, no-op without glow)[0m
+  [32m-m, --model M                   [0m [2mmlx (default, Qwen3-VL), big, minicpm-v4.6 or any installed[0m
+                                   [2mvision model; mlx:<repo> for any MLX repo. -m alone lists them[0m
+                                   [2mall. With no -m, a read falls back to minicpm-v4.6 when a big[0m
+                                   [2mOllama model is loaded or MLX fails[0m
+  [32m--mlx                           [0m [2mroute to the mlx-vlm backend outside ollama (Qwen3-VL, higher[0m
+                                   [2mUI-structure accuracy) = $UI_VISION_MLX[0m
+  [32m--all                           [0m [2mwith more, open -1 or show -1: include reads from other[0m
+                                   [2mterminals, agents and hooks[0m
+
+[1;33mNOTES[0m
+  [2mLocal only: the image is never uploaded, and the model loads on demand and unloads after. Every[0m
+  [2mread lands outputs/see/<ts>-<mode>-<img>/ (source copy, read.md, meta.json), found with see open[0m
+  [2m-1. --menubar reads black while a fullscreen app is frontmost (macOS hides the menu bar then).[0m
+[?25h

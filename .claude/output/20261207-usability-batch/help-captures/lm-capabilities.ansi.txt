@@ -1,0 +1,18 @@
+===== $ lm capabilities -h   (pty, color on) =====
+^D[1m[36mlm capabilities[0m [2m— the full menu of jobs, for a person or an agent[0m
+
+[1;33mUSAGE[0m
+  [36mlm --capabilities               [0m [2mevery job with what it takes, what it prints, its cost and side[0m
+                                   [2meffects[0m
+  [36mlm --capabilities --json        [0m [2mthe same for a script or an agent: {version, jobs, conventions}[0m
+  [36mlm --capabilities <job>         [0m [2mone job in full (add --json for the machine form)[0m
+
+===== $ lm capabilities -h --all   (pty, color on) =====
+^D[1m[36mlm capabilities[0m [2m— the full menu of jobs, for a person or an agent[0m
+
+[1;33mUSAGE[0m
+  [36mlm --capabilities               [0m [2mevery job with what it takes, what it prints, its cost and side[0m
+                                   [2meffects[0m
+  [36mlm --capabilities --json        [0m [2mthe same for a script or an agent: {version, jobs, conventions}[0m
+  [36mlm --capabilities <job>         [0m [2mone job in full (add --json for the machine form)[0m
+

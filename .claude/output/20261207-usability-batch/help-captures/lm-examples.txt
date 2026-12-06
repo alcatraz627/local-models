@@ -1,0 +1,14 @@
+===== $ lm examples -h   (stdout not a tty, NO_COLOR=1) =====
+lm examples — a showcase of everything, grouped by job
+
+USAGE
+  lm examples                      real commands you can paste, grouped by job
+[exit 0]
+
+===== $ lm examples -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm examples — a showcase of everything, grouped by job
+
+USAGE
+  lm examples                      real commands you can paste, grouped by job
+[exit 0]
+

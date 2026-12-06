@@ -1,0 +1,3 @@
+===== $ warm   (no args, stdout not a tty, NO_COLOR=1) =====
+nothing resident (idle, ~0 RAM)
+[exit 0]

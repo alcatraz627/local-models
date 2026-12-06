@@ -1,0 +1,17 @@
+===== $ lm gpt   (no args, stdout not a tty, NO_COLOR=1) =====
+lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac
+Codex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.
+
+USAGE
+  lm gpt "prompt"                  one-shot; piped stdin becomes context
+  lm gpt --file doc "prompt"       same, with a file as the context
+  lm gpt models                    the pick-list and which is the default
+  lm gpt history, show N           past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gpt "what breaks?"             # a second opinion on a change
+  $ lm gpt -m astra --effort high "..."          # another model, thinking harder
+  $ lm gpt -m                                    # every model name -m takes
+
+  lm gpt -h --all   shows the other 8 rows (every flag, the rest of the examples)
+[exit 0]

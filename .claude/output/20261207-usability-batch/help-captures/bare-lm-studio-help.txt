@@ -1,0 +1,42 @@
+===== $ lm-studio-help   (no args, stdout not a tty, NO_COLOR=1) =====
+imagine: make and rework images on this Mac, from a prompt and optional source images
+
+USAGE
+  ./imagine [command] [options]
+
+EXAMPLES
+  ./imagine                                    open the app in your browser
+  ./imagine gen "a red bicycle in the rain"    one image from a prompt
+  ./imagine gen "make the jacket red" --from photo.jpg
+                                               rework a source image
+  ./imagine gen "put the cup on the desk" --from cup.png --from desk.png
+                                               combine up to four source images
+  ./imagine rework 12 "warmer light"           change image 12 itself
+  ./imagine history                            past images, numbered
+
+COMMANDS
+  app [--port N] [--no-open]     the app (the default)
+  gen "prompt" [options]         one image; prints the file it wrote
+  again N                        image N's request with a new roll of the dice
+  refine N "change"              image N's starting point, with the prompt changed
+  rework N "change"              image N itself as the source, changed as you say
+  check N | fix N                image N against its request; fix draws it again where a check failed
+  workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
+  improve "idea" [--edit]        turn a short idea into a fuller prompt
+  history [N] | judge N good|bad "why"   past images; record your own verdict on one
+  models | download MODEL       each model and whether it is ready; fetch one (safe to stop)
+  recipe [NAME name=value]       ready-made requests that check themselves; no name lists them
+  doctor                         check that everything needed is in place
+  servers | server add NAME ADDRESS   other machines that can draw for this one
+
+OPTIONS FOR gen
+  --from IMAGE          a source image; repeat for up to four
+  --loose [0.1-0.9]     start loosely from the first source, not a strict edit
+  --model NAME          klein (default), hidream, qwen, gemini, gpt   --tries N  up to 8, checked
+  --style NAME          photo, cinematic, illustration, watercolor, anime, 3d, product
+  --size WxH  --steps N  --seed N   output size (default follows the source), steps, a seed to repeat a result
+  --area X,Y,W,H        with one source or rework: keep the change inside this part (shares, 0 to 1)
+  --on NAME  --json     draw on another machine; print the record, or an error, as JSON
+
+More: README.md for the guide, PROMPTING.md for how to write prompts that work.
+[exit 0]

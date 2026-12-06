@@ -1,0 +1,114 @@
+===== $ lm examples   (no args, stdout not a tty, NO_COLOR=1) =====
+lm examples   local tools, plus the web and Gemini lanes that leave this Mac
+
+THE DAILY JOBS: lm
+  lm "how do I see what is using port 5432"             quick answer; paths and typos in it route
+                                                        themselves
+  lm cmd "5 largest files in ~/Downloads"               one shell command, checked against its
+                                                        --help
+  lm read paste "what does the error say?"              the screenshot on your clipboard
+  lm doc report.pdf "what is the decision?"             a file, and how much of it was read
+  lm again --web                                        the last answer was wrong: same question,
+                                                        stronger
+  lm find "port 5432"                                   search your past answers
+  lm fast 1h                                            keep answers instant for an hour
+
+ASK & FILE Q&A: q
+  q "explain this stack trace: <paste>"                 quick answer on the warm model
+  q cmd "free up port 3001"                             one macOS command, no prose
+  q --big "reason through this tradeoff"                heavier MoE, on demand
+  q --code "write a retry wrapper" --ctx api.ts         code tier grounded in a file
+  git diff | q commit                                   commit message from the diff
+  q summarize --file report.pdf                         PDF/Word/HTML extracted locally
+  q --ctx sales.xlsx qa "which rows are outliers?"      spreadsheet Q&A (xlsx→csv)
+  q describe-data --ctx sales.xlsx --json               exact table counts and numeric ranges
+  q --preflight --ctx sales.xlsx --json                 inspect sheets and context before a call
+  q --format SCHEMA "classify: …"                     constrained decoding → parsed .data
+
+INPUTS & PIPING: local, except labeled connected calls
+  git diff | q commit                                   pipe stdin straight into an intent
+  pbpaste | q "tighten this copy"                       clipboard text as input (macOS)
+  q --ctx - qa "who signs off?" < contract.md           a file as context via stdin
+  q summarize --file report.pdf                         a file: PDF/Word/HTML/xlsx auto-extracted
+  cat run.log | lm gemini "what failed and why?"        connected Gemini: piped stdin becomes
+                                                        context
+  kubectl get pods -o json | q --ctx - qa "any crashloops?"
+                                                        a tool's JSON output as context
+  screencapture -i /tmp/s.png && see /tmp/s.png --ui    grab a screen region, then read it
+  see --menubar "which app is focused?"                 the live macOS menu-bar strip
+  q --web "current node LTS version?"                   connected web search, cited answer
+  lm research "how does vg list grants" --dir ~/Code/Versable/vg
+                                                        connected Gemini research, every citation
+                                                        checked
+  lm fleet review "src/**/*.ts"                         every file matching a glob
+  rg -l TODO | lm fleet qa --items-from - --prompt "what is left?"
+                                                        files matching a filter (stdin list)
+  lm gemini ingest docs/*.md src/*.py                   connected Gemini: many files into one
+                                                        session
+  lm gemini ingest-repo .                               connected Gemini: pack repo, gitignore-aware
+
+VISION: see (read a screenshot into text)
+  see shot.png "what state is the toggle in?"           grounded read (Qwen3-VL on MLX; minicpm-v4.6
+                                                        if memory is tight)
+  see dashboard.png --ui                                UI inventory (Qwen3-VL by default)
+  see modal.png --mlx "is the dropdown open?"           high-accuracy mlx structure read
+  see receipt.png --ocr                                 exact text, Apple Vision, ~300ms
+  see shot.png --region top --ui                        crop a region, then read it
+  see --menubar "which app is focused?"                 grab + read the live top strip
+  see "~/Desktop/a shot.png" --ui                       quoted spaced / ~ paths resolve
+  UI_DEFAULT_MLX=0 see shot.png --ui                    revert --ui to the ollama tier
+
+COMPARE: see diff (does B faithfully imitate A?)
+  see diff before.png after.png                         $0 evidence pack + one judged read
+  see diff a.png b.png --only E5 --grid 32              refine one extractor, no model call
+
+BATCH FAN-OUT: lm fleet (envelope gate; --judge checks content)
+  lm fleet review src/*.sh                              audit every script
+  lm fleet qa --prompt "find brand names" *.xlsx -m sweep
+                                                        sweep sheets on the grunt tier
+  lm fleet summarize docs/*.md -m sweep -j 4            granite4:tiny-h; verify the summaries
+  lm fleet sample outputs/fleet/<run> --count 5         human-check a source/answer sample
+  lm fleet audit outputs/fleet/<run>                    separate envelope, judge, and human gates
+
+CONNECTED GEMINI: external service, wrapper-only
+  lm gemini models                                      the model pick-list (* = default)
+  lm gemini -m gemini-4-neon "…"                      pick a model for one call
+  lm gemini ingest-repo . && lm gemini ask "where is retry handled?"
+                                                        whole-repo Q&A
+  lm research "rule for pushing to main in gcc"         reads named sources first; uncited rows go
+                                                        to unsure
+
+IMAGE GEN: imagine (FLUX.2 klein, 10-20 s) and the image kit (lm studio)
+  lm imagine --enhance "a cozy reading nook"            LLM-expanded prompt
+  lm imagine refine 12 "warmer light"                   seed-locked iterate on gen 12
+  lm studio                                             the image kit in your browser
+  lm studio gen "five red circles in a row" --tries 4   each try checked; stops at a pass
+  lm studio recipe sign material=wooden words=OPEN      a request known to work, checked
+  lm studio fix 13                                      draw #13 again where a check failed
+
+SPEECH: hear (recordings and voice notes into text)
+  lm hear memo.m4a                                      the words, in a few seconds
+  lm hear call.mp4 --speakers                           who said what, with times
+  lm hear call call.mp4                                 transcript plus a digest that cites times
+  lm hear intent --text "open slack and mute general"   what a spoken note asks for; runs nothing
+  lm hear check call.mp4                                two transcribers, and where they differ
+
+UI VERIFY & REPO
+  lm ui-verify shot.png "the CTA is disabled"           strict pass/fail/unsure gate
+  lm ui-verify --app Finder "there is a Trash item"     judge the live accessibility tree
+  lm index find fleet_worker                            where is X, no model call
+  lm rag index docs/ && lm rag search "concept"         vector retrieval when exact search misses
+
+STATUS, PROGRESS & OPS
+  lm status   ·   lm models   ·   lm doctor           running / installed / healthy
+  LM_PROGRESS=1 see --mlx shot.png                      show load/step progress lines
+  .venv/bin/python scripts/mem-guard.py --once          memory pressure + would-kill target
+  lm timeline 30                                        merged history: q, see, imagine, fleet,
+                                                        gemini
+  lm timeline --errors --tool see                       only the failed reads, with tool#N to open
+                                                        them
+  lm last gemini                                        the newest gemini call, in full
+  lm bench quick                                        fixed correctness, latency, disk workload
+
+every command has -h · full menu: glow ~/Code/local-models/docs/CAPABILITIES.md
+[exit 0]

@@ -1,0 +1,32 @@
+===== $ lm net -h   (pty, color on) =====
+^D[1m[36mlm help net[0m [2m— let other devices use this machine's models, and use theirs[0m
+
+[1;33mSTART[0m
+  [36mlm net                                      [0m [2mthis device, the servers it knows, and the devices[0m
+                                               [2mthat asked to use it[0m
+  [36mlm net serve                                [0m [2moffer this machine's models to approved devices until[0m
+                                               [2myou press Ctrl-C[0m
+  [36mlm net approve m5air                        [0m [2mapprove a device once, for everything; works before[0m
+                                               [2mit first asks[0m
+  [36mlm net manage pi                            [0m [2malso let an approved device load and release models[0m
+                                               [2mhere, for a set time[0m
+  [36mlm net add studio 100.64.0.7                [0m [2mremember another machine as a server and ask it for[0m
+                                               [2mapproval[0m
+  [36mlm net log                                  [0m [2mwho used what, allowed or refused[0m
+
+===== $ lm net -h --all   (pty, color on) =====
+^D[1m[36mlm help net[0m [2m— let other devices use this machine's models, and use theirs[0m
+
+[1;33mSTART[0m
+  [36mlm net                                      [0m [2mthis device, the servers it knows, and the devices[0m
+                                               [2mthat asked to use it[0m
+  [36mlm net serve                                [0m [2moffer this machine's models to approved devices until[0m
+                                               [2myou press Ctrl-C[0m
+  [36mlm net approve m5air                        [0m [2mapprove a device once, for everything; works before[0m
+                                               [2mit first asks[0m
+  [36mlm net manage pi                            [0m [2malso let an approved device load and release models[0m
+                                               [2mhere, for a set time[0m
+  [36mlm net add studio 100.64.0.7                [0m [2mremember another machine as a server and ask it for[0m
+                                               [2mapproval[0m
+  [36mlm net log                                  [0m [2mwho used what, allowed or refused[0m
+

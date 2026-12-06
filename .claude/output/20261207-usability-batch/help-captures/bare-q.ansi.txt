@@ -1,0 +1,23 @@
+===== $ q   (no args, pty, color on) =====
+^D[1m[36mq[0m [2m— quick local LLM companion (macOS / Apple Silicon)[0m
+
+[1;33mUSAGE[0m
+  [36mq "<prompt>"                    [0m [2mask a question; an image or file path inside it is routed for you[0m
+  [36mq <intent> "<prompt>"           [0m [2mask | cmd | commit | summarize | qa | title | review ... (q[0m
+                                   [2mintents lists them all)[0m
+  [36mq again [--big|--code|--web]    [0m [2mthe last answer was wrong: ask it again on a stronger lane (no[0m
+                                   [2mflag: one step up; --dry-run shows the plan). q --again always[0m
+                                   [2mworks, even in a pipe[0m
+  [36mq -c [N] "<prompt>"             [0m [2mfollow up on your last exchange (or entry N)[0m
+  [36mq history, show N               [0m [2myour recent queries, numbered; show -1 is your latest call[0m
+                                   [2m(--all: anyone, not just you)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m q "how do I check disk usage"                [2m# terse answer[0m
+  [2m$[0m q cmd "kill everything on port 3001"         [2m# one macOS command, checked against its --help[0m
+  [2m$[0m git diff | q commit                          [2m# commit message from the diff[0m
+  [2m$[0m q summarize --file report.pdf                [2m# PDF/Word/etc extracted locally[0m
+  [2m$[0m q -m big "why does this deadlock?"           [2m# another model for one call; q -m alone lists[0m
+                                                 [2mevery name[0m
+
+  [2mq -h --all   shows the other 54 rows (every flag, the rest of the examples)[0m

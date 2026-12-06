@@ -1,0 +1,25 @@
+===== $ see   (no args, stdout not a tty, NO_COLOR=1) =====
+see — read an image into text with a local vision model (the image never leaves this Mac)
+
+USAGE
+  see <image> ["question"]         describe an image or answer a question; text, IDs and counts are
+                                   measured first
+  see paste ["q"]                  read the image on your clipboard (Cmd-Ctrl-Shift-4 puts a
+                                   screenshot there)
+  see latest ["q"]                 read your newest screenshot
+  see <image> --ocr                the exact text, no model, about a second
+  see count <img> [--color C]      count objects by measuring pixels: exact, instant, no model
+  see diff <A> <B>                 what changed between two images, and where (plain summary first)
+  see more ["q"]                   follow up on the last image you read
+
+EXAMPLES
+  $ see ~/Desktop/shot.png "what is the build id?"
+     # exact text is read first, then the model
+  $ see paste "what does the error say?"         # straight from the clipboard
+  $ see count squares.png --color red            # only the red objects
+  $ see shot.png -m big "what state is the toggle in?"
+     # the bigger Ollama vision model; see -m lists
+     every name
+
+  see -h --all   shows the other 39 rows (every flag, the rest of the examples)
+[exit 0]

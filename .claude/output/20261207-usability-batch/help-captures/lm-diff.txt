@@ -1,0 +1,18 @@
+===== $ lm diff -h   (stdout not a tty, NO_COLOR=1) =====
+lm diff — what changed between two images
+
+USAGE
+  lm diff A B ["focus"]            a plain three-line summary, a heatmap, and a model read if memory
+                                   allows
+  More options (--no-read, --only, --grid, --json): see -h
+[exit 0]
+
+===== $ lm diff -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm diff — what changed between two images
+
+USAGE
+  lm diff A B ["focus"]            a plain three-line summary, a heatmap, and a model read if memory
+                                   allows
+  More options (--no-read, --only, --grid, --json): see -h
+[exit 0]
+

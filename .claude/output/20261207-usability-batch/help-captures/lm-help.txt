@@ -1,0 +1,18 @@
+===== $ lm help -h   (stdout not a tty, NO_COLOR=1) =====
+lm help — the steps for one job
+
+USAGE
+  lm help                          the list of jobs
+  lm help <job>                    the steps for one job: ask, cmd, doc, read, diff, count, again,
+                                   find, web, fast, status, failed
+[exit 0]
+
+===== $ lm help -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm help — the steps for one job
+
+USAGE
+  lm help                          the list of jobs
+  lm help <job>                    the steps for one job: ask, cmd, doc, read, diff, count, again,
+                                   find, web, fast, status, failed
+[exit 0]
+

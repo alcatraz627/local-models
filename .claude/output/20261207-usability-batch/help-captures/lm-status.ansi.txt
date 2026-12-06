@@ -1,0 +1,16 @@
+===== $ lm status -h   (pty, color on) =====
+^D[1m[36mlm status[0m [2m— what is loaded, free memory, when it unloads[0m
+
+[1;33mUSAGE[0m
+  [36mlm status                       [0m [2mserver, free memory, loaded models and when they unload, MLX[0m
+                                   [2mprocesses[0m
+  [36mlm status --json                [0m [2mthe machine-readable status other tools read[0m
+
+===== $ lm status -h --all   (pty, color on) =====
+^D[1m[36mlm status[0m [2m— what is loaded, free memory, when it unloads[0m
+
+[1;33mUSAGE[0m
+  [36mlm status                       [0m [2mserver, free memory, loaded models and when they unload, MLX[0m
+                                   [2mprocesses[0m
+  [36mlm status --json                [0m [2mthe machine-readable status other tools read[0m
+

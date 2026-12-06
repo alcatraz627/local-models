@@ -1,0 +1,6 @@
+===== $ lm bench   (no args, stdout not a tty, NO_COLOR=1) =====
+usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT]
+                [--json]
+                fixture_set
+bench.py: error: the following arguments are required: fixture_set
+[exit 2]

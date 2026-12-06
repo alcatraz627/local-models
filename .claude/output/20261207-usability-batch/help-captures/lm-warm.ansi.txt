@@ -1,0 +1,50 @@
+===== $ lm warm -h   (pty, color on) =====
+^D[1m[36mwarm[0m [2m— keep a model loaded so q answers instantly, and say when it unloads[0m
+
+[1;33mUSAGE[0m
+  [36mwarm on 1h                      [0m [2mkeep the small model (what q uses) loaded for an hour; default is[0m
+                                   [2m2h[0m
+  [36mwarm off                        [0m [2munload it now and give the memory back[0m
+  [36mwarm status                     [0m [2mwhat is loaded, how much memory it holds, when it unloads[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m warm on 1h                                   [2m# q stays fast until the time it prints[0m
+  [2m$[0m warm on code 4h                              [2m# keep the big coding model loaded for a long[0m
+                                                 [2msession[0m
+
+  [2mwarm -h --all   shows the other 9 rows (every flag, the rest of the examples)[0m
+
+===== $ lm warm -h --all   (pty, color on) =====
+^D[1m[36mwarm[0m [2m— keep a model loaded so q answers instantly, and say when it unloads[0m
+
+[1;33mUSAGE[0m
+  [36mwarm on 1h                      [0m [2mkeep the small model (what q uses) loaded for an hour; default is[0m
+                                   [2m2h[0m
+  [36mwarm off                        [0m [2munload it now and give the memory back[0m
+  [36mwarm status                     [0m [2mwhat is loaded, how much memory it holds, when it unloads[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m warm on 1h                                   [2m# q stays fast until the time it prints[0m
+  [2m$[0m warm on code 4h                              [2m# keep the big coding model loaded for a long[0m
+                                                 [2msession[0m
+  [36mwarm on [model] [time]          [0m [2mload a model for a time (default 60m; 'forever' keeps it until[0m
+                                   [2mwarm off). The model: a tier: small (default = gemma4-e4b-warm),[0m
+                                   [2mbig, code, sweep; or any installed Ollama model. warm on ? lists[0m
+                                   [2mthem all[0m
+  [36mwarm off [tier|model|all]       [0m [2munload the small model, one tier, or everything loaded[0m
+  [36mwarm status --json              [0m [2mmachine view: what is loaded, when each model expires, and what[0m
+                                   [2mis installed[0m
+  [36mwarm on ... --json              [0m [2mone JSON line; a failed load exits 1 load_failed, 2 bad_lease, 10[0m
+                                   [2mserver_down, 11 model_missing, 13 load_timeout or 14 low_memory[0m
+  [36mwarm restart                    [0m [2moff, then on[0m
+  [2m$[0m warm off all                                 [2m# back to zero memory[0m
+  [2m$[0m warm on qwen 30m                             [2m# a piece of a name works when only one model has[0m
+                                                 [2mit[0m
+  [2m$[0m warm on '?'                                  [2m# every name warm on takes[0m
+
+[1;33mNOTES[0m
+  [2mLoaded models are your choice: GUI hosts only read the state ('lm status --json') and must not[0m
+  [2mtoggle it. The one exception is a device you mark with 'lm net manage NAME': it may load a model[0m
+  [2mfor a set time and release it, never pin one forever. 'lm fast 1h' is the same as 'warm on 1h'. A[0m
+  [2mload gives up after WARM_LOAD_TIMEOUT seconds (default 300).[0m
+

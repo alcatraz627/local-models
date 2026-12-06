@@ -1,0 +1,8 @@
+===== $ lm ask   (no args, stdout not a tty, NO_COLOR=1) =====
+lm ask — a quick answer from the small local model
+
+USAGE
+  lm ask "question"                a quick answer from the small local model (plain lm "question"
+                                   does the same)
+  An image or file path inside the question is routed for you. More options: q -h
+[exit 2]

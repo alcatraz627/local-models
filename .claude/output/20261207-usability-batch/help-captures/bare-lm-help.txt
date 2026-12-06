@@ -1,0 +1,21 @@
+===== $ lm help   (no args, stdout not a tty, NO_COLOR=1) =====
+lm help <job> — say what you want to do, get the commands
+
+JOBS
+  lm help ask                                  get a quick answer
+  lm help cmd                                  get one shell command you can trust
+  lm help doc                                  ask about, or summarize, a file
+  lm help read                                 get the text or an answer out of an image or
+                                               screenshot
+  lm help diff                                 see what changed between two images
+  lm help count                                count things in an image
+  lm help again                                the answer was wrong: try again, stronger
+  lm help find                                 find an answer you got before
+  lm help web                                  ask about something current
+  lm help fast                                 keep answers instant for a while
+  lm help status                               see what is loaded and how much memory is free
+  lm help failed                               work out why a call failed
+
+  Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help
+  q|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples
+[exit 0]

@@ -1,0 +1,20 @@
+===== $ lm help   (no args, pty, color on) =====
+^D[1m[36mlm help <job>[0m [2m— say what you want to do, get the commands[0m
+
+[1;33mJOBS[0m
+  [36mlm help ask                                 [0m [2mget a quick answer[0m
+  [36mlm help cmd                                 [0m [2mget one shell command you can trust[0m
+  [36mlm help doc                                 [0m [2mask about, or summarize, a file[0m
+  [36mlm help read                                [0m [2mget the text or an answer out of an image or[0m
+                                               [2mscreenshot[0m
+  [36mlm help diff                                [0m [2msee what changed between two images[0m
+  [36mlm help count                               [0m [2mcount things in an image[0m
+  [36mlm help again                               [0m [2mthe answer was wrong: try again, stronger[0m
+  [36mlm help find                                [0m [2mfind an answer you got before[0m
+  [36mlm help web                                 [0m [2mask about something current[0m
+  [36mlm help fast                                [0m [2mkeep answers instant for a while[0m
+  [36mlm help status                              [0m [2msee what is loaded and how much memory is free[0m
+  [36mlm help failed                              [0m [2mwork out why a call failed[0m
+
+  [2mAlso: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help[0m
+  [2mq|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples[0m

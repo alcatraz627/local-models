@@ -1,0 +1,16 @@
+===== $ lm help -h   (pty, color on) =====
+^D[1m[36mlm help[0m [2m— the steps for one job[0m
+
+[1;33mUSAGE[0m
+  [36mlm help                         [0m [2mthe list of jobs[0m
+  [36mlm help <job>                   [0m [2mthe steps for one job: ask, cmd, doc, read, diff, count, again,[0m
+                                   [2mfind, web, fast, status, failed[0m
+
+===== $ lm help -h --all   (pty, color on) =====
+^D[1m[36mlm help[0m [2m— the steps for one job[0m
+
+[1;33mUSAGE[0m
+  [36mlm help                         [0m [2mthe list of jobs[0m
+  [36mlm help <job>                   [0m [2mthe steps for one job: ask, cmd, doc, read, diff, count, again,[0m
+                                   [2mfind, web, fast, status, failed[0m
+

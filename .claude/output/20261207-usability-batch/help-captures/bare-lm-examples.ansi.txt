@@ -1,0 +1,113 @@
+===== $ lm examples   (no args, pty, color on) =====
+^D[1m[36mlm examples[0m [2m  local tools, plus the web and Gemini lanes that leave this Mac[0m
+
+[1;33mTHE DAILY JOBS: lm[0m
+  [36mlm "how do I see what is using port 5432"            [0m [2mquick answer; paths and typos in it route[0m
+                                                        [2mthemselves[0m
+  [36mlm cmd "5 largest files in ~/Downloads"              [0m [2mone shell command, checked against its[0m
+                                                        [2m--help[0m
+  [36mlm read paste "what does the error say?"             [0m [2mthe screenshot on your clipboard[0m
+  [36mlm doc report.pdf "what is the decision?"            [0m [2ma file, and how much of it was read[0m
+  [36mlm again --web                                       [0m [2mthe last answer was wrong: same question,[0m
+                                                        [2mstronger[0m
+  [36mlm find "port 5432"                                  [0m [2msearch your past answers[0m
+  [36mlm fast 1h                                           [0m [2mkeep answers instant for an hour[0m
+
+[1;33mASK & FILE Q&A: q[0m
+  [36mq "explain this stack trace: <paste>"                [0m [2mquick answer on the warm model[0m
+  [36mq cmd "free up port 3001"                            [0m [2mone macOS command, no prose[0m
+  [36mq --big "reason through this tradeoff"               [0m [2mheavier MoE, on demand[0m
+  [36mq --code "write a retry wrapper" --ctx api.ts        [0m [2mcode tier grounded in a file[0m
+  [36mgit diff | q commit                                  [0m [2mcommit message from the diff[0m
+  [36mq summarize --file report.pdf                        [0m [2mPDF/Word/HTML extracted locally[0m
+  [36mq --ctx sales.xlsx qa "which rows are outliers?"     [0m [2mspreadsheet Q&A (xlsx→csv)[0m
+  [36mq describe-data --ctx sales.xlsx --json              [0m [2mexact table counts and numeric ranges[0m
+  [36mq --preflight --ctx sales.xlsx --json                [0m [2minspect sheets and context before a call[0m
+  [36mq --format SCHEMA "classify: …"                    [0m [2mconstrained decoding → parsed .data[0m
+
+[1;33mINPUTS & PIPING: local, except labeled connected calls[0m
+  [36mgit diff | q commit                                  [0m [2mpipe stdin straight into an intent[0m
+  [36mpbpaste | q "tighten this copy"                      [0m [2mclipboard text as input (macOS)[0m
+  [36mq --ctx - qa "who signs off?" < contract.md          [0m [2ma file as context via stdin[0m
+  [36mq summarize --file report.pdf                        [0m [2ma file: PDF/Word/HTML/xlsx auto-extracted[0m
+  [36mcat run.log | lm gemini "what failed and why?"       [0m [2mconnected Gemini: piped stdin becomes[0m
+                                                        [2mcontext[0m
+  [36mkubectl get pods -o json | q --ctx - qa "any crashloops?"[0m
+                                                        [2ma tool's JSON output as context[0m
+  [36mscreencapture -i /tmp/s.png && see /tmp/s.png --ui   [0m [2mgrab a screen region, then read it[0m
+  [36msee --menubar "which app is focused?"                [0m [2mthe live macOS menu-bar strip[0m
+  [36mq --web "current node LTS version?"                  [0m [2mconnected web search, cited answer[0m
+  [36mlm research "how does vg list grants" --dir ~/Code/Versable/vg[0m
+                                                        [2mconnected Gemini research, every citation[0m
+                                                        [2mchecked[0m
+  [36mlm fleet review "src/**/*.ts"                        [0m [2mevery file matching a glob[0m
+  [36mrg -l TODO | lm fleet qa --items-from - --prompt "what is left?"[0m
+                                                        [2mfiles matching a filter (stdin list)[0m
+  [36mlm gemini ingest docs/*.md src/*.py                  [0m [2mconnected Gemini: many files into one[0m
+                                                        [2msession[0m
+  [36mlm gemini ingest-repo .                              [0m [2mconnected Gemini: pack repo, gitignore-aware[0m
+
+[1;33mVISION: see (read a screenshot into text)[0m
+  [36msee shot.png "what state is the toggle in?"          [0m [2mgrounded read (Qwen3-VL on MLX; minicpm-v4.6[0m
+                                                        [2mif memory is tight)[0m
+  [36msee dashboard.png --ui                               [0m [2mUI inventory (Qwen3-VL by default)[0m
+  [36msee modal.png --mlx "is the dropdown open?"          [0m [2mhigh-accuracy mlx structure read[0m
+  [36msee receipt.png --ocr                                [0m [2mexact text, Apple Vision, ~300ms[0m
+  [36msee shot.png --region top --ui                       [0m [2mcrop a region, then read it[0m
+  [36msee --menubar "which app is focused?"                [0m [2mgrab + read the live top strip[0m
+  [36msee "~/Desktop/a shot.png" --ui                      [0m [2mquoted spaced / ~ paths resolve[0m
+  [36mUI_DEFAULT_MLX=0 see shot.png --ui                   [0m [2mrevert --ui to the ollama tier[0m
+
+[1;33mCOMPARE: see diff (does B faithfully imitate A?)[0m
+  [36msee diff before.png after.png                        [0m [2m$0 evidence pack + one judged read[0m
+  [36msee diff a.png b.png --only E5 --grid 32             [0m [2mrefine one extractor, no model call[0m
+
+[1;33mBATCH FAN-OUT: lm fleet (envelope gate; --judge checks content)[0m
+  [36mlm fleet review src/*.sh                             [0m [2maudit every script[0m
+  [36mlm fleet qa --prompt "find brand names" *.xlsx -m sweep[0m
+                                                        [2msweep sheets on the grunt tier[0m
+  [36mlm fleet summarize docs/*.md -m sweep -j 4           [0m [2mgranite4:tiny-h; verify the summaries[0m
+  [36mlm fleet sample outputs/fleet/<run> --count 5        [0m [2mhuman-check a source/answer sample[0m
+  [36mlm fleet audit outputs/fleet/<run>                   [0m [2mseparate envelope, judge, and human gates[0m
+
+[1;33mCONNECTED GEMINI: external service, wrapper-only[0m
+  [36mlm gemini models                                     [0m [2mthe model pick-list (* = default)[0m
+  [36mlm gemini -m gemini-4-neon "…"                     [0m [2mpick a model for one call[0m
+  [36mlm gemini ingest-repo . && lm gemini ask "where is retry handled?"[0m
+                                                        [2mwhole-repo Q&A[0m
+  [36mlm research "rule for pushing to main in gcc"        [0m [2mreads named sources first; uncited rows go[0m
+                                                        [2mto unsure[0m
+
+[1;33mIMAGE GEN: imagine (FLUX.2 klein, 10-20 s) and the image kit (lm studio)[0m
+  [36mlm imagine --enhance "a cozy reading nook"           [0m [2mLLM-expanded prompt[0m
+  [36mlm imagine refine 12 "warmer light"                  [0m [2mseed-locked iterate on gen 12[0m
+  [36mlm studio                                            [0m [2mthe image kit in your browser[0m
+  [36mlm studio gen "five red circles in a row" --tries 4  [0m [2meach try checked; stops at a pass[0m
+  [36mlm studio recipe sign material=wooden words=OPEN     [0m [2ma request known to work, checked[0m
+  [36mlm studio fix 13                                     [0m [2mdraw #13 again where a check failed[0m
+
+[1;33mSPEECH: hear (recordings and voice notes into text)[0m
+  [36mlm hear memo.m4a                                     [0m [2mthe words, in a few seconds[0m
+  [36mlm hear call.mp4 --speakers                          [0m [2mwho said what, with times[0m
+  [36mlm hear call call.mp4                                [0m [2mtranscript plus a digest that cites times[0m
+  [36mlm hear intent --text "open slack and mute general"  [0m [2mwhat a spoken note asks for; runs nothing[0m
+  [36mlm hear check call.mp4                               [0m [2mtwo transcribers, and where they differ[0m
+
+[1;33mUI VERIFY & REPO[0m
+  [36mlm ui-verify shot.png "the CTA is disabled"          [0m [2mstrict pass/fail/unsure gate[0m
+  [36mlm ui-verify --app Finder "there is a Trash item"    [0m [2mjudge the live accessibility tree[0m
+  [36mlm index find fleet_worker                           [0m [2mwhere is X, no model call[0m
+  [36mlm rag index docs/ && lm rag search "concept"        [0m [2mvector retrieval when exact search misses[0m
+
+[1;33mSTATUS, PROGRESS & OPS[0m
+  [36mlm status   ·   lm models   ·   lm doctor          [0m [2mrunning / installed / healthy[0m
+  [36mLM_PROGRESS=1 see --mlx shot.png                     [0m [2mshow load/step progress lines[0m
+  [36m.venv/bin/python scripts/mem-guard.py --once         [0m [2mmemory pressure + would-kill target[0m
+  [36mlm timeline 30                                       [0m [2mmerged history: q, see, imagine, fleet,[0m
+                                                        [2mgemini[0m
+  [36mlm timeline --errors --tool see                      [0m [2monly the failed reads, with tool#N to open[0m
+                                                        [2mthem[0m
+  [36mlm last gemini                                       [0m [2mthe newest gemini call, in full[0m
+  [36mlm bench quick                                       [0m [2mfixed correctness, latency, disk workload[0m
+
+[2mevery command has -h · full menu: glow ~/Code/local-models/docs/CAPABILITIES.md[0m

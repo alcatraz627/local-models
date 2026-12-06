@@ -1,0 +1,13 @@
+===== $ lm help ask   (no args, pty, color on) =====
+^D[1m[36mlm help ask[0m [2m— a quick answer from the small local model[0m
+
+[1;33mSTART[0m
+  [36mlm "how do I see what is using port 5432"   [0m [2mthe answer comes back in a few seconds[0m
+  [36mlm fast 1h                                  [0m [2mthe first answer after a pause takes about 5 s; this[0m
+                                               [2mkeeps it instant[0m
+  [36mlm "what text is in ~/Desktop/shot.png"     [0m [2man image path in the question goes to the image[0m
+                                               [2mreader[0m
+  [36mgit diff | q commit                         [0m [2ma commit message written from the diff[0m
+  [36mpbpaste | q "tighten this copy"             [0m [2mtext on your clipboard as the input[0m
+
+  [2mWrong or thin answer? lm help again. A question about something current? lm help web.[0m

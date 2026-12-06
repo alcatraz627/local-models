@@ -1,0 +1,19 @@
+===== $ lm gemini   (no args, pty, color on) =====
+^D[1m[36mlm gemini[0m [2m— the cloud lane (Google): huge context and web research. Your text leaves this Mac[0m
+
+[1;33mUSAGE[0m
+  [36mlm gemini "prompt"              [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gemini --file doc "prompt"   [0m [2msame, with a file as the context (no cat needed)[0m
+  [36mlm gemini research "question"   [0m [2mthe same as lm research: staged sources, every citation checked[0m
+                                   [2m(lm research -h)[0m
+  [36mlm gemini ingest-repo [dir]     [0m [2mpack a whole repo (gitignore-aware) and load it into this[0m
+                                   [2mproject's session[0m
+  [36mlm gemini ask "question"        [0m [2mask the loaded session (other projects: --session NAME)[0m
+  [36mlm gemini history, show N       [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gemini "review this"           [2m# piped text becomes the context[0m
+  [2m$[0m lm gemini -m neon --file spec.md "gaps?"     [2m# the stronger model for one call[0m
+  [2m$[0m lm gemini -m                                 [2m# every model name -m takes[0m
+
+  [2mlm gemini -h --all   shows the other 19 rows (every flag, the rest of the examples)[0m

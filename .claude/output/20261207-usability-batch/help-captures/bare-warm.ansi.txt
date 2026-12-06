@@ -1,0 +1,2 @@
+===== $ warm   (no args, pty, color on) =====
+^Dnothing resident (idle, ~0 RAM)

@@ -1,0 +1,28 @@
+===== $ lm models -h   (pty, color on) =====
+^D[1m[36mlm models[0m [2m— installed models and which tier each is[0m
+
+[1;33mUSAGE[0m
+  [36mlm models                       [0m [2minstalled models, which are loaded, and which tier each fills[0m
+  [36mlm models --json                [0m [2mthe same as JSON[0m
+  [36mlm models --for TOOL            [0m [2mthe names TOOL's -m takes, its default marked; TOOL is one of: q[0m
+                                   [2mreview fleet warm see imagine gemini research gpt opencode agent[0m
+  [36mlm models --for T --names       [0m [2mone name per line, for scripts and shell completion (--json for[0m
+                                   [2mthe full rows)[0m
+  [2mEvery tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol,[0m
+  [2mflux2), a full name, or a piece of a name only one model has. A name that belongs to another tool[0m
+  [2mis refused with the command that runs it. -m with no name lists them.[0m
+
+===== $ lm models -h --all   (pty, color on) =====
+^D[1m[36mlm models[0m [2m— installed models and which tier each is[0m
+
+[1;33mUSAGE[0m
+  [36mlm models                       [0m [2minstalled models, which are loaded, and which tier each fills[0m
+  [36mlm models --json                [0m [2mthe same as JSON[0m
+  [36mlm models --for TOOL            [0m [2mthe names TOOL's -m takes, its default marked; TOOL is one of: q[0m
+                                   [2mreview fleet warm see imagine gemini research gpt opencode agent[0m
+  [36mlm models --for T --names       [0m [2mone name per line, for scripts and shell completion (--json for[0m
+                                   [2mthe full rows)[0m
+  [2mEvery tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol,[0m
+  [2mflux2), a full name, or a piece of a name only one model has. A name that belongs to another tool[0m
+  [2mis refused with the command that runs it. -m with no name lists them.[0m
+

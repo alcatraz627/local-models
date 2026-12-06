@@ -1,0 +1,29 @@
+===== $ lm doctor   (no args, pty, color on) =====
+^D  [32mok[0m   jq installed
+  [32mok[0m   yq installed (every q intent reads its TOML through it)
+  [32mok[0m   ollama installed
+  [32mok[0m   server up (http://127.0.0.1:11434)
+  [32mok[0m   LaunchAgent loaded (com.alcatraz.local-models-ollama)
+  [32mok[0m   tier small on disk (gemma4-e4b-warm)
+  [32mok[0m   tier big on disk (gemma4:26b)
+  [32mok[0m   tier code on disk (qwen3.6:35b-a3b)
+  [32mok[0m   tier sweep on disk (granite4:tiny-h)
+  [32mok[0m   vision model on disk (minicpm-v4.6)
+  [32mok[0m   embed model on disk (nomic-embed-text)
+  [32mok[0m   mlx vision cache (see --ui default: mlx-community/Qwen3-VL-8B-Instruct-4bit)
+  [32mok[0m   mflux venv (/Users/alcatraz627/Code/local-models/.venv)
+  [32mok[0m   on PATH: lm -> /Users/alcatraz627/Code/local-models/bin/lm
+  [32mok[0m   on PATH: q -> /Users/alcatraz627/Code/local-models/bin/q
+  [32mok[0m   on PATH: warm -> /Users/alcatraz627/Code/local-models/bin/warm
+  [32mok[0m   on PATH: see -> /Users/alcatraz627/Code/local-models/bin/see
+  [32mok[0m   on PATH: review -> /Users/alcatraz627/Code/local-models/bin/review
+  [32mok[0m   logs dir writable
+  [32mok[0m   optional: mac-ocr (see --ocr exact text)
+  [32mok[0m   optional: ax (ui-verify --app AX-tree reads)
+  [32mok[0m   optional: repomix (lm gemini ingest-repo packing)
+  [32mok[0m   optional: glow (--glow pretty rendering)
+  [32mok[0m   optional: /Users/alcatraz627/.local/share/gemini-cli/bin/gemini (the lm gemini side lane)
+  [32mok[0m   optional: codex (lm gpt, read-only GPT answers)
+  [32mok[0m   optional: opencode (lm opencode and lm agent, the coding harness)
+  [32mok[0m   optional: gemini API key (GEMINI_API_KEY or ~/.gemini/.env)
+all checks passed

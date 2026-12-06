@@ -1,0 +1,81 @@
+===== $ lm imagine -h   (pty, color on) =====
+^D[1m[36mimagine[0m [2m— draw an image on this Mac's GPU, offline and free (default model: flux2)[0m
+
+[1;33mUSAGE[0m
+  [36mlm imagine "<prompt>"           [0m [2mgenerate with the default model (flux2 takes 10-20 seconds)[0m
+  [36mlm imagine refine N "delta"     [0m [2mkeep the look of entry N and change the prompt a little[0m
+  [36mlm imagine vary N               [0m [2msame prompt as entry N, new roll of the dice[0m
+  [36mlm imagine history, show N      [0m [2mrecent images, numbered (★ = starred) · one in full[0m
+  [36mlm imagine star N, prune        [0m [2mkeep one safe · list (or -y: Trash) the images you did not star[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm imagine "a neon city at night, rain"      [2m[0m
+  [2m$[0m lm imagine --enhance "tired developer at 3am"
+     [2m# a model writes a richer prompt first[0m
+  [2m$[0m lm imagine "a sign reading \"OPEN\""         [2m# one short quoted line is drawn and checked[0m
+  [2m$[0m lm imagine refine 12 "warmer light"          [2m# steer entry 12 without losing it[0m
+  [2m$[0m lm imagine -m qwen "a poster that says OPEN LATE"
+     [2m# the model that draws text best; lm imagine -m[0m
+     [2mlists them[0m
+
+  [2mlm imagine -h --all   shows the other 27 rows (every flag, the rest of the examples)[0m
+
+===== $ lm imagine -h --all   (pty, color on) =====
+^D[1m[36mimagine[0m [2m— draw an image on this Mac's GPU, offline and free (default model: flux2)[0m
+
+[1;33mUSAGE[0m
+  [36mlm imagine "<prompt>"           [0m [2mgenerate with the default model (flux2 takes 10-20 seconds)[0m
+  [36mlm imagine refine N "delta"     [0m [2mkeep the look of entry N and change the prompt a little[0m
+  [36mlm imagine vary N               [0m [2msame prompt as entry N, new roll of the dice[0m
+  [36mlm imagine history, show N      [0m [2mrecent images, numbered (★ = starred) · one in full[0m
+  [36mlm imagine star N, prune        [0m [2mkeep one safe · list (or -y: Trash) the images you did not star[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm imagine "a neon city at night, rain"      [2m[0m
+  [2m$[0m lm imagine --enhance "tired developer at 3am"
+     [2m# a model writes a richer prompt first[0m
+  [2m$[0m lm imagine "a sign reading \"OPEN\""         [2m# one short quoted line is drawn and checked[0m
+  [2m$[0m lm imagine refine 12 "warmer light"          [2m# steer entry 12 without losing it[0m
+  [2m$[0m lm imagine -m qwen "a poster that says OPEN LATE"
+     [2m# the model that draws text best; lm imagine -m[0m
+     [2mlists them[0m
+  [36mlm imagine redo N               [0m [2mre-run entry N exactly[0m
+  [36mlm imagine gallery              [0m [2mregenerate outputs/index.html from history[0m
+  [36mlm imagine critique IMG ["goal"][0m [2mlocal vision-model critique of an image[0m
+  [2m$[0m lm imagine vary 12                           [2m# same prompt, new roll[0m
+  [2m$[0m lm imagine --from photo.png "make it watercolor"
+     [2m# start from an input image[0m
+  [2m$[0m lm imagine --style photo "a corgi on a skateboard"
+     [2m[0m
+  [2m$[0m lm imagine critique out.png "a moody forest" [2m# local vision critique[0m
+  [2m$[0m lm imagine star 12 && imagine prune -y       [2m# keep the good one, Trash the rest[0m
+
+[1;33mOPTIONS[0m
+  [32m-e, --enhance                   [0m [2ma model rewrites your idea into a rich prompt (smart default)[0m
+  [32m--from IMG [--strength X]       [0m [2mimg2img: start from an input image (X=0..1, default 0.5)[0m
+  [32m--style NAME                    [0m [2mphoto | cinematic | anime | watercolor | 3d | cyberpunk[0m
+  [32m-s, --steps N                   [0m [2mdenoising steps (model-aware default: flux2 8, schnell 4, qwen[0m
+                                   [2m20)[0m
+  [32m--neg "..."                     [0m [2mnegative prompt (dev/qwen only, ignored with a warning elsewhere)[0m
+  [32m--guidance N                    [0m [2mprompt adherence (dev/qwen; model default applied)[0m
+  [32m--seed N                        [0m [2mreproducibility (default: random, always recorded)[0m
+  [32m--stepwise                      [0m [2msave each denoising step to outputs/steps/<ts>/[0m
+  [32m-q, --quant 3..8                [0m [2mweight quantization at load (default 8)[0m
+  [32m-W / -H N                       [0m [2mwidth / height (default 1024x1024)[0m
+  [32m-m, --model M                   [0m [2mflux2 (default), schnell, qwen or dev; or a Hugging Face repo[0m
+                                   [2m(org/name). -m alone lists them all[0m
+  [32m-o, --output PATH               [0m [2moutput path (default outputs/img-<ts>.png)[0m
+  [32m--open / --no-open              [0m [2mforce/suppress auto-open (default: open only on a TTY)[0m
+
+[1;33mMODELS[0m
+  [32mschnell                         [0m [2mfast ~46s · great light · weak text/coherence[0m
+  [32mflux2  (default)                [0m [2mFLUX.2 klein 4B · 10-20 s · layout, colour, one-line text, edits[0m
+  [32mqwen                            [0m [2mneeds ~44 GB free · refuses to start without it · minutes[0m
+  [32mdev                             [0m [2mhigh quality · gated · non-commercial · slow[0m
+  [2mdefault: config.sh IMAGINE_MODEL · per call: -m NAME (lm imagine -m lists them) · first use[0m
+  [2mdownloads weights[0m
+
+[1;33mNOTES[0m
+  [2mLocal; no network after the one-time download. No tokens or billing. Each PNG documents itself and[0m
+  [2mhistory records the full config, so redo, vary and refine can reproduce any past run.[0m
+

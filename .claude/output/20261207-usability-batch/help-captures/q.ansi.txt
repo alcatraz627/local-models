@@ -1,0 +1,135 @@
+===== $ q -h   (pty, color on) =====
+^D[1m[36mq[0m [2m— quick local LLM companion (macOS / Apple Silicon)[0m
+
+[1;33mUSAGE[0m
+  [36mq "<prompt>"                    [0m [2mask a question; an image or file path inside it is routed for you[0m
+  [36mq <intent> "<prompt>"           [0m [2mask | cmd | commit | summarize | qa | title | review ... (q[0m
+                                   [2mintents lists them all)[0m
+  [36mq again [--big|--code|--web]    [0m [2mthe last answer was wrong: ask it again on a stronger lane (no[0m
+                                   [2mflag: one step up; --dry-run shows the plan). q --again always[0m
+                                   [2mworks, even in a pipe[0m
+  [36mq -c [N] "<prompt>"             [0m [2mfollow up on your last exchange (or entry N)[0m
+  [36mq history, show N               [0m [2myour recent queries, numbered; show -1 is your latest call[0m
+                                   [2m(--all: anyone, not just you)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m q "how do I check disk usage"                [2m# terse answer[0m
+  [2m$[0m q cmd "kill everything on port 3001"         [2m# one macOS command, checked against its --help[0m
+  [2m$[0m git diff | q commit                          [2m# commit message from the diff[0m
+  [2m$[0m q summarize --file report.pdf                [2m# PDF/Word/etc extracted locally[0m
+  [2m$[0m q -m big "why does this deadlock?"           [2m# another model for one call; q -m alone lists[0m
+                                                 [2mevery name[0m
+
+  [2mq -h --all   shows the other 54 rows (every flag, the rest of the examples)[0m
+
+===== $ q -h --all   (pty, color on) =====
+^D[1m[36mq[0m [2m— quick local LLM companion (macOS / Apple Silicon)[0m
+
+[1;33mUSAGE[0m
+  [36mq "<prompt>"                    [0m [2mask a question; an image or file path inside it is routed for you[0m
+  [36mq <intent> "<prompt>"           [0m [2mask | cmd | commit | summarize | qa | title | review ... (q[0m
+                                   [2mintents lists them all)[0m
+  [36mq again [--big|--code|--web]    [0m [2mthe last answer was wrong: ask it again on a stronger lane (no[0m
+                                   [2mflag: one step up; --dry-run shows the plan). q --again always[0m
+                                   [2mworks, even in a pipe[0m
+  [36mq -c [N] "<prompt>"             [0m [2mfollow up on your last exchange (or entry N)[0m
+  [36mq history, show N               [0m [2myour recent queries, numbered; show -1 is your latest call[0m
+                                   [2m(--all: anyone, not just you)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m q "how do I check disk usage"                [2m# terse answer[0m
+  [2m$[0m q cmd "kill everything on port 3001"         [2m# one macOS command, checked against its --help[0m
+  [2m$[0m git diff | q commit                          [2m# commit message from the diff[0m
+  [2m$[0m q summarize --file report.pdf                [2m# PDF/Word/etc extracted locally[0m
+  [2m$[0m q -m big "why does this deadlock?"           [2m# another model for one call; q -m alone lists[0m
+                                                 [2mevery name[0m
+  [36mq on | off | status             [0m [2mTier W warm toggle (= warm)[0m
+  [36mq check "<command>"             [0m [2mcheck a shell command's programs and --flags against their own[0m
+                                   [2mhelp, without running it (q --check always works)[0m
+  [36mq intents                       [0m [2mlist available intents (the registry)[0m
+  [36mq models                        [0m [2musable models + tiers (= lm models; ● resident)[0m
+  [2m$[0m q -c "and sorted by size?"                   [2m# follow-up with context[0m
+  [2m$[0m q title "<conversation text>"                [2m# 2-5 word title[0m
+  [2m$[0m q describe-data --file data.csv              [2m# schema + observations[0m
+  [2m$[0m q --preflight --file data.xlsx --json        [2m# extracted size and workbook sheets, no model call[0m
+  [2m$[0m q --json --ctx - qa "who signs off?" < doc.md
+     [2m# machine mode[0m
+  [2m$[0m q --think "harder reasoning task"            [2m# show the thinking trace[0m
+  [2m$[0m q -m qwen cmd "..."                          [2m# a piece of a name works when only one model has[0m
+                                                 [2mit[0m
+  [2m$[0m q show -1                                    [2m# your latest call, in full[0m
+
+[1;33mOPTIONS[0m
+  [32m--big / --code                  [0m [2muse the big (reasoning) / code tier for this call[0m
+  [32m--web                           [0m [2msearch the web first (DDG, no key) and answer from the results,[0m
+                                   [2mcited[0m
+  [32m--research                      [0m [2mhand the question to lm research: Gemini reads named sources,[0m
+                                   [2mevery citation checked (leaves this Mac)[0m
+  [32m--route / --no-route            [0m [2mforce or skip the automatic routing of image paths, file paths[0m
+                                   [2mand typos[0m
+  [32m--diy                           [0m [2mlet q route itself with a planner pass: intent, web, file, tier,[0m
+                                   [2mnarrated in gray[0m
+  [32m-c, --continue [N]              [0m [2mcontinue your last exchange / entry N[0m
+  [32m-m, --model M                   [0m [2ma tier: small (default = gemma4-e4b-warm), big, code, sweep; or[0m
+                                   [2many installed Ollama model. -m alone lists them all[0m
+  [32m--think                         [0m [2mshow the reasoning trace (dimmed, on stderr; off by default)[0m
+  [32m--effort L                      [0m [2mlow (thinking off, the default), medium or high (thinking on,[0m
+                                   [2mtrace hidden)[0m
+  [32m--system S                      [0m [2ma system prompt, as text or a file; replaces the intent's (q[0m
+                                   [2mintents NAME prints that one)[0m
+  [32m--no-stats                      [0m [2mhide the gray token line (text mode; machine modes always carry[0m
+                                   [2mthe counts)[0m
+  [32m--raw                           [0m [2mno system prompt (bare model)[0m
+  [32m--json                          [0m [2mmachine mode: one JSON object on stdout, no ANSI[0m
+  [32m--stream-json                   [0m [2mmachine mode: NDJSON chunk/done/error lines[0m
+  [32m--format FILE                   [0m [2mconstrain output to a JSON schema (with --json: adds parsed[0m
+                                   [2m.data)[0m
+  [32m--glow                          [0m [2mrender the reply through glow (buffers output; TTY-only, no-op[0m
+                                   [2mwithout glow)[0m
+  [32m--ctx, --file FILE | -          [0m [2mcontext document from a file or stdin (- = stdin)[0m
+  [32m--ctx-name S                    [0m [2mthe document's display name (framing hint)[0m
+  [32m--sheet NAME|N                  [0m [2mXLSX sheet to read (1-based number or name; required for[0m
+                                   [2mmulti-sheet describe-data)[0m
+  [32m--preflight                     [0m [2minspect extracted input, context size, and sheet selection[0m
+                                   [2mwithout a model call[0m
+  [32m--prose                         [0m [2mdescribe-data only: add optional model interpretation after exact[0m
+                                   [2mprofile[0m
+  [32m--max-ctx N                     [0m [2mread at most N chars of the document (default 16000; the cut is[0m
+                                   [2mprinted)[0m
+  [32m--timeout S                     [0m [2mwall-clock cap; structured timeout error after[0m
+  [32m--intent X                      [0m [2mintent as a flag (same set as the positional token)[0m
+  [32m--all                           [0m [2mwith show -1, -c or history: include calls from other terminals,[0m
+                                   [2magents and hooks[0m
+
+[1;33mINTENTS[0m
+  [32mask                             [0m [2mdirect answer, <=2 sentences[0m
+  [32mcall-digest *                   [0m [2mwhat a call meant: purpose, decisions, who owes what, open[0m
+                                   [2mquestions, each tied to a transcript time[0m
+  [32mcmd                             [0m [2ma single macOS shell command, nothing else[0m
+  [32mcode-dispatch *                 [0m [2mscoped code change under a pre-written judge — the local coder as[0m
+                                   [2ma worker, never an architect[0m
+  [32mcommit *                        [0m [2ma git commit message (pipe the diff in)[0m
+  [32mcomplete *                      [0m [2mfinish an unfinished code file — implement stubs to spec, output[0m
+                                   [2mthe whole file[0m
+  [32mdescribe-data *                 [0m [2mdeterministic row, schema, missing-value, and numeric range[0m
+                                   [2mprofile[0m
+  [32mdiy-plan                        [0m [2minternal: classify a prompt into {intent, web, file, image, tier,[0m
+                                   [2mprobe} for --diy[0m
+  [32mexplain-code *                  [0m [2mwhat the code does + flags dangerous bits[0m
+  [32mqa *                            [0m [2manswer grounded ONLY in the context document[0m
+  [32mreview *                        [0m [2mcode/PR review — bugs, risks, broken invariants, missing tests[0m
+  [32msummarize *                     [0m [2mTL;DR of the context document, length-adaptive[0m
+  [32mtitle                           [0m [2ma 2-5 word title (tab titles, fire-and-forget)[0m
+  [32mvoice-intent *                  [0m [2mwhat a spoken note is asking for: an agent command, a note, an[0m
+                                   [2mapp action, a question, a reminder, or nothing[0m
+  [2m* needs a document (--ctx/--file/stdin); add one by dropping a .toml in intents/[0m
+
+[1;33mDEFAULTS[0m
+  [2mmacOS/Apple-Silicon assumed; Linux only if you say "linux server/container". Thinking off,[0m
+  [2mdeterministic (temp 0), never asks, logged to logs/q-history.jsonl. --ctx/--file extracts text[0m
+  [2mlocally: PDF (poppler), Word/RTF/HTML (textutil), xlsx (zconvert to csv), text/csv/json/code[0m
+  [2mas-is; binaries refused. Large tables fail rather than truncate.[0m
+
+[1;33mCONFIGURATION[0m
+  [2m/Users/alcatraz627/Code/local-models/config.sh (WARM_MODEL, keep-alive)[0m
+

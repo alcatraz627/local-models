@@ -1,0 +1,24 @@
+===== $ q   (no args, stdout not a tty, NO_COLOR=1) =====
+q — quick local LLM companion (macOS / Apple Silicon)
+
+USAGE
+  q "<prompt>"                     ask a question; an image or file path inside it is routed for you
+  q <intent> "<prompt>"            ask | cmd | commit | summarize | qa | title | review ... (q
+                                   intents lists them all)
+  q again [--big|--code|--web]     the last answer was wrong: ask it again on a stronger lane (no
+                                   flag: one step up; --dry-run shows the plan). q --again always
+                                   works, even in a pipe
+  q -c [N] "<prompt>"              follow up on your last exchange (or entry N)
+  q history, show N                your recent queries, numbered; show -1 is your latest call
+                                   (--all: anyone, not just you)
+
+EXAMPLES
+  $ q "how do I check disk usage"                # terse answer
+  $ q cmd "kill everything on port 3001"         # one macOS command, checked against its --help
+  $ git diff | q commit                          # commit message from the diff
+  $ q summarize --file report.pdf                # PDF/Word/etc extracted locally
+  $ q -m big "why does this deadlock?"           # another model for one call; q -m alone lists
+                                                 every name
+
+  q -h --all   shows the other 54 rows (every flag, the rest of the examples)
+[exit 0]

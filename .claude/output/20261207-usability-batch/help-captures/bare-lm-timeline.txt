@@ -1,0 +1,3 @@
+===== $ lm timeline   (no args, stdout not a tty, NO_COLOR=1) =====
+this call has no terminal, so none of the history is 'yours'. lm timeline --all shows everything.
+[exit 0]

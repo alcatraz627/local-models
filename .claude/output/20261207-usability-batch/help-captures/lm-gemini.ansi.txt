@@ -1,0 +1,81 @@
+===== $ lm gemini -h   (pty, color on) =====
+^D[1m[36mlm gemini[0m [2m— the cloud lane (Google): huge context and web research. Your text leaves this Mac[0m
+
+[1;33mUSAGE[0m
+  [36mlm gemini "prompt"              [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gemini --file doc "prompt"   [0m [2msame, with a file as the context (no cat needed)[0m
+  [36mlm gemini research "question"   [0m [2mthe same as lm research: staged sources, every citation checked[0m
+                                   [2m(lm research -h)[0m
+  [36mlm gemini ingest-repo [dir]     [0m [2mpack a whole repo (gitignore-aware) and load it into this[0m
+                                   [2mproject's session[0m
+  [36mlm gemini ask "question"        [0m [2mask the loaded session (other projects: --session NAME)[0m
+  [36mlm gemini history, show N       [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gemini "review this"           [2m# piped text becomes the context[0m
+  [2m$[0m lm gemini -m neon --file spec.md "gaps?"     [2m# the stronger model for one call[0m
+  [2m$[0m lm gemini -m                                 [2m# every model name -m takes[0m
+
+  [2mlm gemini -h --all   shows the other 19 rows (every flag, the rest of the examples)[0m
+
+===== $ lm gemini -h --all   (pty, color on) =====
+^D[1m[36mlm gemini[0m [2m— the cloud lane (Google): huge context and web research. Your text leaves this Mac[0m
+
+[1;33mUSAGE[0m
+  [36mlm gemini "prompt"              [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gemini --file doc "prompt"   [0m [2msame, with a file as the context (no cat needed)[0m
+  [36mlm gemini research "question"   [0m [2mthe same as lm research: staged sources, every citation checked[0m
+                                   [2m(lm research -h)[0m
+  [36mlm gemini ingest-repo [dir]     [0m [2mpack a whole repo (gitignore-aware) and load it into this[0m
+                                   [2mproject's session[0m
+  [36mlm gemini ask "question"        [0m [2mask the loaded session (other projects: --session NAME)[0m
+  [36mlm gemini history, show N       [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gemini "review this"           [2m# piped text becomes the context[0m
+  [2m$[0m lm gemini -m neon --file spec.md "gaps?"     [2m# the stronger model for one call[0m
+  [2m$[0m lm gemini -m                                 [2m# every model name -m takes[0m
+  [36mlm gemini "... @img.png"        [0m [2mvision: @path attaches an image (relative to CWD)[0m
+  [36mlm gemini ingest <files...>     [0m [2mfeed files into this project's persistent session[0m
+  [36mlm gemini digest <dir|files...> [0m [2mone-shot corpus digest -> JSON {claims[],summary}, each claim[0m
+                                   [2mgrep-verified against the corpus[0m
+  [36mlm gemini models                [0m [2mlist the model pick-list and which is the default[0m
+  [36mlm gemini watch [N]             [0m [2mfollow a call running in another terminal: tools it uses, the[0m
+                                   [2manswer as it arrives (N = older calls)[0m
+
+[1;33mOPTIONS[0m
+  [32m--file FILE                     [0m [2mone-shot only: use this file as the context, like cat FILE | lm[0m
+                                   [2mgemini[0m
+  [32m-m, --model M                   [0m [2mhydrogen (default = gemini-4-hydrogen), neon or flash; a full[0m
+                                   [2mname works too. -m alone lists them all. Set the default in[0m
+                                   [2mconfig.sh[0m
+  [32m--effort L                      [0m [2mhow hard the model thinks: low, medium or high (one-shot and[0m
+                                   [2mdigest; sent over the API directly, so no file, folder or web[0m
+                                   [2mtools: pass files with --file)[0m
+  [32m--system S                      [0m [2ma system prompt: text, or a file holding it (one-shot and digest;[0m
+                                   [2mover the API directly, no tools, like --effort)[0m
+  [32m--json                          [0m [2mmachine mode: {ok, text, model, ms, session} on stdout[0m
+  [32m--session NAME                  [0m [2mexplicit session (default: the project dir name; sessions are[0m
+                                   [2mper-project)[0m
+  [32m--timeout N                     [0m [2mwall-clock cap in seconds (defaults: oneshot/ask 300 ·[0m
+                                   [2mingest/digest/research 420; one auto-retry at 1.5x on timeout,[0m
+                                   [2mexcept research)[0m
+  [32m--dir DIR                       [0m [2mlet gemini read this folder too, besides the one you run it in[0m
+                                   [2m(repeat for more; read-only)[0m
+  [32m--no-fallthrough                [0m [2mdo not retry a failed call on the next listed model (one-shot,[0m
+                                   [2mdigest and research retry once by default)[0m
+  [32m--fallback-local                [0m [2mif gemini is unavailable, answer via the local big tier (q -m[0m
+                                   [2mbig) instead of failing; reply is marked local[0m
+  [32m--glow                          [0m [2mrender the answer as markdown through glow (also works on show N)[0m
+  [32m--quiet                         [0m [2mhide the live step lines a terminal shows on stderr while the[0m
+                                   [2mcall runs[0m
+  [32m--direct | --cli                [0m [2mforce the transport: the API directly, or gemini-cli (default:[0m
+                                   [2mdirect when piped context is over 200000 bytes, one-shot/digest[0m
+                                   [2monly; the direct route has no tools or @image, so --dir with such[0m
+                                   [2mcontext needs --cli)[0m
+
+[1;33mNOTES[0m
+  [2mmodel gemini-4-hydrogen (override -m, list: lm gemini models) · read-only (--approval-mode plan) ·[0m
+  [2mnever call the gemini binary directly. If unavailable (auth/tier): a structured gemini_unavailable[0m
+  [2merror, so flag it and fall back to claude or lm.[0m
+

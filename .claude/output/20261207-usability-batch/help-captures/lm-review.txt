@@ -1,0 +1,72 @@
+===== $ lm review -h   (stdout not a tty, NO_COLOR=1) =====
+review — hand code / PRs / folders to the local reviewer
+
+USAGE
+  review                           uncommitted changes (git diff)
+  review --staged                  staged changes
+  review <pr#|url>                 a GitHub PR (gh pr diff)
+  review <file>...                 specific file(s)
+  review <dir>                     a folder (code files, walked)
+  cat x | review                   piped code (stdin)
+
+EXAMPLES
+  $ review 214 --full                            # a PR with its whole changed files, not just the
+                                                 diff
+  $ review src/ -m big                           # the big model instead of the code model
+  $ review --findings --json                     # findings as data for a script (runs on the small
+                                                 model)
+  $ review -m                                    # every model name -m takes
+
+OPTIONS
+  -m MODEL                         a tier: code (default = qwen3.6:35b-a3b), small, big, sweep; or
+                                   any installed Ollama model. -m alone lists them all
+  --full                           PR: include FULL changed files (fetched via API at the PR head),
+                                   not just the diff
+  --repo S                         owner/repo for a PR in another repo (e.g.
+                                   versable-git/enhancement-product)
+  --json                           machine-readable review object (prose review in .text)
+  --findings                       schema-constrained findings: .data = {findings: [{file, line,
+                                   severity, finding, suggestion}], summary}
+  --glow                           render the review through glow (TTY-only, no-op without glow)
+
+NOTES
+  runs the `review` intent (intents/review.toml) via q on the code tier;
+  logged to q-history — re-render a past review with: q show N | glow
+[exit 0]
+
+===== $ lm review -h --all   (stdout not a tty, NO_COLOR=1) =====
+review — hand code / PRs / folders to the local reviewer
+
+USAGE
+  review                           uncommitted changes (git diff)
+  review --staged                  staged changes
+  review <pr#|url>                 a GitHub PR (gh pr diff)
+  review <file>...                 specific file(s)
+  review <dir>                     a folder (code files, walked)
+  cat x | review                   piped code (stdin)
+
+EXAMPLES
+  $ review 214 --full                            # a PR with its whole changed files, not just the
+                                                 diff
+  $ review src/ -m big                           # the big model instead of the code model
+  $ review --findings --json                     # findings as data for a script (runs on the small
+                                                 model)
+  $ review -m                                    # every model name -m takes
+
+OPTIONS
+  -m MODEL                         a tier: code (default = qwen3.6:35b-a3b), small, big, sweep; or
+                                   any installed Ollama model. -m alone lists them all
+  --full                           PR: include FULL changed files (fetched via API at the PR head),
+                                   not just the diff
+  --repo S                         owner/repo for a PR in another repo (e.g.
+                                   versable-git/enhancement-product)
+  --json                           machine-readable review object (prose review in .text)
+  --findings                       schema-constrained findings: .data = {findings: [{file, line,
+                                   severity, finding, suggestion}], summary}
+  --glow                           render the review through glow (TTY-only, no-op without glow)
+
+NOTES
+  runs the `review` intent (intents/review.toml) via q on the code tier;
+  logged to q-history — re-render a past review with: q show N | glow
+[exit 0]
+

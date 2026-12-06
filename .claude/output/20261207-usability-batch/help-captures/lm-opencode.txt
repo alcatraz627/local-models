@@ -1,0 +1,40 @@
+===== $ lm opencode -h   (stdout not a tty, NO_COLOR=1) =====
+lm help opencode — opencode on a local or cloud model, for work that edits files
+
+START
+  lm opencode                                  start opencode with the code model loaded, released
+                                               when you exit
+  lm opencode -m big                           the same on the big model; small and sweep are faster
+                                               and weaker
+  lm opencode run --auto "fix the failing test"
+                                               one task with no screen
+  lm opencode -m neon run "fix the failing test"
+                                               the same on a cloud model, no local model loaded
+  lm opencode -m                               every model name -m takes: tiers, Gemini names,
+                                               installed models
+
+  A cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a
+  read-only question across several files, lm agent is the safer tool. A GPT name is refused,
+  because opencode has no OpenAI provider here: use lm gpt.
+[exit 0]
+
+===== $ lm opencode -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm help opencode — opencode on a local or cloud model, for work that edits files
+
+START
+  lm opencode                                  start opencode with the code model loaded, released
+                                               when you exit
+  lm opencode -m big                           the same on the big model; small and sweep are faster
+                                               and weaker
+  lm opencode run --auto "fix the failing test"
+                                               one task with no screen
+  lm opencode -m neon run "fix the failing test"
+                                               the same on a cloud model, no local model loaded
+  lm opencode -m                               every model name -m takes: tiers, Gemini names,
+                                               installed models
+
+  A cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a
+  read-only question across several files, lm agent is the safer tool. A GPT name is refused,
+  because opencode has no OpenAI provider here: use lm gpt.
+[exit 0]
+

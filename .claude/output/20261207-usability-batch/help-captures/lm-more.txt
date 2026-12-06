@@ -1,0 +1,14 @@
+===== $ lm more -h   (stdout not a tty, NO_COLOR=1) =====
+lm more — every command, including the rarely used ones
+
+USAGE
+  lm more                          the full command list
+[exit 0]
+
+===== $ lm more -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm more — every command, including the rarely used ones
+
+USAGE
+  lm more                          the full command list
+[exit 0]
+

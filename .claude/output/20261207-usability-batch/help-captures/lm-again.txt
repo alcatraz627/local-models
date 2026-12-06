@@ -1,0 +1,18 @@
+===== $ lm again -h   (stdout not a tty, NO_COLOR=1) =====
+lm again — redo your last question on a stronger model
+
+USAGE
+  lm again                         your last question, one step stronger (small, then big); the web
+                                   only when you ask for it
+  lm again --big|--code|--web      pick the lane (--web sends the question off this Mac)
+[exit 0]
+
+===== $ lm again -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm again — redo your last question on a stronger model
+
+USAGE
+  lm again                         your last question, one step stronger (small, then big); the web
+                                   only when you ask for it
+  lm again --big|--code|--web      pick the lane (--web sends the question off this Mac)
+[exit 0]
+

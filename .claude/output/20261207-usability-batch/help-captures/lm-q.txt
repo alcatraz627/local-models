@@ -1,0 +1,137 @@
+===== $ lm q -h   (stdout not a tty, NO_COLOR=1) =====
+q — quick local LLM companion (macOS / Apple Silicon)
+
+USAGE
+  q "<prompt>"                     ask a question; an image or file path inside it is routed for you
+  q <intent> "<prompt>"            ask | cmd | commit | summarize | qa | title | review ... (q
+                                   intents lists them all)
+  q again [--big|--code|--web]     the last answer was wrong: ask it again on a stronger lane (no
+                                   flag: one step up; --dry-run shows the plan). q --again always
+                                   works, even in a pipe
+  q -c [N] "<prompt>"              follow up on your last exchange (or entry N)
+  q history, show N                your recent queries, numbered; show -1 is your latest call
+                                   (--all: anyone, not just you)
+
+EXAMPLES
+  $ q "how do I check disk usage"                # terse answer
+  $ q cmd "kill everything on port 3001"         # one macOS command, checked against its --help
+  $ git diff | q commit                          # commit message from the diff
+  $ q summarize --file report.pdf                # PDF/Word/etc extracted locally
+  $ q -m big "why does this deadlock?"           # another model for one call; q -m alone lists
+                                                 every name
+
+  q -h --all   shows the other 54 rows (every flag, the rest of the examples)
+[exit 0]
+
+===== $ lm q -h --all   (stdout not a tty, NO_COLOR=1) =====
+q — quick local LLM companion (macOS / Apple Silicon)
+
+USAGE
+  q "<prompt>"                     ask a question; an image or file path inside it is routed for you
+  q <intent> "<prompt>"            ask | cmd | commit | summarize | qa | title | review ... (q
+                                   intents lists them all)
+  q again [--big|--code|--web]     the last answer was wrong: ask it again on a stronger lane (no
+                                   flag: one step up; --dry-run shows the plan). q --again always
+                                   works, even in a pipe
+  q -c [N] "<prompt>"              follow up on your last exchange (or entry N)
+  q history, show N                your recent queries, numbered; show -1 is your latest call
+                                   (--all: anyone, not just you)
+
+EXAMPLES
+  $ q "how do I check disk usage"                # terse answer
+  $ q cmd "kill everything on port 3001"         # one macOS command, checked against its --help
+  $ git diff | q commit                          # commit message from the diff
+  $ q summarize --file report.pdf                # PDF/Word/etc extracted locally
+  $ q -m big "why does this deadlock?"           # another model for one call; q -m alone lists
+                                                 every name
+  q on | off | status              Tier W warm toggle (= warm)
+  q check "<command>"              check a shell command's programs and --flags against their own
+                                   help, without running it (q --check always works)
+  q intents                        list available intents (the registry)
+  q models                         usable models + tiers (= lm models; ● resident)
+  $ q -c "and sorted by size?"                   # follow-up with context
+  $ q title "<conversation text>"                # 2-5 word title
+  $ q describe-data --file data.csv              # schema + observations
+  $ q --preflight --file data.xlsx --json        # extracted size and workbook sheets, no model call
+  $ q --json --ctx - qa "who signs off?" < doc.md
+     # machine mode
+  $ q --think "harder reasoning task"            # show the thinking trace
+  $ q -m qwen cmd "..."                          # a piece of a name works when only one model has
+                                                 it
+  $ q show -1                                    # your latest call, in full
+
+OPTIONS
+  --big / --code                   use the big (reasoning) / code tier for this call
+  --web                            search the web first (DDG, no key) and answer from the results,
+                                   cited
+  --research                       hand the question to lm research: Gemini reads named sources,
+                                   every citation checked (leaves this Mac)
+  --route / --no-route             force or skip the automatic routing of image paths, file paths
+                                   and typos
+  --diy                            let q route itself with a planner pass: intent, web, file, tier,
+                                   narrated in gray
+  -c, --continue [N]               continue your last exchange / entry N
+  -m, --model M                    a tier: small (default = gemma4-e4b-warm), big, code, sweep; or
+                                   any installed Ollama model. -m alone lists them all
+  --think                          show the reasoning trace (dimmed, on stderr; off by default)
+  --effort L                       low (thinking off, the default), medium or high (thinking on,
+                                   trace hidden)
+  --system S                       a system prompt, as text or a file; replaces the intent's (q
+                                   intents NAME prints that one)
+  --no-stats                       hide the gray token line (text mode; machine modes always carry
+                                   the counts)
+  --raw                            no system prompt (bare model)
+  --json                           machine mode: one JSON object on stdout, no ANSI
+  --stream-json                    machine mode: NDJSON chunk/done/error lines
+  --format FILE                    constrain output to a JSON schema (with --json: adds parsed
+                                   .data)
+  --glow                           render the reply through glow (buffers output; TTY-only, no-op
+                                   without glow)
+  --ctx, --file FILE | -           context document from a file or stdin (- = stdin)
+  --ctx-name S                     the document's display name (framing hint)
+  --sheet NAME|N                   XLSX sheet to read (1-based number or name; required for
+                                   multi-sheet describe-data)
+  --preflight                      inspect extracted input, context size, and sheet selection
+                                   without a model call
+  --prose                          describe-data only: add optional model interpretation after exact
+                                   profile
+  --max-ctx N                      read at most N chars of the document (default 16000; the cut is
+                                   printed)
+  --timeout S                      wall-clock cap; structured timeout error after
+  --intent X                       intent as a flag (same set as the positional token)
+  --all                            with show -1, -c or history: include calls from other terminals,
+                                   agents and hooks
+
+INTENTS
+  ask                              direct answer, <=2 sentences
+  call-digest *                    what a call meant: purpose, decisions, who owes what, open
+                                   questions, each tied to a transcript time
+  cmd                              a single macOS shell command, nothing else
+  code-dispatch *                  scoped code change under a pre-written judge — the local coder as
+                                   a worker, never an architect
+  commit *                         a git commit message (pipe the diff in)
+  complete *                       finish an unfinished code file — implement stubs to spec, output
+                                   the whole file
+  describe-data *                  deterministic row, schema, missing-value, and numeric range
+                                   profile
+  diy-plan                         internal: classify a prompt into {intent, web, file, image, tier,
+                                   probe} for --diy
+  explain-code *                   what the code does + flags dangerous bits
+  qa *                             answer grounded ONLY in the context document
+  review *                         code/PR review — bugs, risks, broken invariants, missing tests
+  summarize *                      TL;DR of the context document, length-adaptive
+  title                            a 2-5 word title (tab titles, fire-and-forget)
+  voice-intent *                   what a spoken note is asking for: an agent command, a note, an
+                                   app action, a question, a reminder, or nothing
+  * needs a document (--ctx/--file/stdin); add one by dropping a .toml in intents/
+
+DEFAULTS
+  macOS/Apple-Silicon assumed; Linux only if you say "linux server/container". Thinking off,
+  deterministic (temp 0), never asks, logged to logs/q-history.jsonl. --ctx/--file extracts text
+  locally: PDF (poppler), Word/RTF/HTML (textutil), xlsx (zconvert to csv), text/csv/json/code
+  as-is; binaries refused. Large tables fail rather than truncate.
+
+CONFIGURATION
+  /Users/alcatraz627/Code/local-models/config.sh (WARM_MODEL, keep-alive)
+[exit 0]
+

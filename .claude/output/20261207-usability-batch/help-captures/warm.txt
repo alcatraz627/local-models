@@ -1,0 +1,52 @@
+===== $ warm -h   (stdout not a tty, NO_COLOR=1) =====
+warm — keep a model loaded so q answers instantly, and say when it unloads
+
+USAGE
+  warm on 1h                       keep the small model (what q uses) loaded for an hour; default is
+                                   2h
+  warm off                         unload it now and give the memory back
+  warm status                      what is loaded, how much memory it holds, when it unloads
+
+EXAMPLES
+  $ warm on 1h                                   # q stays fast until the time it prints
+  $ warm on code 4h                              # keep the big coding model loaded for a long
+                                                 session
+
+  warm -h --all   shows the other 9 rows (every flag, the rest of the examples)
+[exit 0]
+
+===== $ warm -h --all   (stdout not a tty, NO_COLOR=1) =====
+warm — keep a model loaded so q answers instantly, and say when it unloads
+
+USAGE
+  warm on 1h                       keep the small model (what q uses) loaded for an hour; default is
+                                   2h
+  warm off                         unload it now and give the memory back
+  warm status                      what is loaded, how much memory it holds, when it unloads
+
+EXAMPLES
+  $ warm on 1h                                   # q stays fast until the time it prints
+  $ warm on code 4h                              # keep the big coding model loaded for a long
+                                                 session
+  warm on [model] [time]           load a model for a time (default 60m; 'forever' keeps it until
+                                   warm off). The model: a tier: small (default = gemma4-e4b-warm),
+                                   big, code, sweep; or any installed Ollama model. warm on ? lists
+                                   them all
+  warm off [tier|model|all]        unload the small model, one tier, or everything loaded
+  warm status --json               machine view: what is loaded, when each model expires, and what
+                                   is installed
+  warm on ... --json               one JSON line; a failed load exits 1 load_failed, 2 bad_lease, 10
+                                   server_down, 11 model_missing, 13 load_timeout or 14 low_memory
+  warm restart                     off, then on
+  $ warm off all                                 # back to zero memory
+  $ warm on qwen 30m                             # a piece of a name works when only one model has
+                                                 it
+  $ warm on '?'                                  # every name warm on takes
+
+NOTES
+  Loaded models are your choice: GUI hosts only read the state ('lm status --json') and must not
+  toggle it. The one exception is a device you mark with 'lm net manage NAME': it may load a model
+  for a set time and release it, never pin one forever. 'lm fast 1h' is the same as 'warm on 1h'. A
+  load gives up after WARM_LOAD_TIMEOUT seconds (default 300).
+[exit 0]
+

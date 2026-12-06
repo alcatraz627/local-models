@@ -1,0 +1,45 @@
+===== $ lm more   (no args, stdout not a tty, NO_COLOR=1) =====
+lm — local-model toolkit with an optional connected Gemini lane
+
+COMMANDS
+  lm q "..."             quick local LLM — answers, macOS cmds, titles, file Q&A; size tiers
+  lm imagine "..."       local image generation (FLUX.2 klein on the GPU)
+  lm see <img>           read an image/screenshot into text (local VLM)
+  lm review <x>          review a PR / files / folder / diff (local coder)
+  lm probe <model>       judge if a local model is trustworthy — reliability/judgment eval
+  lm fleet <intent> ...  fan one intent across N files (envelope gate; optional content judge)
+  lm opencode [-m model] [args] opencode on a local model (loaded for the session, released on exit) or a cloud one such as neon
+  lm agent run "task"    a read-only agent on opencode: private server, two sub-agents at once, and your check decides the exit
+  lm index [find X]      repo symbol map — build once, "where is X" instantly
+  lm gemini "..."        the gemini lane — huge-context ingestion, ideation (wrapper-only)
+  lm gpt "..."           an OpenAI GPT model through Codex, read-only (second opinions, reviews)
+  lm research "..."      Gemini reads named local sources before the web; each cited quote is looked up before you see it
+  lm net [command]       offer this machine's models to devices you approve, or use another machine's
+  lm ui-verify <img> ... check enumerable UI claims against a screenshot (local verify gate)
+  lm rag index|search    local vector retrieval: index docs, search by meaning
+  lm warm on|off         warm-model toggle (snappy on / zero-idle off)
+  lm status              server + warm + models at a glance
+  lm models [--for TOOL] list usable models and tiers (● resident; --json); --for TOOL: the names that tool's -m takes
+  lm doctor              smoke-check the toolkit (deps, tiers, vision, venv, PATH; --json)
+  lm timeline [N]        merged history of every tool: q, see, imagine, fleet, gemini, gpt, agent, opencode (--errors, --tool T, --json)
+  lm last [tool]         open the newest history entry in full (optionally of one tool)
+  lm examples            colored, comprehensive showcase of the whole suite
+  lm how "..."           say what you want, get the command (--go runs read-only ones)
+  lm help <job>          short route from a job to the right command
+  lm bench <set>         run a fixed behavior and latency fixture set
+
+EXAMPLES
+  $ lm q cmd "free up port 3001"                # one macOS command
+  $ lm q summarize --file report.pdf            # read a local file (no cloud)
+  $ lm q --big "reason through this"            # heavier on-demand model
+  $ git diff | lm q commit                      # commit message from the diff
+  $ lm imagine --enhance "a cozy reading nook"
+  $ lm imagine refine 12 "warmer light"         # iterate on generation 12
+  $ lm models   ·   lm status   ·   lm doctor   # what is installed / running / healthy
+  $ lm warm on                                  # pin the small model — q is then sub-second
+
+MORE
+  per-command help (every flag + examples):  lm help <verb>, or <verb> -h for q, see, imagine, review, warm, gemini, fleet
+  the full menu with examples:  glow ~/Code/local-models/docs/CAPABILITIES.md
+  docs: ~/Code/local-models/docs/  (STATE · CAPABILITIES · q-spec · 03-tool-orchestration-decision · research)
+[exit 0]

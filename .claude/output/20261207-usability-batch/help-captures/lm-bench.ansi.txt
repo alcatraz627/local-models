@@ -1,0 +1,30 @@
+===== $ lm bench -h   (pty, color on) =====
+^D[1;34musage: [0m[1;35mbench.py[0m [[32m-h[0m] [[36m--repeat [33mREPEAT[0m] [[36m--timeout [33mTIMEOUT[0m] [[36m--out [33mOUT[0m]
+                [[36m--json[0m]
+                [32mfixture_set[0m
+
+[1;34mpositional arguments:[0m
+  [1;32mfixture_set[0m        JSON fixture set under probe/bench/ or an explicit path
+
+[1;34moptions:[0m
+  [1;32m-h[0m, [1;36m--help[0m         show this help message and exit
+  [1;36m--repeat[0m [1;33mREPEAT[0m
+  [1;36m--timeout[0m [1;33mTIMEOUT[0m
+  [1;36m--out[0m [1;33mOUT[0m
+  [1;36m--json[0m
+
+===== $ lm bench -h --all   (pty, color on) =====
+^D[1;34musage: [0m[1;35mbench.py[0m [[32m-h[0m] [[36m--repeat [33mREPEAT[0m] [[36m--timeout [33mTIMEOUT[0m] [[36m--out [33mOUT[0m]
+                [[36m--json[0m]
+                [32mfixture_set[0m
+
+[1;34mpositional arguments:[0m
+  [1;32mfixture_set[0m        JSON fixture set under probe/bench/ or an explicit path
+
+[1;34moptions:[0m
+  [1;32m-h[0m, [1;36m--help[0m         show this help message and exit
+  [1;36m--repeat[0m [1;33mREPEAT[0m
+  [1;36m--timeout[0m [1;33mTIMEOUT[0m
+  [1;36m--out[0m [1;33mOUT[0m
+  [1;36m--json[0m
+

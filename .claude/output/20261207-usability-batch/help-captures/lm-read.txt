@@ -1,0 +1,22 @@
+===== $ lm read -h   (stdout not a tty, NO_COLOR=1) =====
+lm read — text or an answer out of an image
+
+USAGE
+  lm read <img> ["q"]              text or an answer from an image; text, IDs and counts are read
+                                   exactly first
+  lm read paste ["q"]              the image on your clipboard
+  lm read latest ["q"]             your newest screenshot
+  More options (--ui, --crop, --ocr, --json): see -h
+[exit 0]
+
+===== $ lm read -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm read — text or an answer out of an image
+
+USAGE
+  lm read <img> ["q"]              text or an answer from an image; text, IDs and counts are read
+                                   exactly first
+  lm read paste ["q"]              the image on your clipboard
+  lm read latest ["q"]             your newest screenshot
+  More options (--ui, --crop, --ocr, --json): see -h
+[exit 0]
+

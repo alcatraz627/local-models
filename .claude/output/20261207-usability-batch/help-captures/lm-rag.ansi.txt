@@ -1,0 +1,56 @@
+===== $ lm rag -h   (pty, color on) =====
+^D[1m[36mlm rag[0m [2m— local vector index over docs + grounded, cited answers[0m
+
+[1;33mUSAGE[0m
+  [36mlm rag index <dir|file.md>…   [0m [2mchunk + embed markdown into the index (rebuilds from scratch)[0m
+  [36mlm rag ask "question"           [0m [2manswer ONLY from retrieved excerpts, citations mandatory[0m
+  [36mlm rag search "query"           [0m [2mraw top-k retrieval, no model call (debugging/eval)[0m
+  [36mlm rag status                   [0m [2mchunks, files, embedder, DB size[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm rag index ~/.claude/rules ~/.claude/features ~/.claude/conventions
+     [2m[0m
+  [2m$[0m lm rag ask "what must happen before git add in the gcc repo?"
+     [2m[0m
+  [2m$[0m lm rag ask --big -k 8 "how do warm leases interact with fleet?"
+     [2m# heavier answerer, wider retrieval[0m
+  [2m$[0m lm rag ask "…" --json | jq .sources        [2m# machine mode[0m
+
+[1;33mOPTIONS[0m
+  [32m-k N                            [0m [2mretrieved chunks (default 6)[0m
+  [32m--big                           [0m [2manswer on the big tier (default: warm small)[0m
+  [32m--json                          [0m [2mmachine mode: {ok, text, sources, model, ms}[0m
+  [32m-h                              [0m [2mthis help[0m
+
+[1;33mNOTES[0m
+  [2mfully local: embeddings + answers never leave the box · DB: /Users/alcatraz627/Code/local-models/outputs/rag/index.db[0m
+  [2manswers refuse to guess: NOT IN CONTEXT means retrieval missed — try -k 8 or rephrase[0m
+
+===== $ lm rag -h --all   (pty, color on) =====
+^D[1m[36mlm rag[0m [2m— local vector index over docs + grounded, cited answers[0m
+
+[1;33mUSAGE[0m
+  [36mlm rag index <dir|file.md>…   [0m [2mchunk + embed markdown into the index (rebuilds from scratch)[0m
+  [36mlm rag ask "question"           [0m [2manswer ONLY from retrieved excerpts, citations mandatory[0m
+  [36mlm rag search "query"           [0m [2mraw top-k retrieval, no model call (debugging/eval)[0m
+  [36mlm rag status                   [0m [2mchunks, files, embedder, DB size[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm rag index ~/.claude/rules ~/.claude/features ~/.claude/conventions
+     [2m[0m
+  [2m$[0m lm rag ask "what must happen before git add in the gcc repo?"
+     [2m[0m
+  [2m$[0m lm rag ask --big -k 8 "how do warm leases interact with fleet?"
+     [2m# heavier answerer, wider retrieval[0m
+  [2m$[0m lm rag ask "…" --json | jq .sources        [2m# machine mode[0m
+
+[1;33mOPTIONS[0m
+  [32m-k N                            [0m [2mretrieved chunks (default 6)[0m
+  [32m--big                           [0m [2manswer on the big tier (default: warm small)[0m
+  [32m--json                          [0m [2mmachine mode: {ok, text, sources, model, ms}[0m
+  [32m-h                              [0m [2mthis help[0m
+
+[1;33mNOTES[0m
+  [2mfully local: embeddings + answers never leave the box · DB: /Users/alcatraz627/Code/local-models/outputs/rag/index.db[0m
+  [2manswers refuse to guess: NOT IN CONTEXT means retrieval missed — try -k 8 or rephrase[0m
+

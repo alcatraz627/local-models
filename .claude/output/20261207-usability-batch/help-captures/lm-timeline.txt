@@ -1,0 +1,26 @@
+===== $ lm timeline -h   (stdout not a tty, NO_COLOR=1) =====
+lm timeline — your recent calls, newest last
+
+USAGE
+  lm timeline [N]                  your last N calls (default 20) across q, see, imagine, fleet,
+                                   gemini, hear, gpt, agent and opencode
+  lm timeline --errors             only failed calls, each with its reason and what to do
+  lm timeline --all                also agents, hooks and other terminals (dimmed)
+  lm timeline --tool T             one of q, see, imagine, fleet, gemini, hear, gpt, agent, opencode
+  lm timeline --json               rows as JSON (adds mine, answer, code)
+  Each row starts with a handle like q#3689: open it with q show 3689.
+[exit 0]
+
+===== $ lm timeline -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm timeline — your recent calls, newest last
+
+USAGE
+  lm timeline [N]                  your last N calls (default 20) across q, see, imagine, fleet,
+                                   gemini, hear, gpt, agent and opencode
+  lm timeline --errors             only failed calls, each with its reason and what to do
+  lm timeline --all                also agents, hooks and other terminals (dimmed)
+  lm timeline --tool T             one of q, see, imagine, fleet, gemini, hear, gpt, agent, opencode
+  lm timeline --json               rows as JSON (adds mine, answer, code)
+  Each row starts with a handle like q#3689: open it with q show 3689.
+[exit 0]
+

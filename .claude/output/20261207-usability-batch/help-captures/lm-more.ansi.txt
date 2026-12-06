@@ -1,0 +1,12 @@
+===== $ lm more -h   (pty, color on) =====
+^D[1m[36mlm more[0m [2m— every command, including the rarely used ones[0m
+
+[1;33mUSAGE[0m
+  [36mlm more                         [0m [2mthe full command list[0m
+
+===== $ lm more -h --all   (pty, color on) =====
+^D[1m[36mlm more[0m [2m— every command, including the rarely used ones[0m
+
+[1;33mUSAGE[0m
+  [36mlm more                         [0m [2mthe full command list[0m
+

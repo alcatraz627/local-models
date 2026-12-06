@@ -1,0 +1,14 @@
+===== $ lm help ask   (no args, stdout not a tty, NO_COLOR=1) =====
+lm help ask — a quick answer from the small local model
+
+START
+  lm "how do I see what is using port 5432"    the answer comes back in a few seconds
+  lm fast 1h                                   the first answer after a pause takes about 5 s; this
+                                               keeps it instant
+  lm "what text is in ~/Desktop/shot.png"      an image path in the question goes to the image
+                                               reader
+  git diff | q commit                          a commit message written from the diff
+  pbpaste | q "tighten this copy"              text on your clipboard as the input
+
+  Wrong or thin answer? lm help again. A question about something current? lm help web.
+[exit 0]

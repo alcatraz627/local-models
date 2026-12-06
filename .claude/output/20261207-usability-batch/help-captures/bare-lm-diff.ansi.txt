@@ -1,0 +1,7 @@
+===== $ lm diff   (no args, pty, color on) =====
+^D[1m[36mlm diff[0m [2m— what changed between two images[0m
+
+[1;33mUSAGE[0m
+  [36mlm diff A B ["focus"]           [0m [2ma plain three-line summary, a heatmap, and a model read if memory[0m
+                                   [2mallows[0m
+  [2mMore options (--no-read, --only, --grid, --json): see -h[0m

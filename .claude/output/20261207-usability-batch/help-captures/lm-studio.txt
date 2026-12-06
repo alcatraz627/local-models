@@ -1,0 +1,22 @@
+===== $ lm studio -h   (stdout not a tty, NO_COLOR=1) =====
+lm help studio — the image kit: make, rework and check images, in your browser or here
+
+START
+  lm studio                                    open the studio in your browser
+  lm studio gen "make the jacket red" --from photo.jpg
+                                               rework one photo from the command line
+  lm studio models                             the image models, and whether each is downloaded
+  lm studio download klein                     fetch the default image model (16 GB)
+[exit 0]
+
+===== $ lm studio -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm help studio — the image kit: make, rework and check images, in your browser or here
+
+START
+  lm studio                                    open the studio in your browser
+  lm studio gen "make the jacket red" --from photo.jpg
+                                               rework one photo from the command line
+  lm studio models                             the image models, and whether each is downloaded
+  lm studio download klein                     fetch the default image model (16 GB)
+[exit 0]
+

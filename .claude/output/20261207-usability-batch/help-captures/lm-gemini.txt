@@ -1,0 +1,83 @@
+===== $ lm gemini -h   (stdout not a tty, NO_COLOR=1) =====
+lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac
+
+USAGE
+  lm gemini "prompt"               one-shot; piped stdin becomes context
+  lm gemini --file doc "prompt"    same, with a file as the context (no cat needed)
+  lm gemini research "question"    the same as lm research: staged sources, every citation checked
+                                   (lm research -h)
+  lm gemini ingest-repo [dir]      pack a whole repo (gitignore-aware) and load it into this
+                                   project's session
+  lm gemini ask "question"         ask the loaded session (other projects: --session NAME)
+  lm gemini history, show N        past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gemini "review this"           # piped text becomes the context
+  $ lm gemini -m neon --file spec.md "gaps?"     # the stronger model for one call
+  $ lm gemini -m                                 # every model name -m takes
+
+  lm gemini -h --all   shows the other 19 rows (every flag, the rest of the examples)
+[exit 0]
+
+===== $ lm gemini -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac
+
+USAGE
+  lm gemini "prompt"               one-shot; piped stdin becomes context
+  lm gemini --file doc "prompt"    same, with a file as the context (no cat needed)
+  lm gemini research "question"    the same as lm research: staged sources, every citation checked
+                                   (lm research -h)
+  lm gemini ingest-repo [dir]      pack a whole repo (gitignore-aware) and load it into this
+                                   project's session
+  lm gemini ask "question"         ask the loaded session (other projects: --session NAME)
+  lm gemini history, show N        past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gemini "review this"           # piped text becomes the context
+  $ lm gemini -m neon --file spec.md "gaps?"     # the stronger model for one call
+  $ lm gemini -m                                 # every model name -m takes
+  lm gemini "... @img.png"         vision: @path attaches an image (relative to CWD)
+  lm gemini ingest <files...>      feed files into this project's persistent session
+  lm gemini digest <dir|files...>  one-shot corpus digest -> JSON {claims[],summary}, each claim
+                                   grep-verified against the corpus
+  lm gemini models                 list the model pick-list and which is the default
+  lm gemini watch [N]              follow a call running in another terminal: tools it uses, the
+                                   answer as it arrives (N = older calls)
+
+OPTIONS
+  --file FILE                      one-shot only: use this file as the context, like cat FILE | lm
+                                   gemini
+  -m, --model M                    hydrogen (default = gemini-4-hydrogen), neon or flash; a full
+                                   name works too. -m alone lists them all. Set the default in
+                                   config.sh
+  --effort L                       how hard the model thinks: low, medium or high (one-shot and
+                                   digest; sent over the API directly, so no file, folder or web
+                                   tools: pass files with --file)
+  --system S                       a system prompt: text, or a file holding it (one-shot and digest;
+                                   over the API directly, no tools, like --effort)
+  --json                           machine mode: {ok, text, model, ms, session} on stdout
+  --session NAME                   explicit session (default: the project dir name; sessions are
+                                   per-project)
+  --timeout N                      wall-clock cap in seconds (defaults: oneshot/ask 300 ·
+                                   ingest/digest/research 420; one auto-retry at 1.5x on timeout,
+                                   except research)
+  --dir DIR                        let gemini read this folder too, besides the one you run it in
+                                   (repeat for more; read-only)
+  --no-fallthrough                 do not retry a failed call on the next listed model (one-shot,
+                                   digest and research retry once by default)
+  --fallback-local                 if gemini is unavailable, answer via the local big tier (q -m
+                                   big) instead of failing; reply is marked local
+  --glow                           render the answer as markdown through glow (also works on show N)
+  --quiet                          hide the live step lines a terminal shows on stderr while the
+                                   call runs
+  --direct | --cli                 force the transport: the API directly, or gemini-cli (default:
+                                   direct when piped context is over 200000 bytes, one-shot/digest
+                                   only; the direct route has no tools or @image, so --dir with such
+                                   context needs --cli)
+
+NOTES
+  model gemini-4-hydrogen (override -m, list: lm gemini models) · read-only (--approval-mode plan) ·
+  never call the gemini binary directly. If unavailable (auth/tier): a structured gemini_unavailable
+  error, so flag it and fall back to claude or lm.
+[exit 0]
+

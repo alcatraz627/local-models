@@ -1,0 +1,9 @@
+===== $ lm find   (no args, stdout not a tty, NO_COLOR=1) =====
+lm find — search the answers you got before
+
+USAGE
+  lm find "words"                  questions and answers containing all the words, yours first
+  lm find port -n 40               show up to 40 matches (default 15)
+  It searches what you typed and what came back, not the documents pasted inside a prompt. Rows from
+  other terminals, agents and hooks are dimmed.
+[exit 2]

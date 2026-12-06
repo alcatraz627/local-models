@@ -1,0 +1,38 @@
+===== $ lm opencode -h   (pty, color on) =====
+^D[1m[36mlm help opencode[0m [2m— opencode on a local or cloud model, for work that edits files[0m
+
+[1;33mSTART[0m
+  [36mlm opencode                                 [0m [2mstart opencode with the code model loaded, released[0m
+                                               [2mwhen you exit[0m
+  [36mlm opencode -m big                          [0m [2mthe same on the big model; small and sweep are faster[0m
+                                               [2mand weaker[0m
+  [36mlm opencode run --auto "fix the failing test"[0m
+                                               [2mone task with no screen[0m
+  [36mlm opencode -m neon run "fix the failing test"[0m
+                                               [2mthe same on a cloud model, no local model loaded[0m
+  [36mlm opencode -m                              [0m [2mevery model name -m takes: tiers, Gemini names,[0m
+                                               [2minstalled models[0m
+
+  [2mA cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a[0m
+  [2mread-only question across several files, lm agent is the safer tool. A GPT name is refused,[0m
+  [2mbecause opencode has no OpenAI provider here: use lm gpt.[0m
+
+===== $ lm opencode -h --all   (pty, color on) =====
+^D[1m[36mlm help opencode[0m [2m— opencode on a local or cloud model, for work that edits files[0m
+
+[1;33mSTART[0m
+  [36mlm opencode                                 [0m [2mstart opencode with the code model loaded, released[0m
+                                               [2mwhen you exit[0m
+  [36mlm opencode -m big                          [0m [2mthe same on the big model; small and sweep are faster[0m
+                                               [2mand weaker[0m
+  [36mlm opencode run --auto "fix the failing test"[0m
+                                               [2mone task with no screen[0m
+  [36mlm opencode -m neon run "fix the failing test"[0m
+                                               [2mthe same on a cloud model, no local model loaded[0m
+  [36mlm opencode -m                              [0m [2mevery model name -m takes: tiers, Gemini names,[0m
+                                               [2minstalled models[0m
+
+  [2mA cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a[0m
+  [2mread-only question across several files, lm agent is the safer tool. A GPT name is refused,[0m
+  [2mbecause opencode has no OpenAI provider here: use lm gpt.[0m
+

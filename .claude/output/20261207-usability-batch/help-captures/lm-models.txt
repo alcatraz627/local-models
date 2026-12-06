@@ -1,0 +1,30 @@
+===== $ lm models -h   (stdout not a tty, NO_COLOR=1) =====
+lm models — installed models and which tier each is
+
+USAGE
+  lm models                        installed models, which are loaded, and which tier each fills
+  lm models --json                 the same as JSON
+  lm models --for TOOL             the names TOOL's -m takes, its default marked; TOOL is one of: q
+                                   review fleet warm see imagine gemini research gpt opencode agent
+  lm models --for T --names        one name per line, for scripts and shell completion (--json for
+                                   the full rows)
+  Every tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol,
+  flux2), a full name, or a piece of a name only one model has. A name that belongs to another tool
+  is refused with the command that runs it. -m with no name lists them.
+[exit 0]
+
+===== $ lm models -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm models — installed models and which tier each is
+
+USAGE
+  lm models                        installed models, which are loaded, and which tier each fills
+  lm models --json                 the same as JSON
+  lm models --for TOOL             the names TOOL's -m takes, its default marked; TOOL is one of: q
+                                   review fleet warm see imagine gemini research gpt opencode agent
+  lm models --for T --names        one name per line, for scripts and shell completion (--json for
+                                   the full rows)
+  Every tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol,
+  flux2), a full name, or a piece of a name only one model has. A name that belongs to another tool
+  is refused with the command that runs it. -m with no name lists them.
+[exit 0]
+

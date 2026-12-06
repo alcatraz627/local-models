@@ -1,0 +1,14 @@
+===== $ lm fast -h   (pty, color on) =====
+^D[1m[36mlm fast[0m [2m— keep answers instant for a while[0m
+
+[1;33mUSAGE[0m
+  [36mlm fast [1h]                    [0m [2mkeep the small model loaded so q answers instantly (default 1h)[0m
+  [36mlm fast off                     [0m [2munload it now and free the memory[0m
+
+===== $ lm fast -h --all   (pty, color on) =====
+^D[1m[36mlm fast[0m [2m— keep answers instant for a while[0m
+
+[1;33mUSAGE[0m
+  [36mlm fast [1h]                    [0m [2mkeep the small model loaded so q answers instantly (default 1h)[0m
+  [36mlm fast off                     [0m [2munload it now and free the memory[0m
+

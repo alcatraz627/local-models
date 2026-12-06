@@ -1,0 +1,70 @@
+===== $ lm review -h   (pty, color on) =====
+^D[1m[36mreview[0m [2m— hand code / PRs / folders to the local reviewer[0m
+
+[1;33mUSAGE[0m
+  [36mreview                          [0m [2muncommitted changes (git diff)[0m
+  [36mreview --staged                 [0m [2mstaged changes[0m
+  [36mreview <pr#|url>                [0m [2ma GitHub PR (gh pr diff)[0m
+  [36mreview <file>...                [0m [2mspecific file(s)[0m
+  [36mreview <dir>                    [0m [2ma folder (code files, walked)[0m
+  [36mcat x | review                  [0m [2mpiped code (stdin)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m review 214 --full                            [2m# a PR with its whole changed files, not just the[0m
+                                                 [2mdiff[0m
+  [2m$[0m review src/ -m big                           [2m# the big model instead of the code model[0m
+  [2m$[0m review --findings --json                     [2m# findings as data for a script (runs on the small[0m
+                                                 [2mmodel)[0m
+  [2m$[0m review -m                                    [2m# every model name -m takes[0m
+
+[1;33mOPTIONS[0m
+  [32m-m MODEL                        [0m [2ma tier: code (default = qwen3.6:35b-a3b), small, big, sweep; or[0m
+                                   [2many installed Ollama model. -m alone lists them all[0m
+  [32m--full                          [0m [2mPR: include FULL changed files (fetched via API at the PR head),[0m
+                                   [2mnot just the diff[0m
+  [32m--repo S                        [0m [2mowner/repo for a PR in another repo (e.g.[0m
+                                   [2mversable-git/enhancement-product)[0m
+  [32m--json                          [0m [2mmachine-readable review object (prose review in .text)[0m
+  [32m--findings                      [0m [2mschema-constrained findings: .data = {findings: [{file, line,[0m
+                                   [2mseverity, finding, suggestion}], summary}[0m
+  [32m--glow                          [0m [2mrender the review through glow (TTY-only, no-op without glow)[0m
+
+[1;33mNOTES[0m
+  [2mruns the `review` intent (intents/review.toml) via q on the code tier;[0m
+  [2mlogged to q-history — re-render a past review with: q show N | glow[0m
+
+===== $ lm review -h --all   (pty, color on) =====
+^D[1m[36mreview[0m [2m— hand code / PRs / folders to the local reviewer[0m
+
+[1;33mUSAGE[0m
+  [36mreview                          [0m [2muncommitted changes (git diff)[0m
+  [36mreview --staged                 [0m [2mstaged changes[0m
+  [36mreview <pr#|url>                [0m [2ma GitHub PR (gh pr diff)[0m
+  [36mreview <file>...                [0m [2mspecific file(s)[0m
+  [36mreview <dir>                    [0m [2ma folder (code files, walked)[0m
+  [36mcat x | review                  [0m [2mpiped code (stdin)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m review 214 --full                            [2m# a PR with its whole changed files, not just the[0m
+                                                 [2mdiff[0m
+  [2m$[0m review src/ -m big                           [2m# the big model instead of the code model[0m
+  [2m$[0m review --findings --json                     [2m# findings as data for a script (runs on the small[0m
+                                                 [2mmodel)[0m
+  [2m$[0m review -m                                    [2m# every model name -m takes[0m
+
+[1;33mOPTIONS[0m
+  [32m-m MODEL                        [0m [2ma tier: code (default = qwen3.6:35b-a3b), small, big, sweep; or[0m
+                                   [2many installed Ollama model. -m alone lists them all[0m
+  [32m--full                          [0m [2mPR: include FULL changed files (fetched via API at the PR head),[0m
+                                   [2mnot just the diff[0m
+  [32m--repo S                        [0m [2mowner/repo for a PR in another repo (e.g.[0m
+                                   [2mversable-git/enhancement-product)[0m
+  [32m--json                          [0m [2mmachine-readable review object (prose review in .text)[0m
+  [32m--findings                      [0m [2mschema-constrained findings: .data = {findings: [{file, line,[0m
+                                   [2mseverity, finding, suggestion}], summary}[0m
+  [32m--glow                          [0m [2mrender the review through glow (TTY-only, no-op without glow)[0m
+
+[1;33mNOTES[0m
+  [2mruns the `review` intent (intents/review.toml) via q on the code tier;[0m
+  [2mlogged to q-history — re-render a past review with: q show N | glow[0m
+

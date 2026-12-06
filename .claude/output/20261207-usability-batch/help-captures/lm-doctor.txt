@@ -1,0 +1,16 @@
+===== $ lm doctor -h   (stdout not a tty, NO_COLOR=1) =====
+lm doctor — health check of the whole toolkit
+
+USAGE
+  lm doctor                        one pass or fail line per dependency; exits 1 if any fail
+  lm doctor --json                 the same as JSON
+[exit 0]
+
+===== $ lm doctor -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm doctor — health check of the whole toolkit
+
+USAGE
+  lm doctor                        one pass or fail line per dependency; exits 1 if any fail
+  lm doctor --json                 the same as JSON
+[exit 0]
+

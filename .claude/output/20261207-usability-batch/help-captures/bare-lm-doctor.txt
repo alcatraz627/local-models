@@ -1,0 +1,30 @@
+===== $ lm doctor   (no args, stdout not a tty, NO_COLOR=1) =====
+  ok   jq installed
+  ok   yq installed (every q intent reads its TOML through it)
+  ok   ollama installed
+  ok   server up (http://127.0.0.1:11434)
+  ok   LaunchAgent loaded (com.alcatraz.local-models-ollama)
+  ok   tier small on disk (gemma4-e4b-warm)
+  ok   tier big on disk (gemma4:26b)
+  ok   tier code on disk (qwen3.6:35b-a3b)
+  ok   tier sweep on disk (granite4:tiny-h)
+  ok   vision model on disk (minicpm-v4.6)
+  ok   embed model on disk (nomic-embed-text)
+  ok   mlx vision cache (see --ui default: mlx-community/Qwen3-VL-8B-Instruct-4bit)
+  ok   mflux venv (/Users/alcatraz627/Code/local-models/.venv)
+  ok   on PATH: lm -> /Users/alcatraz627/Code/local-models/bin/lm
+  ok   on PATH: q -> /Users/alcatraz627/Code/local-models/bin/q
+  ok   on PATH: warm -> /Users/alcatraz627/Code/local-models/bin/warm
+  ok   on PATH: see -> /Users/alcatraz627/Code/local-models/bin/see
+  ok   on PATH: review -> /Users/alcatraz627/Code/local-models/bin/review
+  ok   logs dir writable
+  ok   optional: mac-ocr (see --ocr exact text)
+  ok   optional: ax (ui-verify --app AX-tree reads)
+  ok   optional: repomix (lm gemini ingest-repo packing)
+  ok   optional: glow (--glow pretty rendering)
+  ok   optional: /Users/alcatraz627/.local/share/gemini-cli/bin/gemini (the lm gemini side lane)
+  ok   optional: codex (lm gpt, read-only GPT answers)
+  ok   optional: opencode (lm opencode and lm agent, the coding harness)
+  ok   optional: gemini API key (GEMINI_API_KEY or ~/.gemini/.env)
+all checks passed
+[exit 0]

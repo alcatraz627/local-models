@@ -1,0 +1,20 @@
+===== $ lm gemini   (no args, stdout not a tty, NO_COLOR=1) =====
+lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac
+
+USAGE
+  lm gemini "prompt"               one-shot; piped stdin becomes context
+  lm gemini --file doc "prompt"    same, with a file as the context (no cat needed)
+  lm gemini research "question"    the same as lm research: staged sources, every citation checked
+                                   (lm research -h)
+  lm gemini ingest-repo [dir]      pack a whole repo (gitignore-aware) and load it into this
+                                   project's session
+  lm gemini ask "question"         ask the loaded session (other projects: --session NAME)
+  lm gemini history, show N        past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gemini "review this"           # piped text becomes the context
+  $ lm gemini -m neon --file spec.md "gaps?"     # the stronger model for one call
+  $ lm gemini -m                                 # every model name -m takes
+
+  lm gemini -h --all   shows the other 19 rows (every flag, the rest of the examples)
+[exit 0]

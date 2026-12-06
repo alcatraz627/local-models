@@ -1,0 +1,18 @@
+===== $ lm status -h   (stdout not a tty, NO_COLOR=1) =====
+lm status — what is loaded, free memory, when it unloads
+
+USAGE
+  lm status                        server, free memory, loaded models and when they unload, MLX
+                                   processes
+  lm status --json                 the machine-readable status other tools read
+[exit 0]
+
+===== $ lm status -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm status — what is loaded, free memory, when it unloads
+
+USAGE
+  lm status                        server, free memory, loaded models and when they unload, MLX
+                                   processes
+  lm status --json                 the machine-readable status other tools read
+[exit 0]
+

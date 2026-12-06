@@ -1,0 +1,32 @@
+===== $ lm bench -h   (stdout not a tty, NO_COLOR=1) =====
+usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT]
+                [--json]
+                fixture_set
+
+positional arguments:
+  fixture_set        JSON fixture set under probe/bench/ or an explicit path
+
+options:
+  -h, --help         show this help message and exit
+  --repeat REPEAT
+  --timeout TIMEOUT
+  --out OUT
+  --json
+[exit 0]
+
+===== $ lm bench -h --all   (stdout not a tty, NO_COLOR=1) =====
+usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT]
+                [--json]
+                fixture_set
+
+positional arguments:
+  fixture_set        JSON fixture set under probe/bench/ or an explicit path
+
+options:
+  -h, --help         show this help message and exit
+  --repeat REPEAT
+  --timeout TIMEOUT
+  --out OUT
+  --json
+[exit 0]
+

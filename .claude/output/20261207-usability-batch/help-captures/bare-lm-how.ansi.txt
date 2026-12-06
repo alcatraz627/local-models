@@ -1,0 +1,2 @@
+===== $ lm how   (no args, pty, color on) =====
+^Dlm how: say what you want, e.g. lm how "text from my last screenshot"

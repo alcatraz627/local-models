@@ -1,0 +1,10 @@
+===== $ lm help count   (no args, stdout not a tty, NO_COLOR=1) =====
+lm help count — count things in an image by measuring pixels
+
+START
+  see count dots.png                           how many objects (exact, instant, no model)
+  see count squares.png --color blue           only the blue ones
+  see odd grid.png                             the one item that differs among repeated items
+
+  Asking "how many" through lm read runs this first.
+[exit 0]

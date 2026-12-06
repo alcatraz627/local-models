@@ -1,0 +1,20 @@
+===== $ lm read -h   (pty, color on) =====
+^D[1m[36mlm read[0m [2m— text or an answer out of an image[0m
+
+[1;33mUSAGE[0m
+  [36mlm read <img> ["q"]             [0m [2mtext or an answer from an image; text, IDs and counts are read[0m
+                                   [2mexactly first[0m
+  [36mlm read paste ["q"]             [0m [2mthe image on your clipboard[0m
+  [36mlm read latest ["q"]            [0m [2myour newest screenshot[0m
+  [2mMore options (--ui, --crop, --ocr, --json): see -h[0m
+
+===== $ lm read -h --all   (pty, color on) =====
+^D[1m[36mlm read[0m [2m— text or an answer out of an image[0m
+
+[1;33mUSAGE[0m
+  [36mlm read <img> ["q"]             [0m [2mtext or an answer from an image; text, IDs and counts are read[0m
+                                   [2mexactly first[0m
+  [36mlm read paste ["q"]             [0m [2mthe image on your clipboard[0m
+  [36mlm read latest ["q"]            [0m [2myour newest screenshot[0m
+  [2mMore options (--ui, --crop, --ocr, --json): see -h[0m
+

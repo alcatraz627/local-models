@@ -1,0 +1,12 @@
+===== $ lm examples -h   (pty, color on) =====
+^D[1m[36mlm examples[0m [2m— a showcase of everything, grouped by job[0m
+
+[1;33mUSAGE[0m
+  [36mlm examples                     [0m [2mreal commands you can paste, grouped by job[0m
+
+===== $ lm examples -h --all   (pty, color on) =====
+^D[1m[36mlm examples[0m [2m— a showcase of everything, grouped by job[0m
+
+[1;33mUSAGE[0m
+  [36mlm examples                     [0m [2mreal commands you can paste, grouped by job[0m
+

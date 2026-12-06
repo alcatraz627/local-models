@@ -1,0 +1,94 @@
+===== $ lm research -h   (stdout not a tty, NO_COLOR=1) =====
+lm research: answer a question from named sources, with every citation checked
+The question and the staged copies go to Gemini: they leave this Mac.
+
+USAGE
+  lm research "question"            sources picked from the words of the question
+  q --research "question"           the same command
+  lm gemini research "question"     the same command
+  lm research -m neon "question"    the stronger Gemini model for a hard question
+  lm research --dry-run "question"  what it would read and which model, nothing sent
+
+OPTIONS
+  --dir PATH      also read this folder (its git-tracked files, filtered); repeat for more
+  --gcc           also read gcc (~/.claude rules, features, conventions, skills, scripts), filtered
+  --tool NAME     run NAME's help and read it; only for commands on lib/research-tools.toml
+  --no-web        remove the web tools from the run
+  --only          no automatic pick: only what the flags name (name at least one)
+  --dry-run       print the sources, every refused file and any help, and send nothing
+  --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
+  -m, --model M   Gemini model: hydrogen (default = gemini-4-hydrogen), neon or flash; a
+                  full name works too. -m alone lists them all
+  --timeout N     wall-clock cap in seconds (default 420, no retry); a run that hits it says
+                  "no answer", and --timeout 900 gives a hard question longer
+  --quiet         no live step lines
+  Value flags also take the --flag=VALUE form.
+
+NOTES
+  Files reach the model as copies, one by one. A filter drops logs, env files, keys and
+  credential stores by name, data files named for sessions, tokens or secrets, and any file
+  whose content looks like a secret; a doc or script about tokens or sessions is kept when
+  its content is clean. A second scan with a different test (random-looking strings) drops
+  any copy it flags. Both are best effort, not a guarantee. Every run says on stderr how
+  many files were refused and names the first few; --dry-run and --json list every one.
+  No command runs unless you name it with --tool, and git never runs a command from a
+  repo's own config.
+  Repos under ~/Code/Versable are never read unless a --dir names them, even when a parent
+  folder is read. Your home folder, its hidden folders (but ~/.claude), ~/Library, and
+  ~/Downloads, ~/Desktop and ~/Documents (but a git repo inside them) are not read as
+  this folder; name them with --dir if you mean it.
+  Each answer row is checked against the file it cites: the quote must be one passage of
+  that file, holding the value's commands, flags and numbers whole. A row that fails is
+  shown under "unsure" with the reason; a row whose quote is real but says less than the
+  value is "quote found, claim not checked". Web sources are kept and marked "not checked";
+  on a --no-web run, or without a URL, a web row goes to "unsure". The JSON's outcome says
+  answered, unsure or no_answer (no rows and no note: nothing came back).
+[exit 0]
+
+===== $ lm research -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm research: answer a question from named sources, with every citation checked
+The question and the staged copies go to Gemini: they leave this Mac.
+
+USAGE
+  lm research "question"            sources picked from the words of the question
+  q --research "question"           the same command
+  lm gemini research "question"     the same command
+  lm research -m neon "question"    the stronger Gemini model for a hard question
+  lm research --dry-run "question"  what it would read and which model, nothing sent
+
+OPTIONS
+  --dir PATH      also read this folder (its git-tracked files, filtered); repeat for more
+  --gcc           also read gcc (~/.claude rules, features, conventions, skills, scripts), filtered
+  --tool NAME     run NAME's help and read it; only for commands on lib/research-tools.toml
+  --no-web        remove the web tools from the run
+  --only          no automatic pick: only what the flags name (name at least one)
+  --dry-run       print the sources, every refused file and any help, and send nothing
+  --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
+  -m, --model M   Gemini model: hydrogen (default = gemini-4-hydrogen), neon or flash; a
+                  full name works too. -m alone lists them all
+  --timeout N     wall-clock cap in seconds (default 420, no retry); a run that hits it says
+                  "no answer", and --timeout 900 gives a hard question longer
+  --quiet         no live step lines
+  Value flags also take the --flag=VALUE form.
+
+NOTES
+  Files reach the model as copies, one by one. A filter drops logs, env files, keys and
+  credential stores by name, data files named for sessions, tokens or secrets, and any file
+  whose content looks like a secret; a doc or script about tokens or sessions is kept when
+  its content is clean. A second scan with a different test (random-looking strings) drops
+  any copy it flags. Both are best effort, not a guarantee. Every run says on stderr how
+  many files were refused and names the first few; --dry-run and --json list every one.
+  No command runs unless you name it with --tool, and git never runs a command from a
+  repo's own config.
+  Repos under ~/Code/Versable are never read unless a --dir names them, even when a parent
+  folder is read. Your home folder, its hidden folders (but ~/.claude), ~/Library, and
+  ~/Downloads, ~/Desktop and ~/Documents (but a git repo inside them) are not read as
+  this folder; name them with --dir if you mean it.
+  Each answer row is checked against the file it cites: the quote must be one passage of
+  that file, holding the value's commands, flags and numbers whole. A row that fails is
+  shown under "unsure" with the reason; a row whose quote is real but says less than the
+  value is "quote found, claim not checked". Web sources are kept and marked "not checked";
+  on a --no-web run, or without a URL, a web row goes to "unsure". The JSON's outcome says
+  answered, unsure or no_answer (no rows and no note: nothing came back).
+[exit 0]
+

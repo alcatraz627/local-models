@@ -1,0 +1,51 @@
+===== $ lm gpt -h   (stdout not a tty, NO_COLOR=1) =====
+lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac
+Codex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.
+
+USAGE
+  lm gpt "prompt"                  one-shot; piped stdin becomes context
+  lm gpt --file doc "prompt"       same, with a file as the context
+  lm gpt models                    the pick-list and which is the default
+  lm gpt history, show N           past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gpt "what breaks?"             # a second opinion on a change
+  $ lm gpt -m astra --effort high "..."          # another model, thinking harder
+  $ lm gpt -m                                    # every model name -m takes
+
+  lm gpt -h --all   shows the other 8 rows (every flag, the rest of the examples)
+[exit 0]
+
+===== $ lm gpt -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac
+Codex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.
+
+USAGE
+  lm gpt "prompt"                  one-shot; piped stdin becomes context
+  lm gpt --file doc "prompt"       same, with a file as the context
+  lm gpt models                    the pick-list and which is the default
+  lm gpt history, show N           past calls, numbered (-1 = latest)
+
+EXAMPLES
+  $ git diff | lm gpt "what breaks?"             # a second opinion on a change
+  $ lm gpt -m astra --effort high "..."          # another model, thinking harder
+  $ lm gpt -m                                    # every model name -m takes
+  lm gpt models --discover         what this login offers, against the pick-list
+
+OPTIONS
+  -m, --model M                    sol (default = gpt-6.2-sol), astra, terra or luna; a full name
+                                   works too. -m alone lists them all
+  --effort L                       how hard the model thinks: low, medium or high (xhigh and max
+                                   where the model offers them)
+  --system S                       a system prompt: text, or a file holding it
+  --file FILE                      use this file as the context, like cat FILE | lm gpt
+  --json                           machine mode: {ok, text, model, effort, ms} on stdout
+  --timeout N                      wall-clock cap in seconds (default 300)
+
+NOTES
+  read-only: Codex can read files anywhere on this Mac, not just this folder, and what it reads goes
+  to OpenAI. Key and credential stores are fenced off (~/.ssh, ~/.gemini, ~/.aws, .env files, *.pem,
+  *.key, auth.json and the like); it cannot change anything or use the network. GPT is scarcer than
+  Gemini; use it for a second opinion or a review, not bulk work.
+[exit 0]
+

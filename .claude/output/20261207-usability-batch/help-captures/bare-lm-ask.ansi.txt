@@ -1,0 +1,7 @@
+===== $ lm ask   (no args, pty, color on) =====
+^D[1m[36mlm ask[0m [2m— a quick answer from the small local model[0m
+
+[1;33mUSAGE[0m
+  [36mlm ask "question"               [0m [2ma quick answer from the small local model (plain lm "question"[0m
+                                   [2mdoes the same)[0m
+  [2mAn image or file path inside the question is routed for you. More options: q -h[0m

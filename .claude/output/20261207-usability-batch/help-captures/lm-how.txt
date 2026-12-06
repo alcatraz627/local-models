@@ -1,0 +1,30 @@
+===== $ lm how -h   (stdout not a tty, NO_COLOR=1) =====
+lm how — find the command for what you want, without running it
+
+USAGE
+  lm how "what I want"             the command for it, one line on why, up to two alternatives;
+                                   nothing is run
+  lm how "..." --go                print the command, then run it; only read-only commands run, the
+                                   rest say what to fill in
+  lm how "..." --json              {command, job, why, alternatives, matched_by, go, fill} (not with
+                                   --go)
+  Matching is by words first and costs nothing. Only when no job matches well does it ask the small
+  model to pick a job by name. A command that leaves this Mac appears only when your words ask for
+  the web or gemini, and not when they say no to it.
+[exit 0]
+
+===== $ lm how -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm how — find the command for what you want, without running it
+
+USAGE
+  lm how "what I want"             the command for it, one line on why, up to two alternatives;
+                                   nothing is run
+  lm how "..." --go                print the command, then run it; only read-only commands run, the
+                                   rest say what to fill in
+  lm how "..." --json              {command, job, why, alternatives, matched_by, go, fill} (not with
+                                   --go)
+  Matching is by words first and costs nothing. Only when no job matches well does it ask the small
+  model to pick a job by name. A command that leaves this Mac appears only when your words ask for
+  the web or gemini, and not when they say no to it.
+[exit 0]
+

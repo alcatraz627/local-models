@@ -1,0 +1,16 @@
+===== $ lm again -h   (pty, color on) =====
+^D[1m[36mlm again[0m [2m— redo your last question on a stronger model[0m
+
+[1;33mUSAGE[0m
+  [36mlm again                        [0m [2myour last question, one step stronger (small, then big); the web[0m
+                                   [2monly when you ask for it[0m
+  [36mlm again --big|--code|--web     [0m [2mpick the lane (--web sends the question off this Mac)[0m
+
+===== $ lm again -h --all   (pty, color on) =====
+^D[1m[36mlm again[0m [2m— redo your last question on a stronger model[0m
+
+[1;33mUSAGE[0m
+  [36mlm again                        [0m [2myour last question, one step stronger (small, then big); the web[0m
+                                   [2monly when you ask for it[0m
+  [36mlm again --big|--code|--web     [0m [2mpick the lane (--web sends the question off this Mac)[0m
+

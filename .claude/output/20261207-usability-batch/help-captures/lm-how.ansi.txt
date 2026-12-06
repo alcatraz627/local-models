@@ -1,0 +1,28 @@
+===== $ lm how -h   (pty, color on) =====
+^D[1m[36mlm how[0m [2m— find the command for what you want, without running it[0m
+
+[1;33mUSAGE[0m
+  [36mlm how "what I want"            [0m [2mthe command for it, one line on why, up to two alternatives;[0m
+                                   [2mnothing is run[0m
+  [36mlm how "..." --go               [0m [2mprint the command, then run it; only read-only commands run, the[0m
+                                   [2mrest say what to fill in[0m
+  [36mlm how "..." --json             [0m [2m{command, job, why, alternatives, matched_by, go, fill} (not with[0m
+                                   [2m--go)[0m
+  [2mMatching is by words first and costs nothing. Only when no job matches well does it ask the small[0m
+  [2mmodel to pick a job by name. A command that leaves this Mac appears only when your words ask for[0m
+  [2mthe web or gemini, and not when they say no to it.[0m
+
+===== $ lm how -h --all   (pty, color on) =====
+^D[1m[36mlm how[0m [2m— find the command for what you want, without running it[0m
+
+[1;33mUSAGE[0m
+  [36mlm how "what I want"            [0m [2mthe command for it, one line on why, up to two alternatives;[0m
+                                   [2mnothing is run[0m
+  [36mlm how "..." --go               [0m [2mprint the command, then run it; only read-only commands run, the[0m
+                                   [2mrest say what to fill in[0m
+  [36mlm how "..." --json             [0m [2m{command, job, why, alternatives, matched_by, go, fill} (not with[0m
+                                   [2m--go)[0m
+  [2mMatching is by words first and costs nothing. Only when no job matches well does it ask the small[0m
+  [2mmodel to pick a job by name. A command that leaves this Mac appears only when your words ask for[0m
+  [2mthe web or gemini, and not when they say no to it.[0m
+

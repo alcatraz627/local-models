@@ -1,0 +1,70 @@
+===== $ lm ui-verify -h   (pty, color on) =====
+^D[1m[36mlm ui-verify[0m [2m— check enumerable UI claims against a screenshot, locally[0m
+
+[1;33mUSAGE[0m
+  [36mlm ui-verify <image> "claim" ["claim"…][0m
+                                   [2mverify each claim against a local --ui read[0m
+  [36mlm ui-verify --app <Name> "claim" […][0m
+                                   [2mverify against the LIVE accessibility tree (exact, no pixels)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm ui-verify shot.png "there is a Save button" "3 tabs are visible"
+     [2m[0m
+  [2m$[0m lm ui-verify shot.png --region top "the Logs tab is selected"
+     [2m# crop first — small crops read near-perfectly[0m
+  [2m$[0m lm ui-verify --app Finder "there is a Force Quit menu item"
+     [2m# semantic ground truth from the AX tree[0m
+  [2m$[0m lm ui-verify shot.png "count shows 457" --json | jq .results
+     [2m# machine mode for review agents[0m
+
+[1;33mOPTIONS[0m
+  [32m--app NAME                      [0m [2mread the running app's accessibility tree instead of a screenshot[0m
+                                   [2m(needs ax + Accessibility perm)[0m
+  [32m--region NAME                   [0m [2mverify against a named crop (top|bottom|left|right|center)[0m
+  [32m--crop WxH+X+Y                  [0m [2mverify against an exact pixel window[0m
+  [32m--boxes                         [0m [2madd machine-measured text positions (3x3 grid) — makes placement[0m
+                                   [2mclaims rulable[0m
+  [32m--big                           [0m [2mjudge on the big tier instead of the warm default[0m
+  [32m--json                          [0m [2mmachine mode: {ok, verdict, pass, fail, unsure, results,[0m
+                                   [2martifact}[0m
+  [32m-h, --help                      [0m [2mthis help[0m
+
+[1;33mNOTES[0m
+  [2mstrict gate: unsure never passes · aesthetics are NOT enumerable — this checks facts only[0m
+  [2mthe inventory read lands an artifact (see open -1) — cite it as evidence[0m
+
+===== $ lm ui-verify -h --all   (pty, color on) =====
+^D[1m[36mlm ui-verify[0m [2m— check enumerable UI claims against a screenshot, locally[0m
+
+[1;33mUSAGE[0m
+  [36mlm ui-verify <image> "claim" ["claim"…][0m
+                                   [2mverify each claim against a local --ui read[0m
+  [36mlm ui-verify --app <Name> "claim" […][0m
+                                   [2mverify against the LIVE accessibility tree (exact, no pixels)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m lm ui-verify shot.png "there is a Save button" "3 tabs are visible"
+     [2m[0m
+  [2m$[0m lm ui-verify shot.png --region top "the Logs tab is selected"
+     [2m# crop first — small crops read near-perfectly[0m
+  [2m$[0m lm ui-verify --app Finder "there is a Force Quit menu item"
+     [2m# semantic ground truth from the AX tree[0m
+  [2m$[0m lm ui-verify shot.png "count shows 457" --json | jq .results
+     [2m# machine mode for review agents[0m
+
+[1;33mOPTIONS[0m
+  [32m--app NAME                      [0m [2mread the running app's accessibility tree instead of a screenshot[0m
+                                   [2m(needs ax + Accessibility perm)[0m
+  [32m--region NAME                   [0m [2mverify against a named crop (top|bottom|left|right|center)[0m
+  [32m--crop WxH+X+Y                  [0m [2mverify against an exact pixel window[0m
+  [32m--boxes                         [0m [2madd machine-measured text positions (3x3 grid) — makes placement[0m
+                                   [2mclaims rulable[0m
+  [32m--big                           [0m [2mjudge on the big tier instead of the warm default[0m
+  [32m--json                          [0m [2mmachine mode: {ok, verdict, pass, fail, unsure, results,[0m
+                                   [2martifact}[0m
+  [32m-h, --help                      [0m [2mthis help[0m
+
+[1;33mNOTES[0m
+  [2mstrict gate: unsure never passes · aesthetics are NOT enumerable — this checks facts only[0m
+  [2mthe inventory read lands an artifact (see open -1) — cite it as evidence[0m
+

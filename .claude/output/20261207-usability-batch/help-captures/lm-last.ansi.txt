@@ -1,0 +1,16 @@
+===== $ lm last -h   (pty, color on) =====
+^D[1m[36mlm last[0m [2m— your latest call, in full[0m
+
+[1;33mUSAGE[0m
+  [36mlm last [tool]                  [0m [2myour newest call, in full (optionally of one tool)[0m
+  [36mlm last --all                   [0m [2mthe newest call from anyone, including agents and hooks[0m
+  [36mlm last --json                  [0m [2mthe row as one JSON object[0m
+
+===== $ lm last -h --all   (pty, color on) =====
+^D[1m[36mlm last[0m [2m— your latest call, in full[0m
+
+[1;33mUSAGE[0m
+  [36mlm last [tool]                  [0m [2myour newest call, in full (optionally of one tool)[0m
+  [36mlm last --all                   [0m [2mthe newest call from anyone, including agents and hooks[0m
+  [36mlm last --json                  [0m [2mthe row as one JSON object[0m
+

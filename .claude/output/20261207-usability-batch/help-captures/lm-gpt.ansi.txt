@@ -1,0 +1,49 @@
+===== $ lm gpt -h   (pty, color on) =====
+^D[1m[36mlm gpt[0m [2m— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac[0m
+[2mCodex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.[0m
+
+[1;33mUSAGE[0m
+  [36mlm gpt "prompt"                 [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gpt --file doc "prompt"      [0m [2msame, with a file as the context[0m
+  [36mlm gpt models                   [0m [2mthe pick-list and which is the default[0m
+  [36mlm gpt history, show N          [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gpt "what breaks?"             [2m# a second opinion on a change[0m
+  [2m$[0m lm gpt -m astra --effort high "..."          [2m# another model, thinking harder[0m
+  [2m$[0m lm gpt -m                                    [2m# every model name -m takes[0m
+
+  [2mlm gpt -h --all   shows the other 8 rows (every flag, the rest of the examples)[0m
+
+===== $ lm gpt -h --all   (pty, color on) =====
+^D[1m[36mlm gpt[0m [2m— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac[0m
+[2mCodex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.[0m
+
+[1;33mUSAGE[0m
+  [36mlm gpt "prompt"                 [0m [2mone-shot; piped stdin becomes context[0m
+  [36mlm gpt --file doc "prompt"      [0m [2msame, with a file as the context[0m
+  [36mlm gpt models                   [0m [2mthe pick-list and which is the default[0m
+  [36mlm gpt history, show N          [0m [2mpast calls, numbered (-1 = latest)[0m
+
+[1;33mEXAMPLES[0m
+  [2m$[0m git diff | lm gpt "what breaks?"             [2m# a second opinion on a change[0m
+  [2m$[0m lm gpt -m astra --effort high "..."          [2m# another model, thinking harder[0m
+  [2m$[0m lm gpt -m                                    [2m# every model name -m takes[0m
+  [36mlm gpt models --discover        [0m [2mwhat this login offers, against the pick-list[0m
+
+[1;33mOPTIONS[0m
+  [32m-m, --model M                   [0m [2msol (default = gpt-6.2-sol), astra, terra or luna; a full name[0m
+                                   [2mworks too. -m alone lists them all[0m
+  [32m--effort L                      [0m [2mhow hard the model thinks: low, medium or high (xhigh and max[0m
+                                   [2mwhere the model offers them)[0m
+  [32m--system S                      [0m [2ma system prompt: text, or a file holding it[0m
+  [32m--file FILE                     [0m [2muse this file as the context, like cat FILE | lm gpt[0m
+  [32m--json                          [0m [2mmachine mode: {ok, text, model, effort, ms} on stdout[0m
+  [32m--timeout N                     [0m [2mwall-clock cap in seconds (default 300)[0m
+
+[1;33mNOTES[0m
+  [2mread-only: Codex can read files anywhere on this Mac, not just this folder, and what it reads goes[0m
+  [2mto OpenAI. Key and credential stores are fenced off (~/.ssh, ~/.gemini, ~/.aws, .env files, *.pem,[0m
+  [2m*.key, auth.json and the like); it cannot change anything or use the network. GPT is scarcer than[0m
+  [2mGemini; use it for a second opinion or a review, not bulk work.[0m
+

@@ -1,0 +1,16 @@
+===== $ lm fast -h   (stdout not a tty, NO_COLOR=1) =====
+lm fast — keep answers instant for a while
+
+USAGE
+  lm fast [1h]                     keep the small model loaded so q answers instantly (default 1h)
+  lm fast off                      unload it now and free the memory
+[exit 0]
+
+===== $ lm fast -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm fast — keep answers instant for a while
+
+USAGE
+  lm fast [1h]                     keep the small model loaded so q answers instantly (default 1h)
+  lm fast off                      unload it now and free the memory
+[exit 0]
+

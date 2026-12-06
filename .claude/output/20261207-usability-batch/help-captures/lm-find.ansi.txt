@@ -1,0 +1,18 @@
+===== $ lm find -h   (pty, color on) =====
+^D[1m[36mlm find[0m [2m— search the answers you got before[0m
+
+[1;33mUSAGE[0m
+  [36mlm find "words"                 [0m [2mquestions and answers containing all the words, yours first[0m
+  [36mlm find port -n 40              [0m [2mshow up to 40 matches (default 15)[0m
+  [2mIt searches what you typed and what came back, not the documents pasted inside a prompt. Rows from[0m
+  [2mother terminals, agents and hooks are dimmed.[0m
+
+===== $ lm find -h --all   (pty, color on) =====
+^D[1m[36mlm find[0m [2m— search the answers you got before[0m
+
+[1;33mUSAGE[0m
+  [36mlm find "words"                 [0m [2mquestions and answers containing all the words, yours first[0m
+  [36mlm find port -n 40              [0m [2mshow up to 40 matches (default 15)[0m
+  [2mIt searches what you typed and what came back, not the documents pasted inside a prompt. Rows from[0m
+  [2mother terminals, agents and hooks are dimmed.[0m
+

@@ -1,0 +1,3 @@
+===== $ lm probe   (no args, stdout not a tty, NO_COLOR=1) =====
+usage: probe <model> [--out PATH]   (probe -h explains what it does)
+[exit 2]

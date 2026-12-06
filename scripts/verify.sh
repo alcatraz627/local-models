@@ -60,6 +60,7 @@ if ./bin/lm doctor >/dev/null 2>&1; then ok "lm doctor (server, models, venv, PA
 
 echo "── docs: the index lists every doc and has no dead link ──"
 if net_out="$(python3 -W ignore probe/fixtures/net-contract.py 2>&1)"; then ok "lm net: only approved devices get in, every request is logged ($(printf '%s' "$net_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "lm net contract: $(printf '%s' "$net_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
+if style_out="$(python3 probe/fixtures/style-contract.py 2>&1)"; then ok "terminal style: glyphs, family colours and the doc table agree ($(printf '%s' "$style_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "terminal style: $(printf '%s' "$style_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 if docs_out="$(python3 probe/fixtures/docs-index.py 2>&1)"; then ok "$(printf '%s' "$docs_out" | tail -n 1)"; else bad "docs index: $(printf '%s' "$docs_out" | head -n 3 | tr '\n' ' ')"; fi
 
 echo "── imagine-kit: the standalone image kit (stand-in engine, no model) ──"

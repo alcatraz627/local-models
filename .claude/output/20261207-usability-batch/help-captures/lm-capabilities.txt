@@ -1,0 +1,20 @@
+===== $ lm capabilities -h   (stdout not a tty, NO_COLOR=1) =====
+lm capabilities — the full menu of jobs, for a person or an agent
+
+USAGE
+  lm --capabilities                every job with what it takes, what it prints, its cost and side
+                                   effects
+  lm --capabilities --json         the same for a script or an agent: {version, jobs, conventions}
+  lm --capabilities <job>          one job in full (add --json for the machine form)
+[exit 0]
+
+===== $ lm capabilities -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm capabilities — the full menu of jobs, for a person or an agent
+
+USAGE
+  lm --capabilities                every job with what it takes, what it prints, its cost and side
+                                   effects
+  lm --capabilities --json         the same for a script or an agent: {version, jobs, conventions}
+  lm --capabilities <job>          one job in full (add --json for the machine form)
+[exit 0]
+

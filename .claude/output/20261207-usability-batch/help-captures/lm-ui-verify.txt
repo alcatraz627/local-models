@@ -1,0 +1,72 @@
+===== $ lm ui-verify -h   (stdout not a tty, NO_COLOR=1) =====
+lm ui-verify — check enumerable UI claims against a screenshot, locally
+
+USAGE
+  lm ui-verify <image> "claim" ["claim"…]
+                                   verify each claim against a local --ui read
+  lm ui-verify --app <Name> "claim" […]
+                                   verify against the LIVE accessibility tree (exact, no pixels)
+
+EXAMPLES
+  $ lm ui-verify shot.png "there is a Save button" "3 tabs are visible"
+     
+  $ lm ui-verify shot.png --region top "the Logs tab is selected"
+     # crop first — small crops read near-perfectly
+  $ lm ui-verify --app Finder "there is a Force Quit menu item"
+     # semantic ground truth from the AX tree
+  $ lm ui-verify shot.png "count shows 457" --json | jq .results
+     # machine mode for review agents
+
+OPTIONS
+  --app NAME                       read the running app's accessibility tree instead of a screenshot
+                                   (needs ax + Accessibility perm)
+  --region NAME                    verify against a named crop (top|bottom|left|right|center)
+  --crop WxH+X+Y                   verify against an exact pixel window
+  --boxes                          add machine-measured text positions (3x3 grid) — makes placement
+                                   claims rulable
+  --big                            judge on the big tier instead of the warm default
+  --json                           machine mode: {ok, verdict, pass, fail, unsure, results,
+                                   artifact}
+  -h, --help                       this help
+
+NOTES
+  strict gate: unsure never passes · aesthetics are NOT enumerable — this checks facts only
+  the inventory read lands an artifact (see open -1) — cite it as evidence
+[exit 0]
+
+===== $ lm ui-verify -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm ui-verify — check enumerable UI claims against a screenshot, locally
+
+USAGE
+  lm ui-verify <image> "claim" ["claim"…]
+                                   verify each claim against a local --ui read
+  lm ui-verify --app <Name> "claim" […]
+                                   verify against the LIVE accessibility tree (exact, no pixels)
+
+EXAMPLES
+  $ lm ui-verify shot.png "there is a Save button" "3 tabs are visible"
+     
+  $ lm ui-verify shot.png --region top "the Logs tab is selected"
+     # crop first — small crops read near-perfectly
+  $ lm ui-verify --app Finder "there is a Force Quit menu item"
+     # semantic ground truth from the AX tree
+  $ lm ui-verify shot.png "count shows 457" --json | jq .results
+     # machine mode for review agents
+
+OPTIONS
+  --app NAME                       read the running app's accessibility tree instead of a screenshot
+                                   (needs ax + Accessibility perm)
+  --region NAME                    verify against a named crop (top|bottom|left|right|center)
+  --crop WxH+X+Y                   verify against an exact pixel window
+  --boxes                          add machine-measured text positions (3x3 grid) — makes placement
+                                   claims rulable
+  --big                            judge on the big tier instead of the warm default
+  --json                           machine mode: {ok, verdict, pass, fail, unsure, results,
+                                   artifact}
+  -h, --help                       this help
+
+NOTES
+  strict gate: unsure never passes · aesthetics are NOT enumerable — this checks facts only
+  the inventory read lands an artifact (see open -1) — cite it as evidence
+[exit 0]
+

@@ -1,0 +1,79 @@
+===== $ lm hear -h   (stdout not a tty, NO_COLOR=1) =====
+lm hear   turn speech into text on this Mac, and check it
+
+SPEAK  into this Mac's microphone
+  lm hear live                     talk, press Enter, get the words
+  lm hear live --intent            the words, and what you were asking for
+  lm hear live --notes             a live screen: each sentence and who said it, as you talk
+  lm hear live --notes --plain     the same as plain lines, for a pipe or a log
+
+TRANSCRIBE  a voice note, a recording, a whole call
+  lm hear memo.m4a                 the words, in a few seconds
+  lm hear call.mp4 --speakers      who said what, with times
+
+UNDERSTAND  what it meant
+  lm hear call call.mp4            transcript plus a digest; each point cites a time
+  lm hear intent memo.m4a          what a spoken note asks for; it runs nothing
+  lm hear intent --text "..."      the same, from typed text
+
+CHECK  how far to trust a transcript
+  lm hear check call.mp4           two unrelated transcribers, and where they differ
+  lm hear check F --against R      judge an earlier result.json against both
+
+PAST RUNS  every run keeps its audio
+  lm hear browse                   past runs on one screen, transcript beside the list
+  lm hear history                  your recent runs, numbered
+  lm hear show 12                  open run 12; no number means the latest
+  lm hear again 12 --speakers      do run 12 over with other options; no re-recording
+  lm hear again 12 --as call       the same audio as a call digest, an intent or a check
+
+OPTIONS
+  --speakers                       label each turn with a speaker (about 1/4 of the audio length)
+  --context "ACES, PIES"           names and terms to spell right
+  --seconds N                      live: stop by itself after N seconds
+  --json                           one JSON object on stdout
+
+  lm hear -h --all   shows the other 3 rows (every flag, the rest of the examples)
+[exit 0]
+
+===== $ lm hear -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm hear   turn speech into text on this Mac, and check it
+
+SPEAK  into this Mac's microphone
+  lm hear live                     talk, press Enter, get the words
+  lm hear live --intent            the words, and what you were asking for
+  lm hear live --notes             a live screen: each sentence and who said it, as you talk
+  lm hear live --notes --plain     the same as plain lines, for a pipe or a log
+
+TRANSCRIBE  a voice note, a recording, a whole call
+  lm hear memo.m4a                 the words, in a few seconds
+  lm hear call.mp4 --speakers      who said what, with times
+
+UNDERSTAND  what it meant
+  lm hear call call.mp4            transcript plus a digest; each point cites a time
+  lm hear intent memo.m4a          what a spoken note asks for; it runs nothing
+  lm hear intent --text "..."      the same, from typed text
+
+CHECK  how far to trust a transcript
+  lm hear check call.mp4           two unrelated transcribers, and where they differ
+  lm hear check F --against R      judge an earlier result.json against both
+
+PAST RUNS  every run keeps its audio
+  lm hear browse                   past runs on one screen, transcript beside the list
+  lm hear history                  your recent runs, numbered
+  lm hear show 12                  open run 12; no number means the latest
+  lm hear again 12 --speakers      do run 12 over with other options; no re-recording
+  lm hear again 12 --as call       the same audio as a call digest, an intent or a check
+
+OPTIONS
+  --speakers                       label each turn with a speaker (about 1/4 of the audio length)
+  --context "ACES, PIES"           names and terms to spell right
+  --seconds N                      live: stop by itself after N seconds
+  --json                           one JSON object on stdout
+
+NOTES
+  Reads anything macOS can open: mp4, mov, m4a, mp3, wav. mkv and webm need ffmpeg.
+  A long call is read in 10-minute windows. Stop it and run it again: it resumes.
+  Runs land in outputs/hear/ and logs/hear-history.jsonl. Design: docs/11-speech-lane.md
+[exit 0]
+

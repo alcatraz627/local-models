@@ -1,0 +1,3 @@
+===== $ lm how   (no args, stdout not a tty, NO_COLOR=1) =====
+lm how: say what you want, e.g. lm how "text from my last screenshot"
+[exit 2]

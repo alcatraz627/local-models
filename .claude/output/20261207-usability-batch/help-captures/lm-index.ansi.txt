@@ -1,0 +1,24 @@
+===== $ lm index -h   (pty, color on) =====
+^D[1m[36mindex[0m [2m— lean repo symbol map: build once, answer "where is X" instantly[0m
+
+[1;33mUSAGE[0m
+  [36mlm index [dir]                  [0m [2mbuild/refresh the symbol map (default: cwd)[0m
+  [36mlm index find <sym> [dir]       [0m [2mfile:line lookup — auto-rebuilds when stale[0m
+  [36mlm index status [dir]           [0m [2mmap location, size, freshness[0m
+
+[1;33mNOTES[0m
+  [2mmaps live centrally (logs/index/) — indexing a repo never writes into it[0m
+  [2mengine: universal-ctags if installed (brew install universal-ctags), else built-in rg patterns[0m
+
+===== $ lm index -h --all   (pty, color on) =====
+^D[1m[36mindex[0m [2m— lean repo symbol map: build once, answer "where is X" instantly[0m
+
+[1;33mUSAGE[0m
+  [36mlm index [dir]                  [0m [2mbuild/refresh the symbol map (default: cwd)[0m
+  [36mlm index find <sym> [dir]       [0m [2mfile:line lookup — auto-rebuilds when stale[0m
+  [36mlm index status [dir]           [0m [2mmap location, size, freshness[0m
+
+[1;33mNOTES[0m
+  [2mmaps live centrally (logs/index/) — indexing a repo never writes into it[0m
+  [2mengine: universal-ctags if installed (brew install universal-ctags), else built-in rg patterns[0m
+

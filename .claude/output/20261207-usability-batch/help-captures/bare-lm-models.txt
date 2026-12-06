@@ -1,0 +1,20 @@
+===== $ lm models   (no args, stdout not a tty, NO_COLOR=1) =====
+models on disk  (● resident · tier = q -m <tier>)
+    granite4:tiny-h              4.2 GB    sweep
+    minicpm-v4.6:latest          1.6 GB    vision
+    nomic-embed-text:latest      274 MB    
+    qwen3.6:35b-a3b              23 GB     code
+    gemma4-e4b-warm:latest       6.1 GB    small
+    gemma4:e4b-it-qat            6.1 GB    
+    gemma4:26b                   17 GB     big
+tiers   small=gemma4-e4b-warm · big=gemma4:26b · code=qwen3.6:35b-a3b · sweep=granite4:tiny-h · vision=minicpm-v4.6  (q --big / q -m code / q -m <name>)
+gemini *gemini-4-hydrogen gemini-4-neon gemini-3.8-flash  (lm gemini -m <model> · lm gemini models)
+gpt    *gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna  (lm gpt -m <model> · lm gpt models)
+image models  (lm studio: download with lm studio download NAME)
+    klein    FLUX.2 klein 4B      16 GB, ready
+    qwen     Qwen-Image           not downloaded (0 of 50 GB)
+    hidream  HiDream-O1 Dev       17 GB, ready
+    gemini   Gemini image         0 GB, ready
+    gpt      GPT image            not downloaded (0 of 0 GB)
+what one tool's -m takes: lm models --for TOOL (q review fleet warm see imagine gemini research gpt opencode agent)
+[exit 0]

@@ -1,0 +1,36 @@
+===== $ lm hear   (no args, pty, color on) =====
+^D[1m[36mlm hear[0m [2m  turn speech into text on this Mac, and check it[0m
+
+[1;33mSPEAK  into this Mac's microphone[0m
+  [36mlm hear live                    [0m [2mtalk, press Enter, get the words[0m
+  [36mlm hear live --intent           [0m [2mthe words, and what you were asking for[0m
+  [36mlm hear live --notes            [0m [2ma live screen: each sentence and who said it, as you talk[0m
+  [36mlm hear live --notes --plain    [0m [2mthe same as plain lines, for a pipe or a log[0m
+
+[1;33mTRANSCRIBE  a voice note, a recording, a whole call[0m
+  [36mlm hear memo.m4a                [0m [2mthe words, in a few seconds[0m
+  [36mlm hear call.mp4 --speakers     [0m [2mwho said what, with times[0m
+
+[1;33mUNDERSTAND  what it meant[0m
+  [36mlm hear call call.mp4           [0m [2mtranscript plus a digest; each point cites a time[0m
+  [36mlm hear intent memo.m4a         [0m [2mwhat a spoken note asks for; it runs nothing[0m
+  [36mlm hear intent --text "..."     [0m [2mthe same, from typed text[0m
+
+[1;33mCHECK  how far to trust a transcript[0m
+  [36mlm hear check call.mp4          [0m [2mtwo unrelated transcribers, and where they differ[0m
+  [36mlm hear check F --against R     [0m [2mjudge an earlier result.json against both[0m
+
+[1;33mPAST RUNS  every run keeps its audio[0m
+  [36mlm hear browse                  [0m [2mpast runs on one screen, transcript beside the list[0m
+  [36mlm hear history                 [0m [2myour recent runs, numbered[0m
+  [36mlm hear show 12                 [0m [2mopen run 12; no number means the latest[0m
+  [36mlm hear again 12 --speakers     [0m [2mdo run 12 over with other options; no re-recording[0m
+  [36mlm hear again 12 --as call      [0m [2mthe same audio as a call digest, an intent or a check[0m
+
+[1;33mOPTIONS[0m
+  [32m--speakers                      [0m [2mlabel each turn with a speaker (about 1/4 of the audio length)[0m
+  [32m--context "ACES, PIES"          [0m [2mnames and terms to spell right[0m
+  [32m--seconds N                     [0m [2mlive: stop by itself after N seconds[0m
+  [32m--json                          [0m [2mone JSON object on stdout[0m
+
+  [2mlm hear -h --all   shows the other 3 rows (every flag, the rest of the examples)[0m

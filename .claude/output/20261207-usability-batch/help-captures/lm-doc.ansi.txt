@@ -1,0 +1,16 @@
+===== $ lm doc -h   (pty, color on) =====
+^D[1m[36mlm doc[0m [2m— ask about, or summarize, a file[0m
+
+[1;33mUSAGE[0m
+  [36mlm doc <file>                   [0m [2msummarize the file (PDF, Word, HTML, text, spreadsheet)[0m
+  [36mlm doc <file> "q"               [0m [2manswer a question from the file[0m
+  [2mIt says how much of the file it read. More options: q -h[0m
+
+===== $ lm doc -h --all   (pty, color on) =====
+^D[1m[36mlm doc[0m [2m— ask about, or summarize, a file[0m
+
+[1;33mUSAGE[0m
+  [36mlm doc <file>                   [0m [2msummarize the file (PDF, Word, HTML, text, spreadsheet)[0m
+  [36mlm doc <file> "q"               [0m [2manswer a question from the file[0m
+  [2mIt says how much of the file it read. More options: q -h[0m
+

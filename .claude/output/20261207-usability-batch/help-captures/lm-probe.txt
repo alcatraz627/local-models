@@ -1,0 +1,24 @@
+===== $ lm probe -h   (stdout not a tty, NO_COLOR=1) =====
+probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own
+
+  Runs about nine short judgment tests against the model (does it ask when it should,
+  admit when it does not know, stay consistent, follow multi-turn instructions) and
+  writes a report to probe/runs/ for you to read and mark. It takes a few minutes and
+  loads the model, so name one you mean to test.
+
+  probe qwen3.6:35b-a3b          test that model
+  probe gemma4:26b --out r.md    write the report to r.md
+[exit 0]
+
+===== $ lm probe -h --all   (stdout not a tty, NO_COLOR=1) =====
+probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own
+
+  Runs about nine short judgment tests against the model (does it ask when it should,
+  admit when it does not know, stay consistent, follow multi-turn instructions) and
+  writes a report to probe/runs/ for you to read and mark. It takes a few minutes and
+  loads the model, so name one you mean to test.
+
+  probe qwen3.6:35b-a3b          test that model
+  probe gemma4:26b --out r.md    write the report to r.md
+[exit 0]
+

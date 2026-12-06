@@ -1,0 +1,58 @@
+===== $ lm rag -h   (stdout not a tty, NO_COLOR=1) =====
+lm rag — local vector index over docs + grounded, cited answers
+
+USAGE
+  lm rag index <dir|file.md>…    chunk + embed markdown into the index (rebuilds from scratch)
+  lm rag ask "question"            answer ONLY from retrieved excerpts, citations mandatory
+  lm rag search "query"            raw top-k retrieval, no model call (debugging/eval)
+  lm rag status                    chunks, files, embedder, DB size
+
+EXAMPLES
+  $ lm rag index ~/.claude/rules ~/.claude/features ~/.claude/conventions
+     
+  $ lm rag ask "what must happen before git add in the gcc repo?"
+     
+  $ lm rag ask --big -k 8 "how do warm leases interact with fleet?"
+     # heavier answerer, wider retrieval
+  $ lm rag ask "…" --json | jq .sources        # machine mode
+
+OPTIONS
+  -k N                             retrieved chunks (default 6)
+  --big                            answer on the big tier (default: warm small)
+  --json                           machine mode: {ok, text, sources, model, ms}
+  -h                               this help
+
+NOTES
+  fully local: embeddings + answers never leave the box · DB: /Users/alcatraz627/Code/local-models/outputs/rag/index.db
+  answers refuse to guess: NOT IN CONTEXT means retrieval missed — try -k 8 or rephrase
+[exit 0]
+
+===== $ lm rag -h --all   (stdout not a tty, NO_COLOR=1) =====
+lm rag — local vector index over docs + grounded, cited answers
+
+USAGE
+  lm rag index <dir|file.md>…    chunk + embed markdown into the index (rebuilds from scratch)
+  lm rag ask "question"            answer ONLY from retrieved excerpts, citations mandatory
+  lm rag search "query"            raw top-k retrieval, no model call (debugging/eval)
+  lm rag status                    chunks, files, embedder, DB size
+
+EXAMPLES
+  $ lm rag index ~/.claude/rules ~/.claude/features ~/.claude/conventions
+     
+  $ lm rag ask "what must happen before git add in the gcc repo?"
+     
+  $ lm rag ask --big -k 8 "how do warm leases interact with fleet?"
+     # heavier answerer, wider retrieval
+  $ lm rag ask "…" --json | jq .sources        # machine mode
+
+OPTIONS
+  -k N                             retrieved chunks (default 6)
+  --big                            answer on the big tier (default: warm small)
+  --json                           machine mode: {ok, text, sources, model, ms}
+  -h                               this help
+
+NOTES
+  fully local: embeddings + answers never leave the box · DB: /Users/alcatraz627/Code/local-models/outputs/rag/index.db
+  answers refuse to guess: NOT IN CONTEXT means retrieval missed — try -k 8 or rephrase
+[exit 0]
+

@@ -1,0 +1,14 @@
+===== $ lm doctor -h   (pty, color on) =====
+^D[1m[36mlm doctor[0m [2m— health check of the whole toolkit[0m
+
+[1;33mUSAGE[0m
+  [36mlm doctor                       [0m [2mone pass or fail line per dependency; exits 1 if any fail[0m
+  [36mlm doctor --json                [0m [2mthe same as JSON[0m
+
+===== $ lm doctor -h --all   (pty, color on) =====
+^D[1m[36mlm doctor[0m [2m— health check of the whole toolkit[0m
+
+[1;33mUSAGE[0m
+  [36mlm doctor                       [0m [2mone pass or fail line per dependency; exits 1 if any fail[0m
+  [36mlm doctor --json                [0m [2mthe same as JSON[0m
+

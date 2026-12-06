@@ -1,0 +1,9 @@
+===== $ lm help count   (no args, pty, color on) =====
+^D[1m[36mlm help count[0m [2m— count things in an image by measuring pixels[0m
+
+[1;33mSTART[0m
+  [36msee count dots.png                          [0m [2mhow many objects (exact, instant, no model)[0m
+  [36msee count squares.png --color blue          [0m [2monly the blue ones[0m
+  [36msee odd grid.png                            [0m [2mthe one item that differs among repeated items[0m
+
+  [2mAsking "how many" through lm read runs this first.[0m

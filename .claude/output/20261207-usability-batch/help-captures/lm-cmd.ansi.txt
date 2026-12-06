@@ -1,0 +1,18 @@
+===== $ lm cmd -h   (pty, color on) =====
+^D[1m[36mlm cmd[0m [2m— one shell command, checked before you run it[0m
+
+[1;33mUSAGE[0m
+  [36mlm cmd "task"                   [0m [2mone shell command; it checks the program and each --flag against[0m
+                                   [2mits own --help[0m
+  [2m$[0m lm cmd "list the 5 largest files in ~/Downloads"
+     [2m[0m
+
+===== $ lm cmd -h --all   (pty, color on) =====
+^D[1m[36mlm cmd[0m [2m— one shell command, checked before you run it[0m
+
+[1;33mUSAGE[0m
+  [36mlm cmd "task"                   [0m [2mone shell command; it checks the program and each --flag against[0m
+                                   [2mits own --help[0m
+  [2m$[0m lm cmd "list the 5 largest files in ~/Downloads"
+     [2m[0m
+

@@ -1,1 +1,1 @@
-/Users/alcatraz627/Code/local-models/.claude/output/20261130-1215-vision-people-style-change/plan.md
+/Users/alcatraz627/Code/local-models/.claude/output/20261207-0247-lm-gateway-change/plan.md

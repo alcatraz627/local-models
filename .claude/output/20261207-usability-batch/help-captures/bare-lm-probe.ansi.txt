@@ -1,0 +1,2 @@
+===== $ lm probe   (no args, pty, color on) =====
+^Dusage: probe <model> [--out PATH]   (probe -h explains what it does)
