@@ -66,6 +66,7 @@ class Settings:
     warm = env.get("LM_NET_WARM") or str(REPO / "bin" / "warm")
     mem_room = env.get("LM_NET_MEM_ROOM") or str(REPO / "lib" / "mem-room")
     load_timeout = int(env.get("LM_NET_LOAD_TIMEOUT") or 120)
+    pgrep = env.get("LM_NET_PGREP") or "pgrep"
     name = env.get("LM_NET_NAME") or ""
     tiers = {"small": env.get("WARM_MODEL") or "gemma4-e4b-warm", "big": env.get("BIG_MODEL") or "gemma4:26b",
              "code": env.get("CODE_MODEL") or "qwen3.6:35b-a3b", "sweep": env.get("SWEEP_MODEL") or "granite4:tiny-h"}
@@ -133,6 +134,25 @@ def tailnet_name(ip):
         return (node.get("ComputedName") or node.get("Hostinfo", {}).get("Hostname") or "").lower()
     except (OSError, ValueError, subprocess.SubprocessError):
         return ""
+
+
+# What command line each coding server runs as. A process check, never a model call. Claude's is
+# `claude remote-control`; Codex's daemon is `codex app-server` listening on a socket or port
+# (a plain `codex app-server` over stdio is a plugin helper, not the server, and does not count).
+CODING_SERVERS = {"claude_rc": r"claude.* remote-control", "codex": r"codex.* (remote-control|app-server .*--listen)"}
+
+
+def coding_servers():
+    """Whether the Claude Code and Codex remote servers are running on this machine: True, False,
+    or None when the process list could not be read (unknown is never reported as stopped)."""
+    found = {}
+    for key, pattern in CODING_SERVERS.items():
+        try:
+            code = subprocess.run([Settings.pgrep, "-f", pattern], capture_output=True, timeout=5).returncode
+        except (OSError, subprocess.SubprocessError):
+            code = None
+        found[key] = {0: True, 1: False}.get(code)
+    return found
 
 
 # The device list: who has asked to use this machine, and what the owner said.
@@ -418,7 +438,8 @@ class Host:
                   "installed": None if installed is None else any(same_model(i, model) for i in installed),
                   "loaded": resident(state, model) is not None} for tier, model in Settings.tiers.items()]
         return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
-                "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage"))}
+                "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage")),
+                "coding": coding_servers()}
 
     def need_gb(self, model):
         """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
@@ -665,16 +686,57 @@ def make_handler(host):
     return Handler
 
 
-def serve(port):
+def tailscale_ip(tailscale=None):
+    """This machine's Tailscale IPv4 address, or "" when Tailscale is absent or not connected."""
+    try:
+        out = subprocess.run([tailscale or shutil.which("tailscale") or "tailscale", "ip", "-4"],
+                             capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    for line in out.stdout.split():
+        if out.returncode == 0 and re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", line):
+            return line
+    return ""
+
+
+def listen_addresses(bind=None, tailscale=None):
+    """Where to listen, and a sentence saying so. This machine itself always; the Tailscale address
+    when there is one; never every address, so the home network cannot reach it. `bind` overrides."""
+    if bind:
+        return [bind], f"Listening on {bind} only, as asked."
+    ip = tailscale_ip(tailscale)
+    if ip:
+        return ["127.0.0.1", ip], f"Listening on this machine and on Tailscale ({ip}), not on the home network."
+    return ["127.0.0.1"], ("Tailscale is not running here, so this listens on this machine only. Other devices "
+                           "cannot reach it until Tailscale is up and lm net serve is restarted.")
+
+
+def open_servers(host, port, bind=None, tailscale=None):
+    """Open one listening server per address. Returns the servers and the sentence to print."""
+    addrs, note = listen_addresses(bind, tailscale)
+    servers = []
+    for addr in addrs:
+        try:
+            servers.append(ThreadingHTTPServer((addr, port if not servers else servers[0].server_address[1]),
+                                               make_handler(host)))
+        except OSError:
+            if not servers:
+                raise NetError("port_busy", f"Port {port} on {addr} could not be opened (in use, or not an address "
+                                            "of this machine). Pass another: lm net serve --port N")
+            note = f"Tailscale reported {addr}, which this machine could not listen on, so this listens on this machine only."
+    return servers, note
+
+
+def serve(port, bind=None):
     host = Host()
-    try:
-        server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(host))
-    except OSError:
-        raise NetError("port_busy", f"Port {port} is already in use. Pass another: lm net serve --port N")
-    print(f"{this_name()} is offering its models to approved devices on port {port}.\n"
+    servers, note = open_servers(host, port, bind)
+    print(f"{this_name()} is offering its models to approved devices on port {servers[0].server_address[1]}.\n"
+          f"{note}\n"
           "Leave this window open. Press Ctrl-C to stop. See who is asking: lm net devices", flush=True)
+    for extra in servers[1:]:
+        threading.Thread(target=extra.serve_forever, daemon=True).start()
     try:
-        server.serve_forever()
+        servers[0].serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
 
@@ -749,7 +811,9 @@ EXAMPLES
 
 COMMANDS
   status                 the default: identity, servers and devices
-  serve [--port N]       offer this machine (default port 5119)
+  serve [--port N] [--bind ADDR]
+                         offer this machine (default port 5119) on itself and on Tailscale, never on the
+                         home network; --bind ADDR listens on that one address instead
   devices                devices that asked to use this machine, and your answer for each
   approve NAME           yes for this device, for every service
   off NAME | on NAME     switch an approved device off or back on
@@ -768,7 +832,9 @@ OPTIONS
   --json                 with status, devices, servers, ping or log: print JSON
 
 CALLS A SERVER ANSWERS (JSON, a fixed "code" on every refusal)
-  GET  /v1/status        any approved device: what is loaded and until when, what can be woken, free memory
+  GET  /v1/status        any approved device: what is loaded and until when, what can be woken, free memory,
+                         and whether the Claude Code and Codex remote servers run ("coding": true, false,
+                         or null when the process list could not be read)
   POST /v1/warm          a managing device: {"model": "small", "minutes": 30} loads one tier or model;
                          at most 120 minutes for small and 60 for others, never forever
   POST /v1/release       a managing device: {"model": "granite4:tiny-h"} unloads that one model now
@@ -805,8 +871,17 @@ def cli(argv):
         print("Devices that asked to use this machine:")
         return print_devices(asked)
     if cmd == "serve":
-        port = int(rest[rest.index("--port") + 1]) if "--port" in rest else Settings.port
-        return serve(port)
+        def option(flag):
+            if flag not in rest:
+                return None
+            at = rest.index(flag) + 1
+            if at >= len(rest) or rest[at].startswith("--"):
+                raise NetError("bad_usage", f"Usage: lm net serve [--port N] [--bind ADDRESS] ({flag} needs a value)")
+            return rest[at]
+        port = option("--port")
+        if port is not None and not (port.isdigit() and 0 < int(port) < 65536):
+            raise NetError("bad_usage", f"--port needs a number from 1 to 65535, not {port!r}. Usage: lm net serve [--port N]")
+        return serve(int(port) if port else Settings.port, option("--bind"))
     if cmd == "devices":
         return print(json.dumps(devices.all())) if as_json else print_devices(devices.all())
     if cmd in ("approve", "on", "off"):
@@ -902,7 +977,8 @@ def cli(argv):
         if not rows:
             return print("No requests yet.")
         for r in map(json.loads, rows):
-            print(f"  {r['ts']}  {r['device']:<16} {r['service']:<16} {r['verdict']}" + (f"  {r['secs']} s" if r.get("secs") else ""))
+            print(f"  {r['ts']}  {r['device']:<16} {r['service']:<16} {r['verdict']}" + (f"  {r['secs']} s" if r.get("secs") else "")
+                  + (f"  [{r['detail']}]" if r.get("detail") else ""))
         return None
     raise NetError("bad_usage", f"There is no command called {cmd}. Run: lm net help")
 

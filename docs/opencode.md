@@ -53,6 +53,29 @@ Tested: an agent on the code model was asked for the text in an image. It ran `l
 
 `lm imagine` is left out on purpose. It needs about 44 GB, and a session already holds its own model.
 
+## What a session gets from gcc
+
+An opencode session gets the gcc skills and nothing else from gcc. It does not see `~/.claude/CLAUDE.md`, the rules in `~/.claude/rules/`, or the hooks and Stop gates, so a skill that leans on a rule or a gate runs without it.
+
+| From gcc | Loaded? |
+|---|---|
+| Skills in `~/.claude/skills` and the project's `.claude/skills` | yes |
+| `CLAUDE.md`, global or project | no |
+| Rules in `~/.claude/rules/` | no |
+| Hooks and Stop gates in `settings.json` | no |
+
+opencode reads instructions from three places only:
+
+- the `instructions` list in its config, which today holds one file, `share/opencode/lm-tools.md`
+- `~/.config/opencode/AGENTS.md`, which does not exist on this Mac
+- the `AGENTS.md` files from the launch folder up to the project root
+
+It never looks for `CLAUDE.md`. Its Claude Code compatibility reads only the `skills` folder under each `.claude` folder, so rules and hooks stay out. A rule file loads only if you list it in `instructions`.
+
+The skills switch off with `OPENCODE_DISABLE_CLAUDE_CODE=1`. `lm agent` sets it unless you pass `--skills`.
+
+This was read from opencode 2.2.5's own source (its instruction and compatibility plugins) and from `opencode debug config`. It does not rest on a model's account of its own context.
+
 ## Setup on a new Mac
 
 1. Install opencode: `brew install opencode`.
@@ -106,9 +129,10 @@ The server gives every model a 262k context, and the memory for it is reserved a
 `lm agent run "task"` runs a model as an agent through opencode, with limits the model cannot change. It is the first slice of the harness plan: read mode only.
 
 ```bash
-lm agent run "which file sets the port?"                 # neon, the default parent
+lm agent run "which file sets the port?"                 # neon, the default parent; leaves this Mac
 lm agent run --dir ~/Code/other "compare the two configs" # adds a folder it may read
 lm agent run -m small --check ./check.sh "sum column n"  # a local parent needs a check
+lm agent run -- "-v means what here?"                    # after --, everything is the task
 lm agent answer RUN "b.txt"                              # answer a run paused on a question
 lm agent stop RUN                                        # end it and everything it started
 lm agent ps                                              # runs working or waiting
@@ -117,19 +141,39 @@ lm agent ps                                              # runs working or waiti
 What a run gets:
 
 - Its own opencode server, with private config, data and key folders. None of your opencode plugins, MCP servers, agents or `~/.claude` skills load (`--skills` turns skills on). The Google key is copied in memory from opencode's own store (`opencode auth export google`) into the private server, and the private folder is deleted when the run ends.
+- Models: Google cloud models (neon by default, hydrogen, any `google/` name) and the local tiers. `--child-model` takes the same names, and the run prepares both models: the key for a cloud one, a lease for a local one.
+- No GPT. A GPT or other cloud model is refused with exit 11, because only Google's key is copied in. Codex signs in with a ChatGPT login that opencode cannot use. `lm gpt` is the GPT lane.
+- A lease on a local model only when nobody else holds it. A model someone pinned, or leased for longer than the run's hour, is used as it is. See "Leases" below for what happens at the end.
+
+Leases. At the end, a run gives back only the lease it took:
+
+- It leaves the model loaded if another run uses it, or if someone pinned or leased it for longer since.
+- It puts back an earlier, shorter lease that it extended.
+- Otherwise it unloads the model.
+
+A run whose runner died has its lease given back by `ps` or `stop all`.
 - Tools: read, grep, glob, the `lm-child` sub-agent and a question to you. Writes, edits and every other tool are denied. `--web` adds web search and fetch.
 - No shell. An allow list of commands matched as text could not be made safe. Quoting, wildcards and pager options turned "read-only" commands into writes and code execution.
 - Folders: the launch folder plus each `--dir`, not the rest of a git repo around them. The layer decides every read, grep and glob itself. It follows symlinks to where they really lead and refuses anything outside those folders.
 - Sub-agents: two at once, ten minutes each, read-only, no grandchildren, and they cannot ask you. A sub-agent stopped at its cap makes the run fail, since the answer lacks its work.
 - A ten-minute cap on working time (`--timeout`). Time spent waiting on your answer does not count. A paused run keeps its question open for a day.
 
-Secret files are never read. A secret-shaped name means an env file (`.env`, `.env.local`), a key (`*.pem`, `*.key`, `id_rsa`), a credential (`*credential*`, `*secret*`, `auth.json`) or a folder such as `.ssh`. The match ignores letter case and looks through symlinks.
+Secret files are never read. A secret-shaped name means an env file (`.env`, `.env.local`), a key (`*.pem`, `*.key`, `id_rsa`), a credential (`*credential*`, `*secret*`, `auth.json`) or a folder such as `.ssh`. The match ignores letter case and looks through symlinks. A document (`.md`, `.mdx`, `.rst`, `.adoc`) whose name merely contains credential, secret or keychain is about that topic, so it is readable; `credentials.json` or a folder named `secrets` still counts.
 
 | Tool | When it is refused |
 |---|---|
 | read | The path, or where its symlink leads, has a secret-shaped name |
-| grep | Its folder holds a secret-shaped file, because ripgrep would read it. A narrower path or an `include` such as `*.py` gets past this |
-| glob | It would list a secret-shaped name |
+| grep | ripgrep would open a secret-shaped file for it. A narrower path or an `include` such as `*.py` or `*.{py,ts}` gets past this |
+| glob | ripgrep would list a secret-shaped name for it |
+
+A grep or glob is judged on exactly the files it would touch. The layer asks the same ripgrep opencode uses, with the same filter flags plus `--files`, so:
+
+- `.gitignore` and the other ignore files apply. A `.venv` or `node_modules` with an `.env` inside no longer blocks a root grep.
+- Symlinks inside the folder are not followed, so they do not count.
+- An include or glob pattern means what ripgrep says it means, braces and `!` included.
+- A glob pattern that matches a folder name, such as `*`, lists files under that folder even when `.gitignore` ignores it. That is ripgrep's rule, and the check follows it.
+
+The refusal names up to three of the files, so the model can leave them out.
 
 Listing a folder with read still shows such names, never their contents.
 
@@ -143,13 +187,16 @@ The exit code comes from the run, not the model.
 | 1 | the check failed, the answer was empty, or a sub-agent hit its cap |
 | 4 | paused on a question |
 | 10 | the backend failed |
-| 11 | the model or key is missing |
+| 11 | the model or key is missing, or the model is not one lm agent can drive |
+| 12 | no such folder or run |
 | 13 | timed out |
 | 130 | stopped |
 
 A backend failure or an empty answer never reaches the check, so an always-pass check cannot turn it into a pass. The answer is the text of the model's last message only. A line it wrote before an earlier tool call never counts.
 
-Step lines print on stderr while the run works, one per finished tool call, with a `>` line for each note the model writes before its steps. `--think` adds the model's reasoning, or one line saying the model gave none. Each run leaves `outputs/agent/<run>/` (steps, events, transcript, answer, result) and one row in `logs/agent-history.jsonl`.
+Step lines print on stderr while the run works, one per finished tool call, with a `>` line for each note the model writes before its steps. `--think` adds the model's reasoning, or one line saying the model gave none. Each run leaves `outputs/agent/<run>/` (steps, events, transcript, answer, result) and one row in `logs/agent-history.jsonl`, readable by you alone. The row holds the run's token counts (input, output, reasoning, cache), summed over the main session and its sub-agents. Its `cost` stays empty, because opencode has no price for these models.
+
+With `--json`, every refusal also prints one JSON line on stdout: a bad `--dir`, a missing opencode, an unusable model, a failed `answer`.
 
 The contract is checked without a real model by `probe/fixtures/agent-contract.py`, which drives the real opencode server with a scripted stand-in model.
 

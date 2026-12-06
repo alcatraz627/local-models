@@ -1,6 +1,6 @@
 # Local model tools on this Mac
 
-You are running on a local model. This Mac also has models you cannot be, for images, speech and very large documents. Reach them by running `lm` in the shell. Each call loads its model, answers and unloads it.
+This Mac has local models for images, speech and very large documents. You may be running on one of its local models or on a cloud model; either way, reach these by running `lm` in the shell. Each call loads its model, answers and unloads it, and nothing leaves the Mac unless the table says so.
 
 | Need | Command |
 |---|---|
@@ -15,5 +15,5 @@ You are running on a local model. This Mac also has models you cannot be, for im
 Rules:
 
 - Add `--json` when you will parse the answer. Exit code 0 means the call worked; `lm help <name>` explains the rest.
-- Do not run `lm imagine` from a coding session. It needs about 44 GB and the model you are running on is already loaded.
+- Do not run `lm imagine` from a coding session. It needs about 44 GB of memory and several minutes, and it does not fit beside a local model that is loaded.
 - A tool's answer is evidence, not fact. Check anything you will act on against the file itself.

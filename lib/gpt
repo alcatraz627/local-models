@@ -7,8 +7,9 @@
 #   lm gpt models [--discover]         the pick-list, or what this login offers
 #   lm gpt history, show N             past calls (-1 = latest)
 #
-# Contract: Codex runs with a read-only sandbox, no saved session and no git
-# check, so a call can read the folder it runs in and change nothing. The model
+# Contract: Codex runs in a read-only, no-network sandbox with no saved session and
+# no git check. It can read files anywhere except key and credential stores (the
+# GPT_DENY_READ fence below), and it changes nothing. The model
 # list and default live in config.sh (GPT_MODEL, GPT_MODELS). A missing CLI or a
 # refused login is a structured gpt_unavailable error (exit 11).
 set -eo pipefail
@@ -31,6 +32,7 @@ MODE=text; TIMEOUT=300; FILE_ARG=""; EFFORT=""; SYSTEM_ARG=""; CTX=""; PROMPT=""
 
 show_help() {
   printf '%s%slm gpt%s %s— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  printf '%sCodex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.%s\n' "$Dm" "$Rs"
   _sec USAGE
   _cmd 'lm gpt "prompt"'               'one-shot; piped stdin becomes context'
   _cmd 'lm gpt --file doc "prompt"'    'same, with a file as the context'
@@ -46,7 +48,7 @@ show_help() {
   _opt '--json'         'machine mode: {ok, text, model, effort, ms} on stdout'
   _opt '--timeout N'    'wall-clock cap in seconds (default 300)'
   _sec NOTES
-  _note "read-only: Codex may read the current folder but cannot change anything. GPT is scarcer than Gemini; use it for a second opinion or a review, not bulk work."
+  _note "read-only: Codex can read files anywhere on this Mac, not just this folder, and what it reads goes to OpenAI. Key and credential stores are fenced off (~/.ssh, ~/.gemini, ~/.aws, .env files, *.pem, *.key, auth.json and the like); it cannot change anything or use the network. GPT is scarcer than Gemini; use it for a second opinion or a review, not bulk work."
   _help_end 'lm gpt -h'
 }
 
@@ -151,12 +153,29 @@ elif [ ! -t 0 ]; then CTX="$(cat)"; fi
 # write being retried outside the sandbox (it was, under the default on-request).
 # The user's config, exec rules, hooks, MCP servers, apps and plugins can each
 # run or change things outside the sandbox, so none of them load.
+#
+# The sandbox is Codex's own permission profile, not -s read-only: the same read-only,
+# no-network sandbox, plus a fence that refuses reads of key and credential stores,
+# so a model told to "cat ~/.gemini/.env" gets "Operation not permitted". Codex itself
+# reads its login outside the sandbox; the commands the model runs cannot. A macOS
+# sandbox-exec wrapper around codex was tried first and cannot work: Codex starts each
+# command under its own sandbox-exec, and macOS refuses a second sandbox inside one.
+GPT_DENY_READ=(
+  "~/.ssh" "~/.gnupg" "~/.aws" "~/.azure" "~/.config/gcloud" "~/.config/gh" "~/.gemini" "~/.docker" "~/.kube"
+  "~/.password-store" "~/Library/Keychains" "~/.codex/auth.json" "~/.claude.json" "~/.claude/.credentials.json"
+  "/**/.env" "/**/.env.*" "/**/*.env" "/**/.envrc" "/**/*.pem" "/**/*.key" "/**/*.p12" "/**/*.pfx" "/**/*.p8"
+  "/**/*.keychain-db" "/**/*.tfstate" "/**/*.tfvars" "/**/id_rsa*" "/**/id_dsa*" "/**/id_ecdsa*" "/**/id_ed25519*"
+  "/**/auth.json" "/**/credentials.json" "/**/.credentials.json" "/**/.netrc" "/**/.git-credentials"
+  "/**/.npmrc" "/**/.pypirc" "/**/.pgpass" "/**/kubeconfig")
+_fs='":root" = "read"'
+for _p in "${GPT_DENY_READ[@]}"; do _fs="$_fs, \"$_p\" = \"none\""; done
 ARGS=(exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules
       --disable apps --disable plugins --disable remote_plugin --disable computer_use
       --disable browser_use --disable browser_use_external --disable in_app_browser
       --disable image_generation --disable memories --disable hooks --disable goals
       --disable in_app_local_automation
-      -s read-only -c 'approval_policy="never"' --color never -m "$GPT_MODEL")
+      -c 'default_permissions="lm_gpt_read"' -c "permissions.lm_gpt_read.filesystem={ $_fs }"
+      -c 'approval_policy="never"' --color never -m "$GPT_MODEL")
 [ -z "$EFFORT" ] || ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
 if [ -n "$SYSTEM_ARG" ]; then
   system_prompt_arg "lm gpt" "$SYSTEM_ARG"

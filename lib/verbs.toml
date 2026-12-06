@@ -32,7 +32,7 @@ front_footer = "☁ marks a call that leaves this Mac. Every command takes -h."
 help_index = ["ask", "cmd", "doc", "read", "diff", "count", "again", "find", "web", "fast", "status", "failed"]
 help_index_note = "Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help q|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples"
 more_title = "local-model toolkit with an optional connected Gemini lane"
-more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "agent", "index", "gemini", "research", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "agent", "index", "gemini", "gpt", "research", "net", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file (no cloud)" },
@@ -51,7 +51,7 @@ more_footer = [
 
 [how]
 # A cloud job is eligible only when one of these is in the words and not negated. "online search" counts as a pair.
-cloud_words = ["web", "internet", "google", "gemini"]
+cloud_words = ["web", "internet", "google", "gemini", "gpt", "codex", "openai", "agent", "research", "gcc", "repo"]
 # Within four words before a cloud word, one of these cancels it; so does any local phrase in the same clause.
 negators = ["not", "no", "without", "dont", "never", "avoid"]
 local_phrases = ["keep it local", "local only", "offline", "stay local"]
@@ -470,7 +470,7 @@ aliases = []
 summary = "every command, including the rarely used ones"
 usage = "lm more"
 front_label = "lm more"
-front_says = "everything else: gemini ☁, fleet, rag, index, imagine, probe, bench, ui-verify"
+front_says = "everything else: gemini ☁, gpt ☁, research ☁, agent ☁, opencode, net, fleet, rag, imagine, probe, ui-verify"
 help_says = "every command, including the rarely used ones"
 inputs = "none"
 output = "the full command list with a few examples"
@@ -682,8 +682,8 @@ cost_tier = "cloud"
 cost_secs = "20-420"
 leaves_mac = true
 side_effects = "copies the named files into a private temp folder, sends the question and the copies to Gemini; writes logs/gem-history.jsonl"
-keywords = ["gemini research", "research on the web", "research with gemini and cite the source"]
-see_also = ["gemini", "web"]
+keywords = ["gemini research", "research on the web", "research with gemini and cite the source", "question about my gcc setup", "gcc setup", "how my gcc works", "research a question with checked citations"]
+see_also = ["gemini", "agent", "web"]
 next = ""
 fill = "your question"
 examples = [
@@ -708,9 +708,9 @@ exit_codes = "0 answered, or the help screen when you give it nothing; 2 bad usa
 cost_tier = "cloud"
 cost_secs = "10-120"
 leaves_mac = true
-side_effects = "sends your text to OpenAI through Codex; writes logs/gpt-history.jsonl"
-keywords = ["gpt", "codex", "openai", "second opinion", "independent review"]
-see_also = ["gemini"]
+side_effects = "sends your text, and any file Codex reads, to OpenAI through Codex (key and credential stores are fenced off); writes logs/gpt-history.jsonl"
+keywords = ["gpt", "codex", "openai", "second opinion", "independent review", "second opinion from gpt", "review my plan with gpt"]
+see_also = ["gemini", "agent"]
 next = ""
 fill = "your prompt, and the file if there is one"
 examples = [
@@ -929,25 +929,27 @@ examples = [
 name = "opencode"
 kind = "job"
 aliases = []
-summary = "opencode on a local model, held for the session"
-usage = "lm opencode [-m small|big|code|sweep] [args]"
-more_label = "lm opencode [-m tier] [args]"
-more_says = "opencode on a local model, loaded for the session and released on exit"
-help_says = "opencode on a local model"
-inputs = "whatever opencode takes; -m takes a tier word, ollama/<name>, or a cloud model"
+summary = "opencode on a local or cloud model, for work that edits files"
+usage = "lm opencode [-m small|big|code|sweep|neon|hydrogen|provider/model] [args]"
+more_label = "lm opencode [-m model] [args]"
+more_says = "opencode on a local model (loaded for the session, released on exit) or a cloud one such as neon"
+help_says = "opencode on a local or cloud model"
+note = "A cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a read-only question across several files, lm agent is the safer tool. A GPT name is refused, because opencode has no OpenAI provider here: use lm gpt."
+inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word, a Gemini name (neon), ollama/<name>, or provider/model; a name it does not know is refused with the valid ones"
 output = "the opencode session"
-exit_codes = "the exit code of opencode; 2 when -m has no value; 12 when opencode is not installed"
+exit_codes = "the exit code of opencode; 2 when -m has no value, is a GPT name or is not a model it knows; 12 when opencode is not installed"
 cost_tier = "code"
 cost_secs = "30 to load; then interactive"
 leaves_mac = false
-side_effects = "starts the server, holds the chosen model (the code model is 28 GB loaded) for the session, up to 4h, with a zrecover grant so the load is not killed; both end on exit; writes logs/opencode-history.jsonl"
-keywords = ["coding agent on the local model", "run opencode", "local coding session"]
-see_also = ["review", "fast"]
+side_effects = "starts the server, holds the chosen model (the code model is 28 GB loaded) for the session, up to 4h, with a zrecover grant so the load is not killed; both end on exit; writes logs/opencode-history.jsonl with the model that ran"
+keywords = ["coding agent on the local model", "run opencode", "local coding session", "coding session that edits files", "opencode on a cloud model"]
+see_also = ["agent", "review", "fast"]
 next = ""
 examples = [
   { cmd = "lm opencode", says = "start opencode with the code model loaded, released when you exit" },
   { cmd = "lm opencode -m big", says = "the same on the big model; small and sweep are faster and weaker" },
   { cmd = 'lm opencode run --auto "fix the failing test"', says = "one task with no screen" },
+  { cmd = 'lm opencode -m neon run "fix the failing test"', says = "the same on a cloud model, no local model loaded", cloud = true },
 ]
 
 [[job]]
@@ -961,14 +963,15 @@ more_says = "a read-only agent on opencode: private server, two sub-agents at on
 help_says = "a model as a read-only agent"
 inputs = "a task; -m takes neon (default), another cloud model or a local tier; --dir adds a folder; --check CMD gets the answer on stdin"
 output = "step lines on stderr while it runs, then the answer on stdout (--json: one object)"
-exit_codes = "0 passed; 1 the check failed, no answer, or a sub-agent hit its cap; 2 bad usage or a local parent with no --check; 4 paused on a question; 10 backend failed; 11 model or key unavailable; 13 timed out; 130 stopped"
+exit_codes = "0 passed; 1 the check failed, no answer, or a sub-agent hit its cap; 2 bad usage or a local parent with no --check; 4 paused on a question; 10 backend failed; 11 model or key unavailable, or a model lm agent cannot drive (GPT: use lm gpt); 12 no run or folder by that name; 13 timed out; 130 stopped"
 cost_tier = "cloud"
 cost_secs = "10 to 120"
 leaves_mac = true
 side_effects = "starts a private opencode server for the run and ends it after; a cloud model sends the task and the files it reads off this Mac; writes outputs/agent/<run>/ and logs/agent-history.jsonl"
-keywords = ["agent that reads the code and answers", "run an agent", "sub-agents", "agent with a check", "harness"]
-see_also = ["opencode", "fleet"]
+keywords = ["agent that reads the code and answers", "run an agent", "sub-agents", "agent with a check", "harness", "explore this repo", "explain how a feature works across several files", "read the code and answer a question", "have a model explore a repo"]
+see_also = ["opencode", "research", "fleet"]
 next = ""
+fill = "your task, in words"
 examples = [
   { cmd = 'lm agent run "which file sets the port?"', says = "a read-only agent on the cloud model", cloud = true },
   { cmd = 'lm agent run -m small --check ./check.sh "sum the n column of data.csv"', says = "a local parent, allowed only with a check", cloud = true },
@@ -1007,17 +1010,17 @@ name = "net"
 kind = "job"
 aliases = []
 summary = "let other devices use this machine's models, and use theirs"
-usage = "lm net [serve|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]"
+usage = "lm net [serve [--port N] [--bind ADDR]|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]"
 more_label = "lm net [command]"
 more_says = "offer this machine's models to devices you approve, or use another machine's"
 help_says = "share models between your devices"
 inputs = "a command; approve, off, on, manage, unmanage and forget take a device name; add takes a name and an address"
-output = "plain text; --json with status, devices, servers, ping or log prints JSON. A server also answers GET /v1/status to approved devices, and POST /v1/warm and /v1/release to devices marked with manage, in JSON with a fixed code on every refusal"
+output = "plain text; --json with status, devices, servers, ping or log prints JSON. A server also answers GET /v1/status to approved devices (loaded models, free memory, and whether the Claude Code and Codex servers run), and POST /v1/warm and /v1/release to devices marked with manage, in JSON with a fixed code on every refusal"
 exit_codes = "0 done, 1 refused or unreachable, 2 bad usage"
 cost_tier = "none"
 cost_secs = "under 1; a request to a server takes as long as its model does"
 leaves_mac = false
-side_effects = "nothing goes to a cloud service; keeps this device's key, its server list and its approved devices in ~/.config/lm/net; lm net serve listens on port 5119 until stopped; a request to a server you added sends your picture to that machine; a device marked with manage can load a model here for up to 2 hours (small) or 60 minutes (others) and release it, never pin one; writes logs/net-history.jsonl"
+side_effects = "nothing goes to a cloud service; keeps this device's key, its server list and its approved devices in ~/.config/lm/net; lm net serve listens on port 5119 on this machine and its Tailscale address, never the home network, until stopped; a request to a server you added sends your picture to that machine; a device marked with manage can load a model here for up to 2 hours (small) or 60 minutes (others) and release it, never pin one; writes logs/net-history.jsonl"
 keywords = ["use my other mac", "share models with another device", "approve a device", "remote models", "tailnet", "surrogate machine", "who used my models"]
 see_also = ["status", "read"]
 next = ""
@@ -1037,7 +1040,7 @@ aliases = []
 summary = "your recent calls, newest last"
 usage = "lm timeline [N] [--errors] [--tool T] [--all] [--json]"
 more_label = "lm timeline [N]"
-more_says = "merged q/imagine/see/fleet/gemini history (--errors, --tool T, --json)"
+more_says = "merged history of every tool: q, see, imagine, fleet, gemini, gpt, agent, opencode (--errors, --tool T, --json)"
 help_says = "your recent calls, newest last"
 note = "Each row starts with a handle like q#3689: open it with q show 3689."
 inputs = "optionally how many rows, a tool, --errors"
@@ -1052,7 +1055,7 @@ see_also = ["last", "find", "failed"]
 next = ""
 go = "lm timeline"
 examples = [
-  { cmd = "lm timeline", says = "your last 20 calls across q, see, imagine, fleet and gemini" },
+  { cmd = "lm timeline", says = "your last 20 calls across q, see, imagine, fleet, gemini, gpt, agent and opencode" },
   { cmd = "lm timeline --errors", says = "only failed calls, each with its reason and what to do" },
   { cmd = "lm timeline --all", says = "also agents, hooks and other terminals (dimmed)" },
 ]

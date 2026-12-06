@@ -211,12 +211,26 @@ print(json.dumps({"ask": ask, "intent": r.get("intent", "ask"), "model": r.get("
 # Subcommands: help, history, show, again, and the warm toggle.
 # `again` and `check` are subcommands only when a person is typing (stdin is a terminal). With no
 # terminal they are ordinary prompts, as before; --again and --check always dispatch.
+# --research hands the whole call to lm research, wherever it sits among the flags
+# (q --json --research "..." as well as q --research --json "..."). The scan skips the
+# values of flags that take one, and stops at `--`, after which everything is the question.
+_ra=("$@"); _ri=0
+while [ "$_ri" -lt "${#_ra[@]}" ]; do
+  case "${_ra[$_ri]}" in
+    --) break ;;
+    --research)
+      printf '%sq --research: this is lm research; the question and the files it reads leave this Mac for Gemini%s\n' "$eDm" "$eRs" >&2
+      exec "$DIR/lib/research" "${_ra[@]:0:$_ri}" "${_ra[@]:$((_ri + 1))}" ;;
+    -m|--model|--effort|--system|--format|--ctx|--file|--ctx-name|--sheet|--max-ctx|--timeout|--intent|--dir|--tool)
+      _ri=$((_ri + 2)) ;;
+    *) _ri=$((_ri + 1)) ;;
+  esac
+done
+unset _ra _ri
+
 case "${1:-}" in
   --again)               shift; again_run "$@"; exit $? ;;
   --check)               shift; exec python3 "$DIR/lib/cmdcheck.py" "$@" ;;
-  --research)            shift
-                         printf '%sq --research: this is lm research; the question and the files it reads leave this Mac for Gemini%s\n' "$eDm" "$eRs" >&2
-                         exec "$DIR/lib/research" "$@" ;;
   again)                 if [ -t 0 ]; then shift; again_run "$@"; exit $?; fi ;;
   check)                 if [ -t 0 ]; then shift; exec python3 "$DIR/lib/cmdcheck.py" "$@"; fi ;;
   -h|--help|help)        show_help; exit 0 ;;
@@ -855,17 +869,23 @@ if [ -n "$SYSTEM_ARG" ]; then system_prompt_arg q "$SYSTEM_ARG"; SYS="$SYSTEM_TE
 # think answers without it, and says so, instead of failing with a bare HTTP 400.
 SHOW_TRACE=$THINK
 case "$EFFORT" in medium|high) THINK=true ;; low) $SHOW_TRACE || THINK=false ;; esac
-if $THINK && ! curl -s -m 3 "$OLLAMA_HOST/api/show" -d "$(jq -cn --arg m "$MODEL" '{model:$m}')" 2>/dev/null \
-     | jq -e '(.capabilities // ["thinking"]) | index("thinking")' >/dev/null 2>&1; then
-  echo "q: $MODEL cannot think; answering without thinking" >&2
-  THINK=false; SHOW_TRACE=false
-fi
-export Q_SHOW_TRACE="$SHOW_TRACE"
 
+# The server is started before the thinking check: it stops itself when idle, and a
+# question to a stopped server would read as "this model cannot think".
 if ! ollama_ensure; then
   if [ "$MODE" = text ]; then server_down_msg; exit 10; fi
   emit_error server_down "ollama server unreachable at $OLLAMA_HOST" 10
 fi
+if $THINK; then
+  _show="$(curl -s -m 10 "$OLLAMA_HOST/api/show" -d "$(jq -cn --arg m "$MODEL" '{model:$m}')" 2>/dev/null || true)"
+  # Only a model whose own capability list leaves thinking out is answered without it;
+  # an empty or unreadable reply leaves the choice to the call itself.
+  if printf '%s' "$_show" | jq -e '(.capabilities | type) == "array" and ((.capabilities | index("thinking")) == null)' >/dev/null 2>&1; then
+    echo "q: $MODEL cannot think; answering without thinking" >&2
+    THINK=false; SHOW_TRACE=false
+  fi
+fi
+export Q_SHOW_TRACE="$SHOW_TRACE"
 
 # Don't disturb a warm lease or pin: keep_alive is last-writer-wins per request, so
 # a resident model is asked to stay exactly as long as it already would (a pin stays

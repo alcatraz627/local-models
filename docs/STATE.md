@@ -28,8 +28,8 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Speech | `lm hear`, `lm hear live` | files tested on one real call; live tested with fed audio, not yet a real voice |
 | Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
-| Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models; tested on this Mac only |
-| Coding agent | `lm opencode` | works on the code, big, small and sweep models; guide in `docs/opencode.md` |
+| Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |
+| Coding agent | `lm opencode`, `lm agent` | `lm opencode` works on the local tiers and on cloud models such as neon; `lm agent` is the read-only version with limits and a check; guide in `docs/opencode.md` |
 | Code review | `lm review` | in use |
 | Batch runs | `lm fleet` | in use |
 | Large context | `lm gemini` | in use, leaves the Mac |
@@ -77,7 +77,7 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | Long-call digest | One pass is thin. Take notes per ten minutes first. |
 | Big seat | `qwen3.8:27b` was recommended for a probe and never run. |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
-| lm brittleness work | Model access, opencode, `lm gpt` and shared flags done; research, harness and phone access in progress. Plan and status: `.claude/output/20261206-1441-lm-brittleness-plan/`. The routing policy is `docs/routing.md`. |
+| lm brittleness work | Built and passing their acceptance lines: model access, `lm gpt`, shared flags, `lm research`, the `lm agent` harness, and phone access slice 1 (status, wake and release in `lm net`). An adversarial review then found defects in all of them; the fixes are listed in `.claude/output/20261206-2215-adversarial-review/`, and they have not been re-reviewed. Still open on the phone side: slices 2 to 6 of `phone-plan.md` (the Pi routes, the phone's Models page, the streaming chat call, starting and stopping the Claude Code and Codex servers, and holding off sleep). `lm net` status already reports whether those two servers run. Status against the acceptance lines: `.claude/output/20261206-1441-lm-brittleness-plan/status.md`. Which tool to pick: `docs/routing.md`. |
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
 | Image generation quality | Five failure kinds open; hands now have a digit check. See "Image generation now". |
@@ -258,7 +258,7 @@ To try `lm net` between two real machines:
 2. Run `lm net serve` on the M5 Pro.
 3. Name the M5 Air with `lm net approve NAME`, so it is let in on first contact.
 
-`lm net serve` runs as a background service named `lm-net`, started by `scripts/gcc-lm-net`. Switch it off and on in Switchboard or with `gcc-schedule disable lm-net`. The M5 Air is named ahead of time, so it is let in on first contact. claude-see still runs beside it, unchanged.
+`lm net serve` listens on this machine and on its Tailscale address, never on the home network; `--bind ADDR` listens on one address you name instead. If Tailscale is down when it starts, it listens on this machine only and says so, so restart it once Tailscale is up. It runs as a background service named `lm-net`, started by `scripts/gcc-lm-net`. Switch it off and on in Switchboard or with `gcc-schedule disable lm-net`. The M5 Air is named ahead of time, so it is let in on first contact. claude-see still runs beside it, unchanged.
 
 There is no Linux test machine any more. The owner had the test VM `lm-linux-probe-2` deleted on 2026-11-23, after the last Linux checks ran on it. A new Linux check needs a new VM with an NVIDIA card of 16 GB or more.
 

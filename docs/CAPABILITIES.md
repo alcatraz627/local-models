@@ -38,8 +38,8 @@ KEEP IT HANDY
   lm how "what I want"             find the command for it, run nothing (--go runs read-only ones)
   lm help <job>                    the steps for one job: ask, cmd, doc, read, diff, count, again,
                                    find, web, fast, failed
-  lm more                          everything else: gemini ☁, fleet, rag, index, imagine, probe,
-                                   bench, ui-verify
+  lm more                          everything else: gemini ☁, gpt ☁, research ☁, agent ☁, opencode,
+                                   net, fleet, rag, imagine, probe, ui-verify
 
   ☁ marks a call that leaves this Mac. Every command takes -h.
 ```
@@ -75,10 +75,10 @@ KEEP IT HANDY
 | `lm probe <model>` | judge whether a local model is trustworthy | big, minutes s | no |
 | `lm bench <set>` | run a fixed behavior and latency fixture set | small, minutes s | no |
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
-| `lm opencode [-m small|big|code|sweep] [args]` | opencode on a local model, held for the session | code, 30 to load; then interactive s | no |
+| `lm opencode [-m small|big|code|sweep|neon|hydrogen|provider/model] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
 | `lm agent run "task" [-m neon|small|sweep] [--dir PATH] [--check CMD] [--timeout 10m]` | a model as a read-only agent, with limits and a check it cannot set | cloud, 10 to 120 s | yes |
 | `lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]` | the image kit: make, rework and check images, in your browser or here | image, 10 to 30 per image on this Mac with the default model s | no |
-| `lm net [serve|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
+| `lm net [serve [--port N] [--bind ADDR]|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
 | `lm timeline [N] [--errors] [--tool T] [--all] [--json]` | your recent calls, newest last | no model, under 1 s | no |
 | `lm last [tool] [--all] [--json]` | your latest call, in full | no model, under 1 s | no |
 | `lm models [--json]` | installed models and which tier each is | no model, under 1 s | no |
@@ -407,12 +407,14 @@ only the daily 19:00 `warm off all` backstop (gcc-schedule); there is no morning
 lease suggestion (never auto-pins — residency is yours).
 
 From another device, over `lm net`. Any approved device can read `GET /v1/status`: what is
-loaded and until when, which tiers can be woken, and free memory. Loading and releasing need a
+loaded and until when, which tiers can be woken, free memory, and whether the Claude Code and Codex
+servers run (`coding`: true, false, or null when the process list could not be read). Loading and releasing need a
 second mark from you, `lm net manage NAME`. A managing device sends `POST /v1/warm` with
 `{"model": "small", "minutes": 30}` (at most 120 minutes for small, 60 for others) and
 `POST /v1/release` with one model name. A wake never shortens a running lease or replaces a
 `forever` pin, and a pinned model cannot be released from outside. Every refusal carries a fixed
-code (`lm net help` lists them), and every call is in `lm net log`.
+code (`lm net help` lists them), and every call is in `lm net log`. `lm net serve` listens on this
+machine and on Tailscale, not on the home network (`--bind ADDR` overrides).
 
 ```bash
 lm status                      # server, free memory, resident (size, time left, tier), running MLX
@@ -437,6 +439,8 @@ memory measurement.
 ```bash
 lm opencode                    # opencode on the local coder — lease handled around the session
 lm opencode run "fix the failing test"          # headless one-shot
+lm opencode -m neon run "fix the failing test"  # the same on a cloud model (no GPT: use lm gpt)
+lm agent run "which file sets the port?"        # read-only question across files, with limits
 # provider config: ~/.config/opencode/opencode.jsonc (all local chat models, qwen3.6 default)
 ```
 
@@ -463,7 +467,8 @@ lm gemini models --discover                      # what this key offers, against
 ```
 
 Robustness (2026-08-30): workload-aware timeouts (oneshot/ask 300s, ingest/digest/research
-420s, `--timeout` wins), one auto-retry at 1.5x on a wall-clock kill, and `--fallback-local`
+420s, `--timeout` wins), one auto-retry at 1.5x on a wall-clock kill (not for research, which
+stops at 420s and says "no answer", and takes `--timeout` for longer), and `--fallback-local`
 to answer on `gemma4:26b` (marked local, weaker seat) when gemini is unavailable.
 
 When a one-shot, digest or research call fails, it is tried once on the next listed model:
@@ -476,7 +481,9 @@ When a one-shot, digest or research call fails, it is tried once on the next lis
 ### The GPT lane: `lm gpt`
 
 An OpenAI GPT model through the Codex CLI, for a second opinion from a different kind of
-model. It runs read-only: Codex may read the current folder but cannot change anything,
+model. It runs read-only and offline: Codex can read files anywhere on this Mac except key
+and credential stores (`~/.ssh`, `~/.gemini`, `~/.aws`, `.env` files, `*.pem`, `*.key`,
+`auth.json` and the like), what it reads goes to OpenAI, and it cannot change anything,
 and a blocked write is never retried outside the sandbox. GPT is scarcer than Gemini, so
 save it for reviews.
 

@@ -44,9 +44,17 @@ MAX_STAGE = 60 * 1024 * 1024
 DENY_EXT = {".jsonl", ".ndjson", ".log", ".out", ".har", ".env", ".envrc", ".pem", ".key", ".p8", ".p12", ".pfx", ".ppk",
             ".keystore", ".jks", ".kdbx", ".kdb", ".keychain", ".keychain-db", ".gpg", ".pgp", ".asc", ".tfstate", ".tfvars",
             ".sqlite", ".sqlite3", ".db", ".dump", ".dmp", ".hprof", ".pcap", ".pcapng", ".bak", ".backup"}
-DENY_NAME = ("transcript", "session", "history", "credential", "secret", "token", "passw", "cookie", "keychain", "wallet",
-             "kubeconfig", "tfstate", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "_netrc", ".npmrc", ".pypirc",
-             ".pgpass", ".htpasswd", ".dockercfg", ".git-credentials", ".s3cfg", ".boto", ".my.cnf", ".yarnrc")
+# Names that only ever belong to a secret store or a saved conversation: refused whatever the file type.
+DENY_NAME = ("cookie", "keychain", "wallet", "kubeconfig", "tfstate", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+             ".netrc", "_netrc", ".npmrc", ".pypirc", ".pgpass", ".htpasswd", ".dockercfg", ".git-credentials", ".s3cfg",
+             ".boto", ".my.cnf", ".yarnrc")
+# Words that name a secret or a transcript in a data file (tokens.txt, session.json, history.csv) but are
+# ordinary topics in a doc or a script (rules/contain-subagent-token-sprawl.md, scripts/session-mgmt/).
+# Docs and code that carry them are kept and still pass the content checks below.
+TOPIC_NAME = ("transcript", "session", "history", "credential", "secret", "token", "passw")
+DOC_EXT = {".md", ".mdx", ".rst", ".adoc"}
+# A folder named exactly like this is a store of the thing, not a tool about it.
+STORE_DIR = {"sessions", "transcripts", "history", "histories", "secrets", "credentials", "tokens", "passwords"}
 DENY_EXACT = {"auth.json", "known_hosts", "authorized_keys"}
 DENY_DIR = {"logs", "log", "output", "outputs", ".git", ".claude", "node_modules", "__pycache__", ".venv", "venv", "env", ".env",
             ".ssh", ".gnupg", ".aws", ".azure", ".docker", ".kube", "gcloud", ".password-store", "keychains", ".terraform"}
@@ -85,28 +93,62 @@ SECRET_FIELD = re.compile(
     r"(?i)(?<![\w.\-])([\w.\-]*(?:passw(?:or)?d|passwd|(?<![a-z])pwd(?![a-z])|[_.\-]pass(?![a-z_])|secret|token(?![a-z])"
     r"|api[_\-]?key|apikey|access[_\-]?key"
     r"|private[_\-]?key|auth[_\-]?key|client[_\-]?key|credential)[\w.\-]*)[\"']?[ \t]*(?::=|=>|[:=])[ \t]*([^\n]*)(?:\n([^\n]*))?")
-NOT_A_VALUE = re.compile(r"(?i)^(?:null|none|nil|true|false|undefined|string|str|int|bool|number|any|object)$")
+NOT_A_VALUE = re.compile(r"(?i)^(?:null|none|nil|true|false|undefined|string|str|int|bool|number|any|object"
+                         r"|read|write|required|optional|enabled|disabled|yes|no|on|off)$")
+# A value that says it is made up: "not-a-real-key", "stub-not-a-key", "fake-token".
+MADE_UP = re.compile(r"(?i)^(?:not[-_]?a[-_]?(?:real[-_]?)?(?:key|token|secret|password)|stub[-_\w]*"
+                     r"|(?:fake|dummy|test)[-_](?:api[-_])?(?:key|token|secret|password))$")
+# Values that stand in for a key and are never one: a local server's dummy key ("apiKey": "ollama"),
+# an example, or a fill-me-in.
+PLACEHOLDER = re.compile(
+    r"(?i)^(?:ollama|lm-?studio|llama\.?cpp|vllm|local|localhost|not[-_ ]?needed|unused|no[-_]?key|nokey|dummy|placeholder"
+    r"|fake|example|sample|test|testing|redacted|todo|tbd|x+|\*+|\.+|sk-x+|sk-\.+"
+    r"|(?:your|my|the)[-_ ]?[\w-]*(?:key|token|secret|password|pass)(?:[-_ ]?here)?|[-_\w]*[-_]here)$")
+# A field whose name says it holds the NAME or location of a secret, not the secret: AUTH_KEY_NAME, TOKEN_FILE.
+NAMES_A_SECRET = re.compile(r"(?i)[_.\-](?:name|names|file|path|env|var|id|label|header|kind|type|len|length|count|url)$")
+# A value that is a quantity ("~1-20k"), not a word or a key.
+QUANTITY = re.compile(r"^[~≈<>]?[\d.,–\-]+[A-Za-z%]{0,3}$")
 
 
 def secret_field(text, ext):
     """The name of the first field that seems to hold a literal secret value, or None."""
     code = ext in CODE_EXT or text.startswith("#!")
+    doc = ext in DOC_EXT
     for m in SECRET_FIELD.finditer(text):
         name, raw, nxt = m.group(1), m.group(2).strip(), m.group(3)
         if not raw and nxt and nxt[:1] in " \t":
             raw = nxt.strip()   # a YAML value on the indented line below its key
+        if NAMES_A_SECRET.search(name):
+            continue
         quoted = raw[:1] in ("\"", "'")
+        rest = ""
         if quoted:
             end = raw.find(raw[0], 1)
-            val = raw[1:end] if end > 0 else raw[1:]
+            if end < 0:
+                # No closing quote on the line: the quote ends a string the field name sits in
+                # ('^GEMINI_API_KEY=' in a grep pattern), it does not open a value.
+                continue
+            val = raw[1:end]
         else:
-            val = re.split(r"[\s,;#})\]]", raw, maxsplit=1)[0]
-        if not val or NOT_A_VALUE.match(val) or val[0] in "$<{%[(" or "(" in val or "[" in val or "{{" in val:
+            parts = re.split(r"[\s,;#})\]`|]", raw, maxsplit=1)
+            val, rest = parts[0], (parts[1] if len(parts) > 1 else "")
+        if (not val or NOT_A_VALUE.match(val) or PLACEHOLDER.match(val) or MADE_UP.match(val) or val[0] in "$<{%[(`"
+                or "(" in val or "[" in val or "{{" in val):
+            continue
+        # In a script or a doc, a quoted sentence is a message, and a quoted UPPER_SNAKE word
+        # is the name of a variable or a stored secret, not its value. Config and data files
+        # do not get this pass: a passphrase there is a secret.
+        if quoted and (code or doc) and (len(val.split()) >= 4 or re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", val)):
             continue
         # Interpolations, environment lookups, plain URLs (a URL with a password is a key
         # shape above), file paths, and a value that is itself a key are not literal secrets.
-        if ("${" in val or val.startswith(("process.env", "os.environ", "env.", "ENV[", "getenv"))
+        if ("${" in val or val.startswith(("process.env", "os.environ", "env.", "env:", "ENV[", "ENV.", "getenv", "import.meta.env"))
                 or re.match(r"[a-z][a-z0-9+.\-]*://", val) or re.fullmatch(r"~?/[\w./\-]*", val) or val.endswith(":")):
+            continue
+        # In a doc, "token: counts are cheap here" is a sentence: a plain word or a quantity
+        # followed by more words. A key or a password has digits or mixed case, or ends the line.
+        if doc and not quoted and len(re.findall(r"[A-Za-z]{3,}", rest)) >= 2 and (
+                re.fullmatch(r"[a-z][a-z\-]*", val) or QUANTITY.match(val)):
             continue
         # In code, an unquoted bare word is a variable (password=password), not a value.
         if not quoted and code and re.fullmatch(r"[A-Za-z_][\w.]*", val):
@@ -144,6 +186,15 @@ def deny_reason(rel, data=None):
         for word in DENY_NAME:
             if word in p:
                 return f"its path names '{word}'"
+    for d in parts[:-1]:
+        if d in STORE_DIR:
+            return f"under a {d} folder"
+    # A topic word in the name refuses a data file, not a doc or a script about the topic.
+    script = data is not None and data[:2] == b"#!"
+    if not (ext in DOC_EXT or ext in CODE_EXT or script):
+        for word in TOPIC_NAME:
+            if word in name:
+                return f"its name has '{word}'"
     if data is not None:
         if b"\0" in data[:8192]:
             return "binary"
@@ -639,6 +690,10 @@ def check_row(row, man):
     where = str(src.get("where") or "")
     quote = str(src.get("quote") or "")
     if kind == "web" or re.match(r"https?://", where):
+        if not man.get("web", True):
+            return "unsure", "this run had no web tools, so a web source cannot be one it read"
+        if not re.match(r"https?://\S+$", where.strip()):
+            return "unsure", "a web source needs its URL in where"
         return "not_checked", "web sources are not checked yet"
     if len(norm(quote)) < 8:
         return "unsure", "the quote is missing or too short to check"
@@ -732,6 +787,20 @@ def clean_any(v):
     return v
 
 
+def outcome(answers, unsure, note):
+    """What a run gave back, in one word: answered, unsure, or no_answer.
+
+    A run is "answered" only when at least one row kept its place under answers. Rows that
+    all failed their check, or a bare note, make it "unsure". No rows and no note at all is
+    "no_answer": nothing was claimed, so nothing names a source.
+    """
+    if answers:
+        return "answered"
+    if unsure or note:
+        return "unsure"
+    return "no_answer"
+
+
 def post(run, text, stream):
     """The citation check over a model reply; prints the checked result as JSON. Exit 1 if not JSON."""
     with open(os.path.join(run, "manifest.json"), encoding="utf-8") as fh:
@@ -761,9 +830,12 @@ def post(run, text, stream):
         counts[status] += 1
         (unsure if status == "unsure" else answers).append(out)
     looked = obj.get("looked_at") if isinstance(obj.get("looked_at"), list) else []
-    res = {"answers": answers, "unsure": unsure, "note": clean_any(obj.get("unsure")) or None,
+    note = clean_any(obj.get("unsure")) or None
+    res = {"outcome": outcome(answers, unsure, note), "answers": answers, "unsure": unsure, "note": note,
            "looked_at": [clean_any(x) for x in looked], "sources": man["sources"], "counts": counts,
-           "web": man["web"], "web_calls": web_calls(stream) if stream else 0}
+           "web": man["web"], "web_calls": web_calls(stream) if stream else 0,
+           "refused_count": len(man.get("refused", [])), "refused": man.get("refused", []),
+           "suggestions": man.get("suggestions", [])}
     print(json.dumps(res, ensure_ascii=False))
     return 0
 
@@ -790,7 +862,9 @@ def render(env):
         if env.get("note"):
             print(f"  {dm}the model: {clean(env['note'])}{rs}")
     if not env.get("answers") and not env.get("unsure") and not env.get("note"):
-        print("no answer rows came back")
+        print("no answer: the model returned no rows and no note, so nothing here names a source")
+    elif not env.get("answers"):
+        print("no checked answer: every row is under unsure")
     c = env.get("counts") or {}
     if sys.stderr.isatty():
         edm, ers = ("\033[2m", "\033[0m") if not os.environ.get("NO_COLOR") else ("", "")
@@ -817,17 +891,20 @@ OPTIONS
   --dry-run       print the sources, every refused file and any help, and send nothing
   --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
   -m, --model M   Gemini model (lm gemini models lists them)
-  --timeout N     wall-clock cap in seconds (default 420, one retry at 1.5x)
+  --timeout N     wall-clock cap in seconds (default 420, no retry); a run that hits it says
+                  "no answer", and --timeout 900 gives a hard question longer
   --quiet         no live step lines
   Value flags also take the --flag=VALUE form.
 
 NOTES
-  Files reach the model as copies, one by one. A filter drops logs, histories, transcripts,
-  sessions, env files, keys and credentials by name and by content; a second scan with a
-  different test (random-looking strings) drops any copy it flags. Both are best effort,
-  not a guarantee: --dry-run names every file they refused, so check it before a folder
-  you are unsure of. No command runs unless you name it with --tool, and git never runs a
-  command from a repo's own config.
+  Files reach the model as copies, one by one. A filter drops logs, env files, keys and
+  credential stores by name, data files named for sessions, tokens or secrets, and any file
+  whose content looks like a secret; a doc or script about tokens or sessions is kept when
+  its content is clean. A second scan with a different test (random-looking strings) drops
+  any copy it flags. Both are best effort, not a guarantee. Every run says on stderr how
+  many files were refused and names the first few; --dry-run and --json list every one.
+  No command runs unless you name it with --tool, and git never runs a command from a
+  repo's own config.
   Repos under ~/Code/Versable are never read unless a --dir names them, even when a parent
   folder is read. Your home folder, its hidden folders (but ~/.claude), ~/Library, and
   ~/Downloads, ~/Desktop and ~/Documents (but a git repo inside them) are not read as
@@ -835,7 +912,9 @@ NOTES
   Each answer row is checked against the file it cites: the quote must be one passage of
   that file, holding the value's commands, flags and numbers whole. A row that fails is
   shown under "unsure" with the reason; a row whose quote is real but says less than the
-  value is "quote found, claim not checked". Web sources are kept and marked "not checked"."""
+  value is "quote found, claim not checked". Web sources are kept and marked "not checked";
+  on a --no-web run, or without a URL, a web row goes to "unsure". The JSON's outcome says
+  answered, unsure or no_answer (no rows and no note: nothing came back)."""
 
 
 def fail(code, msg, rc, as_json):
@@ -859,6 +938,25 @@ def gray(line, always=False):
     if tty or always:
         dm, rs = ("\033[2m", "\033[0m") if tty and not os.environ.get("NO_COLOR") else ("", "")
         print(f"{dm}{line}{rs}", file=sys.stderr)
+
+
+# Refusals worth a look come first: a file kept back for what it holds or what it is named
+# can be one the question needed. Folder, size and binary refusals are the usual bulk.
+BULK_WHY = re.compile(r"^(?:under a |a hidden folder|a \.\w+ file|binary|over 256 KB|a symlink|a rotated)")
+
+
+def refusal_line(refused, show=3):
+    """One line naming how many files were held back, the main reasons, and the first few that may matter."""
+    reasons = {}
+    for r in refused:
+        key = re.sub(r" \(.*\)$", "", r["why"])
+        key = "its content looks secret" if key.startswith(("sets ", "holds a key", "the second scan")) else key
+        reasons[key] = reasons.get(key, 0) + 1
+    top = sorted(reasons.items(), key=lambda kv: -kv[1])[:3]
+    notable = [r["file"] for r in refused if not BULK_WHY.match(r["why"])] or [r["file"] for r in refused]
+    names = ", ".join(notable[:show]) + (" ..." if len(notable) > show else "")
+    return (f"refused {len(refused)} files (" + "; ".join(f"{n} {k}" for k, n in top) + f"), first: {names}; "
+            "--dry-run or --json lists every one")
 
 
 def cleanup(run):
@@ -990,7 +1088,8 @@ def main(argv):
         scan = scan_tree(st.dir)
         web = not no_web
         man = {"stage": st.dir, "files": st.files, "sources": [
-            {k: (tidy(v) if k == "root" and v else v) for k, v in s.items()} for s in st.sources], "web": web}
+            {k: (tidy(v) if k == "root" and v else v) for k, v in s.items()} for s in st.sources], "web": web,
+               "refused": st.refused, "suggestions": [s["line"] for s in suggestions]}
         with open(os.path.join(run, "manifest.json"), "w", encoding="utf-8") as fh:
             json.dump(man, fh)
 
@@ -999,7 +1098,7 @@ def main(argv):
         if dry:
             out = {"ok": not scan["hits"], "dry_run": True, "question": q, "sources": man["sources"], "web": web,
                    "staged_files": len(st.files), "staged": sorted(st.files), "skipped_by_filter": len(st.refused),
-                   "refused": st.refused, "suggestions": [s["line"] for s in suggestions], "help": helps,
+                   "refused": st.refused, "suggestions": man["suggestions"], "help": helps,
                    "scan": scan, "ran_model": False}
             if as_json:
                 print(json.dumps(out, ensure_ascii=False))
@@ -1008,7 +1107,7 @@ def main(argv):
                 for s in man["sources"]:
                     print(f"  {s['label']:<12} {s['what']}: {s['files']} files" + (f" ({s['note']})" if s.get("note") else ""))
                 print(f"refused: {len(st.refused)} files")
-                for r in st.refused[:40]:
+                for r in sorted(st.refused, key=lambda r: bool(BULK_WHY.match(r["why"])))[:40]:
                     print(f"  {r['file']}: {r['why']}")
                 if len(st.refused) > 40:
                     print(f"  and {len(st.refused) - 40} more (--json lists every one)")
@@ -1025,7 +1124,9 @@ def main(argv):
                                     f"{first['why']}); nothing was sent", 1, as_json)
         gray(line, always=True)
         for s in suggestions:
-            gray(s["line"])
+            gray(s["line"], always=True)
+        if st.refused:
+            gray(refusal_line(st.refused), always=True)
         gray("leaves this Mac: the question and these copies go to Gemini", always=True)
         with open(os.path.join(run, "prompt.txt"), "w", encoding="utf-8") as fh:
             fh.write(build_prompt(q, st, web))

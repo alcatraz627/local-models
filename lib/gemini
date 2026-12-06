@@ -110,18 +110,18 @@ show_help() {
   _cmd 'lm gemini watch [N]'         'follow a call running in another terminal: tools it uses, the answer as it arrives (N = older calls)'
   _sec OPTIONS
   _opt '--file FILE'    'one-shot only: use this file as the context, like cat FILE | lm gemini'
-  _opt '-m, --model M'  'gemini model for this call (default: $GEMINI_MODEL; run `lm gemini models` to list, set the default in config.sh)'
-  _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly)'
-  _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; sent over the API directly)'
+  _opt '-m, --model M'  "gemini model for this call (default: $GEMINI_MODEL; run lm gemini models to list, set the default in config.sh)"
+  _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly, so no file, folder or web tools: pass files with --file)'
+  _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; over the API directly, no tools, like --effort)'
   _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
   _opt '--session NAME' 'explicit session (default: the project dir name; sessions are per-project)'
-  _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout)'
+  _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout, except research)'
   _opt '--dir DIR'      'let gemini read this folder too, besides the one you run it in (repeat for more; read-only)'
   _opt '--no-fallthrough' 'do not retry a failed call on the next listed model (one-shot, digest and research retry once by default)'
   _opt '--fallback-local' 'if gemini is unavailable, answer via the local big tier (q -m big) instead of failing; reply is marked local'
   _opt '--glow'         'render the answer as markdown through glow (also works on show N)'
   _opt '--quiet'        'hide the live step lines a terminal shows on stderr while the call runs'
-  _opt '--direct | --cli' "force the transport: the API directly, or gemini-cli (default: direct when piped context is over $GEMINI_DIRECT_BYTES bytes, one-shot/digest only; the direct route has no tools or @image)"
+  _opt '--direct | --cli' "force the transport: the API directly, or gemini-cli (default: direct when piped context is over $GEMINI_DIRECT_BYTES bytes, one-shot/digest only; the direct route has no tools or @image, so --dir with such context needs --cli)"
   _sec NOTES
   _note "model $GEMINI_MODEL (override -m, list: lm gemini models) · read-only (--approval-mode plan) · never call the gemini binary directly. If unavailable (auth/tier): a structured gemini_unavailable error, so flag it and fall back to claude or lm."
   _help_end 'lm gemini -h'
@@ -132,7 +132,13 @@ now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
 T0_MS=""   # set when the backend call starts, so an error row can carry its real duration
 
 emit_error() { # CODE MESSAGE EXIT
-  if [ "$MODE" = json ]; then lm_err_json "$1" "$2"
+  if [ "$MODE" = json ] && [ "${KIND:-}" = research ] && [ "$3" != 2 ]; then
+    # A research run that failed past planning has no answer at all; say so in the same
+    # shape a finished run has, so a scorer never mistakes it for one with no bad rows.
+    lm_err_json "$1" "$2" | jq -c --slurpfile man "$RUN_DIR/manifest.json" \
+      '. + {outcome:"no_answer", answers:[], unsure:[], refused_count:(($man[0].refused // []) | length),
+            refused:($man[0].refused // []), suggestions:($man[0].suggestions // [])}' 2>/dev/null || lm_err_json "$1" "$2"
+  elif [ "$MODE" = json ]; then lm_err_json "$1" "$2"
   else echo "lm gemini: $2" >&2; lm_fix_line "$1"; fi
   # Keep the reason, not just the code, and how long the (possibly paid) call ran.
   # Usage mistakes (exit 2) never reached the backend, so they stay out of history.
@@ -146,11 +152,13 @@ emit_error() { # CODE MESSAGE EXIT
 # was previously unanswerable without Google's console.
 log_line() { # KIND TEXT_OR_CODE MS
   mkdir -p "$DIR/logs"
-  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$1" --arg sess "${SESSION:-}" \
+  # Two sessions, two keys: gemini_session is the gemini-cli session this call used (ask and
+  # ingest), session is the terminal session every lm history shares (lm last, lm find).
+  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$1" --arg gsess "$([ "${SESSIONLESS:-}" = true ] || printf '%s' "${SESSION:-}")" \
     --arg model "$GEMINI_MODEL" --arg prompt "${LOG_PROMPT:-${PROMPT:-}}" --arg r "$2" --argjson ms "${3:-0}" \
     --argjson bin "$(( ${#PROMPT} + ${#CTX} ))" --argjson bout "${#2}" \
     --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
-    '{ts:$ts, kind:$kind, session:(if $sess == "" then null else $sess end),
+    '{ts:$ts, kind:$kind, gemini_session:(if $gsess == "" then null else $gsess end),
       model:$model, prompt:$prompt, response:$r, ms:$ms, bytes_in:$bin, bytes_out:$bout}
      + (if $served != "" then {served:$served} else {} end)
      + (if $stream != "" then {stream:$stream} else {} end)
@@ -233,7 +241,7 @@ case "$CMD" in
            jsonl_history "$LOG" "${positionals[1]:-15}" \
              "$JQ_LOCAL_TS"'"\(.ts | lts)  \(.kind)  \(.ms)ms  \((.prompt // "") | gsub("\\s+"; " ") | .[0:50])"'; exit 0 ;;
   show)    SHOWN="$(jsonl_entry "$LOG" "${positionals[1]:-}" \
-             '"# lm gemini \(.kind)  ·  \(.ts)  ·  \(.model)\(if .served and .served != .model then " (served by " + .served + ")" else "" end)\(if .session then "  ·  session: " + .session else "" end)\n\n\(.response)\(if .stream then "\n\nsteps: lm gemini watch, or python3 '"$DIR"'/lib/gemini-stream.py render " + .stream else "" end)"')" || exit $?
+             '"# lm gemini \(.kind)  ·  \(.ts)  ·  \(.model)\(if .served and .served != .model then " (served by " + .served + ")" else "" end)\(if .gemini_session then "  ·  session: " + .gemini_session else "" end)\n\n\(.response)\(if .stream then "\n\nsteps: lm gemini watch, or python3 '"$DIR"'/lib/gemini-stream.py render " + .stream else "" end)"')" || exit $?
            if $GLOW && [ -t 1 ] && command -v glow >/dev/null 2>&1; then printf '%s\n' "$SHOWN" | glow -; else printf '%s\n' "$SHOWN"; fi
            exit 0 ;;
   watch)   # newest call by default; `watch 2` = the one before it
@@ -389,6 +397,18 @@ INCLUDE_ARGS=()
 if [ "${#EXTRA_DIRS[@]}" -gt 0 ] && { [ -n "$EFFORT$SYSTEM_ARG" ] || [ "$TRANSPORT_PICK" = direct ]; }; then
   emit_error invalid_args "--dir needs gemini-cli's file tools, and --effort, --system and --direct go over the API, which has none; use one or the other" 2
 fi
+# Context this big goes over the API on its own (gemini-cli once sat 16 minutes on a large
+# stdin), and the API cannot read a --dir folder, so the pair is refused rather than the
+# folder silently dropped.
+if [ "${#EXTRA_DIRS[@]}" -gt 0 ] && [ "$TRANSPORT" = direct ]; then
+  emit_error invalid_args "--dir needs gemini-cli's file tools, but context of ${#CTX} bytes (over $GEMINI_DIRECT_BYTES) goes over the API directly, which cannot read folders; drop --dir, or add --cli to send it through gemini-cli anyway" 2
+fi
+# The flags that moved this call to the API, as words: "--effort", "--system" or both.
+direct_flags() {
+  if [ -n "$EFFORT" ] && [ -n "$SYSTEM_ARG" ]; then printf -- '--effort and --system'
+  elif [ -n "$EFFORT" ]; then printf -- '--effort'
+  else printf -- '--system'; fi
+}
 # gemini-cli has no way to take a thinking level or a system prompt for one call
 # (a modelConfigs override in a per-call settings file left thinking unchanged),
 # so both go over the API directly, which has no tools, sessions or @image.
@@ -400,6 +420,17 @@ if [ -n "$EFFORT$SYSTEM_ARG" ]; then
       for _w in ${_ws[@]+"${_ws[@]}"}; do
         case "$_w" in @?*) [ -e "${_w#@}" ] && emit_error invalid_args "--effort and --system go over the API directly, which cannot attach $_w; drop them to send the image" 2 ;; esac
       done
+      # The API cannot open a file, so a one-shot prompt that names one, with no context
+      # given, would get "I cannot see your files" back with exit 0. Refuse it instead.
+      if [ "$KIND" = oneshot ] && [ -z "$CTX" ]; then
+        for _w in ${_ws[@]+"${_ws[@]}"}; do
+          _w="${_w%[,;:.?!)\"\']}"; _w="${_w#[(\"\']}"
+          if lm_file_ref "$_w"; then
+            _flags="$(direct_flags)"
+            emit_error invalid_args "the prompt names $_w, but $_flags send the call over the API directly, which cannot read files; drop $_flags so gemini-cli can read it, or pass it as the context: --file $_w" 2
+          fi
+        done
+      fi
       TRANSPORT=direct ;;
     *) emit_error invalid_args "--effort and --system work with a one-shot prompt or digest; $KIND needs gemini-cli, which cannot take them" 2 ;;
   esac
@@ -410,6 +441,15 @@ if [ -n "$EFFORT$SYSTEM_ARG" ]; then
     TMP_FILES+=("$_sysf")
     DIRECT_ARGS+=(--system-file "$_sysf")
   fi
+fi
+# Say before the call, not after it, that this one has no tools: the model answers from the
+# prompt and context alone, and a "no access to your files" reply would otherwise look like a bug.
+if [ "$TRANSPORT" = direct ] && ! $QUIET; then
+  if [ -n "$EFFORT$SYSTEM_ARG" ]; then _why="$(direct_flags)"
+  elif [ "$TRANSPORT_PICK" = direct ]; then _why="--direct"
+  else _why="context over $GEMINI_DIRECT_BYTES bytes"; fi
+  if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
+  printf '%slm gemini: %s sends this call over the API directly: no file, folder or web tools, only the prompt and its context%s\n' "$_dm" "$_why" "$_rs" >&2
 fi
 if [ "$SESSIONLESS" = false ]; then
   if [ -f "$ID_FILE" ]; then
@@ -451,6 +491,8 @@ run_once() { # one backend attempt with the current SESS_ARGS; sets STREAM, OUT 
 
 T0_MS=$(now_ms)
 run_once
+# timeout -k sends KILL when TERM was not enough, and that exit (137) is a timeout too.
+[ "$rc" -ne 137 ] || rc=124
 # Self-heal a vanished session. gemini-cli keeps its chat store under
 # ~/.gemini/tmp/<project>/chats and cleans it on its own schedule, so our cached
 # UUID can point at nothing — resume then errors instead of creating. Mint a
@@ -464,12 +506,15 @@ if [ "$rc" -ne 0 ] && [ "$SESSIONLESS" = false ] \
   SESS_ARGS=(--session-id "$NEW_ID")
   SESSION_RESET=true
   run_once
+  [ "$rc" -ne 137 ] || rc=124
 fi
 # One retry with headroom on a wall-clock kill. The recorded timeout clusters
 # were all transient (the same prompt succeeded on a plain re-run minutes
-# later), so the wrapper does the re-run instead of the human.
+# later), so the wrapper does the re-run instead of the human. Research is the
+# exception: its default cap is already long, and a retry at 1.5x turned one
+# stuck question into a 17-minute wait; --timeout gives a hard question longer.
 RETRIED=false
-if [ "$rc" -eq 124 ]; then
+if [ "$rc" -eq 124 ] && [ "$KIND" != research ]; then
   RETRIED=true
   sleep 5
   TIMEOUT=$(( TIMEOUT * 3 / 2 ))
@@ -482,6 +527,7 @@ if [ "$rc" -eq 124 ]; then
     SESS_ARGS=(--session-id "$NEW_ID")
   fi
   run_once
+  [ "$rc" -ne 137 ] || rc=124
 fi
 ms=$(( $(now_ms) - T0_MS ))
 
@@ -542,9 +588,14 @@ if [ "$rc" -ne 0 ]; then
     fi
     _why="$(printf '%s' "$_errlines" | grep -iE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied|api key' | head -1 | cut -c1-120)"
     fall_through gemini_unavailable "$_why"
-    emit_error gemini_unavailable "gemini backend unavailable (${_why}) — FLAG this to the user; fall back to claude/lm (or re-run with --fallback-local). Fix: re-auth (gemini → /auth) or set GEMINI_API_KEY." 11
+    emit_error gemini_unavailable "gemini backend unavailable (${_why}); FLAG this to the user and fall back to claude/lm (or re-run with --fallback-local). Fix: check GEMINI_API_KEY in ~/.gemini/.env (a paid API key, not a login) and its quota in Google AI Studio; lm doctor says whether it is set." 11
   fi
-  { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } && emit_error timeout "exceeded ${TIMEOUT}s wall clock (after one auto-retry at 1.5x)" 13
+  if [ "$rc" -eq 124 ]; then
+    if [ "$KIND" = research ]; then
+      emit_error timeout "no answer: research ran out of time at ${TIMEOUT}s and nothing came back; give it longer with --timeout $(( TIMEOUT * 2 ))" 13
+    fi
+    emit_error timeout "exceeded ${TIMEOUT}s wall clock$($RETRIED && printf ' (after one auto-retry at 1.5x)'); give it longer with --timeout N" 13
+  fi
   fall_through gemini_error "exit $rc"
   emit_error gemini_error "$(printf '%s' "$OUT" | tail -2 | tr '\n' ' ' | cut -c1-200)" 10
 fi
@@ -556,7 +607,14 @@ META="$(python3 "$STREAM_PY" meta "$STREAM" 2>/dev/null || echo '{}')"
 SERVED="$(printf '%s' "$META" | jq -r '(.served_by // []) | join(",")' 2>/dev/null || true)"
 STATUS="$(printf '%s' "$META" | jq -r '.status // empty' 2>/dev/null || true)"
 STREAM_TEXT="$(python3 "$STREAM_PY" text "$STREAM" 2>/dev/null || true)"
+CAPPED=false
 if [ "$(printf '%s' "$META" | jq -r '.events // 0' 2>/dev/null)" -gt 0 ]; then
+  # Hitting the output cap is a long answer, not a broken model: a weaker model would not
+  # do better, so there is no fall-through. Text that came back is kept and marked cut off.
+  if [ "$STATUS" = finish:MAX_TOKENS ]; then
+    [ -n "$STREAM_TEXT" ] || emit_error gemini_error "the answer hit the output cap (thinking counts against it) before any text came back; try --effort low, a shorter context, or a narrower question" 10
+    CAPPED=true; STATUS=success
+  fi
   if [ -z "$STREAM_TEXT" ] || { [ -n "$STATUS" ] && [ "$STATUS" != success ]; }; then
     ERRLINE="$(rg -m1 -o '\[ERROR\].*|Error executing tool.*' "$STREAM" 2>/dev/null || true)"
     fall_through gemini_error "${STATUS:-no result}"
@@ -609,12 +667,17 @@ if [ "$KIND" = research ]; then
   RESEARCH_EXTRA="$(printf '%s' "$CHECKED" | jq -c '{counts, web_calls, sources:[.sources[] | {label, files}]}')"
   RAW_TEXT="$TEXT"; TEXT="$CHECKED"
 fi
+if $CAPPED; then
+  RESEARCH_EXTRA="$(printf '%s' "$RESEARCH_EXTRA" | jq -c '. + {truncated:true}')"
+  printf 'lm gemini: the answer hit the output cap, so it may be cut off; a narrower question or --effort low leaves more room\n' >&2
+fi
 KSUF=""; [ "$SESSION_RESET" = true ] && KSUF="+reset"; [ "$RETRIED" = true ] && KSUF="$KSUF+retry"
 log_line "$KIND$KSUF" "$TEXT" "$ms"
 if [ "$KIND" = research ]; then
   ENV="$(printf '%s' "$CHECKED" | jq -c --arg t "$RAW_TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" --arg served "$SERVED" \
-    --arg fell "$FELL_FROM" --arg gbin "$GEMINI_BIN" --arg gver "${GEMINI_VERSION:-}" \
+    --arg fell "$FELL_FROM" --arg gbin "$GEMINI_BIN" --arg gver "${GEMINI_VERSION:-}" --argjson capped "$CAPPED" \
     '{ok:true} + . + {text:$t, model:$m, ms:$ms, gemini_bin:$gbin, gemini_version:$gver}
+     + (if $capped then {truncated:true} else {} end)
      + (if $served != "" then {served:$served} else {} end) + (if $fell != "" then {fell_back_from:$fell} else {} end)')"
   if [ "$MODE" = json ]; then printf '%s\n' "$ENV"; else printf '%s' "$ENV" | python3 "$DIR/lib/research" _render; fi
   exit 0
@@ -623,8 +686,9 @@ if [ "$MODE" = json ]; then
   jq -cn --arg t "$TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" \
     --arg s "$([ "$SESSIONLESS" = true ] && echo "" || echo "$SESSION")" \
     --argjson reset "$SESSION_RESET" \
-    --arg served "$SERVED" --arg transport "$TRANSPORT" --arg fell "$FELL_FROM" \
+    --arg served "$SERVED" --arg transport "$TRANSPORT" --arg fell "$FELL_FROM" --argjson capped "$CAPPED" \
     '{ok:true, text:$t, model:$m, ms:$ms, session:(if $s == "" then null else $s end), transport:$transport}
+     + (if $capped then {truncated:true, note:"the answer hit the output cap and may be cut off"} else {} end)
      + (if $served != "" then {served:$served} else {} end)
      + (if $fell != "" then {fell_back_from:$fell} else {} end)
      + (if $reset then {session_reset:true, note:"session store was cleaned externally — a fresh session was created; previously ingested context is gone (re-run ingest)"} else {} end)'

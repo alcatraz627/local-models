@@ -462,6 +462,53 @@ class Contract(unittest.TestCase):
         conn.endheaders()
         self.assertEqual(conn.getresponse().status, 400)
 
+    def test_status_says_whether_the_claude_and_codex_servers_run(self):
+        self.as_device("coder")
+        lmnet.call(self.url, "/v1/hello")
+        self.host.devices.decide("coder", "approved")
+        fake()
+        processes = TMP / "processes.txt"
+        lmnet.Settings.pgrep = str(stand_in("pgrep", f'#!/bin/sh\ngrep -Eq "$2" {processes}\n'))
+        for listing, want in (("/usr/bin/vim notes\n", (False, False)),
+                              ("/Users/x/.local/bin/claude remote-control --name x\n", (True, False)),
+                              ("/Users/x/.local/bin/codex app-server --listen unix://\n", (False, True)),
+                              ("/Users/x/.local/bin/codex app-server --stdio\n", (False, False))):
+            processes.write_text(listing)
+            got = self.ask("/v1/status")["coding"]
+            self.assertEqual((got["claude_rc"], got["codex"]), want, listing)
+        lmnet.Settings.pgrep = str(TMP / "no-such-pgrep")
+        got = self.ask("/v1/status")["coding"]
+        self.assertEqual((got["claude_rc"], got["codex"]), (None, None))       # unknown is not "stopped"
+        lmnet.Settings.pgrep = "pgrep"
+
+    def test_serving_listens_on_this_machine_and_tailscale_never_on_every_address(self):
+        got = lambda out: lmnet.listen_addresses(None, tailscale=str(stand_in("ts", f"#!/bin/sh\n{out}\n")))
+        addrs, note = got("echo 100.64.0.7; echo fd7a::1")
+        self.assertEqual(addrs, ["127.0.0.1", "100.64.0.7"])
+        self.assertNotIn("0.0.0.0", addrs)
+        addrs, note = got("exit 1")
+        self.assertEqual(addrs, ["127.0.0.1"])
+        self.assertIn("Tailscale", note)
+        self.assertEqual(lmnet.listen_addresses("192.168.1.5", tailscale="/nonexistent")[0], ["192.168.1.5"])
+
+    def test_a_tailscale_address_this_machine_does_not_hold_leaves_localhost_only(self):
+        servers, note = lmnet.open_servers(self.host, 0, None, tailscale=str(stand_in("ts2", "#!/bin/sh\necho 192.0.2.1\n")))
+        self.addCleanup(lambda: [s.server_close() for s in servers])
+        self.assertEqual([s.server_address[0] for s in servers], ["127.0.0.1"])
+        self.assertIn("192.0.2.1", note)
+
+    def test_serve_with_a_bad_port_says_so_and_exits_2(self):
+        for args in (("serve", "--port"), ("serve", "--port", "abc"), ("serve", "--port", "99999")):
+            out = run_cli(*args)
+            self.assertEqual(out.returncode, 2, args)
+            self.assertNotIn("Traceback", out.stderr)
+            self.assertIn("--port", out.stderr)
+
+    def test_the_log_shows_the_model_and_lease_a_wake_was_asked_for(self):
+        lmnet.log_request("phone", "/v1/warm", "ok", 3, "small 30")
+        shown = run_cli("log", "1")
+        self.assertIn("small 30", shown.stdout)
+
     def test_the_tier_names_match_config_sh(self):
         out = subprocess.run(["bash", "-c", 'source ./config.sh; echo "$WARM_MODEL $BIG_MODEL $CODE_MODEL $SWEEP_MODEL"'],
                              cwd=REPO, capture_output=True, text=True, env=os.environ)

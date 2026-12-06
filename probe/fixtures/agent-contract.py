@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -472,7 +473,8 @@ class AgentContract(unittest.TestCase):
         for p in refused:
             self.assertIsNotNone(g.check(p), p)
         grep = lambda path, include=None: g.decide("grep", {"metadata": {"root": ".", "path": path, "include": include}})
-        glob = lambda path, hidden=False: g.decide("glob", {"metadata": {"root": path, "path": path, "hidden": hidden}})
+        glob = lambda path, hidden=False: g.decide("glob", {"resources": ["*"],
+                                                            "metadata": {"root": path, "path": path, "hidden": hidden}})
         self.assertIsNotNone(grep("."))
         self.assertIsNotNone(grep("clean"), "grep searches hidden files, so clean/.env must refuse it")
         self.assertIsNone(grep("clean", "*.txt"))
@@ -628,6 +630,221 @@ class AgentContract(unittest.TestCase):
         self.assertEqual(self.agent("stop", "ffff", env=e).returncode, 0)
         self.assertEqual(self.agent("stop", "20990101-000000001-x0abcd", env=e).returncode, 0)
         self.assertEqual(self.agent("stop", "zzzz", env=e).returncode, 12)
+
+    # ── review fixes: search scope, child models, cloud providers, leases, flags, state, history ──
+
+    def make_repo(self, name, files, links=(), ignore=""):
+        root = os.path.join(self.tmp, name)
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w") as f:
+                f.write(text)
+        for rel, target in links:
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            os.symlink(target, os.path.join(root, rel))
+        if ignore:
+            with open(os.path.join(root, ".gitignore"), "w") as f:
+                f.write(ignore)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        return root
+
+    def test_search_scope_is_what_ripgrep_would_open(self):
+        """A root grep in a real repo: gitignored folders (.venv with links that lead outside,
+        node_modules with an .env), links ripgrep never follows, brace includes, glob advice
+        that fits, and doc files named for a secret topic. A secret ripgrep would open still refuses."""
+        mod = self.load_agent()
+        repo = self.make_repo("rgrepo", {
+            "src/a.py": "A\n", "src/b.ts": "B\n", "README.md": "R\n", "docs/never-share-credentials.md": "D\n",
+            ".venv/lib/x.pem": "SECRET\n", "node_modules/pkg/.env": "SECRET\n", "ignored/k.key": "SECRET\n",
+            "keys/k.pem": "SECRET\n", "secrets/notes.md": "S\n"},
+            links=[(".venv/bin/python", "/usr/bin/python3"), ("link_out", self.outside)],
+            ignore=".venv/\nnode_modules/\nignored/\nkeys/\nsecrets/\n")
+        withenv = self.make_repo("rgenv", {".env": "SECRET\n", "c.py": "C\n"})
+
+        def ask(root, action, path, include=None, pattern=None, hidden=False):
+            meta = {"root": ".", "path": path, "include": include, "hidden": hidden}
+            return mod.PathGuard(root, []).decide(action, {"resources": [pattern or "x"], "metadata": meta})
+        grep = lambda root, path, include=None: ask(root, "grep", path, include=include)
+        glob = lambda root, path, pattern, hidden=False: ask(root, "glob", path, pattern=pattern, hidden=hidden)
+        self.assertIsNone(grep(repo, "."), "a root grep was refused over files ripgrep skips")
+        self.assertIsNone(grep(repo, ".", "*.py"))
+        self.assertIsNone(grep(repo, ".", "*.{py,ts}"))
+        self.assertIsNone(grep(withenv, ".", "*.{py,ts}"), "a brace include must narrow the check")
+        why = grep(withenv, ".")
+        self.assertIsNotNone(why, "an .env ripgrep would open must refuse")
+        self.assertIn("(.env)", why, "the refusal names the file, so the model can leave it out")
+        # A glob pattern that names ignored files lists them anyway: ripgrep's --glob overrides
+        # .gitignore. The check asks ripgrep, so it sees this too.
+        plain = glob(repo, ".", "*")
+        self.assertIsNotNone(plain, "glob * would list keys/k.pem despite .gitignore")
+        self.assertIsNone(glob(repo, ".", "**/*.pem"), "ripgrep never enters the ignored keys/ for this pattern")
+        self.assertNotIn("leave hidden off", plain, "hidden is already off, so that advice cannot help")
+        self.assertIsNone(glob(repo, ".", "*.py"))
+        self.assertIn("leave hidden off", glob(withenv, ".", "*", hidden=True))
+        g = mod.PathGuard(repo, [])
+        self.assertTrue(mod.is_secret_name("credentials.json") and mod.is_secret_name("secrets"))
+        self.assertFalse(mod.is_secret_name("never-share-credentials.md"))
+        self.assertIsNotNone(g.check("secrets/notes.md"), "a folder named for secrets still counts")
+
+    def dry_run(self, mod, argv):
+        """cmd_run in this process with the runner not started. Returns the exit code, the run
+        folder, what attach was given, and the files cmd_run wrote after it started the runner."""
+        mod.RUNS = tempfile.mkdtemp(dir=self.tmp)
+        mod.TEST = True
+        real_popen, real_write = mod.subprocess.Popen, mod.write_json
+        spawned, seen, late = [], {}, []
+
+        class Spawn:
+            pid = 999999
+
+        def popen(cmd, *a, **k):
+            if "_runner" in cmd:
+                spawned.append(cmd[-1])
+                return Spawn()
+            return real_popen(cmd, *a, **k)
+
+        def write(path, obj):
+            if spawned:
+                late.append(os.path.basename(path))
+            real_write(path, obj)
+
+        def attach(run_dir, as_json, **kw):
+            seen.update(kw)
+            return 0
+        with unittest.mock.patch.object(mod.subprocess, "Popen", popen), \
+                unittest.mock.patch.object(mod, "write_json", write), unittest.mock.patch.object(mod, "attach", attach):
+            try:
+                rc = mod.cmd_run(argv)
+            except SystemExit as e:
+                rc = e.code
+        return rc, (spawned or [None])[0], seen, late
+
+    def test_child_model_spec_and_preparation(self):
+        """A cloud child gets a full model spec, and the runner prepares every model a run uses:
+        a lease for a local child under a cloud parent, the Google key for a cloud child under a
+        local parent."""
+        mod = self.load_agent()
+        rc, run, _, _ = self.dry_run(mod, ["-m", "fake/echo", "--child-model", "hydrogen", "go"])
+        self.assertEqual(rc, 0)
+        spec = json.load(open(os.path.join(run, "spec.json")))
+        self.assertEqual(spec["child_model"]["provider"], "google")
+        with unittest.mock.patch.dict(os.environ, {"LM_AGENT_TEST_PROVIDER": self.env["LM_AGENT_TEST_PROVIDER"]}):
+            cfg = mod.build_config(spec, tempfile.mkdtemp(dir=self.tmp))
+        self.assertIn(spec["child_model"]["id"], cfg["providers"]["google"]["models"])
+        calls = []
+        local = {"kind": "local", "provider": "ollama", "id": "gemma4:e4b-it-qat", "ref": "ollama/gemma4:e4b-it-qat"}
+        cloud = {"kind": "cloud", "provider": "google", "id": "gemini-4-hydrogen", "ref": "google/gemini-4-hydrogen"}
+        prepared = []
+        for parent, child in ((cloud, local), (local, cloud)):
+            run = tempfile.mkdtemp(dir=self.tmp)
+            mod.write_json(os.path.join(run, "spec.json"), dict(spec, model=parent, child_model=child))
+            r = mod.Runner(run)
+            calls = []
+            with unittest.mock.patch.object(mod, "ollama_expiry", lambda m: None), \
+                    unittest.mock.patch.object(mod, "warm", lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "", "")), \
+                    unittest.mock.patch.object(mod, "google_credential", lambda: calls.append("key") or None):
+                r.start(tempfile.mkdtemp(dir=self.tmp))
+            prepared.append(calls)
+        self.assertEqual(prepared[0], [("on", "gemma4:e4b-it-qat", "60m"), "key"],
+                         "a local child under a cloud parent was not leased")
+        self.assertEqual(prepared[1], [("on", "gemma4:e4b-it-qat", "60m"), "key"],
+                         "a cloud child under a local parent got no key")
+
+    def test_non_google_cloud_model_is_refused_with_a_hint(self):
+        r = self.agent("run", "-m", "openai/gpt-6.2-sol", "say ok")
+        self.assertEqual(r.returncode, 11, r.stderr)
+        self.assertIn("lm gpt", r.stderr)
+        r = self.agent("run", "--json", "-m", "fake/echo", "--child-model", "openai/gpt-6.2-sol", "say ok")
+        self.assertEqual(r.returncode, 11, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["code"], "unavailable")
+
+    def test_leases_release_only_what_the_run_took(self):
+        """A pinned or longer-held model is used without a lease and left loaded; a lease another
+        live run shares is not ended; a shorter lease this run extended is put back; and a dead
+        runner's lease is given back by the cleanup that finds it."""
+        mod = self.load_agent()
+        mod.RUNS = tempfile.mkdtemp(dir=self.tmp)
+        mod.HISTORY = os.path.join(mod.RUNS, "history.jsonl")
+        calls, expiry = [], {}
+        warm = lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "", "")
+        model = "gemma4:e4b-it-qat"
+        local = {"kind": "local", "provider": "ollama", "id": model, "ref": f"ollama/{model}"}
+
+        def runner():
+            run = tempfile.mkdtemp(dir=mod.RUNS)
+            mod.write_json(os.path.join(run, "spec.json"), {"model": local, "cwd": self.work, "dirs": []})
+            return mod.Runner(run)
+        with unittest.mock.patch.object(mod, "warm", warm), \
+                unittest.mock.patch.object(mod, "ollama_expiry", lambda m: expiry.get(m)):
+            expiry[model] = mod.PINNED
+            r = runner()
+            self.assertIsNone(r.take_lease(model))
+            r.cleanup()
+            self.assertEqual(calls, [], "a pinned model was leased or unloaded")
+            expiry.pop(model)
+            r = runner()
+            r.take_lease(model)
+            self.assertEqual(calls, [("on", model, "60m")])
+            other = runner()   # another live run on the same model
+            mod.write_json(os.path.join(other.run_dir, "state.json"), {"status": "running", "runner_pid": os.getpid()})
+            expiry[model] = 3000
+            r.cleanup()
+            self.assertNotIn(("off", model), calls, "a model another live run uses was unloaded")
+            os.remove(os.path.join(other.run_dir, "state.json"))
+            calls.clear()
+            expiry[model] = 600   # someone's ten-minute lease, extended by this run
+            r = runner()
+            r.take_lease(model)
+            expiry[model] = 3500
+            r.cleanup()
+            restore = [c for c in calls if c[0] == "on" and c[2].endswith("s")]
+            self.assertTrue(restore and 500 < int(restore[0][2][:-1]) <= 600, calls)
+            calls.clear()
+            expiry.pop(model)
+            r = runner()
+            r.take_lease(model)
+            state = json.load(open(os.path.join(r.run_dir, "state.json")))
+            self.assertEqual([x["model"] for x in state["leases"]], [model])
+            mod.mark_dead(r.run_dir, dict(state, status="running"))
+            self.assertIn(("off", model), calls, "a dead runner's lease was never given back")
+
+    def test_json_errors_and_end_of_flags(self):
+        r = self.agent("run", "--json", "--dir", "/nonexistent-lm-agent-dir", "x")
+        self.assertEqual(r.returncode, 12)
+        self.assertEqual(json.loads(r.stdout)["code"], "no_such_folder")
+        r = self.agent("answer", "--json", "zzzz-none", "x", env={"LM_AGENT_RUNS": tempfile.mkdtemp(dir=self.tmp)})
+        self.assertEqual(r.returncode, 12)
+        self.assertFalse(json.loads(r.stdout)["ok"])
+        r = self.agent("run", "--json", "-m", "fake/echo", "x", env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(r.returncode, 11, r.stderr)
+        self.assertIn("opencode", json.loads(r.stdout)["message"])
+        r = self.agent("run", "-m", "fake/echo", "--", "-x", "SCRIPT=sum_right", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("28", r.stdout, "after --, --json is part of the task, not a flag")
+
+    def test_runner_state_is_not_overwritten_by_the_launcher(self):
+        """Once the runner starts it is the only writer of state.json. A launcher that read the
+        state and wrote it back could erase the private folder the runner had just recorded,
+        and the cleanup after a crash would then leave the key copy behind."""
+        mod = self.load_agent()
+        rc, run, kw, late = self.dry_run(mod, ["-m", "fake/echo", "go"])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("state.json", late, "the launcher wrote state.json while the runner may be writing it")
+        self.assertEqual(kw.get("runner_pid"), 999999, "the follower was not told the runner's pid")
+
+    def test_history_is_owner_only_and_counts_tokens(self):
+        mod = self.load_agent()
+        path = os.path.join(tempfile.mkdtemp(dir=self.tmp), "h.jsonl")
+        mod.append_line(path, {"a": 1})
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        os.chmod(path, 0o644)
+        mod.append_line(path, {"a": 2})
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600, "an old world-readable history was left so")
+        r = self.run_script("sum_right", "--check", "true")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = self.history()[-1]
+        self.assertGreaterEqual(row["tokens"]["input"], 5, row)
+        self.assertIn("cost", row)
 
     @staticmethod
     def alive(pid):

@@ -76,6 +76,11 @@ PREFIX = os.path.join(TMP, "npm")
 write(os.path.join(PREFIX, "lib/node_modules/@google/gemini-cli/package.json"), '{"version": "9.9.9-stub"}')
 write(os.path.join(PREFIX, "bin/gemini"), """#!/bin/bash
 pwd > "$STUB_SEEN"; printf '%s\\n' "$@" >> "$STUB_SEEN"
+[ -z "${STUB_COUNT:-}" ] || echo run >> "$STUB_COUNT"
+case "${STUB_MODE:-}" in
+  sleep) sleep 30; exit 0 ;;
+  auth)  echo "Error: API key not valid. Please pass a valid API key."; exit 1 ;;
+esac
 python3 -c '
 import json, os
 print(json.dumps({"type": "init", "model": "stub", "session_id": "stub"}))
@@ -114,17 +119,19 @@ def load_research():
     return mod
 
 
-def post_rows(name, files, rows):
-    """Run the citation check over canned rows; FILES maps a staged path to its text."""
+def post_rows(name, files, rows, web=True, whole=False):
+    """Run the citation check over canned rows; FILES maps a staged path to its text. WHOLE returns the full result."""
     rd = os.path.join(TMP, name)
     st = os.path.join(rd, "stage")
     for rel, text in files.items():
         write(os.path.join(st, rel), text)
     write(os.path.join(rd, "manifest.json"), json.dumps({"stage": st, "files": {k: "/fake/" + k for k in files},
-                                                         "sources": [], "web": True}))
+                                                         "sources": [], "web": web}))
     write(os.path.join(rd, "reply.txt"), rows if isinstance(rows, str) else json.dumps({"answers": rows, "unsure": ""}))
     rc, out, err = run([RES, "_post", rd, os.path.join(rd, "reply.txt")])
     d = last_json(out)
+    if whole:
+        return rc, d
     return rc, {a["item"]: a for a in d.get("answers", []) + d.get("unsure", [])}
 
 print("R1. the vg question, no flags, dry run: no work repo staged, the --dir flag named")
@@ -202,8 +209,10 @@ outs = [run([LM, "research", "--json", "--only", "--no-web", "--dir", src, "disk
 shapes = [last_json(o) for _, o, _ in outs]
 want = {"ok", "answers", "unsure", "sources", "counts", "text", "gemini_bin", "gemini_version"}
 check("each entry returns the research JSON shape", all(want <= set(s) for s in shapes), [sorted(s)[:12] for s in shapes])
-check("the cited row is checked and the web row is kept, not checked",
-      all([a["check"] for a in s.get("answers", [])] == ["checked", "not_checked"] for s in shapes), [s.get("answers") for s in shapes])
+check("the cited row is checked; on this --no-web run the web row goes to unsure",
+      all([a["check"] for a in s.get("answers", [])] == ["checked"] and [a["item"] for a in s.get("unsure", [])] == ["web"]
+          for s in shapes), [(s.get("answers"), s.get("unsure")) for s in shapes])
+check("each entry says the run answered", all(s.get("outcome") == "answered" for s in shapes), [s.get("outcome") for s in shapes])
 seen = open(SEEN).read().splitlines() if os.path.exists(SEEN) else []
 check("gemini-cli started inside the staged folder", seen and "/lm-research-" in seen[0] and seen[0].endswith("/stage"), seen[:1])
 check("--no-web hands gemini-cli a policy that denies the web tools", "--policy" in seen, seen)
@@ -483,6 +492,134 @@ check("an object without answers before the real one is skipped", rc == 0 and "g
 print("A18. a work repo named with a trailing period still gets the --dir hint")
 rc, out, err = run([RES, "--dry-run", "--json", "Tell me about vg."], env=FAKE_ENV, cwd=src)
 check("vg. suggests --dir", any("add --dir" in s and "vg" in s for s in last_json(out).get("suggestions", [])), last_json(out).get("suggestions"))
+
+print("B1. placeholders, env lookups and gcc's own docs pass the filter; secret stores still do not")
+KEEP = {
+    "docs/opencode.md": '"options": { "baseURL": "http://127.0.0.1:11434/v1", "apiKey": "ollama" },\n',
+    "lib/agent": '#!/usr/bin/env python3\ncfg = {"provider": {"ollama": {"options": {"apiKey": "ollama"}}}}\n',
+    "bin/lm": "#!/bin/bash\ngemini_key_set() { grep -qs '^GEMINI_API_KEY=' \"$HOME/.gemini/.env\"; }\n",
+    "src/cfg.ts": "const apiKey = process.env.OPENAI_API_KEY;\nconst token: string = env.TOKEN;\n",
+    "opencode.json": '{"apiKey": "{env:OPENAI_API_KEY}", "api_key": "your-api-key-here"}\n',
+    "rules/scheduling.md": "AUTH_KEY_NAME=anthropic-api-key\n",
+    "rules/never-modify-anthropic-credentials.md": "# Never set the key\n\nRead it, never write it.\n",
+    "rules/contain-subagent-token-sprawl.md": "# Right-size\n\ntoken: counts add up across seats quickly\n",
+    "features/api-tokens.md": "# API tokens\n\nRun with-token NAME -- command.\n",
+    "scripts/session-mgmt/compact-gate.sh": "#!/bin/bash\necho gate\n",
+    "skills/session-stats/SKILL.md": "# Session stats\n",
+    "scripts/hooks/guard-secret-file-read.sh": "#!/bin/bash\necho guard\n",
+    "scripts/mint.sh": '#!/bin/bash\nSECRET="GH_APP_PRIVATE_KEY"; echo "$SECRET"\n',
+    "scripts/ask.sh": '#!/bin/bash\nmsg=1 token: "A reply that asks the owner for a token is held"\n',
+    "features/ci.md": "| `id-token: write` | mint a short-lived token |\n",
+    "probe/t.sh": 'export GEMINI_API_KEY="not-a-real-key"\n',
+}
+wrongly = {k: R.deny_reason(k, v.encode()) for k, v in KEEP.items() if R.deny_reason(k, v.encode())}
+check("lm's and gcc's own docs and scripts are kept", wrongly == {}, wrongly)
+REFUSE = {
+    "tokens.txt": "a\n", "notes/session.json": "{}\n", "config/secrets.yaml": "a: 1\n", "sessions/2026-12-01.md": "# chat\n",
+    "credentials": "a\n", "docs/setup.md": "password: hunter2\n", "cfg.json": '{"apiKey": "Fq9xLm2Rt7Vw"}\n',
+    "config/app.yaml": 'password: "correct horse battery staple"\n',
+}
+let_through = [k for k, v in REFUSE.items() if not R.deny_reason(k, v.encode())]
+check("secret stores by name, and a real-looking value in a doc or config, are still refused", let_through == [], let_through)
+
+print("B2. a web row is unsure on a run with no web tools, or when it has no URL")
+WEB_ROW = {"item": "w", "value": "x", "source": {"kind": "web", "where": "https://example.com/a", "quote": "x"}}
+rc, got = post_rows("noweb", {A: DOC}, [WEB_ROW], web=False)
+check("--no-web: a kind web row with a URL goes to unsure", got.get("w", {}).get("check") == "unsure", got.get("w"))
+rc, got = post_rows("webnourl", {A: DOC}, [dict(WEB_ROW, source={"kind": "web", "where": "the vg docs", "quote": "x"})])
+check("a web row whose where is not a URL goes to unsure", got.get("w", {}).get("check") == "unsure", got.get("w"))
+rc, got = post_rows("weburl", {A: DOC}, [WEB_ROW])
+check("a web row with a URL on a web run is kept, not checked", got.get("w", {}).get("check") == "not_checked", got.get("w"))
+
+print("B3. a run that returns no rows says it has no answer, apart from one whose rows are all unsure")
+rc, d = post_rows("empty", {A: DOC}, '{"answers": [], "unsure": ""}', whole=True)
+check("no rows and no note: outcome no_answer", d.get("outcome") == "no_answer", d.get("outcome"))
+r = subprocess.run([RES, "_render"], input=json.dumps(d), capture_output=True, text=True)
+check("the text view says no answer, and that nothing names a source", "no answer:" in r.stdout and "names a source" in r.stdout,
+      r.stdout[:200])
+rc, d = post_rows("allbad", {A: DOC}, [{"item": "b", "value": "`warm on 9h`", "source": {"kind": "file", "where": A, "quote": "nothing like it"}}],
+                  whole=True)
+check("rows that all failed their check: outcome unsure", d.get("outcome") == "unsure" and not d.get("answers"), d.get("outcome"))
+
+print("B4. a research run that times out ends at its cap, once, and says there is no answer")
+cnt = os.path.join(TMP, "count-timeout")
+t0 = __import__("time").time()
+rc, out, err = run([LM, "research", "--json", "--timeout", "2", "--only", "--no-web", "--dir", src, "disk budget?"],
+                   env=dict(STUB_ENV, STUB_MODE="sleep", STUB_COUNT=cnt))
+secs = __import__("time").time() - t0
+d = last_json(out)
+runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
+check("exit 13 after one attempt, not a retry at 1.5x", rc == 13 and runs == 1 and secs < 8, f"rc={rc} runs={runs} secs={secs:.1f}")
+check("the JSON says no_answer and how to give it longer",
+      d.get("outcome") == "no_answer" and d.get("code") == "timeout" and "--timeout" in d.get("message", ""), d)
+
+print("B5. refusals and the work-repo hint are said on every run, and listed in --json")
+said = os.path.join(TMP, "said")
+write(os.path.join(said, "notes.md"), "# Notes\n\nvg grants are short.\n")
+write(os.path.join(said, "cfg.json"), '{"apiKey": "Fq9xLm2Rt7Vw"}\n')
+reply_said = os.path.join(TMP, "reply-said.json")
+write(reply_said, json.dumps({"answers": [{"item": "a", "value": "vg grants are short", "source": {"kind": "file",
+      "where": "dir-said/notes.md", "quote": "vg grants are short"}}], "unsure": ""}))
+rc, out, err = run([LM, "research", "--json", "--only", "--no-web", "--dir", said, "how long are vg grants"],
+                   env=dict(STUB_ENV, **FAKE_ENV, STUB_REPLY=reply_said))
+d = last_json(out)
+check("a scripted run says how many files were refused and names them", "refused 1 files" in err and "cfg.json" in err, err[-300:])
+check("--json lists every refused file", d.get("refused_count") == 1 and [x["file"] for x in d.get("refused", [])] == ["dir-said/cfg.json"],
+      (d.get("refused_count"), d.get("refused")))
+rc, out, err = run([LM, "research", "--json", "--no-web", "--dir", said, "how long are vg grants"],
+                   env=dict(STUB_ENV, **FAKE_ENV, STUB_REPLY=reply_said), cwd=said)
+d = last_json(out)
+check("the --dir hint for a named work repo is on stderr and in --json",
+      "add --dir" in err and any("add --dir" in s for s in d.get("suggestions", [])), (err[-300:], d.get("suggestions")))
+
+print("B6. lm gemini: errors name the real fix, a killed direct call is a timeout, the output cap is not a model failure")
+rc, out, err = run([GEM, "--json", "--no-fallthrough", "say pong"], env=dict(STUB_ENV, STUB_MODE="auth", STUB_REPLY=os.path.join(TMP, "reply-plain.json")))
+msg = last_json(out).get("message", "")
+check("an auth failure points at the API key file, not the dead OAuth flow", rc == 11 and ".gemini/.env" in msg and "/auth" not in msg,
+      f"rc={rc} {msg[:200]}")
+REAL_PY = shutil.which("python3")
+PYSTUB = os.path.join(TMP, "pystub")
+write(os.path.join(PYSTUB, "python3"), f"""#!/bin/bash
+case "${{1:-}}" in
+  */gemini-direct.py)
+    echo run >> "$STUB_COUNT"
+    case "$STUB_DIRECT" in
+      hang) trap '' TERM; sleep 30; exit 0 ;;
+      cap)  printf '%s\\n' '{{"type":"init","model":"m","session_id":"","transport":"direct"}}' \\
+              '{{"type":"message","role":"assistant","content":"partial answer","delta":true}}' \\
+              '{{"type":"result","status":"finish:MAX_TOKENS","stats":{{}}}}'
+            exit 0 ;;
+    esac ;;
+esac
+exec "{REAL_PY}" "$@"
+""", 0o755)
+PYENV = dict(STUB_ENV, PATH=PYSTUB + os.pathsep + os.environ["PATH"])
+cnt = os.path.join(TMP, "count-kill")
+rc, out, err = run([GEM, "--json", "--direct", "--no-fallthrough", "--timeout", "1", "say pong"],
+                   env=dict(PYENV, STUB_DIRECT="hang", STUB_COUNT=cnt), timeout=90)
+runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
+check("a direct call killed after its cap (exit 137) is a timeout, retried once like one",
+      rc == 13 and last_json(out).get("code") == "timeout" and runs == 2, f"rc={rc} runs={runs} {out[-200:]}")
+cnt = os.path.join(TMP, "count-cap")
+rc, out, err = run([GEM, "--json", "--direct", "say pong"], env=dict(PYENV, STUB_DIRECT="cap", STUB_COUNT=cnt))
+d = last_json(out)
+runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
+check("an answer that hit the output cap is returned and marked, with no fall-through to another model",
+      rc == 0 and d.get("truncated") is True and d.get("text") == "partial answer" and runs == 1 and "trying" not in err,
+      f"rc={rc} runs={runs} {out[-200:]} {err[-200:]}")
+rc, out, err = run([GEM, "--json", "--effort", "low", "say pong"], env=dict(PYENV, STUB_DIRECT="cap", STUB_COUNT=cnt))
+check("--effort says before the call that it has no file, folder or web tools",
+      "--effort sends this call over the API directly: no file, folder or web tools" in err, err[-300:])
+
+print("B7. a history row keeps the gemini session and the terminal session apart")
+sess = f"contract-{os.getpid()}"
+rc, out, err = run([GEM, "--json", "--session", sess, "ask", "say pong"], env=dict(STUB_ENV, STUB_REPLY=os.path.join(TMP, "reply-plain.json")))
+row = [json.loads(line) for line in open(LOGF)][-1] if os.path.exists(LOGF) else {}
+check("the ask row records gemini_session, and session is left to the terminal", rc == 0 and row.get("gemini_session") == sess
+      and "session" in row and row.get("session") != sess, (rc, {k: row.get(k) for k in ("kind", "gemini_session", "session")}))
+idf = os.path.join(ROOT, "logs", "gemini-sessions", f"{sess}.id")
+if os.path.exists(idf):
+    os.remove(idf)
 
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"{PASS} ok, {FAIL} failed (research contract)")

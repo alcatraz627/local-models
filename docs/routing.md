@@ -12,6 +12,9 @@ Each lane is good at a different shape of job. Pick the lane by the job's shape,
 |---|---|---|
 | Local models (`q`, `lm fleet`, `lm opencode -m small`) | Tight loops with a mechanical check: classify, extract, count, fix until a test passes | Judgment, final claims, anything nothing checks |
 | Gemini (`lm gemini`) | Huge context and web lookups: a whole repo, a long document, a broad sweep | Secrets, or a final verdict on a large code change |
+| Gemini with checked sources (`lm research`) | A question about this repo, gcc or a named folder, where each claim must come back with a quote that was looked up in the file | A question whose answer is how a whole feature behaves across many files (use `lm agent`), or anything you will not read the "unsure" rows of |
+| Read-only agent (`lm agent run`) | A question a model has to explore several files to answer, on a Google cloud model by default; a local tier only with a `--check` you supply. GPT models cannot drive it; use `lm gpt` | Changing files (use `lm opencode`), or a question one file answers |
+| opencode (`lm opencode`) | Work that edits files, on a local tier or a cloud model such as `-m neon` | A plain question (it has no read-only limit and no check of its own) |
 | GPT (`lm gpt`) | A second opinion from a different kind of model: plan review, code review | Bulk work; it is the scarcest lane |
 | Claude | Judgment, design, the final claim, and anything the owner will act on | Nothing; it is the default when unsure |
 
@@ -39,6 +42,21 @@ GPT, through Codex, is smarter than Gemini and a different kind of model from Cl
 
 - Good: reviewing a plan or a diff that Claude wrote. In review after review it found real problems a Claude pass had missed.
 - `lm gpt` runs read-only. It is for opinions, not for changing files.
+- Read-only means it cannot write. It is not fenced to the current folder the way `lm agent` and `lm research` are: Codex can read other paths on this Mac, secret files included, and what it reads goes to OpenAI. Start it in the folder that holds the work and do not ask it to open files outside it.
+
+## Which of agent, research, opencode, gemini and gpt
+
+Five tools overlap on "have a model look at my code". Pick by what you want back.
+
+| You want | Pick | Why |
+|---|---|---|
+| An answer to an open question that needs several files read, and the exit code to reflect a check you wrote | `lm agent run "question"` | It is read-only, has time limits, never reads secret-shaped files, and `--check` decides pass or fail |
+| An answer about lm, gcc or a repo with each claim tied to a quote the tool looked up | `lm research "question"`, with `--gcc` or `--dir PATH` | Rows whose quote is not in the cited file move to "unsure". It is slower (up to seven minutes) and withholds some files by name or content; it says how many on stderr |
+| Files changed, or a long interactive coding session | `lm opencode` | It can edit and run commands. Use `-m neon` for a cloud model, or a local tier to keep the work on this Mac |
+| A whole repo or a very long document in one prompt, or a web lookup | `lm gemini` | Largest context; sends everything to Gemini |
+| A second opinion on a plan or diff from a different kind of model | `lm gpt` | Read-only and scarce; save it for reviews |
+
+If two fit, take the read-only one. `lm opencode` and `lm agent` use the same harness, but only `lm agent` limits what the model can do.
 
 ## Claude
 
@@ -48,15 +66,15 @@ Claude decides. A Claude main agent can hand off review rounds and mechanical pa
 
 Switching lanes should not mean learning new flags. These mean the same thing everywhere they apply.
 
-| Flag | q | lm gemini | lm gpt | lm opencode |
-|---|---|---|---|---|
-| `-m` model, short names allowed | yes | yes | yes | yes, with `run` or `mini` |
-| `--effort low/medium/high` | yes (thinking off or on) | yes | yes, and higher levels a model offers | no, set inside opencode |
-| `--system` text or file | yes | yes | yes | no, use its agent files |
-| `--file` | yes | yes | yes | no, it reads the folder |
-| `--dir` read another folder too | no, one file at a time | yes | not needed, it can read anywhere | no, start it in that folder |
-| `--json` | yes | yes | yes | no |
-| `--think` show the reasoning | yes | no | no | `run --thinking` |
+| Flag | q | lm gemini | lm gpt | lm opencode | lm research | lm agent |
+|---|---|---|---|---|---|---|
+| `-m` model, short names allowed | yes | yes | yes | yes, short Gemini names and tiers; a GPT name is refused | yes, Gemini | yes: `neon`, `hydrogen`, a local tier, `google/MODEL`; no GPT |
+| `--effort low/medium/high` | yes (thinking off or on) | yes, but it sends the call straight to the API, which has no file or web tools; a prompt that names a file is refused, so pass it with `--file` | yes, and higher levels a model offers | no, set inside opencode | no | no |
+| `--system` text or file | yes | yes, with the same API limit as `--effort` | yes | no, use its agent files | no | no |
+| `--file` | yes | yes | yes | no, it reads the folder | no, name sources with `--dir` or `--gcc` | no, it reads the folder and each `--dir` |
+| `--dir` read another folder too | no, one file at a time | yes | not needed: it reads anywhere except key and credential stores | no, start it in that folder | yes, repeatable | yes, repeatable |
+| `--json` | yes | yes | yes | no | yes | yes |
+| `--think` show the reasoning | yes | no | no | `run --thinking` | no | yes |
 
 ## How to hand work off
 

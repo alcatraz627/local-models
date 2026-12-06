@@ -96,8 +96,9 @@ Run a fixed behavior and latency fixture set.
 .B lm ui\-verify <img> \(dqclaim\(dq
 Check claims about a screenshot against a UI inventory.
 .TP
-.B lm opencode [\-m small|big|code|sweep] [args]
-Opencode on a local model, held for the session.
+.B lm opencode [\-m small|big|code|sweep|neon|hydrogen|provider/model] \
+[args]
+Opencode on a local or cloud model, for work that edits files.
 .TP
 .B lm agent run \(dqtask\(dq [\-m neon|small|sweep] [\-\-dir PATH] \
 [\-\-check CMD] [\-\-timeout 10m]
@@ -107,8 +108,8 @@ Leaves this Mac.
 .B lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]
 The image kit: make, rework and check images, in your browser or here.
 .TP
-.B lm net [serve|devices|approve NAME|off NAME|on NAME|manage \
-NAME|unmanage NAME|add NAME ADDRESS|ping|log]
+.B lm net [serve [\-\-port N] [\-\-bind ADDR]|devices|approve NAME|off \
+NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]
 Let other devices use this machine's models, and use theirs.
 .TP
 .B lm timeline [N] [\-\-errors] [\-\-tool T] [\-\-all] [\-\-json]
@@ -235,7 +236,8 @@ Open the studio in your browser.
 This device, the servers it knows, and the devices that asked to use it.
 .TP
 .B lm timeline
-Your last 20 calls across q, see, imagine, fleet and gemini.
+Your last 20 calls across q, see, imagine, fleet, gemini, gpt, agent and
+opencode.
 .TP
 .B lm last
 Your newest call, in full.

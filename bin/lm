@@ -35,6 +35,24 @@ help_job() {
   lm_verbs screen help "${1:-}" ${VERBS_COLOR[@]+"${VERBS_COLOR[@]}"}
 }
 
+# lm opencode -m: say why a GPT name or an unknown name cannot run, and what to use.
+oc_no_gpt() {
+  local g="${1#openai/}"
+  echo "lm opencode: $g is a GPT model, and opencode has no OpenAI provider configured here." >&2
+  echo "  For a GPT answer use: lm gpt -m $g  (read-only)" >&2
+  echo "  For a cloud model that can edit files use: lm opencode -m neon" >&2
+}
+oc_installed() { # NAME: is it installed in the local model server (false when the server is down)
+  curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null | jq -e --arg m "$1" 'any(.models[]?; .name == $m or (.name | startswith($m + ":")))' >/dev/null 2>&1
+}
+oc_unknown_model() {
+  echo "lm opencode: '$1' is not a model I know." >&2
+  echo "  local tiers: small big code sweep (or a literal tag such as gemma4:e4b-it-qat)" >&2
+  echo "  Gemini:      ${GEMINI_MODELS:-none}  (short names work: neon)" >&2
+  echo "  any other:   provider/model, for example google/gemini-4-neon" >&2
+  echo "  GPT names are not available here; use lm gpt." >&2
+}
+
 # One gray line above the bare screen when the next step is probably obvious: an image on
 # the clipboard, or a screenshot from the last ten minutes. Terminal only, the clipboard probe is cut
 # at 200 ms, and it never fails the screen. LM_HINTS=0 turns it off.
@@ -335,6 +353,8 @@ lm_doctor() {
   opt repomix "lm gemini ingest-repo packing"   "npm install -g repomix"
   opt glow    "--glow pretty rendering"         "brew install glow"
   opt "${GEMINI_NPM_PREFIX:-$HOME/.local/share/gemini-cli}/bin/gemini" "the lm gemini side lane" "npm install -g --prefix ~/.local/share/gemini-cli @google/gemini-cli + key in ~/.gemini/.env"
+  opt codex    "lm gpt, read-only GPT answers"                "install the Codex CLI and sign in"
+  opt opencode "lm opencode and lm agent, the coding harness" "brew install opencode"
   if gemini_key_set; then
     add_row "optional: gemini API key" true true
     $json || printf '  %sok%s   optional: gemini API key (GEMINI_API_KEY or ~/.gemini/.env)\n' "$G" "$Rs"
@@ -374,7 +394,10 @@ lm_models() {
         gemini: ($glist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $gdef)})),
         gpt: ($olist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $odef)}))}')"
   tags=$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null) \
-    || { [ "${1:-}" = --json ] || print_cloud_lanes   # the cloud lanes work without the local server
+    || { # The tiers come from config.sh, so they print with the server down, marked not loaded.
+         [ "${1:-}" = --json ] || printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(none loaded: the server is down)%s\n' \
+           "$Y" "$Rs" "$model" "$big" "$code" "$sweep" "$vision" "$Dm" "$Rs"
+         [ "${1:-}" = --json ] || print_cloud_lanes   # the cloud lanes work without the local server
          [ "${1:-}" != --json ] || lm_err_json server_down "server down: nothing answered at $OLLAMA_HOST" | jq -c --argjson c "$contract" '. + $c'
          echo "server down — start: launchctl kickstart -k gui/$(id -u)/$LM_LAUNCHD_LABEL" >&2; return 10; }
   # A reachable-but-erroring server (HTTP 500 body) makes curl exit 0 with non-JSON;
@@ -433,10 +456,10 @@ JQ_ROW='def row($ln; $kind; $err; $text):
     {ts, tool: $tool, n: $ln, kind: $kind, err: $err, text: $text,
      resp: ((.response // "")[0:600]), code: (.error // null), tty: (.tty // null), session: (.session // null)};'
 
-# Merged history of q, imagine, see, fleet and gemini, newest last. Each row leads
+# Merged history of q, imagine, see, fleet, gemini, hear, gpt, agent and opencode, newest last. Each row leads
 # with tool#N so it points straight at `<tool> show N` (lm last opens it). By default
 # only YOUR calls (same terminal) are listed; --all adds agents and hooks, dimmed.
-#   lm timeline [N] [--errors] [--tool q|see|imagine|fleet|gemini] [--all] [--json]
+#   lm timeline [N] [--errors] [--tool q|see|imagine|fleet|gemini|hear|gpt|agent|opencode] [--all] [--json]
 lm_timeline() {
   local n=20 errors=false json=false tool="" all=false
   lm_all_on && all=true
@@ -453,9 +476,9 @@ lm_timeline() {
   done
   case "$tool" in
     gem) tool=gemini ;; img) tool=imagine ;;
-    ''|q|see|imagine|fleet|gemini|hear) : ;;
-    *) local g; g="$(did_you_mean "$tool" q see imagine fleet gemini hear)"
-       usage_fail "lm timeline" "unknown tool '$tool'${g:+ (did you mean '$g'?)}; one of q see imagine fleet gemini hear" ;;
+    ''|q|see|imagine|fleet|gemini|hear|gpt|agent|opencode) : ;;
+    *) local g; g="$(did_you_mean "$tool" q see imagine fleet gemini hear gpt agent opencode)"
+       usage_fail "lm timeline" "unknown tool '$tool'${g:+ (did you mean '$g'?)}; one of q see imagine fleet gemini hear gpt agent opencode" ;;
   esac
   lm_identify
   # Only the newest N lines of each log can hold the newest N rows overall, so tail
@@ -487,6 +510,9 @@ lm_timeline() {
     tl_src fleet   "$DIR/logs/fleet-history.jsonl"      'row($ln; .intent; ((.fail // 0) > 0); "×\(.items)  \(.pass)✓/\(.fail)✗")'
     tl_src gemini  "$DIR/logs/gem-history.jsonl"        'row($ln; .kind; (.kind == "error"); flat(.prompt; 50)) | .code = ((.resp | capture("^(?<c>[a-z_]+):") | .c) // null)'
     tl_src hear    "$DIR/logs/hear-history.jsonl"       'row($ln; .verb; (.ok == false); flat(.snippet // ((.file // "") | split("/") | last); 56)) | .code = (.error // null)'
+    tl_src gpt     "$DIR/logs/gpt-history.jsonl"        'row($ln; .kind; (.kind == "error"); flat(.prompt; 50)) | .code = ((.resp | capture("^(?<c>[a-z_]+):") | .c) // null)'
+    tl_src agent   "$DIR/logs/agent-history.jsonl"      'row($ln; (.result // "run"); ((.result // "") == "failed"); ((.model // "?") + "  " + (.steps // 0 | tostring) + " steps  " + ((.secs // 0) | tostring) + " s"))'
+    tl_src opencode "$DIR/logs/opencode-history.jsonl"  'row($ln; (.model // "session"); ((.rc // 0) != 0); (((.caller // "") | split("/") | last) + "  " + ((.secs // 0) | tostring) + " s"))'
   } | jq -cs --argjson n "$n" --argjson errors "$errors" --arg t "$LM_TTY" --arg s "$LM_SESSION" --argjson all "$all" "$JQ_HIST $JQ_REMEDY $JQ_MINE $JQ_LOCAL_TS"'
     map(. + {mine: mine($t; $s)})
     | map(select(if $errors then .err else true end))
@@ -539,6 +565,10 @@ lm_last() {
     imagine) exec "$BIN/imagine" show "$n" ;;
     gemini)  exec "$DIR/lib/gemini" show "$n" ;;
     fleet)   sed -n "${n}p" "$DIR/logs/fleet-history.jsonl" | jq . ;;
+    hear)    sed -n "${n}p" "$DIR/logs/hear-history.jsonl" | jq . ;;
+    gpt)     exec "$DIR/lib/gpt" show "$n" ;;
+    agent)   sed -n "${n}p" "$DIR/logs/agent-history.jsonl" | jq . ;;
+    opencode) sed -n "${n}p" "$DIR/logs/opencode-history.jsonl" | jq . ;;
   esac
 }
 
@@ -576,6 +606,9 @@ lm_find() {
   found="$({ find_src q       "$DIR/logs/q-history.jsonl"          'select((.intent // "") != "title" and (.intent // "") != "diy-plan") | {ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:qtext(70), ans:((.response // "") | first_line | .[0:70]), hay:((userwords) + " " + docname + " " + (.response // ""))}'
     find_src see     "$DIR/logs/see-history.jsonl"        '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:(((.img // "?") | split("/") | last) + "  " + flat(.prompt // "describe"; 40)), ans:((.response // "") | first_line | .[0:70]), hay:((.prompt // "") + " " + (.img // "") + " " + (.response // ""))}'
     find_src gemini  "$DIR/logs/gem-history.jsonl"        '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:flat(.prompt; 70), ans:((.response // "") | first_line | .[0:70]), hay:((.prompt // "") + " " + (.response // ""))}'
+    find_src gpt     "$DIR/logs/gpt-history.jsonl"        '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:flat(.prompt; 70), ans:((.response // "") | first_line | .[0:70]), hay:((.prompt // "") + " " + (.response // ""))}'
+    find_src agent   "$DIR/logs/agent-history.jsonl"      '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:((.model // "?") + "  " + ((.caller // "") | split("/") | last)), ans:(.result // ""), hay:((.model // "") + " " + (.caller // "") + " " + (.result // "") + " " + (.error // ""))}'
+    find_src opencode "$DIR/logs/opencode-history.jsonl"  '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:((.model // "session") + "  " + ((.caller // "") | split("/") | last)), ans:("rc " + ((.rc // 0) | tostring)), hay:((.model // "") + " " + (.caller // ""))}'
     find_src imagine "$DIR/outputs/imagine-history.jsonl" '{ts, tool:$tool, n:$ln, tty:(.tty // null), session:(.session // null), ask:flat(.prompt // .image; 70), ans:((.output // .image // "") | split("/") | last), hay:((.prompt // "") + " " + (.response // ""))}'
   } | jq -cs --arg words "$words" --arg t "$LM_TTY" --arg s "$LM_SESSION" --argjson limit "$limit" "$JQ_MINE $JQ_LOCAL_TS"'
       ($words | ascii_downcase | split(" ") | map(select(. != ""))) as $terms
@@ -585,7 +618,7 @@ lm_find() {
       | .[0:$limit]
       | map(. + {time: (.ts | lts)} | del(.hay))')"
   if [ "$(printf '%s' "$found" | jq 'length')" -eq 0 ]; then
-    echo "lm find: nothing matches \"$words\" in q, see, gemini or imagine history" >&2
+    echo "lm find: nothing matches \"$words\" in q, see, gemini, gpt, agent, opencode or imagine history" >&2
     return 0
   fi
   printf '%s' "$found" | jq -r --arg dim "$Dm" --arg rs "$Rs" '.[] |
@@ -625,10 +658,10 @@ verb_help() {
       _cmd 'lm ask "question"'      'a quick answer from the small local model (plain lm "question" does the same)'
       _note 'An image or file path inside the question is routed for you. More options: q -h' ;;
     timeline)
-      _cmd 'lm timeline [N]'        'your last N calls (default 20) across q, see, imagine, fleet and gemini'
+      _cmd 'lm timeline [N]'        'your last N calls (default 20) across q, see, imagine, fleet, gemini, hear, gpt, agent and opencode'
       _cmd 'lm timeline --errors'   'only failed calls, each with its reason and what to do'
       _cmd 'lm timeline --all'      'also agents, hooks and other terminals (dimmed)'
-      _cmd 'lm timeline --tool T'   'one of q, see, imagine, fleet, gemini'
+      _cmd 'lm timeline --tool T'   'one of q, see, imagine, fleet, gemini, hear, gpt, agent, opencode'
       _cmd 'lm timeline --json'     'rows as JSON (adds mine, answer, code)'
       _note 'Each row starts with a handle like q#3689: open it with q show 3689.' ;;
     last)
@@ -741,11 +774,13 @@ case "$verb" in
     # lease the model for the session (bounded, self-heals if we die hard),
     # release when opencode exits. NOT exec, the trap must outlive the child.
     shift
-    if wants_help "$@"; then help_job opencode; exit 0; fi
+    # Only a help flag in front is lm's own help; `lm opencode run --help` is opencode's.
+    case "${1:-}" in -h|--help|help) help_job opencode; exit 0 ;; esac
     command -v opencode >/dev/null 2>&1 || { echo "lm: opencode not installed (brew install opencode)" >&2; exit 12; }
     # Which model to hold: the one named with -m, else the code tier (the config
     # default). A tier word works too: lm opencode -m big. A cloud model
-    # (google/..., opencode/...) needs no lease.
+    # (google/..., opencode/...) needs no lease. A name that is not a tier, a Gemini
+    # model or a literal local model is refused with the valid ones, never loaded.
     _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -755,12 +790,22 @@ case "$verb" in
             small)           _oc_model="${OPENCODE_SMALL_MODEL:-gemma4:e4b-it-qat}" ;;
             big|code|sweep)  _oc_model="$(resolve_tier "$2")" ;;
             ollama/*)        _oc_model="${2#ollama/}"; _oc_model="${_oc_model%%#*}" ;;
+            openai/*)        oc_no_gpt "$2"; exit 2 ;;
             */*)             _oc_local=false; _oc_model="$2" ;;
             *)               # A Gemini name, short or full ("neon"), is the Google model of that name.
                              _oc_g="$(model_from_list "$2" "${GEMINI_MODELS:-}")"
+                             _oc_o="$(model_from_list "$2" "${GPT_MODELS:-}")"
                              case " ${GEMINI_MODELS:-} " in
                                *" $_oc_g "*) _oc_local=false; _oc_model="google/$_oc_g" ;;
-                               *) _oc_model="$2" ;;
+                               *) case " ${GPT_MODELS:-} " in
+                                    *" $_oc_o "*) oc_no_gpt "$_oc_o"; exit 2 ;;
+                                  esac
+                                  # Anything else must be a model tag or one installed here.
+                                  case "$2" in
+                                    *:*) _oc_model="$2" ;;
+                                    *) if oc_installed "$2"; then _oc_model="$2"
+                                       else oc_unknown_model "$2"; exit 2; fi ;;
+                                  esac ;;
                              esac ;;
           esac
           if $_oc_local; then _oc_pick="ollama/$_oc_model"; else _oc_pick="$_oc_model"; fi
@@ -783,22 +828,24 @@ case "$verb" in
            set -- --standalone "$@" ;;
       esac
     fi
+    # Asking opencode for its own help needs no model, so it takes no lease and leaves no history row.
+    if wants_help "$@"; then exec opencode "$@"; fi
     if $_oc_local; then
       "$BIN/warm" on "$_oc_model" "${LM_OPENCODE_LEASE:-4h}" >&2
       # A model picked later inside opencode loads with no lease. Give every big
       # local model room for the session so a switch is slow, never killed.
       for _oc_t in big code; do "$DIR/lib/mem-room" "$(resolve_tier "$_oc_t")" 14400 >/dev/null 2>&1 || true; done
       trap '"$BIN/warm" off "$_oc_model" >/dev/null 2>&1; for _t in big code; do "$DIR/lib/mem-room" --release "$(resolve_tier "$_t")"; done' EXIT INT TERM
-    else
-      ollama_ensure || true
     fi
     # Sessions log like everything else here (histories are the API): this was
     # the one tool in the suite whose usage was invisible to the self-audit.
     _oc_t0=$(date +%s)
     set +e; opencode "$@"; _oc_rc=$?; set -e
-    jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg caller "$PWD" \
+    _oc_ran="${_oc_pick:-ollama/$_oc_model}"
+    jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg caller "$PWD" --arg model "$_oc_ran" \
+      --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
       --argjson secs "$(( $(date +%s) - _oc_t0 ))" --argjson rc "$_oc_rc" \
-      '{ts:$ts, caller:$caller, secs:$secs, rc:$rc}' 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
+      '{ts:$ts, caller:$caller, model:$model, secs:$secs, rc:$rc} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
     exit "$_oc_rc"
     ;;
   studio)   shift; if wants_help "$@"; then help_job studio; exit 0; fi

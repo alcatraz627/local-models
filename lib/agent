@@ -11,6 +11,7 @@ the command you typed follows it, prints a line per tool step, and returns the a
 Design and limits: docs/opencode.md, section "lm agent".
 """
 import base64
+import datetime
 import fnmatch
 import http.client
 import json
@@ -31,7 +32,8 @@ import urllib.parse
 import urllib.request
 
 DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUNS = os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
+WARM = os.path.join(DIR, "bin", "warm")
+RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
 TEST = os.environ.get("LM_AGENT_TEST") == "1"
 
@@ -52,15 +54,19 @@ MAX_RETRIES = 2                # provider retries opencode may schedule before t
 # Mac's disk is case-insensitive and ".ENV" opens the same file as ".env".
 SECRET_NAMES = [".env", ".env.*", "*.env", "*.env.*", ".envrc", "env.local", "*.pem", "*.key", "*.p12",
                 "*.pfx", "*.keystore", "*.jks", "*id_rsa*", "*id_ed25519*", "*id_ecdsa*", "*id_dsa*",
-                "*credential*", "*secret*", "*keychain*", "*auth.json", ".ssh", ".gnupg", ".aws", ".netrc",
-                ".npmrc", ".pypirc"]
-# A grep or glob walks its folder first to look for secret-shaped files. Past these limits
-# the walk gives up and the search is refused, rather than letting an unchecked search run.
-SCAN_MAX_ENTRIES = 100000
-SCAN_MAX_SECS = 4.0
-# An include pattern this plain is matched against file names the way ripgrep does, so a
-# grep limited to "*.py" is not refused over an .env file it would never open.
-SIMPLE_INCLUDE = re.compile(r"[A-Za-z0-9_.*?-]+")
+                "*auth.json", ".ssh", ".gnupg", ".aws", ".netrc", ".npmrc", ".pypirc"]
+# Names that are secret only because of a word in them. A prose document with such a word in
+# its name ("never-modify-anthropic-credentials.md", "secrets.mdx") is about the topic, not a
+# store of it, so these words do not mark a document file. A folder so named still counts.
+SECRET_WORDS = ["*credential*", "*secret*", "*keychain*"]
+DOC_SUFFIXES = (".md", ".mdx", ".markdown", ".rst", ".adoc")
+# grep and glob ask ripgrep which files the search would open, and refuse when that takes
+# longer than this, rather than letting an unchecked search run.
+SCAN_MAX_SECS = 8.0
+# Leases on local models last this long; ollama_expiry reports a pin as this marker.
+LEASE = "60m"
+LEASE_SECS = 3600
+PINNED = -1
 
 # Local models this layer can lease, with the context opencode is told about (docs/opencode.md).
 LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144, 8192),
@@ -116,11 +122,17 @@ def read_json(path, default=None):
 
 
 def append_line(path, row):
-    """Append one JSONL row in a single write, so parallel writers never tear a line."""
+    """Append one JSONL row in a single write, so parallel writers never tear a line.
+
+    The history holds prompts and folder names, so it is readable by the owner alone, like the
+    other histories; a file an older version created world-readable is tightened on the way.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     data = (json.dumps(row) + "\n").encode()
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
+        if os.fstat(fd).st_mode & 0o077:
+            os.fchmod(fd, 0o600)
         os.write(fd, data)
     finally:
         os.close(fd)
@@ -169,11 +181,17 @@ def proc_command(pid):
 
 def is_secret_name(name):
     low = name.lower()
-    return any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES)
+    if any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES):
+        return True
+    return not low.endswith(DOC_SUFFIXES) and any(fnmatch.fnmatchcase(low, p) for p in SECRET_WORDS)
 
 
 def inside(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+class ScanError(Exception):
+    """A search folder could not be checked; the message is the refusal the model is told."""
 
 
 class PathGuard:
@@ -181,13 +199,16 @@ class PathGuard:
 
     A request passes only when the real location of its target, with symlinks resolved, sits
     inside the launch folder or a --dir, and no part of the path, as given or as resolved,
-    has a secret-shaped name. A grep must also find no secret-shaped file in the folder it
-    would search, since it reads every file there; a glob must find none it would list.
+    has a secret-shaped name. A grep must also have no secret-shaped file among those ripgrep
+    would open for it, and a glob none among those it would list.
     Each method returns None to allow, or the reason the model is told when refused.
     """
 
-    def __init__(self, cwd, dirs):
+    def __init__(self, cwd, dirs, config_home="/var/empty"):
         self.cwd = cwd
+        # The private server's XDG_CONFIG_HOME, which decides where ripgrep looks for a global
+        # gitignore; the scan must see the same ignore rules the server's ripgrep sees.
+        self.config_home = config_home
         self.roots = []
         for d in [cwd] + list(dirs):
             lexical = os.path.normpath(os.path.abspath(d))
@@ -211,33 +232,34 @@ class PathGuard:
             return f"{raw} has a secret-shaped name (env files, keys, credentials); those are never read"
         return None
 
-    def scan(self, raw, hidden, include=None):
-        """Count the files a search under raw would touch that are secret-shaped or lead outside."""
-        _, top = self.resolve(raw)
-        if not os.path.isdir(top):
-            return 0
-        simple = include if include and SIMPLE_INCLUDE.fullmatch(include) else None
-        hits, seen, deadline = 0, 0, now() + SCAN_MAX_SECS
-        for base, dirs, files in os.walk(top):
-            seen += len(dirs) + len(files)
-            if seen > SCAN_MAX_ENTRIES or now() > deadline:
-                return None
-            # ripgrep skips .git, and without hidden it skips every dot-named file and folder.
-            dirs[:] = [d for d in dirs if d != ".git" and (hidden or not d.startswith("."))]
-            rel = os.path.relpath(base, top)
-            rel_parts = [] if rel == "." else rel.split(os.sep)
-            for name in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
-                if not hidden and name.startswith("."):
-                    continue
-                full = os.path.join(base, name)
-                if os.path.islink(full):
-                    if self.check(full):
-                        hits += 1
-                    continue
-                if simple and not fnmatch.fnmatchcase(name, simple):
-                    continue
-                if any(is_secret_name(p) for p in rel_parts + [name]):
-                    hits += 1
+    def scan(self, raw, args):
+        """The secret-shaped files a search under raw would open, found by asking ripgrep itself.
+
+        opencode's grep and glob run ripgrep in the search folder, so the same ripgrep, given the
+        same filter flags with --files, lists exactly the files the search reads: .gitignore and
+        the other ignore files apply, symlinks are not followed, and include or glob patterns,
+        braces and negations included, mean what ripgrep says they mean. Returns the relative
+        paths that are secret-shaped, or raises ScanError when the list cannot be had.
+        """
+        given, real = self.resolve(raw)
+        if not os.path.isdir(real):
+            return []    # a single file: check() has already judged its name and where it leads
+        rg = shutil.which("rg")
+        if not rg:
+            raise ScanError("ripgrep is not installed (brew install ripgrep), so lm agent cannot tell "
+                            "which files this search would read")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OPENCODE_")}
+        env["XDG_CONFIG_HOME"] = self.config_home
+        try:
+            r = subprocess.run([rg, "--no-config", "--files", *args, "--glob=!**/.git/**", "."], cwd=given, env=env,
+                               capture_output=True, text=True, errors="replace", timeout=SCAN_MAX_SECS)
+        except subprocess.TimeoutExpired:
+            raise ScanError(f"{raw} is too large to check for secret-shaped files; search a smaller folder")
+        hits = []
+        for line in r.stdout.splitlines():
+            rel = line[2:] if line.startswith("./") else line
+            if any(is_secret_name(p) for p in rel.split("/")):
+                hits.append(rel)
         return hits
 
     def decide(self, action, data):
@@ -256,20 +278,30 @@ class PathGuard:
         why = self.check(raw)
         if why:
             return why
+        # The same filter flags opencode gives ripgrep (opencode 2.2.5, its Ripgrep grep and glob).
         if action == "grep":
-            hits = self.scan(raw, hidden=True, include=meta.get("include"))
-            verb = "grep would read them"
-            advice = "search a narrower path, or give include a file pattern such as \"*.py\" that leaves them out"
+            include = meta.get("include")
+            args = ["--hidden"] + ([f"--glob={include}"] if include else [])
         else:
-            hits = self.scan(raw, hidden=bool(meta.get("hidden")))
-            verb = "glob would list their names"
-            advice = "search a narrower path, or leave hidden off"
-        if hits is None:
-            return f"{raw} is too large to check for secret-shaped files; search a smaller folder"
-        if hits:
-            return (f"{raw} holds {hits} secret-shaped file(s) (env files, keys, credentials, or links that "
-                    f"lead outside), and {verb}; {advice}")
-        return None
+            hidden = bool(meta.get("hidden"))
+            pattern = (data.get("resources") or [None])[0]
+            if not isinstance(pattern, str) or not pattern:
+                return "lm agent could not tell which pattern this glob uses, so it is refused"
+            args = (["--hidden"] if hidden else []) + [f"--glob={pattern}"] + ([] if hidden else ["--glob=!**/.*"])
+        try:
+            hits = self.scan(raw, args)
+        except ScanError as e:
+            return str(e)
+        if not hits:
+            return None
+        names = ", ".join(hits[:3]) + (f" and {len(hits) - 3} more" if len(hits) > 3 else "")
+        if action == "grep":
+            return (f"{raw} holds secret-shaped files that grep would read ({names}); search a narrower path, "
+                    "or give include a file pattern that leaves them out, such as \"*.py\"")
+        dotted = all(any(p.startswith(".") for p in h.split("/")) for h in hits)
+        advice = ("leave hidden off, since each is dot-named" if hidden and dotted
+                  else "search a narrower path, or use a pattern that leaves them out")
+        return f"{raw} holds secret-shaped files that this glob would list ({names}); {advice}"
 
 
 def parse_secs(text):
@@ -307,6 +339,87 @@ def resolve_model(name):
         return "cloud", "google", hits[0]
     raise ValueError(f"unknown model '{name}': use neon, hydrogen, a provider/model name, "
                      "or a local tier (small, sweep)")
+
+
+def model_spec(kind, provider, mid):
+    return {"kind": kind, "provider": provider, "id": mid, "ref": f"{provider}/{mid}"}
+
+
+def unsupported_cloud(m):
+    """Why lm agent cannot drive a cloud model, or None when it can.
+
+    The private server holds only the key lm agent copies into it, and it copies only Google's
+    (opencode auth export google). Codex signs in to OpenAI with a ChatGPT login that opencode
+    cannot reuse, so a GPT model has no key there.
+    """
+    if m["kind"] != "cloud" or m["provider"] == "google":
+        return None
+    hint = " For a GPT model, use lm gpt." if m["provider"] == "openai" else ""
+    return (f"{m['ref']} cannot drive lm agent: it brings only Google's key into its private server. "
+            f"Use neon, hydrogen or another google/ model, or a local tier (small, sweep, big, code).{hint}")
+
+
+# ── leases on local models ──────────────────────────────────────────────────────────────
+
+
+def ollama_expiry(model):
+    """How long the local model server will keep a model: seconds left, PINNED, or None when not loaded."""
+    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+    try:
+        with urllib.request.urlopen(host + "/api/ps", timeout=3) as r:
+            rows = json.loads(r.read().decode()).get("models") or []
+    except (OSError, ValueError, AttributeError):
+        return None
+    for row in rows:
+        name = row.get("name") or ""
+        if name == model or name.startswith(model + ":"):
+            try:
+                # Ollama writes nanoseconds, more digits than Python's parser takes.
+                stamp = re.sub(r"(\.\d+)", "", row["expires_at"]).replace("Z", "+00:00")
+                left = datetime.datetime.fromisoformat(stamp).timestamp() - now()
+            except (KeyError, ValueError):
+                return PINNED
+            return PINNED if left > 365 * 86400 else max(left, 0)
+    return None
+
+
+def warm(*args):
+    return subprocess.run([WARM, *args], capture_output=True, text=True)
+
+
+def runs_using(model, but=None):
+    """The live runs, other than but, whose parent or child is this local model."""
+    out = []
+    for n, st in live_runs():
+        if os.path.join(RUNS, n) == but:
+            continue
+        spec = read_json(os.path.join(RUNS, n, "spec.json"), {})
+        if any((m or {}).get("id") == model and (m or {}).get("kind") == "local"
+               for m in (spec.get("model"), spec.get("child_model"))):
+            out.append(n)
+    return out
+
+
+def release_lease(lease, run_dir):
+    """Give back a lease this run took, without disturbing anyone else who holds the model.
+
+    The model stays loaded when someone pinned it or leased it past this run's lease, or when
+    another live run uses it. A lease someone held before this run extended it is put back
+    to its old end. Only then is the model unloaded. Returns what was done, for the step log.
+    """
+    m = lease["model"]
+    left = ollama_expiry(m)
+    if left is not None and (left == PINNED or now() + left > lease["until"] + 120):
+        return f"left {m} loaded: someone else holds it longer"
+    others = runs_using(m, but=run_dir)
+    if left is not None and others:
+        return f"left {m} loaded: run {others[0]} uses it"
+    prior = lease.get("prior_end")
+    if left is not None and prior and prior - now() > 5:
+        warm("on", m, f"{int(prior - now())}s")
+        return f"put {m} back on its earlier lease"
+    warm("off", m)
+    return f"unloaded {m}"
 
 
 # ── private server ──────────────────────────────────────────────────────────────────────
@@ -597,7 +710,8 @@ class Runner:
         self.main_done = None
         self.question = None
         self.reasoning_seen = False
-        self.lease = None
+        self.leases = []            # leases on local models this run took, and only those
+        self.usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": None}
         self.work_secs = 0.0        # time spent working, not waiting on the user
         self.guard = PathGuard(self.spec["cwd"], self.spec.get("dirs") or [])
         self.rejects = []           # (when, request, reason) refusals not sent yet
@@ -651,16 +765,38 @@ class Runner:
             pass
         self.set_state(status="done", result="failed", question=None)
 
+    def take_lease(self, model):
+        """Hold a local model for the run, unless someone already holds it for at least as long.
+
+        A pinned model, or one leased past this run's own lease, is used as it is and left for
+        its holder. Otherwise the run takes its own lease, and records it (with any shorter lease
+        it extended) in state.json, so a cleanup after the runner dies can give it back.
+        Returns an error message, or None.
+        """
+        left = ollama_expiry(model)
+        if left is not None and (left == PINNED or left >= LEASE_SECS):
+            self.step("note", f"{model} is already held by someone else; using it without a lease")
+            return None
+        start = now()
+        r = warm("on", model, LEASE)
+        if r.returncode != 0:
+            return f"could not load {model}: {(r.stderr or r.stdout).strip()[:200]}"
+        self.leases.append({"model": model, "until": start + LEASE_SECS,
+                            "prior_end": start + left if left else None})
+        self.set_state(leases=self.leases)
+        return None
+
     def start(self, private):
         m = self.spec["model"]
-        if m["kind"] == "local":
-            self.lease = m["id"]
-            r = subprocess.run([os.path.join(DIR, "bin", "warm"), "on", m["id"], "60m"], capture_output=True, text=True)
-            if r.returncode != 0:
-                self.errors.append(f"could not load {m['id']}: {(r.stderr or r.stdout).strip()[:200]}")
+        models = [x for x in (m, self.spec.get("child_model")) if x]
+        self.guard.config_home = os.path.join(private, "config")
+        for local in dict.fromkeys(x["id"] for x in models if x["kind"] == "local"):
+            why = self.take_lease(local)
+            if why:
+                self.errors.append(why)
                 return "unavailable"
         cred = None
-        if m["kind"] == "cloud" and m["provider"] == "google":
+        if any(x["kind"] == "cloud" and x["provider"] == "google" for x in models):
             cred = google_credential()
             if not cred:
                 self.errors.append("no Google key in opencode's store; run: opencode auth login google")
@@ -1033,6 +1169,7 @@ class Runner:
             "model_kind": m["kind"], "mode": "read", "check": self.spec.get("check") or None, "check_result": check,
             "result": result, "exit": EXIT[result], "secs": res["secs"], "steps": self.tool_count,
             "children": len(self.children), "answer_chars": len(answer), "error": (self.errors or [None])[0],
+            "tokens": {k: v for k, v in self.usage.items() if k != "cost"}, "cost": self.usage["cost"],
             "caller": self.spec["cwd"], "tty": self.spec.get("tty") or None, "session": self.spec.get("term_session") or None})
         self.set_state(status="done", result=result, question=None)
 
@@ -1044,17 +1181,39 @@ class Runner:
             if self.sid:
                 st, body = self.server.call("GET", f"/api/experimental/session/{self.sid}/export")
                 if st == 200:
+                    self.count_usage(body)
                     text = json.dumps(body)
                     for secret in (self.server.password,):
                         text = text.replace(secret, "[redacted]")
                     with open(os.path.join(self.run_dir, "transcript.json"), "w") as f:
                         f.write(text)
+                for child in self.children:
+                    st, body = self.server.call("GET", f"/api/experimental/session/{child}/export", timeout=10)
+                    if st == 200:
+                        self.count_usage(body)
                 self.server.call("DELETE", f"/api/session/{self.sid}", timeout=10)
             self.server.close()
         else:
             shutil.rmtree(self.state.get("private_dir") or "/nonexistent-lm-agent", ignore_errors=True)
-        if self.lease:
-            subprocess.run([os.path.join(DIR, "bin", "warm"), "off", self.lease], capture_output=True)
+        for lease in self.leases:
+            self.step("note", release_lease(lease, self.run_dir))
+        self.leases = []
+        self.set_state(leases=[])
+
+    def count_usage(self, export):
+        """Add one session's token counts, and its cost when opencode knows a price, to the run's total."""
+        if not isinstance(export, dict):
+            return
+        info = (export.get("data") or {}).get("info") or {}
+        tok = info.get("tokens") or {}
+        u = self.usage
+        for key in ("input", "output", "reasoning"):
+            u[key] += int(tok.get(key) or 0)
+        cache = tok.get("cache") or {}
+        u["cache_read"] += int(cache.get("read") or 0)
+        u["cache_write"] += int(cache.get("write") or 0)
+        if info.get("cost"):
+            u["cost"] = round((u["cost"] or 0) + float(info["cost"]), 6)
 
 
 # ── the command side ────────────────────────────────────────────────────────────────────
@@ -1063,28 +1222,39 @@ class Runner:
 def usage():
     return f"""{YEL}lm agent{RST} {DIM}a model as a read-only agent, with limits and a check it cannot set{RST}
 
-  lm agent run "task" [-m neon|hydrogen|small|sweep|provider/model] [--dir PATH]...
-                [--check CMD] [--timeout 10m] [--web] [--think] [--ask pause|never]
-                [--child-model M] [--skills] [--json]
+  lm agent run "task" [-m neon|hydrogen|small|sweep|big|code|google/MODEL|ollama/MODEL]
+                [--dir PATH]... [--check CMD] [--timeout 10m] [--web] [--think]
+                [--ask pause|never] [--child-model M] [--skills] [--json] [--] [task]
   lm agent answer [RUN] "answer" [...]   answer the open question of a paused run
   lm agent stop RUN|all                  end a run, its server, its children and its tools
   lm agent ps [--json]                   runs that are working or waiting
 
+  The default model is neon, a Google cloud model: the task and every file the agent reads
+  leave this Mac. Cloud models are Google's only (no GPT; use lm gpt). A local tier stays here
+  and needs --check. Everything after -- is the task, even words that start with a dash.
   Read-only: read, grep, glob, sub-agents (two at once, ten minutes each, no grandchildren)
   and a question to you. No shell. Folders: the launch folder plus each --dir, checked after
-  symlinks resolve; secret-shaped files (env, keys, credentials) are never read or searched.
-  A cloud model leaves this Mac; a local model needs --check.
+  symlinks resolve; secret-shaped files (env, keys, credentials) are never read, and a grep or
+  glob is refused when ripgrep would open or list one.
   The check runs with the answer on stdin and in $LM_AGENT_ANSWER; exit 0 is a pass.
+  logs/agent-history.jsonl records each run with its token counts; cost stays empty, because
+  opencode has no price for these models.
   Exit: 0 passed · 1 check failed or no answer · 4 paused on a question · 10 backend failed
-        11 model or key unavailable · 13 timed out or expired · 130 stopped · 2 bad usage
+        11 model or key unavailable · 12 no such folder or run · 13 timed out or expired
+        130 stopped · 2 bad usage
 """
 
 
-def fail_usage(msg, as_json=False):
+def fail(msg, code, rc, as_json=False):
+    """Report a refusal: one JSON line on stdout when the caller asked for JSON, and always a line on stderr."""
     if as_json:
-        print(json.dumps({"ok": False, "code": "invalid_args", "message": msg}))
+        print(json.dumps({"ok": False, "code": code, "message": msg}))
     print(f"lm agent: {msg}", file=sys.stderr)
-    sys.exit(2)
+    return rc
+
+
+def fail_usage(msg, as_json=False):
+    sys.exit(fail(msg, "invalid_args", 2, as_json))
 
 
 def find_run(ref):
@@ -1148,7 +1318,7 @@ def render(line):
     return f"{color}  {mark} {text}{RST}"
 
 
-def follow(run_dir, as_json, interactive):
+def follow(run_dir, as_json, interactive, runner_pid=None):
     """Print the run's step lines as they arrive, until it ends or pauses on a question."""
     steps_path = os.path.join(run_dir, "steps.log")
     pos = 0
@@ -1156,6 +1326,7 @@ def follow(run_dir, as_json, interactive):
     checked = 0.0
     while True:
         st = read_json(os.path.join(run_dir, "state.json"), {})
+        st.setdefault("runner_pid", runner_pid)
         if os.path.exists(steps_path):
             with open(steps_path) as f:
                 f.seek(pos)
@@ -1202,6 +1373,7 @@ def follow(run_dir, as_json, interactive):
             checked = now()
             if not alive(st["runner_pid"]):
                 st = read_json(os.path.join(run_dir, "state.json"), {})
+                st.setdefault("runner_pid", runner_pid)
                 if st.get("status") != "done":
                     mark_dead(run_dir, st)
                 continue
@@ -1243,6 +1415,9 @@ def mark_dead(run_dir, st):
         kill_known(st["procs"])
     if st.get("private_dir"):
         shutil.rmtree(st["private_dir"], ignore_errors=True)
+    for lease in st.get("leases") or []:
+        release_lease(lease, run_dir)
+    st["leases"] = []
     if not os.path.exists(os.path.join(run_dir, "result.json")):
         res = {"result": "stopped", "exit": EXIT["stopped"], "answer": "", "check": "not_run",
                "errors": ["the runner process ended without finishing"], "steps": 0, "children": [], "secs": None}
@@ -1257,8 +1432,9 @@ def mark_dead(run_dir, st):
 
 
 def cmd_run(argv):
+    flags = argv[:argv.index("--")] if "--" in argv else argv
     args = {"prompt": [], "model": None, "dirs": [], "check": None, "timeout": DEFAULT_TIMEOUT, "web": False,
-            "think": False, "ask": "pause", "child_model": None, "skills": False, "json": "--json" in argv}
+            "think": False, "ask": "pause", "child_model": None, "skills": False, "json": "--json" in flags}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -1266,6 +1442,9 @@ def cmd_run(argv):
             if i + 1 >= len(argv):
                 fail_usage(f"{a} needs a value", args["json"])
             return argv[i + 1]
+        if a == "--":
+            args["prompt"] += argv[i + 1:]
+            break
         if a in ("-h", "--help"):
             print(usage())
             return 0
@@ -1274,8 +1453,7 @@ def cmd_run(argv):
         elif a == "--dir":
             d = os.path.abspath(os.path.expanduser(val()))
             if not os.path.isdir(d):
-                print(f"lm agent: --dir {d} is not a folder", file=sys.stderr)
-                return 12
+                return fail(f"--dir {d} is not a folder", "no_such_folder", 12, args["json"])
             args["dirs"].append(d); i += 2
         elif a == "--check":
             args["check"] = val(); i += 2
@@ -1305,18 +1483,22 @@ def cmd_run(argv):
     if not prompt:
         fail_usage('give the task: lm agent run "..."', args["json"])
     try:
-        kind, provider, mid = resolve_model(args["model"])
-        child = resolve_model(args["child_model"]) if args["child_model"] else None
+        parent = model_spec(*resolve_model(args["model"]))
+        child = model_spec(*resolve_model(args["child_model"])) if args["child_model"] else None
     except ValueError as e:
         fail_usage(str(e), args["json"])
+    kind, provider, mid = parent["kind"], parent["provider"], parent["id"]
+    for m in (parent, child):
+        why = m and unsupported_cloud(m)
+        if why:
+            return fail(why, "unavailable", EXIT["unavailable"], args["json"])
     if kind == "local" and not args["check"]:
         fail_usage(f"a local model as the parent needs --check CMD: local parents lose track of their work "
                    f"unless something checks the answer (lm agent run -m {args['model']} --check 'CMD' \"...\")", args["json"])
-    if child and child[0] == "local" and not args["check"]:
+    if child and child["kind"] == "local" and not args["check"]:
         fail_usage("a local child model needs --check CMD, so a wrong answer from it cannot pass", args["json"])
     if not shutil.which("opencode"):
-        print("lm agent: opencode is not installed (brew install opencode)", file=sys.stderr)
-        return 11
+        return fail("opencode is not installed (brew install opencode)", "unavailable", EXIT["unavailable"], args["json"])
     cwd = os.getcwd()
     pwd = os.environ.get("PWD")
     if pwd and os.path.isdir(pwd) and os.path.samefile(pwd, cwd):
@@ -1326,8 +1508,7 @@ def cmd_run(argv):
     run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + f"{int(t * 1000) % 1000:03d}-" + secrets.token_hex(2)
     run_dir = os.path.join(RUNS, run_id)
     os.makedirs(run_dir)
-    spec = {"prompt": prompt, "model": {"kind": kind, "provider": provider, "id": mid},
-            "child_model": ({"kind": child[0], "ref": f"{child[1]}/{child[2]}", "id": child[2]} if child else None),
+    spec = {"prompt": prompt, "model": parent, "child_model": child,
             "dirs": args["dirs"], "check": args["check"], "timeout": args["timeout"], "web": args["web"],
             "think": args["think"], "ask": args["ask"], "skills": args["skills"], "cwd": cwd, "started": now(),
             "tty": os.environ.get("LM_TTY") or None, "term_session": os.environ.get("LM_SESSION") or None}
@@ -1348,30 +1529,30 @@ def cmd_run(argv):
         print(f"{DIM}agent {run_id} · {provider}/{mid} ({where}) · read-only · tools: {tools} · folders: {folders} · "
               f"check: {args['check'] or 'none'} · cap {args['timeout']}s{RST}", file=sys.stderr)
     log = open(os.path.join(run_dir, "runner.log"), "w")
+    # From here on the runner alone writes state.json, recording its own pid first. A second
+    # writer here would race it and could drop the private folder it records, which the
+    # cleanup after a crash needs. The follower is handed the pid directly instead.
     proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_runner", run_dir], stdin=subprocess.DEVNULL,
                             stdout=log, stderr=log, start_new_session=True, close_fds=True)
-    st = read_json(os.path.join(run_dir, "state.json"))
-    st["runner_pid"] = proc.pid
-    write_json(os.path.join(run_dir, "state.json"), st)
-    return attach(run_dir, args["json"])
+    return attach(run_dir, args["json"], runner_pid=proc.pid)
 
 
-def attach(run_dir, as_json):
+def attach(run_dir, as_json, runner_pid=None):
     """Follow a run in this terminal. Ctrl-C here stops the run, not just the view of it."""
     interactive = sys.stdin.isatty() and sys.stderr.isatty() and not as_json
     def on_int(*a):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-        stop_run(run_dir)
+        stop_run(run_dir, runner_pid=runner_pid)
         raise SystemExit(finish_output(run_dir, as_json))
     signal.signal(signal.SIGINT, on_int)
-    return follow(run_dir, as_json, interactive)
+    return follow(run_dir, as_json, interactive, runner_pid=runner_pid)
 
 
-def stop_run(run_dir, wait=15):
+def stop_run(run_dir, wait=15, runner_pid=None):
     st = read_json(os.path.join(run_dir, "state.json"), {})
     if st.get("status") == "done":
         return False
-    pid = st.get("runner_pid")
+    pid = st.get("runner_pid") or runner_pid
     if alive(pid):
         try:
             os.kill(pid, signal.SIGTERM)
@@ -1424,20 +1605,19 @@ def cmd_answer(argv):
         # word is an answer and the one waiting run takes them. A name that fits several refuses.
         run_dir, why, kind = find_run(argv[0])
         if kind == "ambiguous":
-            print(f"lm agent: {why}", file=sys.stderr)
-            return 12
+            return fail(why, "ambiguous_run", 12, as_json)
     answers = argv[1:] if run_dir else argv
     if not run_dir:
         waiting = [n for n, st in live_runs() if st.get("status") == "waiting"]
         if len(waiting) != 1:
             names = ", ".join(waiting) or "none"
-            print(f"lm agent: {len(waiting)} runs are waiting ({names}); name one: lm agent answer RUN \"...\"", file=sys.stderr)
-            return 12
+            return fail(f"{len(waiting)} runs are waiting ({names}); name one: lm agent answer RUN \"...\"",
+                        "no_waiting_run", 12, as_json)
         run_dir = os.path.join(RUNS, waiting[0])
     st = read_json(os.path.join(run_dir, "state.json"), {})
     if st.get("status") != "waiting" or not alive(st.get("runner_pid")):
-        print(f"lm agent: {os.path.basename(run_dir)} is not waiting on a question ({st.get('status')})", file=sys.stderr)
-        return 12
+        return fail(f"{os.path.basename(run_dir)} is not waiting on a question ({st.get('status')})",
+                    "not_waiting", 12, as_json)
     write_json(os.path.join(run_dir, "answer.json"), {"answers": answers, "ts": utc()})
     deadline = now() + 10
     while now() < deadline and os.path.exists(os.path.join(run_dir, "answer.json")):
