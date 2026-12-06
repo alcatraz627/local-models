@@ -467,9 +467,10 @@ lm gemini models --discover                      # what this key offers, against
 ```
 
 Robustness (2026-08-30): workload-aware timeouts (oneshot/ask 300s, ingest/digest/research
-420s, `--timeout` wins), one auto-retry at 1.5x on a wall-clock kill (not for research, which
-stops at 420s and says "no answer", and takes `--timeout` for longer), and `--fallback-local`
+420s, `--timeout` wins), one auto-retry at 1.5x on a wall-clock kill, and `--fallback-local`
 to answer on `gemma4:26b` (marked local, weaker seat) when gemini is unavailable.
+
+Research is the exception to the retry. It stops at 420s and says "no answer", and `--timeout` gives it longer.
 
 When a one-shot, digest or research call fails, it is tried once on the next listed model:
 
@@ -481,11 +482,13 @@ When a one-shot, digest or research call fails, it is tried once on the next lis
 ### The GPT lane: `lm gpt`
 
 An OpenAI GPT model through the Codex CLI, for a second opinion from a different kind of
-model. It runs read-only and offline: Codex can read files anywhere on this Mac except key
-and credential stores (`~/.ssh`, `~/.gemini`, `~/.aws`, `.env` files, `*.pem`, `*.key`,
-`auth.json` and the like), what it reads goes to OpenAI, and it cannot change anything,
-and a blocked write is never retried outside the sandbox. GPT is scarcer than Gemini, so
-save it for reviews.
+model. GPT is scarcer than Gemini, so save it for reviews.
+
+What Codex can and cannot do here:
+
+- It reads files anywhere on this Mac, and what it reads goes to OpenAI.
+- Key and credential stores are fenced off: `~/.ssh`, `~/.gemini`, `~/.aws`, `.env` files, `*.pem`, `*.key`, `auth.json` and the like.
+- It cannot change anything or use the network, and a blocked write is never retried outside the sandbox.
 
 ```bash
 lm gpt "is this plan sound?" --file plan.md       # one-shot; piped stdin also becomes context
