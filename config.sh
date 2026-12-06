@@ -14,6 +14,9 @@ CODE_MODEL="${CODE_MODEL:-qwen3.6:35b-a3b}"   # MoE: strongest local tool-callin
 # most days"). A bare `warm on` is a 2h lease, so a forgotten pin unloads itself;
 # `warm on small forever` is the explicit opt-in to stay until `warm off`.
 WARM_KEEP_ALIVE="${WARM_KEEP_ALIVE:-2h}"
+# Seconds `warm on` waits for a model to finish loading before it gives up (exit 14).
+# lm net passes a shorter one, because a device is waiting on the answer.
+WARM_LOAD_TIMEOUT="${WARM_LOAD_TIMEOUT:-300}"
 
 OLLAMA_HOST="${OLLAMA_HOST:-http://127.0.0.1:11434}"
 

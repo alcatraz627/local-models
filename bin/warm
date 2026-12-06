@@ -11,6 +11,11 @@
 # Nothing stays loaded by default: every pin is a lease that unloads itself.
 # Say 'forever' (`warm on small forever`) to keep one until `warm off`.
 # Residency is tracked by Ollama itself (ollama ps), not a state file here.
+#
+# `warm on ... --json` answers with one JSON line and a fixed exit code for each way a
+# load can fail, so a caller (lm net) acts on the code and never on the wording:
+# 1 load_failed, 2 bad_lease, 10 server_down, 11 model_missing, 13 load_timeout, 14 low_memory
+# (the suite-wide table in docs/CAPABILITIES.md section 11).
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
@@ -20,33 +25,62 @@ source "$DIR/bin/_lib.sh"   # resolve_tier, OLLAMA_HOST
 wants_all "$@" && HELP_ALL=true
 
 DEFAULT_LEASE="60m"
+JSON_OUT=false
+if [ "${1:-}" = on ]; then
+  kept=()
+  for a in "$@"; do if [ "$a" = --json ]; then JSON_OUT=true; else kept+=("$a"); fi; done
+  set -- "${kept[@]}"
+fi
+
+# Stop with a fixed code: a JSON line on stdout with --json, a sentence on stderr otherwise.
+fail() { # CODE EXIT MESSAGE
+  if $JSON_OUT; then lm_err_json "$1" "$3"; else echo "$3" >&2; lm_fix_line "$1"; fi
+  exit "$2"
+}
+say() { $JSON_OUT || echo "$@"; }
+
+# True when the memory guard has killed a model process at or after TIMESTAMP.
+guard_killed_since() { # TIMESTAMP
+  local guard="${WARM_GUARD_LOG:-$DIR/logs/mem-guard.jsonl}"
+  [ -f "$guard" ] && tail -n 20 "$guard" | jq -e --arg s "$1" 'select(.action=="kill" and .ts >= $s)' >/dev/null 2>&1
+}
 
 # Load (or re-pin) MODEL with KEEP_ALIVE via an empty-prompt generate — a pure
 # load, no tokens produced. keep_alive is last-writer-wins per request.
 pin() { # MODEL KEEP_ALIVE(number or "duration")
-  local ka="$2" out secs
+  local ka="$2" out secs rc started
   secs="$(ka_seconds "$ka" 2>/dev/null)" && [ -n "$secs" ] && ka="$secs"   # one form Ollama always reads (it has no 'd')
   # Room for as long as the lease, plus a margin; "forever" gets a day at a time
   # because the memory guard only gives timed grants (re-run warm on to renew).
   if [[ "$ka" =~ ^[0-9]+$ ]]; then ollama_room "$1" "$(( ka + 300 ))"; else ollama_room "$1" 86400; fi
   [[ "$ka" =~ ^-?[0-9]+$ ]] || ka="\"$ka\""
-  out="$(curl -s "$OLLAMA_HOST/api/generate" -d "{\"model\":\"$1\",\"keep_alive\":$ka}")" \
-    || { echo "failed to reach Ollama at $OLLAMA_HOST" >&2; lm_fix_line server_down; exit 10; }
+  started="$(date +%Y-%m-%dT%H:%M:%S)"
+  # The load has a deadline: a cold model that never finishes must not hold the caller forever.
+  out="$(curl -s -m "$WARM_LOAD_TIMEOUT" "$OLLAMA_HOST/api/generate" -d "{\"model\":\"$1\",\"keep_alive\":$ka}")" || {
+    rc=$?
+    [ "$rc" -eq 28 ] && fail load_timeout 13 "'$1' was still loading after ${WARM_LOAD_TIMEOUT}s. It may finish on its own; warm status shows when."
+    fail server_down 10 "failed to reach Ollama at $OLLAMA_HOST"
+  }
   # Ollama answers a refusal (model not pulled, bad name) with HTTP 404 and an
   # error body, which curl -s still counts as success; read the body instead.
+  # The cause is decided from the model list and the guard's log, not from the body's words.
   if [[ "$out" == *'"error"'* ]]; then
-    # A load the memory guard killed looks the same as a missing model from here,
-    # so check its log before guessing.
-    local guard="$DIR/logs/mem-guard.jsonl" since
-    since="$(date -v-90S +%Y-%m-%dT%H:%M:%S)"
-    if [ -f "$guard" ] && tail -n 20 "$guard" | jq -e --arg s "$since" 'select(.action=="kill" and .ts >= $s)' >/dev/null 2>&1; then
-      echo "failed to load '$1': the memory guard killed it under memory pressure (see $guard). Free memory or stop the guard: touch /tmp/mem-guard.stop" >&2
-    else
-      echo "failed to load '$1': $out (is it pulled? ollama list)" >&2
-      lm_fix_line model_missing
+    if ! is_installed "$1"; then
+      fail model_missing 11 "failed to load '$1': it is not installed (ollama list shows what is)"
+    elif guard_killed_since "$started"; then
+      fail low_memory 14 "failed to load '$1': the memory guard killed it under memory pressure. Free memory or stop the guard: touch /tmp/mem-guard.stop"
     fi
-    exit 11
+    fail load_failed 1 "failed to load '$1': $out"
   fi
+}
+# One JSON line for a finished load: the model and when the server says it unloads.
+on_done() { # MODEL KEEP_ALIVE LABEL
+  if ! $JSON_OUT; then fast_until_line "$@"; ollama_cli ps; return 0; fi
+  local ps_json
+  ps_json="$(curl -s -m 3 "$OLLAMA_HOST/api/ps")" || ps_json='{}'
+  printf '%s' "$ps_json" | jq -c --arg m "$1" --arg ka "$2" \
+    '{ok: true, model: $m, keep_alive: $ka} + (([.models[]? | select(.name == $m or .name == ($m + ":latest"))][0] // {}) | {expires_at, size})' 2>/dev/null \
+    || jq -cn --arg m "$1" --arg ka "$2" '{ok: true, model: $m, keep_alive: $ka}'
 }
 
 # Seconds in a keep_alive like 90s, 45m, 2h, 1h30m, 1d (bare number = seconds). Prints nothing for
@@ -67,21 +101,21 @@ ka_seconds() {
   done
   echo "$total"
 }
-# Stop with exit 11 before "loading" is printed, if MODEL is not an installed model. When the
-# model list cannot be read, say nothing and let pin() report what Ollama answers.
-require_installed() { # MODEL
+# False only when the model list was read and MODEL is not on it; an unreadable list counts as
+# installed, so pin() reports what Ollama answers.
+is_installed() { # MODEL
   local tags; tags="$(curl -s -m 3 "$OLLAMA_HOST/api/tags" 2>/dev/null)" || return 0
   printf '%s' "$tags" | jq -e . >/dev/null 2>&1 || return 0
-  printf '%s' "$tags" | jq -e --arg m "$1" 'any(.models[]?; .name == $m or (.name | startswith($m + ":")))' >/dev/null 2>&1 && return 0
-  echo "failed to load '$1': it is not installed (ollama list shows what is)" >&2
-  lm_fix_line model_missing
-  exit 11
+  printf '%s' "$tags" | jq -e --arg m "$1" 'any(.models[]?; .name == $m or (.name | startswith($m + ":")))' >/dev/null 2>&1
+}
+# Stop with exit 11 before "loading" is printed, if MODEL is not an installed model.
+require_installed() { # MODEL
+  is_installed "$1" || fail model_missing 11 "failed to load '$1': it is not installed (ollama list shows what is)"
 }
 # Stop with exit 2 and a plain message, before anything loads, if TTL is not a time we can read.
 require_ttl() { # TTL
   ka_seconds "$1" >/dev/null && return 0
-  echo "warm: '$1' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'." >&2
-  exit 2
+  fail bad_lease 2 "warm: '$1' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'."
 }
 # "q stays fast until 12:15 (warm off to free 6.0 GB)" for MODEL held for KEEP_ALIVE.
 fast_until_line() { # MODEL KEEP_ALIVE LABEL
@@ -109,32 +143,33 @@ case "$cmd" in
     if [ -z "$target" ]; then require_ttl "$WARM_KEEP_ALIVE"
     elif is_duration "$target"; then :
     elif [[ "$target" =~ ^[0-9] ]]; then
-      echo "warm: '$target' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'." >&2
-      exit 2
+      fail bad_lease 2 "warm: '$target' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'."
     else require_ttl "${3:-$DEFAULT_LEASE}"; fi
-    ollama_ensure || { server_down_msg; exit 10; }
+    if ! ollama_ensure; then
+      $JSON_OUT || { server_down_msg; exit 10; }
+      fail server_down 10 "the Ollama server at $OLLAMA_HOST did not start"
+    fi
     if [ -z "$target" ]; then
       require_installed "$WARM_MODEL"
-      echo "loading $WARM_MODEL for $WARM_KEEP_ALIVE ..."
+      say "loading $WARM_MODEL for $WARM_KEEP_ALIVE ..."
       pin "$WARM_MODEL" "$WARM_KEEP_ALIVE"
-      fast_until_line "$WARM_MODEL" "$WARM_KEEP_ALIVE" q
+      on_done "$WARM_MODEL" "$WARM_KEEP_ALIVE" q
     elif is_duration "$target"; then
       # `warm on 1h` means the small model (what q uses) for an hour
       [ "$target" = forever ] && ttl=-1 || ttl="$target"
       require_installed "$WARM_MODEL"
-      echo "loading $WARM_MODEL for $target ..."
+      say "loading $WARM_MODEL for $target ..."
       pin "$WARM_MODEL" "$ttl"
-      fast_until_line "$WARM_MODEL" "$target" q
+      on_done "$WARM_MODEL" "$target" q
     else
       model="$(resolve_tier "$target")"
       ttl="${3:-$DEFAULT_LEASE}"
       [ "$ttl" = forever ] && ttl=-1
       require_installed "$model"
-      echo "loading $model for $ttl ..."
+      say "loading $model for $ttl ..."
       pin "$model" "$ttl"
-      fast_until_line "$model" "$ttl" "$target"
+      on_done "$model" "$ttl" "$target"
     fi
-    ollama_cli ps
     ;;
   off)
     target="${2:-}"
@@ -157,10 +192,13 @@ case "$cmd" in
   status)
     if [ "${2:-}" = "--json" ]; then
       # Machine view: what is loaded and when each model expires (far-future = pinned).
+      # installed is null when the server is down, because only the server can list its models.
       if ps_json="$(curl -s -m 3 "$OLLAMA_HOST/api/ps")" && printf '%s' "$ps_json" | jq -e . >/dev/null 2>&1; then
-        printf '%s' "$ps_json" | jq -c '{server: "up", resident: [.models[]? | {name, size, expires_at}]}'
+        installed="$(curl -s -m 3 "$OLLAMA_HOST/api/tags" | jq -c '[.models[]?.name]' 2>/dev/null)" || installed=null
+        [ -n "$installed" ] || installed=null
+        printf '%s' "$ps_json" | jq -c --argjson inst "$installed" '{server: "up", resident: [.models[]? | {name, size, expires_at}], installed: $inst}'
       else
-        echo '{"server":"down","resident":[]}'
+        echo '{"server":"down","resident":[],"installed":null}'
       fi
       exit 0
     fi
@@ -188,11 +226,12 @@ case "$cmd" in
     _more
     _cmd 'warm on [tier|model] [time]' "load a tier (small, big, code) or any model for a time (default $DEFAULT_LEASE; 'forever' keeps it until warm off)"
     _cmd 'warm off [tier|model|all]'   'unload the small model, one tier, or everything loaded'
-    _cmd 'warm status --json'    'machine view: what is loaded and when each model expires'
+    _cmd 'warm status --json'    'machine view: what is loaded, when each model expires, and what is installed'
+    _cmd 'warm on ... --json'    'one JSON line; a failed load exits 1 load_failed, 2 bad_lease, 10 server_down, 11 model_missing, 13 load_timeout or 14 low_memory'
     _cmd 'warm restart'          'off, then on'
     _ex 'warm off all'           '# back to zero memory'
     _sec NOTES
-    _note "Loaded models are your choice: GUI hosts only read the state ('lm status --json') and must not toggle it. 'lm fast 1h' is the same as 'warm on 1h'."
+    _note "Loaded models are your choice: GUI hosts only read the state ('lm status --json') and must not toggle it. The one exception is a device you mark with 'lm net manage NAME': it may load a model for a set time and release it, never pin one forever. 'lm fast 1h' is the same as 'warm on 1h'. A load gives up after WARM_LOAD_TIMEOUT seconds (default 300)."
     _help_end 'warm -h'
     set -u
     ;;

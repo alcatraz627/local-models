@@ -82,6 +82,9 @@ repeat = { text = "lm again", why = "the same question twice gives the same answ
 server_down = { remedy = "the local server was stopped; it restarts on the next call, or run lm doctor", next = "lm doctor" }
 server_down_custom_host = { remedy = "nothing answers at {host} (OLLAMA_HOST points there); start that server, or unset OLLAMA_HOST to use the local one", next = "" }
 model_missing = { remedy = "that model is not installed; lm models lists what is", next = "lm models" }
+low_memory = { remedy = "not enough free memory to load it; unload something first", next = "warm status" }
+load_timeout = { remedy = "it was still loading at the deadline; it may finish on its own", next = "warm status" }
+bad_lease = { remedy = "that is not a time warm can read; use 90m, 2h, 1h30m or forever", next = "" }
 timeout = { remedy = "it took too long; try a smaller input or a longer --timeout", next = "" }
 ctx_required = { remedy = "that intent needs a file; add --ctx FILE", next = "" }
 ctx_unreadable = { remedy = "the file could not be read; check the path", next = "" }
@@ -921,17 +924,17 @@ name = "net"
 kind = "job"
 aliases = []
 summary = "let other devices use this machine's models, and use theirs"
-usage = "lm net [serve|devices|approve NAME|off NAME|on NAME|add NAME ADDRESS|ping|log]"
+usage = "lm net [serve|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]"
 more_label = "lm net [command]"
 more_says = "offer this machine's models to devices you approve, or use another machine's"
 help_says = "share models between your devices"
-inputs = "a command; approve, off, on and forget take a device name; add takes a name and an address"
-output = "plain text; --json with status, devices, servers, ping or log prints JSON"
+inputs = "a command; approve, off, on, manage, unmanage and forget take a device name; add takes a name and an address"
+output = "plain text; --json with status, devices, servers, ping or log prints JSON. A server also answers GET /v1/status to approved devices, and POST /v1/warm and /v1/release to devices marked with manage, in JSON with a fixed code on every refusal"
 exit_codes = "0 done, 1 refused or unreachable, 2 bad usage"
 cost_tier = "none"
 cost_secs = "under 1; a request to a server takes as long as its model does"
 leaves_mac = false
-side_effects = "nothing goes to a cloud service; keeps this device's key, its server list and its approved devices in ~/.config/lm/net; lm net serve listens on port 5119 until stopped; a request to a server you added sends your picture to that machine; writes logs/net-history.jsonl"
+side_effects = "nothing goes to a cloud service; keeps this device's key, its server list and its approved devices in ~/.config/lm/net; lm net serve listens on port 5119 until stopped; a request to a server you added sends your picture to that machine; a device marked with manage can load a model here for up to 2 hours (small) or 60 minutes (others) and release it, never pin one; writes logs/net-history.jsonl"
 keywords = ["use my other mac", "share models with another device", "approve a device", "remote models", "tailnet", "surrogate machine", "who used my models"]
 see_also = ["status", "read"]
 next = ""
@@ -939,6 +942,7 @@ examples = [
   { cmd = "lm net", says = "this device, the servers it knows, and the devices that asked to use it" },
   { cmd = "lm net serve", says = "offer this machine's models to approved devices until you press Ctrl-C" },
   { cmd = "lm net approve m5air", says = "approve a device once, for everything; works before it first asks" },
+  { cmd = "lm net manage pi", says = "also let an approved device load and release models here, for a set time" },
   { cmd = "lm net add studio 100.64.0.7", says = "remember another machine as a server and ask it for approval" },
   { cmd = "lm net log", says = "who used what, allowed or refused" },
 ]
@@ -1139,8 +1143,8 @@ more_label = "lm warm on|off"
 more_says = "warm-model toggle (snappy on / zero-idle off)"
 help_says = "the residency tool behind lm fast"
 inputs = "on, off, status or restart; a tier or model; a duration such as 1h30m"
-output = "what is loaded and when it unloads; status --json is the machine view"
-exit_codes = "0 ok, 2 bad usage, 10 server unreachable, 11 model not available"
+output = "what is loaded and when it unloads; status --json is the machine view; on --json prints one JSON line"
+exit_codes = "0 ok, 1 load failed, 2 bad usage or a time it cannot read, 10 server unreachable, 11 model not available, 13 still loading at the deadline, 14 not enough memory"
 cost_tier = "small"
 cost_secs = "5 (loads the model once)"
 leaves_mac = false

@@ -3,18 +3,22 @@
 
 One machine offers its models (it "serves"); other devices ask it to do work.
 The person who owns the serving machine approves each device once, and that one
-approval covers everything the machine offers until they switch the device off.
+approval covers every service the machine offers until they switch the device off.
+Loading and unloading models from another device needs a second mark on top,
+"may manage", which the owner gives one device at a time.
 Every request, allowed or refused, is written to a log.
 
 It needs only the Python standard library, so it runs the same on macOS, Linux
 and Windows. Run `lm net help` for the commands.
 """
 import base64
+import contextlib
 import hashlib
 import json
 import os
 import pathlib
 import platform
+import re
 import secrets
 import shutil
 import socket
@@ -25,12 +29,29 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+try:
+    import fcntl
+except ImportError:             # Windows has no fcntl; it locks files through msvcrt
+    fcntl = None
+    import msvcrt
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SERVICES = ("see", "imagine")   # what this machine can do for an approved device
 MAX_WAITING, MIN_FREE_GB, JOB_TIMEOUT_S, MAX_BODY = 3, 2, 180, 60 * 1024 * 1024
 RENDER_TIMEOUT_S = 900          # the largest image model takes minutes, not seconds
+
+# Managing models from another device. A wake is always a timed lease: up to 2 hours for the
+# small model and 60 minutes for any other, the leases warm gives (config.sh WARM_KEEP_ALIVE,
+# bin/warm DEFAULT_LEASE). "Forever" is set only at the machine itself.
+SMALL_CAP_MIN, OTHER_CAP_MIN = 120, 60
+LOAD_GRACE_S = 15               # how long past warm's own load deadline before lm net stops waiting
+PINNED_AFTER_S = 365 * 86400    # a model pinned forever reports an unload time centuries away
+MODEL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9._:/-]{0,127}")
+WARM_EXITS = {1: "load_failed", 2: "bad_lease", 10: "server_down", 11: "model_missing", 13: "load_timeout",
+              14: "low_memory"}
 
 
 class Settings:
@@ -42,7 +63,12 @@ class Settings:
     log = pathlib.Path(env.get("LM_NET_LOG") or REPO / "logs" / "net-history.jsonl")
     see = env.get("LM_NET_SEE") or str(REPO / "bin" / "see")
     imagine = env.get("LM_NET_IMAGINE") or str(REPO / "imagine-kit" / "imagine")
+    warm = env.get("LM_NET_WARM") or str(REPO / "bin" / "warm")
+    mem_room = env.get("LM_NET_MEM_ROOM") or str(REPO / "lib" / "mem-room")
+    load_timeout = int(env.get("LM_NET_LOAD_TIMEOUT") or 120)
     name = env.get("LM_NET_NAME") or ""
+    tiers = {"small": env.get("WARM_MODEL") or "gemma4-e4b-warm", "big": env.get("BIG_MODEL") or "gemma4:26b",
+             "code": env.get("CODE_MODEL") or "qwen3.6:35b-a3b", "sweep": env.get("SWEEP_MODEL") or "granite4:tiny-h"}
 
 
 class NetError(Exception):
@@ -116,7 +142,8 @@ class Devices:
 
     A device is `approved`, `pending` (it asked and the owner has not answered),
     `off` (approved once, switched off for now) or `expected` (the owner named it
-    before it ever connected). One answer covers every service.
+    before it ever connected). One answer covers every service. A separate `manage`
+    mark lets a device load and unload models; approval never sets it.
     """
 
     def __init__(self, home):
@@ -132,10 +159,38 @@ class Devices:
     def _save(self, rows):
         write_json(self.path, rows)
 
+    @contextlib.contextmanager
+    def held(self):
+        """Hold the device list for one read-and-change, against this server and every other process.
+
+        The owner's `lm net off` runs in its own process while a request may be updating the same
+        file, so a lock inside one process is not enough: without this, a request that read the
+        list before the owner's change would write its old copy back over it.
+        """
+        with self.lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.path.with_name("devices.lock"), "a+") as f:
+                if fcntl:
+                    fcntl.flock(f, fcntl.LOCK_EX)       # released when the file closes
+                    yield
+                    return
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                try:
+                    yield
+                finally:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+    @staticmethod
+    def _pick(rows, name):
+        """The row a name means. A row with a key is a real device and wins over a name given ahead of time."""
+        same = [d for d in rows if d["name"].lower() == name.lower()]
+        return next((d for d in same if d.get("key")), same[0] if same else None)
+
     def meet(self, name, secret, ip, vouched=""):
         """Record a request from a device and return its row. Decides nothing the owner has not decided."""
         key = hashlib.sha256(secret.encode()).hexdigest()
-        with self.lock:
+        with self.held():
             rows = self.all()
             row = next((d for d in rows if d.get("key") == key), None)
             if row is None:
@@ -155,10 +210,15 @@ class Devices:
             return dict(row)
 
     def decide(self, name, state):
-        """The owner's answer for a device: approved or off. Naming an unknown device expects it."""
-        with self.lock:
+        """The owner's answer for a device: approved or off. Naming an unknown device expects it.
+
+        A device named ahead of time that then connected without Tailscale vouching for it has two
+        rows, the name and the waiting device. Approving it approves the waiting device and drops the
+        placeholder, carrying over a manage mark given to the placeholder.
+        """
+        with self.held():
             rows = self.all()
-            row = next((d for d in rows if d["name"].lower() == name.lower()), None)
+            row = self._pick(rows, name)
             if row is None:
                 if state != "approved":
                     raise NetError("no_such_device", f"There is no device called {name}.")
@@ -166,12 +226,29 @@ class Devices:
                 rows.append(row)
             elif row["state"] != "expected":
                 row["state"] = state
+                if state == "approved":
+                    spare = [d for d in rows if d is not row and not d.get("key")
+                             and d["name"].lower() == name.lower()]
+                    row["manage"] = bool(row.get("manage") or any(d.get("manage") for d in spare))
+                    rows = [d for d in rows if not any(d is s for s in spare)]
+            row["decided"] = now()
+            self._save(rows)
+            return dict(row)
+
+    def mark(self, name, manage):
+        """Give or take back a device's leave to load and unload models here. Approval is separate."""
+        with self.held():
+            rows = self.all()
+            row = self._pick(rows, name)
+            if row is None:
+                raise NetError("no_such_device", f"There is no device called {name}.")
+            row["manage"] = bool(manage)
             row["decided"] = now()
             self._save(rows)
             return dict(row)
 
     def forget(self, name):
-        with self.lock:
+        with self.held():
             rows = self.all()
             kept = [d for d in rows if d["name"].lower() != name.lower()]
             if len(kept) == len(rows):
@@ -201,6 +278,7 @@ class Host:
         self.busy = threading.Lock()
         self.waiting = 0
         self.count = threading.Lock()
+        self.managing = threading.Lock()   # one wake or release at a time; status never waits on it
 
     def admit(self, name, secret, ip, service):
         """Return the device's row when it may use this machine; raise a refusal a person can act on otherwise."""
@@ -298,6 +376,145 @@ class Host:
 
     ROUTES = {"/v1/see/read": ("see", "see_read"), "/v1/see/diff": ("see", "see_diff"),
               "/v1/imagine/render": ("imagine", "imagine_render")}
+    MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release"}
+
+    # Managing the models on this machine, for a device the owner marked with `lm net manage`.
+
+    def warm(self, *args, timeout=30):
+        """Run the warm tool, the same one the owner types. Returns its exit code (None when it ran
+        past `timeout`) and its JSON answer."""
+        try:
+            out = subprocess.run([Settings.warm, *args], capture_output=True, text=True, timeout=timeout,
+                                 env=dict(os.environ, NO_COLOR="1", WARM_LOAD_TIMEOUT=str(Settings.load_timeout)))
+        except subprocess.TimeoutExpired:
+            return None, {}
+        except OSError:
+            raise NetError("not_installed", f"{self.name} has no warm tool to run.", 502)
+        try:
+            return out.returncode, json.loads(out.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return out.returncode, {}
+
+    def loaded(self):
+        """What the model server holds right now, read from the server itself as `warm status --json` does."""
+        code, got = self.warm("status", "--json", timeout=15)
+        if code != 0 or "server" not in got:
+            raise NetError("server_down", f"{self.name} could not read its model server.", 503)
+        for row in got["resident"]:
+            left = seconds_left(row.get("expires_at"))
+            row.update(size_gb=round((row.get("size") or 0) / 2**30, 1), pinned=left is not None and left > PINNED_AFTER_S,
+                       unloads_in_min=None if left is None or left > PINNED_AFTER_S else max(0, round(left / 60)))
+        return got
+
+    def status(self, row):
+        """What a managing phone shows: what is loaded and until when, what could be woken, and free memory."""
+        state = self.loaded()
+        installed = state.get("installed")
+        tiers = [{"tier": tier, "model": model, "max_minutes": lease_cap(model),
+                  "installed": None if installed is None else any(same_model(i, model) for i in installed),
+                  "loaded": resident(state, model) is not None} for tier, model in Settings.tiers.items()]
+        return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
+                "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage"))}
+
+    def need_gb(self, model):
+        """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
+        try:
+            out = subprocess.run([Settings.mem_room, "--need-gb", model], capture_output=True, text=True, timeout=15)
+            return int(out.stdout.strip() or 0)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return 0
+
+    def wake(self, body):
+        """Load one model for a set time. Never shortens a lease already running and never touches a pin."""
+        model = pick_model(body)
+        minutes = body.get("minutes")
+        cap = lease_cap(model)
+        if type(minutes) is not int or not 0 < minutes <= cap:
+            raise NetError("bad_lease", f"A wake needs a whole number of minutes from 1 to {cap} for this model. "
+                           "Keeping a model loaded forever is set only at the machine itself.")
+        with self.managing:
+            now_loaded = resident(self.loaded(), model)
+            if now_loaded and now_loaded["pinned"]:
+                return dict(model=now_loaded["name"], changed=False, why="pinned", expires_at=now_loaded["expires_at"])
+            left = seconds_left(now_loaded["expires_at"]) if now_loaded else None
+            if left is not None and left >= minutes * 60:
+                return dict(model=now_loaded["name"], changed=False, why="longer_lease", expires_at=now_loaded["expires_at"])
+            if now_loaded is None:
+                need = self.need_gb(model)
+                if need and free_gb() < need:
+                    raise refusal("low_memory", self.name)
+            code, _ = self.warm("on", model, f"{minutes}m", "--json", timeout=Settings.load_timeout + LOAD_GRACE_S)
+            if code is None:
+                raise refusal("load_timeout", self.name)
+            if code != 0:
+                raise refusal(WARM_EXITS.get(code, "load_failed"), self.name)
+            after = resident(self.loaded(), model)
+            if after is None:
+                raise refusal("load_failed", self.name)
+            return dict(model=after["name"], changed=True, minutes=minutes, expires_at=after["expires_at"])
+
+    def release(self, body):
+        """Unload exactly the one model named, now. A model pinned at this machine stays."""
+        model = pick_model(body)
+        with self.managing:
+            state = self.loaded()
+            row = resident(state, model)
+            if row is None:
+                return {"model": model, "released": False, "server": state["server"],
+                        "resident": [r["name"] for r in state["resident"]]}
+            if row["pinned"]:
+                raise refusal("pinned", self.name)
+            self.warm("off", row["name"], timeout=60)
+            after = self.loaded()
+            if resident(after, row["name"]) is not None:
+                raise refusal("release_failed", self.name)
+            return {"model": row["name"], "released": True, "server": after["server"],
+                    "resident": [r["name"] for r in after["resident"]]}
+
+
+def same_model(a, b):
+    """Two names for one model: Ollama adds ":latest" to a name given without a tag."""
+    return a == b or a == b + ":latest" or b == a + ":latest"
+
+
+def resident(state, model):
+    return next((r for r in state.get("resident", []) if same_model(r["name"], model)), None)
+
+
+def seconds_left(expires_at):
+    try:
+        return datetime.fromisoformat(expires_at).timestamp() - time.time()
+    except (TypeError, ValueError):
+        return None
+
+
+def lease_cap(model):
+    return SMALL_CAP_MIN if same_model(model, Settings.tiers["small"]) else OTHER_CAP_MIN
+
+
+def pick_model(body):
+    """The one model a wake or release is about: a tier word or one exact model name, never `all`."""
+    asked = body.get("model") or body.get("tier")
+    if not isinstance(asked, str) or not MODEL_NAME.fullmatch(asked) or asked in ("all", "forever") or ".." in asked:
+        raise NetError("bad_model", "Name one model, or one of the tiers " + ", ".join(Settings.tiers) + ".")
+    return Settings.tiers.get(asked, asked)
+
+
+def refusal(code, host):
+    """The fixed answer for each way managing a model can fail: a code for the caller, words for a person."""
+    status, plain = {
+        "not_manager": (403, f"This device may use {host}'s models but not load or release them. "
+                             f"Its owner allows that with: lm net manage NAME"),
+        "server_down": (503, f"{host}'s model server did not start."),
+        "model_missing": (404, f"That model is not installed on {host}."),
+        "low_memory": (503, f"{host} does not have enough free memory to load that model now."),
+        "bad_lease": (400, "That time is not one this model allows."),
+        "pinned": (409, f"That model is pinned at {host}. Release it there with: warm off"),
+        "load_timeout": (504, f"{host} accepted the wake, but the model is still not loaded."),
+        "load_failed": (502, f"{host} could not load that model."),
+        "release_failed": (502, f"{host} tried to release that model, but it is still loaded."),
+    }[code]
+    return NetError(code, plain, status)
 
 
 def save_picture(b64, name, folder):
@@ -334,7 +551,10 @@ def make_handler(host):
             return self.headers.get("X-LM-Device", "").strip(), secret, self.client_address[0]
 
         def do_GET(self):
-            if self.path.split("?")[0] != "/v1/hello":
+            path = self.path.split("?")[0]
+            if path == "/v1/status":
+                return self.status()
+            if path != "/v1/hello":
                 return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
             name, secret, ip = self.who()
             try:
@@ -348,13 +568,28 @@ def make_handler(host):
                              "device": {"name": row["name"], "state": row["state"]} if row else None,
                              "busy": host.busy.locked(), "free_gb": round(free_gb(), 1)})
 
+        def status(self):
+            """What is loaded and what could be, for any approved device. It never waits behind a job."""
+            name, secret, ip = self.who()
+            try:
+                row = host.admit(name, secret, ip, "/v1/status")
+                out = host.status(row)
+                log_request(row["name"], "/v1/status", "ok")
+                self.reply(200, dict(out, ok=True))
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", "/v1/status", "failed: " + err.code)
+                self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+
         def do_POST(self):
             path = self.path.split("?")[0]
             name, secret, ip = self.who()
             started = time.time()
             route = host.ROUTES.get(path)
+            manage = host.MANAGE_ROUTES.get(path)
+            detail = ""
             try:
-                if route is None:
+                if route is None and manage is None:
                     raise NetError("not_found", "No such call.", 404)
                 size = int(self.headers.get("Content-Length") or 0)
                 if size > MAX_BODY:
@@ -364,14 +599,24 @@ def make_handler(host):
                 raw = self.rfile.read(size)
                 row = host.admit(name, secret, ip, path)
                 body = json.loads(raw or b"{}")
-                with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
-                    out = host.run(lambda: getattr(host, route[1])(body, folder))
+                if not isinstance(body, dict):
+                    raise ValueError("the body is not a JSON object")
+                if manage:
+                    detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes") if k in body)
+                    if not row.get("manage"):
+                        raise refusal("not_manager", host.name)
+                    out = getattr(host, manage)(body)
+                    if out.get("changed") is False:
+                        detail += ", left as is: " + out["why"]
+                else:
+                    with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
+                        out = host.run(lambda: getattr(host, route[1])(body, folder))
                 secs = round(time.time() - started)
-                log_request(row["name"], path, "ok", secs)
+                log_request(row["name"], path, "ok", secs, detail)
                 self.reply(200, dict(out, ok=True, seconds=secs))
             except NetError as err:
                 if err.code not in ("waiting", "switched_off"):          # those two are logged where they are decided
-                    log_request(name or "unknown", path, "failed: " + err.code, round(time.time() - started))
+                    log_request(name or "unknown", path, "failed: " + err.code, round(time.time() - started), detail)
                 self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
             except (ValueError, KeyError, TypeError) as err:
                 log_request(name or "unknown", path, "failed: bad_request", detail=str(err))
@@ -458,6 +703,7 @@ EXAMPLES
   lm net serve                   offer this machine's models to approved devices
   lm net approve m5air           approve a device once, for everything; works before it first asks
   lm net off m5air               switch a device off; lm net on m5air brings it back
+  lm net manage pi               also let pi load and release models here, for a set time
   lm net add studio 100.64.0.7   remember another machine as a server, and ask it for approval
   lm net log                     who used what, most recent last
 
@@ -467,6 +713,8 @@ COMMANDS
   devices                devices that asked to use this machine, and your answer for each
   approve NAME           yes for this device, for every service
   off NAME | on NAME     switch an approved device off or back on
+  manage NAME            let an approved device load and release models; approval alone does not
+  unmanage NAME          take that back; the device keeps everything approval gives it
   forget NAME            remove a device from the list
   servers                the machines this device can ask
   add NAME ADDRESS       remember a server and say hello to it
@@ -477,7 +725,15 @@ COMMANDS
   log [N]                the last N requests (default 20)
 
 OPTIONS
-  --json                 with status, devices, servers, ping or log: print JSON"""
+  --json                 with status, devices, servers, ping or log: print JSON
+
+CALLS A SERVER ANSWERS (JSON, a fixed "code" on every refusal)
+  GET  /v1/status        any approved device: what is loaded and until when, what can be woken, free memory
+  POST /v1/warm          a managing device: {"model": "small", "minutes": 30} loads one tier or model;
+                         at most 120 minutes for small and 60 for others, never forever
+  POST /v1/release       a managing device: {"model": "granite4:tiny-h"} unloads that one model now
+  Refusal codes: not_manager, server_down, model_missing, low_memory, bad_lease, bad_model, pinned,
+  load_timeout, load_failed, release_failed. A wake leaves a pin or a longer lease as it is."""
 
 
 def print_devices(rows):
@@ -485,7 +741,8 @@ def print_devices(rows):
         return print("No device has asked to use this machine yet.")
     for d in rows:
         note = f"  ({d['note']})" if d.get("note") else ""
-        print(f"  {d['state']:<9} {d['name']:<20} last seen {d.get('last_seen', 'never')}{note}")
+        manages = "  may manage models" if d.get("manage") else ""
+        print(f"  {d['state']:<9} {d['name']:<20} last seen {d.get('last_seen', 'never')}{manages}{note}")
     if any(d["state"] == "pending" for d in rows):
         print("Approve one with: lm net approve NAME")
 
@@ -520,6 +777,16 @@ def cli(argv):
                  "off": "is switched off; bring it back with: lm net on " + row["name"],
                  "expected": "will be approved the first time it connects over Tailscale"}[row["state"]]
         return print(f"{row['name']} {words}.")
+    if cmd in ("manage", "unmanage"):
+        if not rest:
+            raise NetError("bad_usage", f"Usage: lm net {cmd} NAME")
+        row = devices.mark(rest[0], cmd == "manage")
+        if cmd == "unmanage":
+            return print(f"{row['name']} may no longer load or release models here. It keeps what approval gives it.")
+        print(f"{row['name']} may load models here for a set time and release them. It can never pin one forever.")
+        if row["state"] != "approved":
+            print(f"It is {row['state']} now, so this starts once it is approved: lm net approve {row['name']}")
+        return None
     if cmd == "forget":
         if not rest:
             raise NetError("bad_usage", "Usage: lm net forget NAME")
