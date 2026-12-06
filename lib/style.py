@@ -42,6 +42,8 @@ FAMILIES = {
     "mistral": (202, 131),
     "other": (245, 242),
 }
+# Where a local model stands: loaded and ready, or still to load. 256-colour codes.
+STATE = {"warm": 34, "cold": 178}
 FAMILY_RE = re.compile(r"^(" + "|".join(f for f in FAMILIES if f != "other") + r")(.*)$", re.I)
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
@@ -109,8 +111,9 @@ def split_model(model_id):
 def model(model_id, where, color=None, stream=None):
     """The model's name led by where it runs (warm, cold or external), coloured by its family.
 
-    The glyph and the family part share the family's colour; the variant takes a muted shade
-    of the same hue. A cold local model's glyph is dimmed, since it still has to load.
+    The family part takes the family's colour and the variant a muted shade of the same hue.
+    A local model's glyph is green when loaded and yellow when it still has to load; a cloud
+    model's glyph shares its family colour.
     """
     fam, head, tail = split_model(model_id)
     g = GLYPHS[where][1 if ascii_only() else 0]
@@ -118,8 +121,10 @@ def model(model_id, where, color=None, stream=None):
     if not on:
         return f"{g} {head}{tail}"
     base, light = FAMILIES[fam]
-    gstyle = DIM if where == "cold" else ""
-    return (f"{gstyle}\033[38;5;{base}m{g}{RESET} {BOLD}\033[38;5;{base}m{head}{RESET}"
+    # A local model's glyph says its state at a glance (owner: green for warm, yellow for cold);
+    # a cloud model's glyph takes its family colour, like its name.
+    gcode = STATE.get(where, base)
+    return (f"\033[38;5;{gcode}m{g}{RESET} {BOLD}\033[38;5;{base}m{head}{RESET}"
             f"\033[38;5;{light}m{tail}{RESET}")
 
 

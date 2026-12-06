@@ -8,9 +8,10 @@ table a person reads. `probe/fixtures/style-contract.py` fails when the two disa
 
 - A glyph replaces the label word. A header says `⏱ 10m`, never `cap 600s` or `timeout: 10m`.
 - A glyph is one step dimmer than the text it labels, so the value reads first.
-- The model name leads the header. Its glyph says where it runs. The glyph and the family part
-  of the name share the family colour, and the variant takes a muted shade of the same hue,
-  so `gemini` reads before `-4-hydrogen`.
+- The model name leads the header. Its glyph says where it runs: a green `●` for a local model
+  already loaded, a yellow `○` for one that still has to load, a `☁` in the family colour for a
+  cloud model. The family part of the name takes the family colour and the variant a muted
+  shade of the same hue, so `gemini` reads before `-4-hydrogen`.
 - The provider and the word "external" are not printed. The family colour and `☁` say it.
 - Colour only on a terminal: never with `NO_COLOR`, `TERM=dumb`, or a redirected stream.
   `LM_FORCE_COLOR=1` keeps it for captures and tests.
@@ -20,9 +21,9 @@ table a person reads. `probe/fixtures/style-contract.py` fails when the two disa
 
 | Name | Glyph | ASCII | Means |
 |---|---|---|---|
-| warm | ● | * | a local model, already loaded |
-| cold | ○ | o | a local model that still has to load (glyph dimmed) |
-| external | ☁ | ^ | a cloud model; what it reads leaves this Mac |
+| warm | ● | * | a local model, already loaded (green, 256-colour 34) |
+| cold | ○ | o | a local model that still has to load (yellow, 178) |
+| external | ☁ | ^ | a cloud model; what it reads leaves this Mac (family colour) |
 | read-only | ⊘ | RO | the run cannot change files |
 | edit | ✎ | RW | the run can change files |
 | time | ⏱ | T | the time cap |

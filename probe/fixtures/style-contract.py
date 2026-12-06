@@ -40,14 +40,15 @@ class Style(unittest.TestCase):
         self.assertIn(f"\033[38;5;{light}m-4-hydrogen", out)
         self.assertNotEqual(base, light)
 
-    def test_where_glyphs_differ_and_cold_is_dimmed(self):
+    def test_local_glyph_is_green_warm_and_yellow_cold(self):
         with env():
             warm = style.model("gemma4", "warm", color=True)
             cold = style.model("gemma4", "cold", color=True)
             ext = style.model("gemma4", "external", color=False)
-        self.assertIn("●", warm)
-        self.assertNotIn(style.DIM + "\033[38;5", warm)
-        self.assertTrue(cold.startswith(style.DIM) and "○" in cold)
+        self.assertTrue(warm.startswith(f"\033[38;5;{style.STATE['warm']}m●"), warm)
+        self.assertTrue(cold.startswith(f"\033[38;5;{style.STATE['cold']}m○"), cold)
+        self.assertNotEqual(style.STATE["warm"], style.STATE["cold"])
+        self.assertIn(f"\033[38;5;{style.FAMILIES['gemma'][0]}mgemma", warm)
         self.assertTrue(ext.startswith("☁ "))
 
     def test_glyph_is_dimmer_than_text(self):
