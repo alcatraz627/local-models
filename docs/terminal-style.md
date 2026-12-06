@@ -21,7 +21,7 @@ table a person reads. `probe/fixtures/style-contract.py` fails when the two disa
 
 | Name | Glyph | ASCII | Means |
 |---|---|---|---|
-| warm | ● | * | a local model, already loaded (green, 256-colour 34) |
+| warm | ● | * | a local model, already loaded (green, 256-colour 40) |
 | cold | ○ | o | a local model that still has to load (yellow, 178) |
 | external | ☁ | ^ | a cloud model; what it reads leaves this Mac (family colour) |
 | read-only | ⊘ | RO | the run cannot change files |

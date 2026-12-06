@@ -43,8 +43,9 @@ FAMILIES = {
     "other": (245, 242),
 }
 # Where a local model stands: loaded and ready, or still to load. 256-colour codes.
-STATE = {"warm": 34, "cold": 178}
-FAMILY_RE = re.compile(r"^(" + "|".join(f for f in FAMILIES if f != "other") + r")(.*)$", re.I)
+STATE = {"warm": 40, "cold": 178}   # 40, not 34: 34 is the gpt family green
+# A family name followed by a letter is another name (gptq is not gpt).
+FAMILY_RE = re.compile(r"^(" + "|".join(f for f in FAMILIES if f != "other") + r")(?![a-z])(.*)$", re.I)
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -64,7 +65,7 @@ def use_color(stream=None):
 
 def ascii_only():
     """Whether glyphs must fall back to ASCII: asked for, or the locale cannot show them."""
-    if os.environ.get("LM_ASCII"):
+    if os.environ.get("LM_ASCII", "") not in ("", "0"):
         return True
     # The first of these that is set decides the locale, as in the C library.
     for key in ("LC_ALL", "LC_CTYPE", "LANG"):
@@ -83,9 +84,11 @@ def glyph(name, color=None, stream=None):
 
 def duration(secs):
     """A length of time as a person reads it: 45s, 10m, 1h30m, 5.7s under a minute when fractional."""
-    secs = float(secs)
-    if secs < 60:
-        return f"{secs:.1f}s" if secs != int(secs) else f"{int(secs)}s"
+    secs = float(secs or 0)
+    if secs < 1:
+        return f"{int(round(secs * 1000))}ms"
+    if round(secs, 1) < 60:
+        return f"{secs:.1f}s" if round(secs, 1) != int(secs) else f"{int(secs)}s"
     m, s = divmod(int(round(secs)), 60)
     h, m = divmod(m, 60)
     if h:

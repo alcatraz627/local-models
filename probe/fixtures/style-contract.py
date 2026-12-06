@@ -63,6 +63,25 @@ class Style(unittest.TestCase):
         with env(LM_FORCE_COLOR="1"), open(os.devnull, "w") as sink:
             self.assertTrue(style.use_color(sink))
 
+    def test_no_color_wins_even_when_colour_is_forced(self):
+        with env(NO_COLOR="1", LM_FORCE_COLOR="1"):
+            self.assertNotIn("\033", style.model("gpt-6.2-sol", "external"))
+            self.assertNotIn("\033", style.glyph("time"))
+        with env(TERM="dumb", LM_FORCE_COLOR="1"):
+            self.assertNotIn("\033", style.glyph("time"))
+
+    def test_locale_chain_and_ascii_switch(self):
+        for kw, want in (({"LANG": "", "LC_CTYPE": "en_US.UTF-8"}, False), ({"LC_ALL": "en_US.UTF-8", "LANG": "C"}, False),
+                         ({"LANG": "", "LC_CTYPE": "C"}, True), ({"LM_ASCII": "0"}, False)):
+            with env(**kw):
+                self.assertEqual(style.ascii_only(), want, kw)
+
+    def test_durations_and_odd_ids(self):
+        self.assertEqual([style.duration(s) for s in (0.095, 5.7, 59.96, 600, 5400, None)],
+                         ["95ms", "5.7s", "1m", "10m", "1h30m", "0ms"])
+        self.assertEqual(style.split_model("gptq-7b")[0], "other")
+        self.assertEqual(style.split_model("google/gemini-4-neon")[0], "gemini")
+
     def test_ascii_fallback(self):
         for kw in ({"LM_ASCII": "1"}, {"LC_ALL": "C"}, {"LANG": "C", "LC_ALL": ""}):
             with env(**kw):
