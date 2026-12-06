@@ -502,7 +502,9 @@ def build_prompt(q, st, web):
               "command, flag and number in the value: quote a longer passage, or split the row.",
               "Copy the quote as one unbroken passage, never joined with '...'. Write the value in the quote's own "
               "words: a row whose value says more than its quote is not marked checked.",
-              "Every value needs a source. Use null for anything you could not find in a source; never guess."]
+              "Every value needs a source. Use null for anything you could not find in a source; never guess.",
+              "The quote rules are for files. For a web source, give the URL and, if you have one, a short "
+              "snippet from the search result; do not fetch pages only to find a passage to quote." if web else ""]
     return "\n".join(lines)
 
 

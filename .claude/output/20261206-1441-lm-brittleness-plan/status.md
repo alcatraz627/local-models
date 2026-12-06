@@ -42,10 +42,14 @@ The three "gemini backend unavailable ()" errors were timeouts. Each call ran ab
 |---|---|---|
 | Ten real questions replayed | pass | `research-replay.md`, 15 questions (9 real, 6 added in the same shape): 9 right, 1 plausible, 1 half right, 4 wrong or empty; the vg question named the wrong product from this repo |
 | Source-choice design, reviewed by Sol | pass | `research-harness-plan.md` by Fable; `sol-review-research-harness.md` (16 findings); `sol-review-research-harness-response.md` (15 accepted, 1 partly); plan revised |
-| No web push by default | open | |
+| No web push by default | pass | Prompt has no web-first line (`lib/research` build_prompt); second replay: the six local questions made 0 web searches, including the disk-budget one that searched before. `research-replay-2.md` |
 | Reads past the current folder on request | pass | `lm gemini --dir` read CLAUDE.md from another folder; without it the same call said CANNOT |
-| Every answer names a source or says unsure | open | |
-| The vg question answered from vg, cited | open | |
+| Every answer names a source or says unsure | pass | Second replay: 98 answer rows, 0 without a source; nothing found sits under unsure. Partly short: questions 3 and 5 still time out with no answer at all, as in the first replay. Score: 10 right, 2 half, 1 correct pointer to `--dir`, 2 timeouts (first replay: 9 right, 1 plausible, 1 half, 4 wrong or empty). `research-replay-2.md` |
+| The vg question answered from vg, cited | pass | With `--dir ~/Code/Versable/vg`: `vg grant list`, the expired marker and `--why`, 4 rows checked against `docs/grants.md`. Without flags it points at `--dir` and invents nothing |
+
+### Research attack
+
+A Sonnet seat attacked the slice (`research-slice-attack.md`, 19 defects, 3 high: secret files staged, fabricated quotes passing, the work-repo fence bypassable from a parent folder). An Opus seat fixed all 19 with a test each, seen red then green (`research-attack-response.md`, contract 29 to 80 checks), committed at e6a6b17. One regression found after: the stricter quote rules made web questions time out; fixed in the prompt, see `research-replay-2.md`.
 
 ## Model harness
 
@@ -54,7 +58,7 @@ The three "gemini backend unavailable ()" errors were timeouts. Each call ran ab
 | Existing tools measured against the six asks | pass | `harness-audit.md`, real runs |
 | Harness plan by Fable | pass | `research-harness-plan.md`, Part 2: a thin `lm agent` layer over opencode, ten tasks that each fail when broken |
 | Sol reviewed the harness plan | pass | Same review and response as the research plan; findings 3 to 6 and 12 to 15 are the harness ones |
-| First slice built and passing | open | |
+| First slice built and passing | pass | `lm agent` at fb87054. Its tasks: `agent-contract.py` 24 of 24 (in `verify.sh` 62 of 62) against a scripted model through the real opencode server, each test seen red with its fix removed; live on neon, `harness-live-checks.py` 9 of 9 (writes refused, folders, the question pause, three children, stop with a live child, no key in 50 run files or the history). Validator: the /bloop skill was not invoked by name; the same gate was run by hand. A Sonnet seat attacked it (`harness-slice-attack.md`, 16 defects, 7 high), an Opus seat fixed all 16 plus 3 more (`harness-attack-response.md`), and the attacks were re-run and refused. Design change from the attack: the model gets no shell; read, grep and glob only, every path decided by the layer |
 
 ## Ergonomics
 
