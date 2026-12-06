@@ -1,0 +1,758 @@
+diff --git a/bin/lm b/bin/lm
+index 5af63a7..4d11d6f 100755
+--- a/bin/lm
++++ b/bin/lm
+@@ -128,7 +128,7 @@ examples_table() {
+ 
+   _s 'CONNECTED GEMINI: external service, wrapper-only'
+   _r 'lm gemini models'                              'the model pick-list (* = default)'
+-  _r 'lm gemini -m gemini-3.8-flash "…"'             'pick a model for one call'
++  _r 'lm gemini -m gemini-4-neon "…"'             'pick a model for one call'
+   _r 'lm gemini ingest-repo . && lm gemini ask "where is retry handled?"' 'whole-repo Q&A'
+   _r 'lm gemini research "current state of X" --json' 'web-shaped, null-when-unsure'
+ 
+@@ -355,9 +355,11 @@ lm_models() {
+   # even when the server is down: the gemini models still work then.
+   local contract; contract="$(jq -cn --arg default "$model" --arg big "$big" --arg code "$code" --arg sweep "$sweep" \
+       --arg gdef "${GEMINI_MODEL:-}" --arg glist "${GEMINI_MODELS:-}" \
++      --arg odef "${GPT_MODEL:-}" --arg olist "${GPT_MODELS:-}" \
+       '{tiers: [{alias: "small", model: $default}, {alias: "big", model: $big},
+                 {alias: "code", model: $code}, {alias: "sweep", model: $sweep}],
+-        gemini: ($glist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $gdef)}))}')"
++        gemini: ($glist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $gdef)})),
++        gpt: ($olist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $odef)}))}')"
+   tags=$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null) \
+     || { [ "${1:-}" != --json ] || lm_err_json server_down "server down: nothing answered at $OLLAMA_HOST" | jq -c --argjson c "$contract" '. + $c'
+          echo "server down — start: launchctl kickstart -k gui/$(id -u)/$LM_LAUNCHD_LABEL" >&2; return 10; }
+@@ -391,6 +393,13 @@ lm_models() {
+     | sed 's/^/  /'
+   printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(q --big / q -m code / q -m <literal>)%s\n' \
+     "$Y" "$Rs" "$model" "$big" "$code" "$sweep" "$vision" "$Dm" "$Rs"
++  # The cloud lanes, from config.sh; * marks each lane's default.
++  local _l _m _line
++  for _l in gemini gpt; do
++    if [ "$_l" = gemini ]; then set -- "${GEMINI_MODEL:-}" "${GEMINI_MODELS:-}"; else set -- "${GPT_MODEL:-}" "${GPT_MODELS:-}"; fi
++    _line=""; for _m in $2; do [ "$_m" = "$1" ] && _line+=" *$_m" || _line+=" $_m"; done
++    printf '%s%-6s%s %s  %s(lm %s -m <model> · lm %s models)%s\n' "$Y" "$_l" "$Rs" "${_line# }" "$Dm" "$_l" "$_l" "$Rs"
++  done
+   if [ "$image" != '[]' ]; then
+     printf '%simage models%s  (lm studio: download with lm studio download NAME)\n' "$Y" "$Rs"
+     printf '%s' "$image" | jq -r '.[] | "    " + (.id + "        ")[0:8] + " " + (.name + "                    ")[0:20] + " "
+@@ -678,7 +687,9 @@ verb="${1:-}"
+ case "$verb" in
+   '')        front_door ;;
+   -h|--help) front_door ;;
+-  more)      shift; if wants_help "$@"; then verb_help more; else overview; fi ;;
++  more)      shift; if wants_help "$@"; then verb_help more
++             elif [ $# -gt 0 ]; then usage_fail "lm more" "unexpected '$1' (it takes no options)"
++             else overview; fi ;;
+   how)       shift; if wants_help "$@"; then verb_help how; exit 0; fi
+              lm_verbs how "$@" ${VERBS_COLOR[@]+"${VERBS_COLOR[@]}"} || exit $? ;;
+   --capabilities|capabilities)
+@@ -710,6 +721,7 @@ case "$verb" in
+   fleet)    shift; exec "$DIR/lib/fleet" "$@" ;;
+   index)    shift; exec "$DIR/lib/repo-index" "$@" ;;
+   gemini)   shift; exec "$DIR/lib/gemini" "$@" ;;
++  gpt)      shift; exec "$DIR/lib/gpt" "$@" ;;
+   ui-verify) shift; exec "$DIR/lib/ui-verify" "$@" ;;
+   rag)      shift; exec "$DIR/lib/rag" "$@" ;;
+   bench)    shift; exec python3 "$DIR/scripts/bench.py" "$@" ;;
+@@ -723,7 +735,7 @@ case "$verb" in
+     # Which model to hold: the one named with -m, else the code tier (the config
+     # default). A tier word works too: lm opencode -m big. A cloud model
+     # (google/..., opencode/...) needs no lease.
+-    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=()
++    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""
+     while [ $# -gt 0 ]; do
+       case "$1" in
+         -m|--model)
+@@ -735,12 +747,24 @@ case "$verb" in
+             */*)             _oc_local=false; _oc_model="$2" ;;
+             *)               _oc_model="$2" ;;
+           esac
+-          if $_oc_local; then _oc_args+=("$1" "ollama/$_oc_model"); else _oc_args+=("$1" "$2"); fi
++          if $_oc_local; then _oc_pick="ollama/$_oc_model"; else _oc_pick="$2"; fi
+           shift 2 ;;
+         *) _oc_args+=("$1"); shift ;;
+       esac
+     done
+     set -- ${_oc_args[@]+"${_oc_args[@]}"}
++    # opencode 2 takes -m only after `run` or `mini`. The full screen has no model
++    # flag, and its shared background service ignores a model passed in by one
++    # client, so a pick there runs on a private server with the model set inline.
++    if [ -n "$_oc_pick" ]; then
++      case "${1:-}" in
++        run|mini) _oc_sub="$1"; shift; set -- "$_oc_sub" -m "$_oc_pick" "$@" ;;
++        upgrade|update|uninstall|acp|api|debug|auth|mcp|plugin|models|stats|session|service|reload|pair|serve)
++          echo "lm opencode: -m works with run, mini or the full screen, not with '$1'" >&2; exit 2 ;;
++        *) OPENCODE_CONFIG_CONTENT="$(jq -cn --arg m "$_oc_pick" '{model:$m}')"; export OPENCODE_CONFIG_CONTENT
++           set -- --standalone "$@" ;;
++      esac
++    fi
+     if $_oc_local; then
+       "$BIN/warm" on "$_oc_model" "${LM_OPENCODE_LEASE:-4h}" >&2
+       # A model picked later inside opencode loads with no lease. Give every big
+@@ -774,10 +798,12 @@ case "$verb" in
+             "lm_$verb" "$JSON_ONLY" ;;
+   timeline) shift; lm_timeline "$@" ;;
+   last)     shift; lm_last "$@" ;;
+-  examples) shift; if wants_help "$@"; then verb_help examples; exit 0; fi; examples_table ;;
++  examples) shift; if wants_help "$@"; then verb_help examples; exit 0; fi
++            [ $# -eq 0 ] || usage_fail "lm examples" "unexpected '$1' (it takes no options)"
++            examples_table ;;
+   --version|-V|version) echo "lm ${LM_VERSION:-unknown}" ;;
+   *) # Several words, or one with spaces, is a question typed straight after lm.
+      if [ $# -gt 1 ] || [[ "$verb" == *" "* ]]; then ask_q "$@"; fi
+-     g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini ui-verify rag bench opencode studio net warm status models doctor timeline last examples version)"
++     g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini gpt ui-verify rag bench opencode studio net warm status models doctor timeline last examples version)"
+      echo "lm: unknown verb '$verb'${g:+ (did you mean '$g'?)}; run lm for the jobs, or lm \"your question\" to ask" >&2; exit 2 ;;
+ esac
+diff --git a/config.sh b/config.sh
+index 07dc555..397be63 100644
+--- a/config.sh
++++ b/config.sh
+@@ -72,16 +72,25 @@ RAG_EMBED_MODEL="${RAG_EMBED_MODEL:-nomic-embed-text}"
+ # Gemini lane (`lm gemini`) — the abundant-context complement (wrapper-only, read-only).
+ # GEMINI_MODEL is the default model; `lm gemini -m <model>` overrides per call.
+ # GEMINI_MODELS is the pick-list `lm gemini` validates against and shows, so a typo
+-# errors early instead of burning a call. One Flash (the newest) is the default; Argon
+-# is the opt-in stronger seat for high-stakes digests (about 5x the cost, same sweep
+-# score on the 2026-10-21 test). Pro models are excluded by owner choice.
+-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.8-flash}"
+-GEMINI_MODELS="${GEMINI_MODELS:-gemini-3.8-flash gemini-4-argon}"
++# errors early instead of burning a call. The latest models (owner, 2026-12-03): Gemini 4
++# Hydrogen, the fast tier, is the default; Neon is the opt-in stronger seat for high-stakes
++# digests. gemini-3.8-flash stays as the cheap fallback. gemini-4-argon is gone: Google
++# stopped serving it to new users by 2026-12-03. Pro-class models (Carbon) stay excluded
++# by owner choice.
++GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
++GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
+ # Piped context at or above this many bytes skips gemini-cli and goes straight to
+ # the API (lib/gemini-direct.py): the CLI once hung 16 minutes on a 1.9 MB pack
+ # that the API answered in 115s. Only one-shot and digest calls qualify (no session).
+ GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
+ 
++# GPT lane (`lm gpt`): OpenAI models through the Codex CLI, read-only. GPT is scarcer
++# than Gemini and a different kind of model, so it is for second opinions and reviews.
++# GPT_MODELS is the pick-list; `lm gpt models --discover` compares it with what this
++# Codex login offers. Each listed model answered a probe call on 2026-12-06.
++GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
++GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
++
+ # lm net: other devices using this machine's models, and this one using theirs
+ # (lib/lmnet.py, which mirrors these defaults so it also runs with no bash).
+ # LM_NET_HOME holds this device's key, its server list and the devices it has
+diff --git a/docs/opencode.md b/docs/opencode.md
+index 184e447..f0bb312 100644
+--- a/docs/opencode.md
++++ b/docs/opencode.md
+@@ -12,7 +12,7 @@ opencode is a terminal coding agent. This page explains how to run it on the mod
+ lm opencode                                  # the code model, interactive
+ lm opencode -m big                           # another tier: small, big, code, sweep
+ lm opencode run --auto "fix the failing test" # one task, no screen
+-lm opencode -m google/gemini-3.8-flash       # a cloud model; nothing local is loaded
++lm opencode -m google/gemini-4-hydrogen      # a cloud model; nothing local is loaded
+ ```
+ 
+ Use `lm opencode`, not bare `opencode`. The launcher does three things a bare run does not:
+@@ -23,6 +23,10 @@ Use `lm opencode`, not bare `opencode`. The launcher does three things a bare ru
+ 
+ Everything after `lm opencode` is passed to opencode unchanged, apart from `-m`, where a tier word is turned into the model's name.
+ 
++opencode 2 accepts a model only after `run` or `mini`, so the launcher moves `-m` there for you. For the full screen it starts a private opencode server with that model set, because the shared background server ignores a model picked by one client. `-m` with any other opencode command is refused.
++
++Cloud models need a working key in opencode's own store. opencode 2 keeps it in its database, and a key in the config file or the environment does not replace it. If a Google model says "API key not valid", put in the key `lm gemini` uses (`~/.gemini/.env`) with `opencode auth logout google`, then `opencode auth login google`.
++
+ ## Which model
+ 
+ Each model was given the same task through opencode: read a file, write a second file with the lines reversed.
+diff --git a/lib/gemini b/lib/gemini
+index e71468e..c10bb62 100755
+--- a/lib/gemini
++++ b/lib/gemini
+@@ -18,7 +18,7 @@
+ #   lm gemini research "question"     web-shaped lookup → JSON, null-when-unsure, long timeout
+ #   lm gemini history [N] · show N    past calls (gem-history.jsonl, q-style numbering)
+ #
+-# Contract: default model is the newest Flash, gemini-4-argon is the opt-in pick (user
++# Contract: default model is the newest fast tier (gemini-4-hydrogen), gemini-4-neon is the opt-in pick (user
+ # decision; Pro models excluded); read-only posture (--approval-mode plan: gemini can generate text,
+ # never edit/execute here); auth/tier failures are a STRUCTURED gemini_unavailable
+ # error the calling agent must FLAG to the user before falling back to claude/lm.
+@@ -31,8 +31,8 @@ source "$DIR/bin/_lib.sh"
+ wants_all "$@" && HELP_ALL=true
+ lm_identify
+ 
+-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.8-flash}"
+-GEMINI_MODELS="${GEMINI_MODELS:-gemini-3.8-flash gemini-4-argon}"
++GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
++GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
+ GEMINI_DEFAULT="$GEMINI_MODEL"   # the config/env default, before any -m override — shown in the bad-model error
+ LOG="$DIR/logs/gem-history.jsonl"
+ SESS_DIR="$DIR/logs/gemini-sessions"
+@@ -40,8 +40,13 @@ SESS_DIR="$DIR/logs/gemini-sessions"
+ # and corpus digests run minutes; the old flat 180s killed 8 of the first 13
+ # real-workload calls). --timeout still wins over everything.
+ MODE=text; TIMEOUT=""; SESSION=""; FILE_ARG=""; FALLBACK_LOCAL=false; GLOW=false; QUIET=false; SERVED=""
+-TRANSPORT_PICK=auto; TRANSPORT=cli
++TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=()
+ GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
++# A failed call is tried once more on the next listed model. ORIG_ARGS lets the
++# retry run this same command again; LM_GEMINI_FELL_FROM marks the retry so it
++# never hops twice, and carries "<model>:<code>" into its envelope and history.
++ORIG_ARGS=("$@"); FELL_FROM="${LM_GEMINI_FELL_FROM:-}"; FALLTHROUGH=true
++unset LM_GEMINI_FELL_FROM
+ 
+ # The API key lives OUT of the global shell env: ~/.gemini/.env (chmod 600),
+ # loaded here per-call so only this wrapper's process tree ever sees it. A key
+@@ -69,9 +74,12 @@ show_help() {
+   _sec OPTIONS
+   _opt '--file FILE'    'one-shot only: use this file as the context, like cat FILE | lm gemini'
+   _opt '-m, --model M'  'gemini model for this call (default: $GEMINI_MODEL; run `lm gemini models` to list, set the default in config.sh)'
++  _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly)'
++  _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; sent over the API directly)'
+   _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
+   _opt '--session NAME' 'explicit session (default: the project dir name; sessions are per-project)'
+   _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout)'
++  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model (one-shot, digest and research retry once by default)'
+   _opt '--fallback-local' 'if gemini is unavailable, answer via the local big tier (q -m big) instead of failing; reply is marked local'
+   _opt '--glow'         'render the answer as markdown through glow (also works on show N)'
+   _opt '--quiet'        'hide the live step lines a terminal shows on stderr while the call runs'
+@@ -108,14 +116,18 @@ log_line() { # KIND TEXT_OR_CODE MS
+       model:$model, prompt:$prompt, response:$r, ms:$ms, bytes_in:$bin, bytes_out:$bout}
+      + (if $served != "" then {served:$served} else {} end)
+      + (if $stream != "" then {stream:$stream} else {} end)
+-     + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
++     + (if $effort != "" then {effort:$effort} else {} end)
++     + (if $system != "" then {system:true} else {} end)
++     + (if $fell != "" then {fell_back_from:$fell} else {} end)
++     + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" \
++    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" --arg fell "${FELL_FROM:-}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
+ }
+ 
+ # Run the backend with a hard wall-clock cap (kills the whole process group —
+ # gemini-cli can hang on interactive prompts it wasn't told to skip).
+ run_gemini() { # extra args...; PROMPT in $PROMPT; stdin passes through
+   if [ "$TRANSPORT" = direct ]; then
+-    timeout -k 5 "$TIMEOUT" python3 "$DIR/lib/gemini-direct.py" "$GEMINI_MODEL" "$PROMPT"
++    timeout -k 5 "$TIMEOUT" python3 "$DIR/lib/gemini-direct.py" ${DIRECT_ARGS[@]+"${DIRECT_ARGS[@]}"} "$GEMINI_MODEL" "$PROMPT"
+     return
+   fi
+   perl -e '
+@@ -154,8 +166,14 @@ while [ $# -gt 0 ]; do
+     --glow)      GLOW=true; shift ;;
+     --quiet)     QUIET=true; shift ;;
+     --direct)    TRANSPORT_PICK=direct; shift ;;
++    --discover)  DISCOVER=true; shift ;;
++    --no-fallthrough) FALLTHROUGH=false; shift ;;
+     --cli)       TRANSPORT_PICK=cli; shift ;;
+     -m|--model)  need_arg "lm gemini" "$1" "${2:-}"; GEMINI_MODEL="$2"; shift 2 ;;
++    --effort)    need_arg "lm gemini" "$1" "${2:-}"
++                 case "$2" in low|medium|high) EFFORT="$2" ;; *) emit_error invalid_args "--effort takes low, medium or high, got '$2'" 2 ;; esac
++                 shift 2 ;;
++    --system)    need_arg "lm gemini" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
+     *)           reject_unknown_flag "lm gemini" "$1"; positionals+=("$1"); shift ;;
+   esac
+ done
+@@ -178,7 +196,17 @@ case "$CMD" in
+            if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
+            printf '%s· following %s%s\n' "$_dm" "$(basename "$W")" "$_rs" >&2
+            exec python3 "$STREAM_PY" follow "$W" "$WPID" ;;
+-  models)  if [ "$MODE" = json ]; then
++  models)  if [ "${positionals[1]:-}" = discover ] || [ "${DISCOVER:-false}" = true ]; then
++             _offered="$(python3 "$DIR/lib/gemini-direct.py" --list)" || emit_error gemini_unavailable "could not list the models this key offers" 11
++             if [ "$MODE" = json ]; then
++               printf '%s\n' "$_offered" | jq -sc --arg l "$GEMINI_MODELS" '{ok:true, listed:($l|split(" ")), offered:[.[] | . + {listed:(.model as $s | ($l|split(" ")) | index($s) != null)}]}'
++             else
++               printf 'gemini models this key offers (newest Gemini families first):\n'
++               printf '%s\n' "$_offered" | jq -sr --arg l "$GEMINI_MODELS" 'map(select(.model | test("^gemini-[0-9]"))) | sort_by(.model) | reverse | .[]
++                 | "  \(if (.model as $s | ($l|split(" ")) | index($s)) != null then "listed  " else "missing " end) \(.model)\(if .thinking then "  (thinks)" else "" end)"'
++               printf '%sadd one to the pick-list: GEMINI_MODELS in config.sh%s\n' "$Dm" "$Rs"
++             fi
++           elif [ "$MODE" = json ]; then
+              jq -cn --arg d "$GEMINI_DEFAULT" --arg l "$GEMINI_MODELS" '{ok:true, default:$d, models:($l|split(" "))}'
+            else
+              printf 'gemini models (* = default):\n'
+@@ -302,6 +330,30 @@ case "$KIND" in
+     fi ;;
+   *) [ "$TRANSPORT_PICK" = direct ] && emit_error invalid_args "--direct works for one-shot and digest calls only ($KIND needs gemini-cli)" 2 ;;
+ esac
++# gemini-cli has no way to take a thinking level or a system prompt for one call
++# (a modelConfigs override in a per-call settings file left thinking unchanged),
++# so both go over the API directly, which has no tools, sessions or @image.
++if [ -n "$EFFORT$SYSTEM_ARG" ]; then
++  case "$KIND" in
++    oneshot|digest)
++      [ "$TRANSPORT_PICK" = cli ] && emit_error invalid_args "--effort and --system go over the API directly, so they cannot be used with --cli" 2
++      read -r -a _ws <<< "$PROMPT"
++      for _w in ${_ws[@]+"${_ws[@]}"}; do
++        case "$_w" in @?*) [ -e "${_w#@}" ] && emit_error invalid_args "--effort and --system go over the API directly, which cannot attach $_w; drop them to send the image" 2 ;; esac
++      done
++      TRANSPORT=direct ;;
++    *) emit_error invalid_args "--effort and --system work with a one-shot prompt or digest; $KIND needs gemini-cli, which cannot take them" 2 ;;
++  esac
++  [ -z "$EFFORT" ] || DIRECT_ARGS+=(--effort "$EFFORT")
++  if [ -n "$SYSTEM_ARG" ]; then
++    if [ -f "$(expand_tilde "$SYSTEM_ARG")" ]; then
++      DIRECT_ARGS+=(--system-file "$(expand_tilde "$SYSTEM_ARG")")
++    else
++      _sysf="$(mktemp -t lm-gemini-system)"; printf '%s' "$SYSTEM_ARG" > "$_sysf"
++      DIRECT_ARGS+=(--system-file "$_sysf")
++    fi
++  fi
++fi
+ if [ "$SESSIONLESS" = false ]; then
+   if [ -f "$ID_FILE" ]; then
+     SESS_ARGS=(-r "$(cat "$ID_FILE")")
+@@ -376,10 +428,41 @@ if [ "$rc" -eq 124 ]; then
+ fi
+ ms=$(( $(now_ms) - T0_MS ))
+ 
++# Retry a failed sessionless call once on the next listed model, saying so. The
++# failed attempt is logged first, so history keeps both. Timeouts are not retried
++# here: they already had one longer attempt, and a second model would double the wait.
++fall_through() { # CODE MESSAGE
++  $FALLTHROUGH && [ -z "$FELL_FROM" ] && [ "$SESSIONLESS" = true ] || return 0
++  local next="" seen=false m
++  for m in $GEMINI_MODELS; do
++    if $seen && [ -z "$next" ]; then next="$m"; fi
++    [ "$m" = "$GEMINI_MODEL" ] && seen=true
++  done
++  [ -n "$next" ] || for m in $GEMINI_MODELS; do [ "$m" != "$GEMINI_MODEL" ] && { next="$m"; break; }; done
++  [ -n "$next" ] || return 0
++  log_line error "$1: $2" "$ms" || true
++  printf 'lm gemini: %s failed (%s); trying %s once\n' "$GEMINI_MODEL" "$1" "$next" >&2
++  local args=() a skip=false
++  for a in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
++    if $skip; then skip=false; continue; fi
++    case "$a" in -m|--model) skip=true; continue ;; esac
++    args+=("$a")
++  done
++  if [ -n "$CTX" ] && [ -z "$FILE_ARG" ] && [ "$KIND" = oneshot ]; then
++    local ctxf; ctxf="$(mktemp -t lm-gemini-ctx)"; printf '%s' "$CTX" > "$ctxf"
++    args=(--file "$ctxf" ${args[@]+"${args[@]}"})
++  fi
++  export LM_GEMINI_FELL_FROM="$GEMINI_MODEL:$1"
++  exec "$0" -m "$next" ${args[@]+"${args[@]}"} </dev/null
++}
++
+ if [ "$rc" -ne 0 ]; then
+   # Auth/tier/login failures are the "unavailable" class the routing rule names;
+   # everything else (incl. the 124 timeout kill) is a plain structured error.
+-  if printf '%s' "$OUT" | grep -qiE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied'; then
++  # Only error lines count: the stream also holds the model's own tool results,
++  # so a review of login code once turned a plain timeout into "unavailable".
++  _errlines="$(printf '%s\n' "$OUT" | rg -v '^\{' || true)$(printf '%s\n' "$OUT" | rg '^\{.*"type":"error"' || true)"
++  if [ "$rc" -ne 124 ] && printf '%s' "$_errlines" | grep -qiE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied|api key'; then
+     # Opt-in degrade: answer on the local big tier rather than failing, for
+     # callers that prefer a $0 offline answer over an error. The reply is
+     # MARKED local — a silent swap would launder the trust posture.
+@@ -396,9 +479,12 @@ if [ "$rc" -ne 0 ]; then
+         exit 0
+       fi
+     fi
+-    emit_error gemini_unavailable "gemini backend unavailable ($(printf '%s' "$OUT" | rg -io 'IneligibleTierError|not eligible[^.]*' | head -1 | cut -c1-80)) — FLAG this to the user; fall back to claude/lm (or re-run with --fallback-local). Fix: re-auth (gemini → /auth) or set GEMINI_API_KEY." 11
++    _why="$(printf '%s' "$_errlines" | grep -iE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied|api key' | head -1 | cut -c1-120)"
++    fall_through gemini_unavailable "$_why"
++    emit_error gemini_unavailable "gemini backend unavailable (${_why}) — FLAG this to the user; fall back to claude/lm (or re-run with --fallback-local). Fix: re-auth (gemini → /auth) or set GEMINI_API_KEY." 11
+   fi
+   [ "$rc" -eq 124 ] && emit_error timeout "exceeded ${TIMEOUT}s wall clock (after one auto-retry at 1.5x)" 13
++  fall_through gemini_error "exit $rc"
+   emit_error gemini_error "$(printf '%s' "$OUT" | tail -2 | tr '\n' ' ' | cut -c1-200)" 10
+ fi
+ 
+@@ -412,6 +498,7 @@ STREAM_TEXT="$(python3 "$STREAM_PY" text "$STREAM" 2>/dev/null || true)"
+ if [ "$(printf '%s' "$META" | jq -r '.events // 0' 2>/dev/null)" -gt 0 ]; then
+   if [ -z "$STREAM_TEXT" ] || { [ -n "$STATUS" ] && [ "$STATUS" != success ]; }; then
+     ERRLINE="$(rg -m1 -o '\[ERROR\].*|Error executing tool.*' "$STREAM" 2>/dev/null || true)"
++    fall_through gemini_error "${STATUS:-no result}"
+     emit_error gemini_error "gemini ended without an answer (${STATUS:-no result}${ERRLINE:+: $ERRLINE}); the steps it took: python3 $STREAM_PY render $STREAM" 10
+   fi
+   OUT="$STREAM_TEXT"
+@@ -454,9 +541,10 @@ if [ "$MODE" = json ]; then
+   jq -cn --arg t "$TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" \
+     --arg s "$([ "$SESSIONLESS" = true ] && echo "" || echo "$SESSION")" \
+     --argjson reset "$SESSION_RESET" \
+-    --arg served "$SERVED" --arg transport "$TRANSPORT" \
++    --arg served "$SERVED" --arg transport "$TRANSPORT" --arg fell "$FELL_FROM" \
+     '{ok:true, text:$t, model:$m, ms:$ms, session:(if $s == "" then null else $s end), transport:$transport}
+      + (if $served != "" then {served:$served} else {} end)
++     + (if $fell != "" then {fell_back_from:$fell} else {} end)
+      + (if $reset then {session_reset:true, note:"session store was cleaned externally — a fresh session was created; previously ingested context is gone (re-run ingest)"} else {} end)'
+ else
+   [ "$SESSION_RESET" = true ] && printf 'lm gemini: note — the session store was cleaned externally; started a fresh session (ingested context is gone, re-run ingest)\n' >&2
+diff --git a/lib/gemini-direct.py b/lib/gemini-direct.py
+index 0af536f..acf9931 100644
+--- a/lib/gemini-direct.py
++++ b/lib/gemini-direct.py
+@@ -6,7 +6,8 @@ The gemini lane uses this when the piped context is large: gemini-cli once sat
+ same pack in under two minutes. It also names the model that really served the
+ call, which gemini-cli sometimes does not honor.
+ 
+-Usage: gemini-direct.py <model> <prompt>   (context, if any, on stdin)
++Usage: gemini-direct.py [--effort low|medium|high] [--system-file F] <model> <prompt>
++       (context, if any, on stdin)
+ 
+ Writes gemini-cli-shaped stream-json events to stdout (init, thought, message,
+ result, error), so lib/gemini-stream.py renders, follows and reads it unchanged.
+@@ -40,20 +41,59 @@ def api_key():
+     return ""
+ 
+ 
++def list_models():
++    """Print one JSON line per Gemini model this key can generate with, for discovery."""
++    key = api_key()
++    if not key:
++        print("auth: no GEMINI_API_KEY in the environment or ~/.gemini/.env", file=sys.stderr)
++        return 11
++    url, token = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", ""
++    while True:
++        req = urllib.request.Request(url + (f"&pageToken={token}" if token else ""), headers={"x-goog-api-key": key})
++        try:
++            with urllib.request.urlopen(req, timeout=60) as resp:
++                page = json.load(resp)
++        except (urllib.error.URLError, OSError, ValueError) as e:
++            print(f"model list failed: {e}", file=sys.stderr)
++            return 10
++        for m in page.get("models", []):
++            if "generateContent" in m.get("supportedGenerationMethods", []):
++                print(json.dumps({"model": m["name"].removeprefix("models/"), "name": m.get("displayName", ""),
++                                  "thinking": bool(m.get("thinking"))}))
++        token = page.get("nextPageToken", "")
++        if not token:
++            return 0
++
++
+ def main():
+-    if len(sys.argv) < 3:
+-        sys.exit("usage: gemini-direct.py <model> <prompt>  (context on stdin)")
+-    model, prompt = sys.argv[1], sys.argv[2]
++    if sys.argv[1:2] == ["--list"]:
++        return list_models()
++    args, effort, system = sys.argv[1:], "", ""
++    while args[:1] and args[0] in ("--effort", "--system-file") and len(args) >= 2:
++        if args[0] == "--effort":
++            effort = args[1]
++        else:
++            with open(args[1]) as f:
++                system = f.read()
++        args = args[2:]
++    if len(args) < 2:
++        sys.exit("usage: gemini-direct.py [--effort L] [--system-file F] <model> <prompt>  (context on stdin)")
++    model, prompt = args[0], args[1]
+     context = "" if sys.stdin.isatty() else sys.stdin.read()
+     key = api_key()
+     if not key:
+         emit({"type": "error", "message": "auth: no GEMINI_API_KEY in the environment or ~/.gemini/.env"})
+         return 11
+     text = f"{context}\n\n{prompt}" if context else prompt
++    thinking = {"includeThoughts": True}
++    if effort:
++        thinking["thinkingLevel"] = effort
+     body = {
+         "contents": [{"role": "user", "parts": [{"text": text}]}],
+-        "generationConfig": {"thinkingConfig": {"includeThoughts": True}, "maxOutputTokens": 32768},
++        "generationConfig": {"thinkingConfig": thinking, "maxOutputTokens": 32768},
+     }
++    if system:
++        body["systemInstruction"] = {"parts": [{"text": system}]}
+     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+     req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+diff --git a/lib/gpt b/lib/gpt
+new file mode 100755
+index 0000000..d7c721a
+--- /dev/null
++++ b/lib/gpt
+@@ -0,0 +1,190 @@
++#!/bin/bash
++# lm gpt: ask an OpenAI GPT model one question through the Codex CLI, read-only.
++#
++#   lm gpt "prompt"                    one-shot; piped stdin becomes context
++#   lm gpt --file doc "prompt"         a file as the context
++#   lm gpt -m gpt-6.2-astra --effort high --system rules.md "..."
++#   lm gpt models [--discover]         the pick-list, or what this login offers
++#   lm gpt history, show N             past calls (-1 = latest)
++#
++# Contract: Codex runs with a read-only sandbox, no saved session and no git
++# check, so a call can read the folder it runs in and change nothing. The model
++# list and default live in config.sh (GPT_MODEL, GPT_MODELS). A missing CLI or a
++# refused login is a structured gpt_unavailable error (exit 11).
++set -eo pipefail
++DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
++# shellcheck source=/dev/null
++source "$DIR/config.sh" 2>/dev/null || true
++# shellcheck source=/dev/null
++source "$DIR/bin/_lib.sh"
++wants_all "$@" && HELP_ALL=true
++lm_identify
++
++GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
++GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
++GPT_DEFAULT="$GPT_MODEL"
++LOG="$DIR/logs/gpt-history.jsonl"
++LIVE_DIR="$DIR/logs/gpt-live"
++CACHE="$HOME/.codex/models_cache.json"
++MODE=text; TIMEOUT=300; FILE_ARG=""; EFFORT=""; SYSTEM_ARG=""; CTX=""; PROMPT=""; T0_MS=""
++
++show_help() {
++  printf '%s%slm gpt%s %s— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
++  _sec USAGE
++  _cmd 'lm gpt "prompt"'               'one-shot; piped stdin becomes context'
++  _cmd 'lm gpt --file doc "prompt"'    'same, with a file as the context'
++  _cmd 'lm gpt models'                 'the pick-list and which is the default'
++  _cmd 'lm gpt history, show N'        'past calls, numbered (-1 = latest)'
++  _more
++  _cmd 'lm gpt models --discover'      'what this login offers, against the pick-list'
++  _sec OPTIONS
++  _opt '-m, --model M'  "GPT model for this call (default: $GPT_MODEL; list: lm gpt models)"
++  _opt '--effort L'     'how hard the model thinks: low, medium or high (xhigh and max where the model offers them)'
++  _opt '--system S'     'a system prompt: text, or a file holding it'
++  _opt '--file FILE'    'use this file as the context, like cat FILE | lm gpt'
++  _opt '--json'         'machine mode: {ok, text, model, effort, ms} on stdout'
++  _opt '--timeout N'    'wall-clock cap in seconds (default 300)'
++  _sec NOTES
++  _note "read-only: Codex may read the current folder but cannot change anything. GPT is scarcer than Gemini; use it for a second opinion or a review, not bulk work."
++  _help_end 'lm gpt -h'
++}
++
++now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
++
++log_line() { # KIND TEXT_OR_CODE MS
++  mkdir -p "$DIR/logs"
++  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$1" --arg model "$GPT_MODEL" \
++    --arg prompt "$PROMPT" --arg r "$2" --argjson ms "${3:-0}" --arg effort "$EFFORT" \
++    --arg system "$SYSTEM_ARG" --argjson bin "$(( ${#PROMPT} + ${#CTX} ))" --argjson bout "${#2}" \
++    --arg live "${LIVE:-}" --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
++    '{ts:$ts, kind:$kind, model:$model, prompt:$prompt, response:$r, ms:$ms, bytes_in:$bin, bytes_out:$bout}
++     + (if $effort != "" then {effort:$effort} else {} end)
++     + (if $system != "" then {system:true} else {} end)
++     + (if $live != "" then {live:$live} else {} end) + '"$JQ_WHO" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
++}
++
++emit_error() { # CODE MESSAGE EXIT
++  if [ "$MODE" = json ]; then lm_err_json "$1" "$2"
++  else echo "lm gpt: $2" >&2; lm_fix_line "$1"; fi
++  [ "$3" = 2 ] || log_line error "$1: $2" "$([ -n "$T0_MS" ] && echo $(( $(now_ms) - T0_MS )) || echo 0)" || true
++  exit "$3"
++}
++
++# The effort levels a model offers, from Codex's own model cache (empty if unknown).
++model_efforts() {
++  [ -f "$CACHE" ] || return 0
++  jq -r --arg m "$1" '(.models // [])[] | select(.slug == $m) | [.supported_reasoning_levels[]?.effort] | join(" ")' "$CACHE" 2>/dev/null
++}
++
++# ── Parse ──
++positionals=()
++while [ $# -gt 0 ]; do
++  case "$1" in
++    -h|--help|help) show_help; exit 0 ;;
++    --json)      MODE=json; shift ;;
++    --)          shift; positionals+=("$@"); break ;;
++    -m|--model)  need_arg "lm gpt" "$1" "${2:-}"; GPT_MODEL="$2"; shift 2 ;;
++    --effort)    need_arg "lm gpt" "$1" "${2:-}"; EFFORT="$2"; shift 2 ;;
++    --system)    need_arg "lm gpt" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
++    --file)      need_arg "lm gpt" "$1" "${2:-}"; FILE_ARG="$(expand_tilde "$2")"; shift 2 ;;
++    --timeout)   need_arg "lm gpt" "$1" "${2:-}"; TIMEOUT="$2"; shift 2 ;;
++    --all)       LM_ENTRY_SCOPE=all; shift ;;
++    --discover)  DISCOVER=true; shift ;;
++    *)           reject_unknown_flag "lm gpt" "$1"; positionals+=("$1"); shift ;;
++  esac
++done
++[[ "$TIMEOUT" =~ ^[0-9]+$ ]] || emit_error invalid_args "--timeout must be seconds, got '$TIMEOUT'" 2
++
++case "${positionals[0]:-}" in
++  history) if [ "$MODE" = json ]; then jsonl_history_json "$LOG" "${positionals[1]:-15}"; exit 0; fi
++           jsonl_history "$LOG" "${positionals[1]:-15}" \
++             "$JQ_LOCAL_TS"'"\(.ts | lts)  \(.kind)  \(.model)  \(.ms)ms  \((.prompt // "") | gsub("\\s+"; " ") | .[0:50])"'; exit 0 ;;
++  show)    jsonl_entry "$LOG" "${positionals[1]:-}" \
++             '"# lm gpt \(.kind)  ·  \(.ts)  ·  \(.model)\(if .effort then "  ·  effort " + .effort else "" end)\n\n\(.response)"'; exit $? ;;
++  models)  if [ "${DISCOVER:-false}" = true ]; then
++             [ -f "$CACHE" ] || emit_error item_missing "no Codex model cache at $CACHE; run codex once to fetch it" 12
++             if [ "$MODE" = json ]; then
++               jq -c --arg l "$GPT_MODELS" '{ok:true, listed:($l|split(" ")), offered:[(.models // [])[] | select(.visibility == "list") | {model:.slug, efforts:[.supported_reasoning_levels[]?.effort], listed:(.slug as $s | ($l|split(" ")) | index($s) != null)}]}' "$CACHE"
++             else
++               printf 'GPT models this login offers (from Codex, %s):\n' "$(jq -r '.fetched_at // "unknown date"' "$CACHE")"
++               jq -r --arg l "$GPT_MODELS" '(.models // [])[] | select(.visibility == "list") | "  \(if (.slug as $s | ($l|split(" ")) | index($s)) != null then "listed  " else "missing " end) \(.slug)  (\([.supported_reasoning_levels[]?.effort] | join(" ")))"' "$CACHE"
++               printf '%sadd one to the pick-list: GPT_MODELS in config.sh%s\n' "$Dm" "$Rs"
++             fi
++           elif [ "$MODE" = json ]; then
++             jq -cn --arg d "$GPT_DEFAULT" --arg l "$GPT_MODELS" '{ok:true, default:$d, models:($l|split(" "))}'
++           else
++             printf 'gpt models (* = default):\n'
++             for _m in $GPT_MODELS; do
++               [ "$_m" = "$GPT_DEFAULT" ] && printf '  %s* %s%s\n' "$C" "$_m" "$Rs" || printf '    %s\n' "$_m"
++             done
++             printf '%spick per call: lm gpt -m <model> · default and list: GPT_MODEL, GPT_MODELS in config.sh%s\n' "$Dm" "$Rs"
++           fi
++           exit 0 ;;
++  "")      [ "$MODE" = json ] && emit_error invalid_args "give a prompt, or a subcommand such as models (lm gpt -h)" 2
++           show_help; exit 0 ;;
++esac
++
++PROMPT="${positionals[*]}"
++case " $GPT_MODELS " in
++  *" $GPT_MODEL "*) : ;;
++  *) emit_error gpt_bad_model "unknown gpt model '$GPT_MODEL'; pick one of: $GPT_MODELS (default: $GPT_DEFAULT). See lm gpt models --discover for what this login offers." 2 ;;
++esac
++if [ -n "$EFFORT" ]; then
++  _offered="$(model_efforts "$GPT_MODEL")"
++  case " ${_offered:-low medium high} " in
++    *" $EFFORT "*) : ;;
++    *) emit_error invalid_args "--effort '$EFFORT' is not offered by $GPT_MODEL; it takes: ${_offered:-low medium high}" 2 ;;
++  esac
++fi
++command -v codex >/dev/null 2>&1 || emit_error gpt_unavailable "the Codex CLI is not installed (npm i -g @openai/codex)" 11
++
++if [ -n "$FILE_ARG" ]; then
++  [ -f "$FILE_ARG" ] || emit_error item_missing "no such file: $FILE_ARG" 12
++  CTX="$(cat "$FILE_ARG")"
++elif [ ! -t 0 ]; then CTX="$(cat)"; fi
++
++# approval_policy=never matters as much as the sandbox: with the user's default
++# (on-request), a write the sandbox blocked was retried outside it and succeeded.
++ARGS=(exec --ephemeral --skip-git-repo-check -s read-only -c 'approval_policy="never"' --color never -m "$GPT_MODEL")
++[ -z "$EFFORT" ] || ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
++if [ -n "$SYSTEM_ARG" ]; then
++  if [ -f "$(expand_tilde "$SYSTEM_ARG")" ]; then _sys="$(cat "$(expand_tilde "$SYSTEM_ARG")")"; else _sys="$SYSTEM_ARG"; fi
++  # A JSON string is also a valid TOML basic string, so quoting survives Codex's -c parser.
++  ARGS+=(-c "developer_instructions=$(printf '%s' "$_sys" | jq -Rs .)")
++fi
++
++mkdir -p "$LIVE_DIR"
++LIVE="$LIVE_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
++OUT="$(mktemp -t lm-gpt-out)"
++ls -t "$LIVE_DIR"/*.log 2>/dev/null | tail -n +31 | while IFS= read -r old; do rm -f "$old"; done || true
++T0_MS="$(now_ms)"
++set +e
++if [ -n "$CTX" ]; then
++  printf '%s' "$CTX" | timeout -k 5 "$TIMEOUT" codex "${ARGS[@]}" -o "$OUT" "$PROMPT" > "$LIVE" 2>&1
++else
++  timeout -k 5 "$TIMEOUT" codex "${ARGS[@]}" -o "$OUT" "$PROMPT" < /dev/null > "$LIVE" 2>&1
++fi
++RC=$?
++set -e
++MS=$(( $(now_ms) - T0_MS ))
++TEXT="$(cat "$OUT" 2>/dev/null || true)"; rm -f "$OUT"
++
++if [ "$RC" = 124 ] || [ "$RC" = 137 ]; then emit_error timeout "no answer within ${TIMEOUT}s (log: $LIVE)" 13; fi
++if [ "$RC" != 0 ] || [ -z "$TEXT" ]; then
++  _why="$(rg -i -m 1 "error|unauthori|login|quota|limit" "$LIVE" 2>/dev/null || true)"
++  if printf '%s' "$_why" | rg -qi "unauthori|login|not logged|401|403"; then
++    emit_error gpt_unavailable "Codex refused the call: ${_why:0:160} (log: $LIVE)" 11
++  fi
++  emit_error gpt_error "Codex returned no answer (exit $RC): ${_why:0:160} (log: $LIVE)" 10
++fi
++
++log_line oneshot "$TEXT" "$MS"
++if [ "$MODE" = json ]; then
++  jq -cn --arg t "$TEXT" --arg m "$GPT_MODEL" --arg e "$EFFORT" --argjson ms "$MS" \
++    '{ok:true, text:$t, model:$m, effort:(if $e == "" then null else $e end), ms:$ms, transport:"codex"}'
++else
++  printf '%s\n' "$TEXT"
++  if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
++  [ -t 2 ] && printf '%s· %s%s · %dms · lm gpt show -1%s\n' "$_dm" "$GPT_MODEL" "${EFFORT:+ · effort $EFFORT}" "$MS" "$_rs" >&2
++fi
++exit 0
+diff --git a/probe/fixtures/lm-usage-contract.sh b/probe/fixtures/lm-usage-contract.sh
+new file mode 100644
+index 0000000..3c00ee8
+--- /dev/null
++++ b/probe/fixtures/lm-usage-contract.sh
+@@ -0,0 +1,54 @@
++#!/usr/bin/env bash
++# lm-usage-contract: a typed-wrong word after a read-only lm verb is refused with exit 2.
++# Model-free: every command below only prints help or refuses, so no model loads,
++# nothing downloads and nothing leaves this Mac. Set LM_UNDER_TEST to check another copy.
++# Run: bash probe/fixtures/lm-usage-contract.sh
++set -uo pipefail
++LM="${LM_UNDER_TEST:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/lm}"
++PASS=0; FAIL=0
++ok()  { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }
++bad() { FAIL=$((FAIL+1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       got: %s\n' "$2"; return 0; }
++
++# refused LABEL ARGS...: exit 2, a sentence on stderr, nothing on stdout.
++refused() {
++  local label="$1" out err rc; shift
++  out="$(NO_COLOR=1 "$LM" "$@" 2>/tmp/lm-usage-contract.err </dev/null)"; rc=$?
++  err="$(cat /tmp/lm-usage-contract.err)"
++  if [ "$rc" = 2 ] && [ -z "$out" ] && [ -n "$err" ]; then ok "$label: exit 2, a sentence on stderr"; else bad "$label (rc=$rc)" "${out:0:80}${err:0:120}"; fi
++}
++
++refused "lm --zz-nope"          --zz-nope
++refused "lm status --zz-nope"   status --zz-nope
++refused "lm models --zz-nope"   models --zz-nope
++refused "lm doctor --zz-nope"   doctor --zz-nope
++refused "lm last --zz-nope"     last --zz-nope
++refused "lm timeline --zz-nope" timeline --zz-nope
++refused "lm more --zz-nope"     more --zz-nope
++refused "lm examples --zz-nope" examples --zz-nope
++# opencode 2 takes a model only after run or mini; elsewhere lm opencode refuses -m before starting anything.
++if command -v opencode >/dev/null 2>&1; then
++  refused "lm opencode -m with models" opencode -m google/gemini-4-neon models
++fi
++
++# The cloud model lists come from config.sh, and every tool that shows them agrees.
++ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
++want_gpt="$(bash -c "source '$ROOT/config.sh'; echo \"\$GPT_MODELS\"")"
++want_gem="$(bash -c "source '$ROOT/config.sh'; echo \"\$GEMINI_MODELS\"")"
++got_gpt="$("$LM" gpt models --json </dev/null 2>/dev/null | jq -r '.models | join(" ")' 2>/dev/null)"
++got_gem="$("$LM" gemini models --json </dev/null 2>/dev/null | jq -r '.models | join(" ")' 2>/dev/null)"
++[ -n "$want_gpt" ] && [ "$got_gpt" = "$want_gpt" ] && ok "lm gpt models matches GPT_MODELS in config.sh" || bad "lm gpt models" "$got_gpt"
++[ -n "$want_gem" ] && [ "$got_gem" = "$want_gem" ] && ok "lm gemini models matches GEMINI_MODELS in config.sh" || bad "lm gemini models" "$got_gem"
++lanes="$("$LM" models --json </dev/null 2>/dev/null | jq -r '[(.gemini // [] | map(.name) | join(" ")), (.gpt // [] | map(.name) | join(" "))] | join("|")' 2>/dev/null)"
++[ "$lanes" = "$want_gem|$want_gpt" ] && ok "lm models shows both cloud lanes from config.sh" || bad "lm models cloud lanes" "$lanes"
++refused "lm gpt -m unknown model" gpt -m gpt-0-nosuch "hi"
++refused "lm gpt --effort not offered" gpt -m gpt-6-luna --effort ultra "hi"
++refused "lm gemini --effort bad value" gemini --effort extreme "hi"
++refused "lm gemini research --effort" gemini research --effort low "hi"
++
++# The same verbs still answer when asked properly.
++out="$(NO_COLOR=1 "$LM" more </dev/null 2>&1)"; [ -n "$out" ] && ok "lm more still prints the overview" || bad "lm more"
++out="$(NO_COLOR=1 "$LM" examples </dev/null 2>&1)"; [ -n "$out" ] && ok "lm examples still prints the showcase" || bad "lm examples"
++out="$(NO_COLOR=1 "$LM" -V </dev/null 2>&1)"; case "$out" in "lm "[0-9]*) ok "lm -V prints the name and a version" ;; *) bad "lm -V" "$out" ;; esac
++
++printf '%d ok, %d failed (lm usage contract)\n' "$PASS" "$FAIL"
++[ "$FAIL" = 0 ]
+diff --git a/scripts/verify.sh b/scripts/verify.sh
+index 454c5a0..f83c2ff 100755
+--- a/scripts/verify.sh
++++ b/scripts/verify.sh
+@@ -44,6 +44,8 @@ HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
+   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
+ BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
+   && ok "$BR" || bad "benchmark and RAG contract: $BR"
++LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
++  && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
+ TC="$(python3 probe/fixtures/text-check.py 2>&1)" \
+   && ok "quoted lettering read-back: $(printf '%s' "$TC" | tail -n 1)" || bad "text check: $(printf '%s' "$TC" | rg -m 3 FAIL | tr '\n' ' ')"
+ 
+@@ -135,8 +137,27 @@ elif [ "$(printf '%s' "$R" | jq -r .ok 2>/dev/null)" = "true" ]; then
+   ok "lm gemini one-shot envelope"
+   A=$(./bin/lm gemini --timeout 90 ask "What TOML file was ingested into this session? Filename only." 2>/dev/null || true)
+   printf '%s' "$A" | grep -qi "complete" && ok "lm gemini session memory (ask)" || skip "session memory inconclusive (answer: ${A:0:40})"
++  # The system prompt and effort travel over the API directly; the answer obeys the system prompt.
++  S=$(./bin/lm gemini --json --timeout 90 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
++  [ "$(printf '%s' "$S" | jq -r .transport 2>/dev/null)" = direct ] && printf '%s' "$S" | jq -r .text 2>/dev/null | grep -q PONG \
++    && ok "lm gemini --system + --effort (direct API, system prompt obeyed)" || bad "lm gemini --system/--effort: ${S:0:120}"
++  # A model that cannot answer falls through to the next listed one, and says so.
++  F=$(GEMINI_MODELS="gemini-0-nosuch $(bash -c 'source ./config.sh; echo "$GEMINI_MODEL"')" ./bin/lm gemini --json --timeout 90 -m gemini-0-nosuch "Reply with one word: ok" 2>/dev/null || true)
++  [ "$(printf '%s' "$F" | jq -r '.fell_back_from // empty' 2>/dev/null)" = "gemini-0-nosuch:gemini_error" ] \
++    && ok "lm gemini falls through to the next model, and records it" || bad "lm gemini fall-through: ${F:0:120}"
++  # A timeout is reported as a timeout, even when the prompt talks about login.
++  T=$(./bin/lm gemini --json --timeout 2 --no-fallthrough "Explain OAuth login and the auth code flow in detail." 2>/dev/null || true)
++  [ "$(printf '%s' "$T" | jq -r .code 2>/dev/null)" = timeout ] \
++    && ok "lm gemini: a timeout is never reported as unavailable" || bad "lm gemini timeout class: ${T:0:120}"
+ else bad "lm gemini: $R"; fi
+ 
++echo "── gpt lane through Codex (skips cleanly if codex is missing) ──"
++if command -v codex >/dev/null 2>&1; then
++  G=$(./bin/lm gpt --json --timeout 120 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
++  [ "$(printf '%s' "$G" | jq -r .ok 2>/dev/null)" = true ] && printf '%s' "$G" | jq -r .text | grep -q PONG \
++    && ok "lm gpt one-shot envelope, system prompt obeyed" || bad "lm gpt: ${G:0:120}"
++else skip "codex not installed: lm gpt not checked"; fi
++
+ echo "── see: artifact store (small vision tier) ──"
+ R=$(./bin/see presets/skybound-isles.png --json 2>/dev/null)
+ A=$(printf '%s' "$R" | jq -r '.artifact // empty' 2>/dev/null)

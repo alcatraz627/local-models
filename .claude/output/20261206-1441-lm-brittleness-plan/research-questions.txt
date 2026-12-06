@@ -1,0 +1,15 @@
+use vg tool (local) to view active gcloud grants in a project, this folder
+how to use the local code model to scan and understand the codebase and complete unfinished code, I mean the local lm q models
+how to use antigravity 2 CLI with local models from ollama
+how to get the ports for proecesses in pm2
+gemini codex how to check usage limits
+how do I see which process is using port 5432 on my mac
+explain what is /usr/bin/cancel
+What does file mode 600 permit on macOS?
+in google chrome how to show only the domain + the last url snippet
+what is the rule for pushing to main in my gcc setup, and what do I print for the owner
+how do I check where a pull request stands with gcc-gh
+what is the steady-state disk budget for local model storage in the local-models repo
+what gcloud command lists a project's IAM bindings with their conditions, and does the local vg tool wrap it
+what flags does lm gemini research take, for example for effort
+what do I have to do in my gcc setup before creating a scheduled cron job
