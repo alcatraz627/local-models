@@ -9,6 +9,29 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## UI redesign trial on the Frontdesk dashboard: codex against gemini-4-neon (2026-12-06)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-06 | Redesign a dashboard to a brief and a test contract | re-ran the contract, read the frames | both 129 of 129 | both are UI contenders; neon miscounted once |
+
+Both seats got the same brief: make the Frontdesk dashboard read better under the gcc UI guidance, and keep its 129-row Playwright check green. The main agent re-ran that check on each branch and read the list, detail and phone frames in dark and light.
+
+- Codex (gpt-6.2-astra, a hands seat) ran the tests itself and handed back green: 129 of 129, bun test 87 pass, about 80k tokens.
+- Neon was one call that could not run anything. It returned the whole CSS and HTML plus 6 edits to the script; all 6 applied, the check passed 129 of 129, and the call took 545 s.
+- Neon's place counts disagree with its own list (the rail says 2 need you, the list shows 3). Codex's agree.
+- The two results sit on branches `ui-trial-codex` and `ui-trial-neon` in the frontdesk repo.
+
+## lm gpt and lm opencode probes
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-06 | One-word probe on each GPT model in the list, through `lm gpt` | the reply, and the model Codex reports | gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and gpt-6-luna all answered | about 8 to 10 s each, most of it Codex start-up and hooks |
+| 2026-12-06 | Write a file through `lm gpt` (read-only) | whether the file appeared | With Codex's default approval policy, the blocked write was retried outside the sandbox and succeeded. With `approval_policy=never` it was refused | `lm gpt` now sets never; any read-only Codex use needs it too |
+| 2026-12-06 | Three `lm gpt` calls started together | the reply | one was stopped by a Codex start-up hook and returned nothing | run Codex calls one at a time |
+| 2026-12-06 | gemini-4-neon thinking level, one hard counting question | thinking tokens and time | 9,984 tokens and 74 s at low, 31,278 and 219 s at high; same answer | the level reaches the model over the API, not through gemini-cli |
+| 2026-12-06 | opencode file task (reverse the lines of a file), one run per provider | the output file compared byte for byte | gemini-4-neon 19 s, gemini-4-hydrogen 15 s, local small tier 71 s; all passed | needed a working Google key in opencode's own store |
+
 ## Real-diff review of winhere-pim #123: codex against three Gemini models (2026-12-04, night)
 
 | Date | Task | Checked how | Result | Note |

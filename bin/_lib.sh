@@ -343,6 +343,29 @@ expand_tilde() {
   esac
 }
 
+# Read a --system value into SYSTEM_TEXT: the file's text when it names a file,
+# else the value itself. A value that looks like a path but names no file is a
+# typo, so it stops the call instead of being sent as the prompt. Runs in the
+# calling shell (not $(...)) so the refusal ends the command.
+system_prompt_arg() { # TOOL VALUE
+  local p; p="$(expand_tilde "$2")"
+  if [ -f "$p" ]; then SYSTEM_TEXT="$(cat "$p")"; return 0; fi
+  if [[ "$2" != *" "* && ( "$2" == */* || "$2" == *.md || "$2" == *.txt ) ]]; then
+    usage_fail "$1" "--system '$2' looks like a file, but there is no such file (give the text itself, or a real path)"
+  fi
+  SYSTEM_TEXT="$2"
+}
+
+# The full model name for a short one: an exact match in the list wins, else the
+# single list entry that contains it ("neon" -> gemini-4-neon). Anything else is
+# returned unchanged, so the caller's own unknown-model error still names the list.
+model_from_list() { # NAME LIST
+  local m hit="" n=0
+  for m in $2; do [ "$m" = "$1" ] && { printf '%s' "$m"; return 0; }; done
+  for m in $2; do case "$m" in *"$1"*) hit="$m"; n=$((n+1)) ;; esac; done
+  if [ "$n" = 1 ]; then printf '%s' "$hit"; else printf '%s' "$1"; fi
+}
+
 # Terse tagged progress to stderr: "[HH:MM:SS tag] msg". For a human watching a slow
 # call (a cold model load shows nothing for seconds otherwise) and for an agent that
 # opts in. On when stderr is a TTY, or LM_PROGRESS=1 for captured callers (Claude);
@@ -382,6 +405,29 @@ ollama_ensure() {
 # Exact name or name:tag — a bare prefix match would let `q -m gemma4` count the
 # resident gemma4-e4b-warm as itself and pin the wrong model forever.
 ollama_resident() { ollama_cli ps 2>/dev/null | awk -v m="$1" 'NR>1 && ($1 == m || index($1, m ":") == 1) {f=1} END{exit !f}'; }
+
+# How long a request should ask a resident model to stay, so it keeps the time it
+# already had: a pin stays a pin (-1), and a timed lease keeps its own end instead
+# of becoming a pin or dropping to the server's default. Prints seconds: "-1" or "5400".
+ollama_keep_remaining() { # MODEL
+  curl -s -m 3 "${OLLAMA_HOST:-http://127.0.0.1:11434}/api/ps" 2>/dev/null | python3 -c '
+import json, sys, datetime
+m = sys.argv[1]
+try:
+    rows = json.load(sys.stdin).get("models", [])
+except Exception:
+    rows = []
+for r in rows:
+    if r.get("name") == m or r.get("name", "").startswith(m + ":"):
+        try:
+            end = datetime.datetime.fromisoformat(r["expires_at"])
+        except Exception:
+            break
+        left = (end - datetime.datetime.now(end.tzinfo)).total_seconds()
+        print("-1" if left > 365 * 86400 else "%d" % max(int(left), 1))
+        sys.exit(0)
+print("-1")' "$1"
+}
 
 # Make room for MODEL before it loads: a zrecover grant for that model alone,
 # for SECONDS (default 15 minutes). Every caller that may cold-load a model calls

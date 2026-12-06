@@ -17,6 +17,8 @@ _q() {
     '-m[model or tier alias\: small | big | code | sweep | <name> (default\: small)]:model:(small big code sweep)'
     '--model[model or tier alias\: small | big | code | sweep | <name> (default\: small)]:model:(small big code sweep)'
     '--think[show the reasoning trace (dimmed, on stderr; off by default)]'
+    '--effort[low (thinking off, the default), medium or high (thinking on, trace hidden)]:value:'
+    '--system[a system prompt, as text or a file; replaces the intent'\''s]:value:'
     '--no-stats[hide the gray token line (text mode; machine modes always carry the counts)]'
     '--raw[no system prompt (bare model)]'
     '--json[machine mode\: one JSON object on stdout, no ANSI]'

@@ -63,6 +63,10 @@ Find the command for what you want, without running it.
 .B lm gemini \(dq...\(dq
 The cloud lane: huge documents and web research. Leaves this Mac.
 .TP
+.B lm gpt \(dq...\(dq
+A GPT model through Codex, read\-only: a second opinion. Leaves this
+Mac.
+.TP
 .B lm fleet <intent> [\-\-prompt P] files...
 Ask one question of many independent files.
 .TP
@@ -180,6 +184,9 @@ Prints the command, runs nothing.
 .TP
 .B lm gemini \-\-file big.md \(dqsummarize the risks\(dq
 A file too big for the local model.
+.TP
+.B lm gpt \-\-file plan.md \(dqwhat is wrong with this plan\(dq
+A second opinion from a different model.
 .TP
 .B lm fleet qa \-\-prompt \(dqwho owns this?\(dq docs/*.md
 Fan out across files.

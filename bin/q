@@ -74,6 +74,8 @@ show_help() {
   _opt '-c, --continue [N]' 'continue your last exchange / entry N'
   _opt '-m, --model M'  "model or tier alias: small | big | code | sweep | <name> (default: small)"
   _opt '--think'        'show the reasoning trace (dimmed, on stderr; off by default)'
+  _opt '--effort L'     'low (thinking off, the default), medium or high (thinking on, trace hidden)'
+  _opt '--system S'     'a system prompt, as text or a file; replaces the intent'"'"'s (q intents NAME prints that one)'
   _opt '--no-stats'     'hide the gray token line (text mode; machine modes always carry the counts)'
   _opt '--raw'          'no system prompt (bare model)'
   _opt '--json'         'machine mode: one JSON object on stdout, no ANSI'
@@ -226,7 +228,11 @@ case "${1:-}" in
                          SHOW_N=""
                          for sarg in "$@"; do case "$sarg" in -h|--help) show_help; exit 0 ;; --all) LM_ENTRY_SCOPE=all ;; *) SHOW_N="$sarg" ;; esac; done
                          show_entry "$SHOW_N"; exit $? ;;
-  intents)               list_intents; exit 0 ;;
+  intents)               if [ -n "${2:-}" ]; then
+                           [ -f "$DIR/intents/$2.toml" ] || usage_fail q "no intent named '$2' (q intents lists them)"
+                           printf '%s\n' "$(yq -p toml -r '.system_prompt // "(no system prompt)"' "$DIR/intents/$2.toml" 2>/dev/null)"; exit 0
+                         fi
+                         list_intents; exit 0 ;;
   models)                exec "$DIR/bin/lm" models "${@:2}" ;;
   on|off|status|restart) exec "$DIR/bin/warm" "$@" ;;
 esac
@@ -243,6 +249,8 @@ intent_handler()   { yq -p toml -r '.handler // "model"' "$INTENT_DIR/$1.toml" 2
 
 MODEL="$WARM_MODEL"
 THINK=false
+EFFORT=""          # --effort: low = thinking off, medium or high = thinking on (local models have no finer levels)
+SYSTEM_ARG=""      # --system: text, or a file holding it; replaces the intent's system prompt
 INTENT=ask
 RAW=false
 MODE=text          # text (human) | json (one object) | stream (NDJSON)
@@ -259,8 +267,14 @@ positionals=()
 FLAGGED=false      # any flag beyond display ones turns routing off: flags keep their exact meaning
 ROUTE_FORCE=false; NO_ROUTE=false
 while [ $# -gt 0 ]; do
-  case "$1" in --no-stats|--glow|--think|--all|--route|--no-route|--|-h|--help) ;; -*) FLAGGED=true ;; esac
+  # Picking a model, its effort or its system prompt keeps routing on; flags that
+  # supply their own context or a machine mode turn it off.
+  case "$1" in --no-stats|--glow|--think|--all|--route|--no-route|--|-h|--help|-m|--model|--big|--code|--effort|--system) ;; -*) FLAGGED=true ;; esac
   case "$1" in
+    --effort) need_arg q "$1" "${2:-}"
+              case "$2" in low|medium|high) EFFORT="$2" ;; *) usage_fail q "--effort takes low, medium or high, got '$2'" ;; esac
+              shift 2 ;;
+    --system) need_arg q "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
     --route) ROUTE_FORCE=true; shift ;;
     --no-route) NO_ROUTE=true; shift ;;
     --) shift; positionals+=("$@"); SAW_DD=true; break ;;
@@ -276,7 +290,9 @@ while [ $# -gt 0 ]; do
     --code)  MODEL="$(resolve_tier code)"; USER_MODEL=true; shift ;;
     --format)   need_arg q "$1" "${2:-}"; FORMAT_FILE="$2"; shift 2 ;;
     --glow)     GLOW=true; shift ;;
-    --ctx|--file) need_arg q "$1" "${2:-}"; CTX_FILE="$2"; shift 2 ;;
+    --ctx|--file) need_arg q "$1" "${2:-}"
+                  [ -z "$CTX_FILE" ] || usage_fail q "one --file per call; got '$CTX_FILE' and '$2' (join them first: cat a b | q ...)"
+                  CTX_FILE="$2"; shift 2 ;;
     --ctx-name) need_arg_present q "$1" "$#"; CTX_NAME="$2"; shift 2 ;;
     --sheet)    need_arg q "$1" "${2:-}"; SHEET="$2"; shift 2 ;;
     --preflight) PREFLIGHT=true; shift ;;
@@ -676,6 +692,18 @@ elif [ -n "$CTX_FILE" ]; then
 elif [ ! -t 0 ]; then
   CTX="$(cat)"
 fi
+# A prompt that names a real file or folder the model was not given invites an
+# invented answer about it. Say so; routing (when on) already loads such paths.
+if [ -z "$CTX" ] && ! $ROUTE && [ "$MODE" = text ]; then
+  read -r -a _words <<< "${positionals[*]}"
+  for _w in ${_words[@]+"${_words[@]}"}; do
+    _w="${_w%[.,:;?!\"\']}"; _w="${_w#[\"\']}"
+    _p="$(expand_tilde "$_w")"
+    case "$_p" in */*|*.*) ;; *) continue ;; esac
+    if [ -f "$_p" ]; then echo "q: '$_w' was not read; the model has not seen it (add --file $_w)" >&2; break
+    elif [ -d "$_p" ]; then echo "q: '$_w' is a folder the model has not seen (q reads files: --file <file>, or lm gemini for a whole folder)" >&2; break; fi
+  done
+fi
 if $PREFLIGHT; then
   [ -n "$CTX" ] || emit_error ctx_required "preflight needs --ctx FILE or piped input" 2
   source_format="$(printf '%s' "${CTX_FILE##*.}" | tr 'A-Z' 'a-z')"
@@ -816,16 +844,30 @@ fi
 # system prompt (same as the old case fall-through). --raw blanks it regardless.
 if intent_exists "$INTENT"; then SYS="$(intent_sys "$INTENT")"; else SYS=""; fi
 $RAW && SYS=""
+if [ -n "$SYSTEM_ARG" ]; then system_prompt_arg q "$SYSTEM_ARG"; SYS="$SYSTEM_TEXT"; fi
+
+# Thinking: --think shows the trace and turns thinking on; --effort medium or high
+# turns it on without showing it; --effort low keeps it off. A model that cannot
+# think answers without it, and says so, instead of failing with a bare HTTP 400.
+SHOW_TRACE=$THINK
+case "$EFFORT" in medium|high) THINK=true ;; low) $SHOW_TRACE || THINK=false ;; esac
+if $THINK && ! curl -s -m 3 "$OLLAMA_HOST/api/show" -d "$(jq -cn --arg m "$MODEL" '{model:$m}')" 2>/dev/null \
+     | jq -e '(.capabilities // ["thinking"]) | index("thinking")' >/dev/null 2>&1; then
+  echo "q: $MODEL cannot think; answering without thinking" >&2
+  THINK=false; SHOW_TRACE=false
+fi
+export Q_SHOW_TRACE="$SHOW_TRACE"
 
 if ! ollama_ensure; then
   if [ "$MODE" = text ]; then server_down_msg; exit 10; fi
   emit_error server_down "ollama server unreachable at $OLLAMA_HOST" 10
 fi
 
-# Don't disturb the warm pin: keep_alive is last-writer-wins per request, so if
-# the target model is already resident keep it resident (-1); otherwise load it
-# just for this call and let it unload (0).
-if ollama_resident "$MODEL"; then KEEP=-1; else KEEP=0; ollama_room "$MODEL"; fi
+# Don't disturb a warm lease or pin: keep_alive is last-writer-wins per request, so
+# a resident model is asked to stay exactly as long as it already would (a pin stays
+# a pin, a timed lease keeps its end). A model that was not loaded loads for this
+# call only and unloads after it (0).
+if ollama_resident "$MODEL"; then KEEP="$(ollama_keep_remaining "$MODEL")"; else KEEP=0; ollama_room "$MODEL"; fi
 
 # Lease hint: repeated cold loads of a big model deserve a nudge toward
 # `warm on` — suggestion only, residency stays the human's call. Bash decides
@@ -857,6 +899,8 @@ import sys, os, json, time, signal, urllib.request, urllib.error
 (model, sysp, query, think, keep, intent, logf,
  histjson, cid, mode, timeout, trunc, host, stats, fmt, glow, lease_hint, diyjson) = sys.argv[1:19]
 truncated = trunc == "true"
+show_trace = os.environ.get("Q_SHOW_TRACE", "true") == "true"
+got_trace = False
 
 def emit_err(code, msg, rc):
     if mode == "stream":
@@ -939,7 +983,9 @@ try:
             # The reasoning trace goes to stderr (dimmed) so stdout stays the bare
             # answer; machine modes drop it entirely.
             trace = msg.get("thinking", "")
-            if trace and mode == "text":
+            if trace:
+                got_trace = True
+            if trace and mode == "text" and show_trace:
                 if not in_thinking:
                     sys.stderr.write(dim); in_thinking = True
                 sys.stderr.write(trace); sys.stderr.flush()
@@ -988,6 +1034,9 @@ if mode == "text":
             sys.stdout.write(text + "\n")
     else:
         sys.stdout.write("\n")
+    sys.stdout.flush()
+    if show_trace and not got_trace:
+        sys.stderr.write("q: %s returned no thinking trace for this answer\n" % model)
     # Gray token-spend line on stderr — like the --think trace, TTY-only, muteable.
     if stats == "true" and sys.stderr.isatty():
         tps = (tok_out / (eval_ns / 1_000_000_000)) if eval_ns else 0
@@ -1019,9 +1068,9 @@ try:  # history is best-effort — never break the answer on a log failure
         "intent": intent, "model": model, "think": think == "true",
         "prompt": query, "response": text,
         "ms": ms,
-        # keep==-1 is set iff the model was resident before this call, so the
+        # keep is non-zero iff the model was resident before this call, so the
         # cold-load rate is derivable from the history (lm doctor reads this).
-        "resident": keep == "-1",
+        "resident": keep != "0",
         "caller": os.getcwd(),
         # who ran it: lets -c, show -1 and lm timeline mean "mine" (null = no terminal)
         "tty": os.environ.get("LM_TTY") or None,

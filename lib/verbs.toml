@@ -120,6 +120,9 @@ worker_died = { remedy = "a worker produced nothing; run again, or check the ser
 gemini_unavailable = { remedy = "gemini is not available; check the key in ~/.gemini/.env", next = "lm doctor" }
 gemini_error = { remedy = "gemini ended without an answer; lm gemini show -1 has the steps", next = "lm gemini show -1" }
 bad_model = { remedy = "that gemini model is not in the list; lm gemini models shows it", next = "lm gemini models" }
+gpt_unavailable = { remedy = "GPT is not available; check that codex is installed and logged in (codex login)", next = "" }
+gpt_error = { remedy = "Codex ended without an answer; the log path in the message has the steps", next = "lm gpt history" }
+gpt_bad_model = { remedy = "that GPT model is not in the list; lm gpt models --discover shows what you can add", next = "lm gpt models --discover" }
 repomix_missing = { remedy = "install the repo packer: npm install -g repomix", next = "" }
 repomix_failed = { remedy = "the repo could not be packed; check the directory", next = "" }
 venv_missing = { remedy = "the project venv is missing; see the setup notes", next = "lm doctor" }
@@ -656,6 +659,32 @@ examples = [
   { cmd = 'lm gemini --file big.md "summarize the risks"', says = "a file too big for the local model", cloud = true },
   { cmd = 'lm gemini research "state of X"', says = "web lookup, with null where it is unsure", cloud = true },
   { cmd = "lm gemini ingest-repo .", says = 'load a whole repo, then lm gemini ask "..."', cloud = true, fill = ["."] },
+]
+
+[[job]]
+name = "gpt"
+kind = "job"
+aliases = ["codex"]
+summary = "a GPT model through Codex, read-only: a second opinion"
+usage = 'lm gpt "..."'
+more_label = 'lm gpt "..."'
+more_says = "an OpenAI GPT model through Codex, read-only (second opinions, reviews)"
+help_says = "a GPT model through Codex, read-only: a second opinion"
+note = "GPT is an external service: the text you send leaves this Mac. It is scarcer than Gemini; save it for reviews."
+inputs = "a prompt, optionally a file or piped stdin"
+output = "the answer on stdout; --json {ok, text, model, effort, ms}; show N opens a past call"
+exit_codes = "0 answered, or the help screen when you give it nothing; 2 bad usage, 10 call failed, 11 gpt unavailable, 12 input missing, 13 timeout"
+cost_tier = "cloud"
+cost_secs = "10-120"
+leaves_mac = true
+side_effects = "sends your text to OpenAI through Codex; writes logs/gpt-history.jsonl"
+keywords = ["gpt", "codex", "openai", "second opinion", "independent review"]
+see_also = ["gemini"]
+next = ""
+fill = "your prompt, and the file if there is one"
+examples = [
+  { cmd = 'lm gpt --file plan.md "what is wrong with this plan"', says = "a second opinion from a different model", cloud = true },
+  { cmd = 'lm gpt -m gpt-6.2-astra --effort high "..."', says = "pick the model and how hard it thinks", cloud = true },
 ]
 
 [[job]]

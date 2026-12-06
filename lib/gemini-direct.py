@@ -41,7 +41,33 @@ def api_key():
     return ""
 
 
+def list_models():
+    """Print one JSON line per Gemini model this key can generate with, for discovery."""
+    key = api_key()
+    if not key:
+        print("auth: no GEMINI_API_KEY in the environment or ~/.gemini/.env", file=sys.stderr)
+        return 11
+    url, token = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", ""
+    while True:
+        req = urllib.request.Request(url + (f"&pageToken={token}" if token else ""), headers={"x-goog-api-key": key})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                page = json.load(resp)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print(f"model list failed: {e}", file=sys.stderr)
+            return 10
+        for m in page.get("models", []):
+            if "generateContent" in m.get("supportedGenerationMethods", []):
+                print(json.dumps({"model": m["name"].removeprefix("models/"), "name": m.get("displayName", ""),
+                                  "thinking": bool(m.get("thinking"))}))
+        token = page.get("nextPageToken", "")
+        if not token:
+            return 0
+
+
 def main():
+    if sys.argv[1:2] == ["--list"]:
+        return list_models()
     args, effort, system = sys.argv[1:], "", ""
     while args[:1] and args[0] in ("--effort", "--system-file") and len(args) >= 2:
         if args[0] == "--effort":

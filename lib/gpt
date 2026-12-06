@@ -1,0 +1,206 @@
+#!/bin/bash
+# lm gpt: ask an OpenAI GPT model one question through the Codex CLI, read-only.
+#
+#   lm gpt "prompt"                    one-shot; piped stdin becomes context
+#   lm gpt --file doc "prompt"         a file as the context
+#   lm gpt -m gpt-6.2-astra --effort high --system rules.md "..."
+#   lm gpt models [--discover]         the pick-list, or what this login offers
+#   lm gpt history, show N             past calls (-1 = latest)
+#
+# Contract: Codex runs with a read-only sandbox, no saved session and no git
+# check, so a call can read the folder it runs in and change nothing. The model
+# list and default live in config.sh (GPT_MODEL, GPT_MODELS). A missing CLI or a
+# refused login is a structured gpt_unavailable error (exit 11).
+set -eo pipefail
+umask 077   # logs and temp files hold the prompt and context; only the owner reads them
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=/dev/null
+source "$DIR/config.sh" 2>/dev/null || true
+# shellcheck source=/dev/null
+source "$DIR/bin/_lib.sh"
+wants_all "$@" && HELP_ALL=true
+lm_identify
+
+GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
+GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
+GPT_DEFAULT="$GPT_MODEL"
+LOG="$DIR/logs/gpt-history.jsonl"
+LIVE_DIR="$DIR/logs/gpt-live"
+CACHE="${CODEX_HOME:-$HOME/.codex}/models_cache.json"
+MODE=text; TIMEOUT=300; FILE_ARG=""; EFFORT=""; SYSTEM_ARG=""; CTX=""; PROMPT=""; T0_MS=""
+
+show_help() {
+  printf '%s%slm gpt%s %s— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _sec USAGE
+  _cmd 'lm gpt "prompt"'               'one-shot; piped stdin becomes context'
+  _cmd 'lm gpt --file doc "prompt"'    'same, with a file as the context'
+  _cmd 'lm gpt models'                 'the pick-list and which is the default'
+  _cmd 'lm gpt history, show N'        'past calls, numbered (-1 = latest)'
+  _more
+  _cmd 'lm gpt models --discover'      'what this login offers, against the pick-list'
+  _sec OPTIONS
+  _opt '-m, --model M'  "GPT model for this call (default: $GPT_MODEL; list: lm gpt models)"
+  _opt '--effort L'     'how hard the model thinks: low, medium or high (xhigh and max where the model offers them)'
+  _opt '--system S'     'a system prompt: text, or a file holding it'
+  _opt '--file FILE'    'use this file as the context, like cat FILE | lm gpt'
+  _opt '--json'         'machine mode: {ok, text, model, effort, ms} on stdout'
+  _opt '--timeout N'    'wall-clock cap in seconds (default 300)'
+  _sec NOTES
+  _note "read-only: Codex may read the current folder but cannot change anything. GPT is scarcer than Gemini; use it for a second opinion or a review, not bulk work."
+  _help_end 'lm gpt -h'
+}
+
+now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
+
+log_line() { # KIND TEXT_OR_CODE MS
+  mkdir -p "$DIR/logs"
+  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$1" --arg model "$GPT_MODEL" \
+    --arg prompt "$PROMPT" --arg r "$2" --argjson ms "${3:-0}" --arg effort "$EFFORT" \
+    --arg system "$SYSTEM_ARG" --argjson bin "$(( ${#PROMPT} + ${#CTX} ))" --argjson bout "${#2}" \
+    --arg live "${LIVE:-}" --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
+    '{ts:$ts, kind:$kind, model:$model, prompt:$prompt, response:$r, ms:$ms, bytes_in:$bin, bytes_out:$bout}
+     + (if $effort != "" then {effort:$effort} else {} end)
+     + (if $system != "" then {system:true} else {} end)
+     + (if $live != "" then {live:$live} else {} end) + '"$JQ_WHO" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
+}
+
+emit_error() { # CODE MESSAGE EXIT
+  if [ "$MODE" = json ]; then lm_err_json "$1" "$2"
+  else echo "lm gpt: $2" >&2; lm_fix_line "$1"; fi
+  [ "$3" = 2 ] || log_line error "$1: $2" "$([ -n "$T0_MS" ] && echo $(( $(now_ms) - T0_MS )) || echo 0)" || true
+  exit "$3"
+}
+
+# The effort levels a model offers, from Codex's own model cache (empty if unknown).
+model_efforts() {
+  [ -f "$CACHE" ] || return 0
+  jq -r --arg m "$1" '(.models // [])[] | select(.slug == $m) | [.supported_reasoning_levels[]?.effort] | join(" ")' "$CACHE" 2>/dev/null
+}
+
+# ── Parse ──
+positionals=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help|help) show_help; exit 0 ;;
+    --json)      MODE=json; shift ;;
+    --)          shift; positionals+=("$@"); break ;;
+    -m|--model)  need_arg "lm gpt" "$1" "${2:-}"; GPT_MODEL="$2"; shift 2 ;;
+    --effort)    need_arg "lm gpt" "$1" "${2:-}"; EFFORT="$2"; shift 2 ;;
+    --system)    need_arg "lm gpt" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
+    --file)      need_arg "lm gpt" "$1" "${2:-}"
+                 [ -z "$FILE_ARG" ] || usage_fail "lm gpt" "one --file per call; got '$FILE_ARG' and '$2' (join them first: cat a b | lm gpt ...)"
+                 FILE_ARG="$(expand_tilde "$2")"; shift 2 ;;
+    --timeout)   need_arg "lm gpt" "$1" "${2:-}"; TIMEOUT="$2"; shift 2 ;;
+    --all)       LM_ENTRY_SCOPE=all; shift ;;
+    --discover)  DISCOVER=true; shift ;;
+    *)           reject_unknown_flag "lm gpt" "$1"; positionals+=("$1"); shift ;;
+  esac
+done
+[[ "$TIMEOUT" =~ ^[0-9]+$ ]] || emit_error invalid_args "--timeout must be seconds, got '$TIMEOUT'" 2
+
+case "${positionals[0]:-}" in
+  history) if [ "$MODE" = json ]; then jsonl_history_json "$LOG" "${positionals[1]:-15}"; exit 0; fi
+           jsonl_history "$LOG" "${positionals[1]:-15}" \
+             "$JQ_LOCAL_TS"'"\(.ts | lts)  \(.kind)  \(.model)  \(.ms)ms  \((.prompt // "") | gsub("\\s+"; " ") | .[0:50])"'; exit 0 ;;
+  show)    jsonl_entry "$LOG" "${positionals[1]:-}" \
+             '"# lm gpt \(.kind)  ·  \(.ts)  ·  \(.model)\(if .effort then "  ·  effort " + .effort else "" end)\n\n\(.response)"'; exit $? ;;
+  models)  if [ "${DISCOVER:-false}" = true ]; then
+             [ -f "$CACHE" ] || emit_error item_missing "no Codex model cache at $CACHE; run codex once to fetch it" 12
+             if [ "$MODE" = json ]; then
+               jq -c --arg l "$GPT_MODELS" '{ok:true, listed:($l|split(" ")), offered:[(.models // [])[] | select(.visibility == "list") | {model:.slug, efforts:[.supported_reasoning_levels[]?.effort], listed:(.slug as $s | ($l|split(" ")) | index($s) != null)}]}' "$CACHE"
+             else
+               printf 'GPT models this login offers (from Codex, %s):\n' "$(jq -r '.fetched_at // "unknown date"' "$CACHE")"
+               jq -r --arg l "$GPT_MODELS" '(.models // [])[] | select(.visibility == "list") | "  \(if (.slug as $s | ($l|split(" ")) | index($s)) != null then "listed  " else "missing " end) \(.slug)  (\([.supported_reasoning_levels[]?.effort] | join(" ")))"' "$CACHE"
+               printf '%sadd one to the pick-list: GPT_MODELS in config.sh%s\n' "$Dm" "$Rs"
+             fi
+           elif [ "$MODE" = json ]; then
+             jq -cn --arg d "$GPT_DEFAULT" --arg l "$GPT_MODELS" '{ok:true, default:$d, models:($l|split(" "))}'
+           else
+             printf 'gpt models (* = default):\n'
+             for _m in $GPT_MODELS; do
+               [ "$_m" = "$GPT_DEFAULT" ] && printf '  %s* %s%s\n' "$C" "$_m" "$Rs" || printf '    %s\n' "$_m"
+             done
+             printf '%spick per call: lm gpt -m <model> · default and list: GPT_MODEL, GPT_MODELS in config.sh%s\n' "$Dm" "$Rs"
+           fi
+           exit 0 ;;
+  "")      [ "$MODE" = json ] && emit_error invalid_args "give a prompt, or a subcommand such as models (lm gpt -h)" 2
+           show_help; exit 0 ;;
+esac
+
+PROMPT="${positionals[*]}"
+GPT_MODEL="$(model_from_list "$GPT_MODEL" "$GPT_MODELS")"
+case " $GPT_MODELS " in
+  *" $GPT_MODEL "*) : ;;
+  *) emit_error gpt_bad_model "unknown gpt model '$GPT_MODEL'; pick one of: $GPT_MODELS (default: $GPT_DEFAULT). See lm gpt models --discover for what this login offers." 2 ;;
+esac
+if [ -n "$EFFORT" ]; then
+  _offered="$(model_efforts "$GPT_MODEL")"
+  case " ${_offered:-low medium high} " in
+    *" $EFFORT "*) : ;;
+    *) emit_error invalid_args "--effort '$EFFORT' is not offered by $GPT_MODEL; it takes: ${_offered:-low medium high}" 2 ;;
+  esac
+fi
+command -v codex >/dev/null 2>&1 || emit_error gpt_unavailable "the Codex CLI is not installed (npm i -g @openai/codex)" 11
+
+if [ -n "$FILE_ARG" ]; then
+  [ -f "$FILE_ARG" ] || emit_error item_missing "no such file: $FILE_ARG" 12
+  CTX="$(cat "$FILE_ARG")"
+elif [ ! -t 0 ]; then CTX="$(cat)"; fi
+
+# Read-only takes more than the sandbox flag. approval_policy=never stops a blocked
+# write being retried outside the sandbox (it was, under the default on-request).
+# The user's config, exec rules, hooks, MCP servers, apps and plugins can each
+# run or change things outside the sandbox, so none of them load.
+ARGS=(exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules
+      --disable apps --disable plugins --disable remote_plugin --disable computer_use
+      --disable browser_use --disable browser_use_external --disable in_app_browser
+      --disable image_generation --disable memories --disable hooks --disable goals
+      --disable in_app_local_automation
+      -s read-only -c 'approval_policy="never"' --color never -m "$GPT_MODEL")
+[ -z "$EFFORT" ] || ARGS+=(-c "model_reasoning_effort=\"$EFFORT\"")
+if [ -n "$SYSTEM_ARG" ]; then
+  system_prompt_arg "lm gpt" "$SYSTEM_ARG"
+  # A JSON string is also a valid TOML basic string, so quoting survives Codex's -c parser.
+  ARGS+=(-c "developer_instructions=$(printf '%s' "$SYSTEM_TEXT" | jq -Rs .)")
+fi
+
+mkdir -p "$LIVE_DIR"
+LIVE="$LIVE_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
+OUT="$(mktemp -t lm-gpt-out)"
+ls -t "$LIVE_DIR"/*.log 2>/dev/null | tail -n +31 | while IFS= read -r old; do rm -f "$old"; done || true
+T0_MS="$(now_ms)"
+set +e
+if [ -n "$CTX" ]; then
+  printf '%s' "$CTX" | timeout -k 5 "$TIMEOUT" codex "${ARGS[@]}" -o "$OUT" -- "$PROMPT" > "$LIVE" 2>&1
+else
+  timeout -k 5 "$TIMEOUT" codex "${ARGS[@]}" -o "$OUT" -- "$PROMPT" < /dev/null > "$LIVE" 2>&1
+fi
+RC=$?
+set -e
+MS=$(( $(now_ms) - T0_MS ))
+TEXT="$(cat "$OUT" 2>/dev/null || true)"; rm -f "$OUT"
+
+if [ "$RC" = 124 ] || [ "$RC" = 137 ]; then emit_error timeout "no answer within ${TIMEOUT}s (log: $LIVE)" 13; fi
+if [ "$RC" != 0 ] || [ -z "$TEXT" ]; then
+  # The log echoes the prompt and the piped context, so only Codex's own status
+  # lines may decide the error class: a plan that mentions "login" is not a login failure.
+  _status="$(rg -i '^(error|warning|hook: \S+ (stopped|blocked)|.*\b(401|403)\b.*(unauthori|forbidden))' "$LIVE" 2>/dev/null | rg -iv 'Under-development features' || true)"
+  _why="$(printf '%s\n' "$_status" | rg -i -m 1 '^hook: ' || true)"
+  [ -z "$_why" ] || _why="a Codex hook stopped the session ($_why); ~/.codex/hooks.json says which"
+  [ -n "$_why" ] || _why="$(printf '%s\n' "$_status" | rg -v '^$' | tail -n 1 || true)"
+  if printf '%s' "$_status" | rg -qi '^error.*(unauthori|not logged in|log in again|401|403|usage limit|quota)'; then
+    emit_error gpt_unavailable "Codex refused the call: ${_why:0:160} (log: $LIVE)" 11
+  fi
+  emit_error gpt_error "Codex returned no answer (exit $RC): ${_why:-no status line} (log: $LIVE)" 10
+fi
+
+log_line oneshot "$TEXT" "$MS"
+if [ "$MODE" = json ]; then
+  jq -cn --arg t "$TEXT" --arg m "$GPT_MODEL" --arg e "$EFFORT" --argjson ms "$MS" \
+    '{ok:true, text:$t, model:$m, effort:(if $e == "" then null else $e end), ms:$ms, transport:"codex"}'
+else
+  printf '%s\n' "$TEXT"
+  if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
+  [ -t 2 ] && printf '%s· %s%s · %dms · lm gpt show -1%s\n' "$_dm" "$GPT_MODEL" "${EFFORT:+ · effort $EFFORT}" "$MS" "$_rs" >&2
+fi
+exit 0

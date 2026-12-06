@@ -77,7 +77,7 @@ Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached 
 | Long-call digest | One pass is thin. Take notes per ten minutes first. |
 | Big seat | `qwen3.8:27b` was recommended for a probe and never run. |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
-| Routing policy | Write down when work goes local, to Gemini, or to the cloud. |
+| lm brittleness work | Model access, opencode, `lm gpt` and shared flags done; research, harness and phone access in progress. Plan and status: `.claude/output/20261206-1441-lm-brittleness-plan/`. The routing policy is `docs/routing.md`. |
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |
 | Image kit on a small Mac | `imagine-kit/` has not been run on a 16 GB Mac. Try it on one before sharing widely. |
 | Image generation quality | Five failure kinds open; hands now have a digit check. See "Image generation now". |

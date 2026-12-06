@@ -40,8 +40,18 @@ SESS_DIR="$DIR/logs/gemini-sessions"
 # and corpus digests run minutes; the old flat 180s killed 8 of the first 13
 # real-workload calls). --timeout still wins over everything.
 MODE=text; TIMEOUT=""; SESSION=""; FILE_ARG=""; FALLBACK_LOCAL=false; GLOW=false; QUIET=false; SERVED=""
-TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=()
+TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=(); EXTRA_DIRS=()
 GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
+# A failed call is tried once more on the next listed model. ORIG_ARGS lets the
+# retry run this same command again; LM_GEMINI_FELL_FROM marks the retry so it
+# never hops twice, and carries "<model>:<code>" into its envelope and history.
+ORIG_ARGS=("$@"); FELL_FROM="${LM_GEMINI_FELL_FROM:-}"; FALLTHROUGH=true
+TMP_FILES=("${LM_GEMINI_TMP_CTX:-}")
+unset LM_GEMINI_FELL_FROM LM_GEMINI_TMP_CTX
+umask 077   # temp files and logs hold the prompt and context; only the owner reads them
+# Copies of the system prompt or piped context made for one call go when it ends.
+cleanup_tmp() { local f; for f in ${TMP_FILES[@]+"${TMP_FILES[@]}"}; do if [ -n "$f" ]; then rm -f "$f"; fi; done; return 0; }
+trap cleanup_tmp EXIT
 
 # The API key lives OUT of the global shell env: ~/.gemini/.env (chmod 600),
 # loaded here per-call so only this wrapper's process tree ever sees it. A key
@@ -74,6 +84,8 @@ show_help() {
   _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
   _opt '--session NAME' 'explicit session (default: the project dir name; sessions are per-project)'
   _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout)'
+  _opt '--dir DIR'      'let gemini read this folder too, besides the one you run it in (repeat for more; read-only)'
+  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model (one-shot, digest and research retry once by default)'
   _opt '--fallback-local' 'if gemini is unavailable, answer via the local big tier (q -m big) instead of failing; reply is marked local'
   _opt '--glow'         'render the answer as markdown through glow (also works on show N)'
   _opt '--quiet'        'hide the live step lines a terminal shows on stderr while the call runs'
@@ -112,8 +124,9 @@ log_line() { # KIND TEXT_OR_CODE MS
      + (if $stream != "" then {stream:$stream} else {} end)
      + (if $effort != "" then {effort:$effort} else {} end)
      + (if $system != "" then {system:true} else {} end)
+     + (if $fell != "" then {fell_back_from:$fell} else {} end)
      + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" \
-    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
+    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" --arg fell "${FELL_FROM:-}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
 }
 
 # Run the backend with a hard wall-clock cap (kills the whole process group —
@@ -129,7 +142,8 @@ run_gemini() { # extra args...; PROMPT in $PROMPT; stdin passes through
     if ($p == 0) { setpgrp(0,0); exec(@ARGV) or exit 127 }
     local $SIG{ALRM} = sub { kill "KILL", -$p; exit 124 };
     alarm $t; waitpid($p, 0); exit($? >> 8);
-  ' "$TIMEOUT" gemini -m "$GEMINI_MODEL" --skip-trust --approval-mode plan -o stream-json "$@" -p "$PROMPT"
+  ' "$TIMEOUT" gemini -m "$GEMINI_MODEL" --skip-trust --approval-mode plan -o stream-json \
+    ${INCLUDE_ARGS[@]+"${INCLUDE_ARGS[@]}"} "$@" -p "$PROMPT"
 }
 
 # Every call writes its event stream to logs/gemini-live/<time>-<pid>.jsonl as it
@@ -153,12 +167,20 @@ while [ $# -gt 0 ]; do
     --)          shift; positionals+=("$@"); break ;;
     --session)   need_arg "lm gemini" "$1" "${2:-}"; SESSION="$2"; shift 2 ;;
     --timeout)   need_arg "lm gemini" "$1" "${2:-}"; TIMEOUT="$2"; shift 2 ;;
-    --file)      need_arg "lm gemini" "$1" "${2:-}"; FILE_ARG="$(expand_tilde "$2")"; shift 2 ;;
+    --file)      need_arg "lm gemini" "$1" "${2:-}"
+                 [ -z "$FILE_ARG" ] || usage_fail "lm gemini" "one --file per call; got '$FILE_ARG' and '$2' (join them first, or use digest for several)"
+                 FILE_ARG="$(expand_tilde "$2")"; shift 2 ;;
     --all)       LM_ENTRY_SCOPE=all; shift ;;
     --fallback-local) FALLBACK_LOCAL=true; shift ;;
     --glow)      GLOW=true; shift ;;
     --quiet)     QUIET=true; shift ;;
     --direct)    TRANSPORT_PICK=direct; shift ;;
+    --discover)  DISCOVER=true; shift ;;
+    --no-fallthrough) FALLTHROUGH=false; shift ;;
+    --dir)       need_arg "lm gemini" "$1" "${2:-}"
+                 _d="$(expand_tilde "$2")"
+                 [ -d "$_d" ] || usage_fail "lm gemini" "--dir '$2' is not a folder"
+                 EXTRA_DIRS+=("$(cd "$_d" && pwd)"); shift 2 ;;
     --cli)       TRANSPORT_PICK=cli; shift ;;
     -m|--model)  need_arg "lm gemini" "$1" "${2:-}"; GEMINI_MODEL="$2"; shift 2 ;;
     --effort)    need_arg "lm gemini" "$1" "${2:-}"
@@ -187,7 +209,17 @@ case "$CMD" in
            if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
            printf '%s· following %s%s\n' "$_dm" "$(basename "$W")" "$_rs" >&2
            exec python3 "$STREAM_PY" follow "$W" "$WPID" ;;
-  models)  if [ "$MODE" = json ]; then
+  models)  if [ "${positionals[1]:-}" = discover ] || [ "${DISCOVER:-false}" = true ]; then
+             _offered="$(python3 "$DIR/lib/gemini-direct.py" --list)" || emit_error gemini_unavailable "could not list the models this key offers" 11
+             if [ "$MODE" = json ]; then
+               printf '%s\n' "$_offered" | jq -sc --arg l "$GEMINI_MODELS" '{ok:true, listed:($l|split(" ")), offered:[.[] | . + {listed:(.model as $s | ($l|split(" ")) | index($s) != null)}]}'
+             else
+               printf 'gemini models this key offers (newest Gemini families first):\n'
+               printf '%s\n' "$_offered" | jq -sr --arg l "$GEMINI_MODELS" 'map(select(.model | test("^gemini-[0-9]"))) | sort_by(.model) | reverse | .[]
+                 | "  \(if (.model as $s | ($l|split(" ")) | index($s)) != null then "listed  " else "missing " end) \(.model)\(if .thinking then "  (thinks)" else "" end)"'
+               printf '%sadd one to the pick-list: GEMINI_MODELS in config.sh%s\n' "$Dm" "$Rs"
+             fi
+           elif [ "$MODE" = json ]; then
              jq -cn --arg d "$GEMINI_DEFAULT" --arg l "$GEMINI_MODELS" '{ok:true, default:$d, models:($l|split(" "))}'
            else
              printf 'gemini models (* = default):\n'
@@ -201,6 +233,7 @@ case "$CMD" in
            show_help; exit 0 ;;
 esac
 
+GEMINI_MODEL="$(model_from_list "$GEMINI_MODEL" "$GEMINI_MODELS")"
 # Validate the model against the pick-list EARLY — a typo errors here instead of
 # burning a gemini call. Extend GEMINI_MODELS in config.sh for a model your install has.
 case " $GEMINI_MODELS " in
@@ -208,7 +241,8 @@ case " $GEMINI_MODELS " in
   *) emit_error bad_model "unknown gemini model '$GEMINI_MODEL' — pick one of: $GEMINI_MODELS (default: $GEMINI_DEFAULT). Add it to GEMINI_MODELS in config.sh if your gemini-cli supports it." 2 ;;
 esac
 
-command -v gemini >/dev/null 2>&1 \
+# Calls that go over the API directly do not need gemini-cli.
+[ "$TRANSPORT_PICK" = direct ] || [ -n "$EFFORT$SYSTEM_ARG" ] || command -v gemini >/dev/null 2>&1 \
   || emit_error gemini_unavailable "gemini CLI not installed (brew install gemini-cli) — FLAG this to the user; fall back to claude/lm" 11
 
 # Sessions are per-project by default (user decision); cross-project reference is
@@ -311,6 +345,12 @@ case "$KIND" in
     fi ;;
   *) [ "$TRANSPORT_PICK" = direct ] && emit_error invalid_args "--direct works for one-shot and digest calls only ($KIND needs gemini-cli)" 2 ;;
 esac
+# --dir folders reach gemini-cli as one comma-joined list, so a path with spaces stays whole.
+INCLUDE_ARGS=()
+[ "${#EXTRA_DIRS[@]}" -eq 0 ] || INCLUDE_ARGS=(--include-directories "$(IFS=,; printf '%s' "${EXTRA_DIRS[*]}")")
+if [ "${#EXTRA_DIRS[@]}" -gt 0 ] && { [ -n "$EFFORT$SYSTEM_ARG" ] || [ "$TRANSPORT_PICK" = direct ]; }; then
+  emit_error invalid_args "--dir needs gemini-cli's file tools, and --effort, --system and --direct go over the API, which has none; use one or the other" 2
+fi
 # gemini-cli has no way to take a thinking level or a system prompt for one call
 # (a modelConfigs override in a per-call settings file left thinking unchanged),
 # so both go over the API directly, which has no tools, sessions or @image.
@@ -327,12 +367,10 @@ if [ -n "$EFFORT$SYSTEM_ARG" ]; then
   esac
   [ -z "$EFFORT" ] || DIRECT_ARGS+=(--effort "$EFFORT")
   if [ -n "$SYSTEM_ARG" ]; then
-    if [ -f "$(expand_tilde "$SYSTEM_ARG")" ]; then
-      DIRECT_ARGS+=(--system-file "$(expand_tilde "$SYSTEM_ARG")")
-    else
-      _sysf="$(mktemp -t lm-gemini-system)"; printf '%s' "$SYSTEM_ARG" > "$_sysf"
-      DIRECT_ARGS+=(--system-file "$_sysf")
-    fi
+    system_prompt_arg "lm gemini" "$SYSTEM_ARG"
+    _sysf="$(mktemp -t lm-gemini-system)"; printf '%s' "$SYSTEM_TEXT" > "$_sysf"
+    TMP_FILES+=("$_sysf")
+    DIRECT_ARGS+=(--system-file "$_sysf")
   fi
 fi
 if [ "$SESSIONLESS" = false ]; then
@@ -409,10 +447,45 @@ if [ "$rc" -eq 124 ]; then
 fi
 ms=$(( $(now_ms) - T0_MS ))
 
+# Retry a failed sessionless call once on the next listed model, saying so. The
+# failed attempt is logged first, so history keeps both. Timeouts are not retried
+# here: they already had one longer attempt, and a second model would double the wait.
+fall_through() { # CODE MESSAGE
+  $FALLTHROUGH && [ -z "$FELL_FROM" ] && [ "$SESSIONLESS" = true ] || return 0
+  local next="" seen=false m
+  for m in $GEMINI_MODELS; do
+    if $seen && [ -z "$next" ]; then next="$m"; fi
+    [ "$m" = "$GEMINI_MODEL" ] && seen=true
+  done
+  [ -n "$next" ] || for m in $GEMINI_MODELS; do [ "$m" != "$GEMINI_MODEL" ] && { next="$m"; break; }; done
+  [ -n "$next" ] || return 0
+  log_line error "$1: $2" "$ms" || true
+  printf 'lm gemini: %s failed (%s); trying %s once\n' "$GEMINI_MODEL" "$1" "$next" >&2
+  local args=() a skip=false literal=false
+  for a in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
+    if $literal; then args+=("$a"); continue; fi
+    if $skip; then skip=false; continue; fi
+    case "$a" in --) literal=true ;; -m|--model) skip=true; continue ;; esac
+    args+=("$a")
+  done
+  if [ -n "$CTX" ] && [ -z "$FILE_ARG" ] && [ "$KIND" = oneshot ]; then
+    # The retry reads the piped context from a private file, and removes it when done.
+    local ctxf; ctxf="$(mktemp -t lm-gemini-ctx)"; printf '%s' "$CTX" > "$ctxf"
+    args=(--file "$ctxf" ${args[@]+"${args[@]}"})
+    export LM_GEMINI_TMP_CTX="$ctxf"
+  fi
+  export LM_GEMINI_FELL_FROM="$GEMINI_MODEL:$1"
+  cleanup_tmp   # exec skips the EXIT trap
+  exec "$0" -m "$next" ${args[@]+"${args[@]}"} </dev/null
+}
+
 if [ "$rc" -ne 0 ]; then
   # Auth/tier/login failures are the "unavailable" class the routing rule names;
   # everything else (incl. the 124 timeout kill) is a plain structured error.
-  if printf '%s' "$OUT" | grep -qiE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied'; then
+  # Only error lines count: the stream also holds the model's own tool results,
+  # so a review of login code once turned a plain timeout into "unavailable".
+  _errlines="$(printf '%s\n' "$OUT" | rg -v '^\{' || true)$(printf '%s\n' "$OUT" | rg '^\{.*"type": ?"error"' || true)"
+  if [ "$rc" -ne 124 ] && printf '%s' "$_errlines" | grep -qiE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied|api key'; then
     # Opt-in degrade: answer on the local big tier rather than failing, for
     # callers that prefer a $0 offline answer over an error. The reply is
     # MARKED local — a silent swap would launder the trust posture.
@@ -429,9 +502,12 @@ if [ "$rc" -ne 0 ]; then
         exit 0
       fi
     fi
-    emit_error gemini_unavailable "gemini backend unavailable ($(printf '%s' "$OUT" | rg -io 'IneligibleTierError|not eligible[^.]*' | head -1 | cut -c1-80)) — FLAG this to the user; fall back to claude/lm (or re-run with --fallback-local). Fix: re-auth (gemini → /auth) or set GEMINI_API_KEY." 11
+    _why="$(printf '%s' "$_errlines" | grep -iE 'IneligibleTier|not eligible|auth|login|credential|quota|permission denied|api key' | head -1 | cut -c1-120)"
+    fall_through gemini_unavailable "$_why"
+    emit_error gemini_unavailable "gemini backend unavailable (${_why}) — FLAG this to the user; fall back to claude/lm (or re-run with --fallback-local). Fix: re-auth (gemini → /auth) or set GEMINI_API_KEY." 11
   fi
-  [ "$rc" -eq 124 ] && emit_error timeout "exceeded ${TIMEOUT}s wall clock (after one auto-retry at 1.5x)" 13
+  { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } && emit_error timeout "exceeded ${TIMEOUT}s wall clock (after one auto-retry at 1.5x)" 13
+  fall_through gemini_error "exit $rc"
   emit_error gemini_error "$(printf '%s' "$OUT" | tail -2 | tr '\n' ' ' | cut -c1-200)" 10
 fi
 
@@ -445,6 +521,7 @@ STREAM_TEXT="$(python3 "$STREAM_PY" text "$STREAM" 2>/dev/null || true)"
 if [ "$(printf '%s' "$META" | jq -r '.events // 0' 2>/dev/null)" -gt 0 ]; then
   if [ -z "$STREAM_TEXT" ] || { [ -n "$STATUS" ] && [ "$STATUS" != success ]; }; then
     ERRLINE="$(rg -m1 -o '\[ERROR\].*|Error executing tool.*' "$STREAM" 2>/dev/null || true)"
+    fall_through gemini_error "${STATUS:-no result}"
     emit_error gemini_error "gemini ended without an answer (${STATUS:-no result}${ERRLINE:+: $ERRLINE}); the steps it took: python3 $STREAM_PY render $STREAM" 10
   fi
   OUT="$STREAM_TEXT"
@@ -468,6 +545,7 @@ fi
 # outright (fail closed, findings-gate style) — structure without truth.
 if [ "$KIND" = digest ]; then
   JSONTEXT="$(printf '%s' "$TEXT" | sed -E 's/^```(json)?//; s/```$//' | jq -c . 2>/dev/null || true)"
+  [ -n "$JSONTEXT" ] || fall_through digest_malformed "reply was not JSON"
   [ -n "$JSONTEXT" ] || { rm -f "$DIGEST_CORPUS"; emit_error digest_malformed "digest reply was not parseable JSON (lm gemini show -1 for the raw text)" 10; }
   hits=0; misses=0
   while IFS= read -r quote; do
@@ -487,9 +565,10 @@ if [ "$MODE" = json ]; then
   jq -cn --arg t "$TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" \
     --arg s "$([ "$SESSIONLESS" = true ] && echo "" || echo "$SESSION")" \
     --argjson reset "$SESSION_RESET" \
-    --arg served "$SERVED" --arg transport "$TRANSPORT" \
+    --arg served "$SERVED" --arg transport "$TRANSPORT" --arg fell "$FELL_FROM" \
     '{ok:true, text:$t, model:$m, ms:$ms, session:(if $s == "" then null else $s end), transport:$transport}
      + (if $served != "" then {served:$served} else {} end)
+     + (if $fell != "" then {fell_back_from:$fell} else {} end)
      + (if $reset then {session_reset:true, note:"session store was cleaned externally — a fresh session was created; previously ingested context is gone (re-run ingest)"} else {} end)'
 else
   [ "$SESSION_RESET" = true ] && printf 'lm gemini: note — the session store was cleaned externally; started a fresh session (ingested context is gone, re-run ingest)\n' >&2
@@ -501,6 +580,6 @@ else
   # Stats are TTY-only; the guard must not become the script's exit code — a
   # machine caller in text mode would see exit 1 on every success.
   if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
-  [ -t 2 ] && printf '%s· %s%s · %dms%s · lm gemini show -1%s\n' "$_dm" "$GEMINI_MODEL" "$( [ -n "$SERVED" ] && [ "$SERVED" != "$GEMINI_MODEL" ] && printf ' (served by %s)' "$SERVED")" "$ms" "$( [ "$TRANSPORT" = direct ] && printf ' · direct API')" "$_rs" >&2
+  [ -t 2 ] && printf '%s· %s%s%s · %dms · %s · lm gemini show -1%s\n' "$_dm" "$GEMINI_MODEL" "$( [ -n "$SERVED" ] && [ "$SERVED" != "$GEMINI_MODEL" ] && printf ' (served by %s)' "$SERVED")" "${EFFORT:+ · effort $EFFORT}" "$ms" "$( [ "$TRANSPORT" = direct ] && printf 'direct API, no tools' || printf 'gemini-cli')" "$_rs" >&2
 fi
 exit 0

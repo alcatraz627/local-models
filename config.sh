@@ -84,6 +84,13 @@ GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash
 # that the API answered in 115s. Only one-shot and digest calls qualify (no session).
 GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
 
+# GPT lane (`lm gpt`): OpenAI models through the Codex CLI, read-only. GPT is scarcer
+# than Gemini and a different kind of model, so it is for second opinions and reviews.
+# GPT_MODELS is the pick-list; `lm gpt models --discover` compares it with what this
+# Codex login offers. Each listed model answered a probe call on 2026-12-06.
+GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
+GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
+
 # lm net: other devices using this machine's models, and this one using theirs
 # (lib/lmnet.py, which mirrors these defaults so it also runs with no bash).
 # LM_NET_HOME holds this device's key, its server list and the devices it has

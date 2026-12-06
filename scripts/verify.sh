@@ -141,7 +141,22 @@ elif [ "$(printf '%s' "$R" | jq -r .ok 2>/dev/null)" = "true" ]; then
   S=$(./bin/lm gemini --json --timeout 90 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
   [ "$(printf '%s' "$S" | jq -r .transport 2>/dev/null)" = direct ] && printf '%s' "$S" | jq -r .text 2>/dev/null | grep -q PONG \
     && ok "lm gemini --system + --effort (direct API, system prompt obeyed)" || bad "lm gemini --system/--effort: ${S:0:120}"
+  # A model that cannot answer falls through to the next listed one, and says so.
+  F=$(GEMINI_MODELS="gemini-0-nosuch $(bash -c 'source ./config.sh; echo "$GEMINI_MODEL"')" ./bin/lm gemini --json --timeout 90 -m gemini-0-nosuch "Reply with one word: ok" 2>/dev/null || true)
+  [ "$(printf '%s' "$F" | jq -r '"\(.fell_back_from // "")|\(.model)"' 2>/dev/null)" = "gemini-0-nosuch:gemini_error|$(bash -c 'source ./config.sh; echo "$GEMINI_MODEL"')" ] \
+    && ok "lm gemini falls through to the next model, and records it" || bad "lm gemini fall-through: ${F:0:120}"
+  # A timeout is reported as a timeout, even when the prompt talks about login.
+  T=$(./bin/lm gemini --json --timeout 2 --no-fallthrough "Explain OAuth login and the auth code flow in detail." 2>/dev/null || true)
+  [ "$(printf '%s' "$T" | jq -r .code 2>/dev/null)" = timeout ] \
+    && ok "lm gemini: a timeout is never reported as unavailable" || bad "lm gemini timeout class: ${T:0:120}"
 else bad "lm gemini: $R"; fi
+
+echo "── gpt lane through Codex (skips cleanly if codex is missing) ──"
+if command -v codex >/dev/null 2>&1; then
+  G=$(./bin/lm gpt --json --timeout 120 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
+  [ "$(printf '%s' "$G" | jq -r .ok 2>/dev/null)" = true ] && printf '%s' "$G" | jq -r .text | grep -q PONG \
+    && ok "lm gpt one-shot envelope, system prompt obeyed" || bad "lm gpt: ${G:0:120}"
+else skip "codex not installed: lm gpt not checked"; fi
 
 echo "── see: artifact store (small vision tier) ──"
 R=$(./bin/see presets/skybound-isles.png --json 2>/dev/null)

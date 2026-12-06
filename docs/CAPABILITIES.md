@@ -65,6 +65,7 @@ KEEP IT HANDY
 | `q --json ...` | an answer a script can read | small, 2-5 s | no |
 | `q describe-data --ctx data.csv --json` | exact rows, missing values, and numeric ranges | no model, under 2 s | no |
 | `lm gemini "..."` | the cloud lane: huge documents and web research | cloud, 10-120 s | yes |
+| `lm gpt "..."` | a GPT model through Codex, read-only: a second opinion | cloud, 10-120 s | yes |
 | `lm fleet <intent> [--prompt P] files...` | ask one question of many independent files | small, depends on file count; -j sets the parallelism s | no |
 | `lm rag index|search|ask ...` | search exact text first, then by meaning | small, indexing: minutes for a big folder; search: under 2 s | no |
 | `lm index [find X]` | repo symbol map: build once, ask where a name is defined | no model, under 1 after the first build s | no |
@@ -448,11 +449,40 @@ lm gemini --direct "..." · --cli "..."           # force the transport; direct 
 lm gemini --effort high "..."                    # how hard it thinks: low | medium | high (one-shot and digest, over the API)
 lm gemini --system rules.md "..."                # a system prompt, as text or a file (one-shot and digest, over the API)
 lm gemini history · show -1                      # every call logged (gem-history.jsonl, incl. bytes_in/bytes_out)
+lm gemini models --discover                      # what this key offers, against the pick-list in config.sh
 ```
 
 Robustness (2026-08-30): workload-aware timeouts (oneshot/ask 300s, ingest/digest/research
 420s, `--timeout` wins), one auto-retry at 1.5x on a wall-clock kill, and `--fallback-local`
 to answer on `gemma4:26b` (marked local, weaker seat) when gemini is unavailable.
+
+When a one-shot, digest or research call fails, it is tried once on the next listed model:
+
+- The terminal says which model failed and which one is trying next.
+- The reply and the history row name the model it fell back from.
+- `--no-fallthrough` turns this off.
+- A timeout is not retried this way, because it already had one longer attempt. It is always reported as a timeout, never as unavailable.
+
+### The GPT lane: `lm gpt`
+
+An OpenAI GPT model through the Codex CLI, for a second opinion from a different kind of
+model. It runs read-only: Codex may read the current folder but cannot change anything,
+and a blocked write is never retried outside the sandbox. GPT is scarcer than Gemini, so
+save it for reviews.
+
+```bash
+lm gpt "is this plan sound?" --file plan.md       # one-shot; piped stdin also becomes context
+lm gpt -m gpt-6.2-astra --effort high "..."       # pick the model and how hard it thinks
+lm gpt --system rules.md "..."                    # a system prompt, as text or a file
+lm gpt --json "..."                               # {ok, text, model, effort, ms, transport}
+lm gpt models · models --discover                 # the pick-list, or what this login offers
+lm gpt history · show -1                          # every call logged (gpt-history.jsonl)
+```
+
+Two things to know before a call:
+
+- The list of models and the default live in `config.sh`, next to the Gemini list.
+- Each model offers its own effort levels. A level the model does not offer is refused before anything is sent.
 
 If gemini is unavailable (auth/tier/not installed) you get a structured
 `gemini_unavailable` error (exit 11) — the calling agent flags it to the human and falls
