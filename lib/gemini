@@ -2,9 +2,10 @@
 # gemini — the gemini lane of the model-tier harness, behind one stable wrapper.
 #
 # Claude (and you) never call the `gemini` binary directly — always this wrapper
-# (rules/model-tier-routing.md). That isolation is the point: the backend today is
-# the deprecated Homebrew gemini-cli (EOL 2026-12-18); swapping to Antigravity/ACP
-# later changes this file only, no caller anywhere. Front door: `lm gemini …`.
+# (rules/model-tier-routing.md). That isolation is the point: the backend is the npm
+# copy of gemini-cli at a fixed path (Homebrew disables its formula on 2026-12-18);
+# swapping to the direct API or Antigravity later changes this file only, no caller
+# anywhere. Front door: `lm gemini …`.
 #
 # Auth is a paid API key (~/.gemini/.env), NOT consumer OAuth — load-bearing:
 # Google shut down the hosted consumer-OAuth CLI service on 2026-06-18; the
@@ -15,7 +16,7 @@
 #   lm gemini ingest <files...>       feed a corpus into this project's session
 #   lm gemini ask "question"          query the session (project-scoped by default)
 #   lm gemini digest <dir|files...>   one-shot corpus digest → JSON claims, each grep-verified
-#   lm gemini research "question"     web-shaped lookup → JSON, null-when-unsure, long timeout
+#   lm gemini research "question"     the same as lm research (lib/research): staged sources, checked citations
 #   lm gemini history [N] · show N    past calls (gem-history.jsonl, q-style numbering)
 #
 # Contract: default model is the newest fast tier (gemini-4-hydrogen), gemini-4-neon is the opt-in pick (user
@@ -31,16 +32,38 @@ source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 lm_identify
 
+# `lm gemini research` is `lm research`, pinned to Gemini: the first word that is not a
+# flag (or a flag's value) decides, so `lm gemini --json research "q"` lands there too.
+_ri=0; _rargs=("$@")
+while [ "$_ri" -lt "${#_rargs[@]}" ]; do
+  case "${_rargs[$_ri]}" in
+    -m|--model|--timeout|--session|--file|--dir|--effort|--system|--tool) _ri=$((_ri + 2)) ;;
+    --) break ;;
+    -*) _ri=$((_ri + 1)) ;;
+    research) exec "$DIR/lib/research" "${_rargs[@]:0:$_ri}" "${_rargs[@]:$((_ri + 1))}" ;;
+    *) break ;;
+  esac
+done
+unset _ri _rargs
+
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
 GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
 GEMINI_DEFAULT="$GEMINI_MODEL"   # the config/env default, before any -m override — shown in the bad-model error
-LOG="$DIR/logs/gem-history.jsonl"
+LOG="${LM_GEMINI_LOG:-$DIR/logs/gem-history.jsonl}"
 SESS_DIR="$DIR/logs/gemini-sessions"
+# gemini-cli is the npm package, installed under its own prefix so it never collides with
+# Homebrew's formula, and called by this fixed path, never by PATH lookup. Every history
+# row of a gemini-cli call records which binary ran and its version.
+GEMINI_NPM_PREFIX="${GEMINI_NPM_PREFIX:-$HOME/.local/share/gemini-cli}"
+GEMINI_BIN="$GEMINI_NPM_PREFIX/bin/gemini"
+GEMINI_INSTALL="npm install -g --prefix $GEMINI_NPM_PREFIX @google/gemini-cli"
+GEMINI_VERSION="$(jq -r '.version // empty' "$GEMINI_NPM_PREFIX/lib/node_modules/@google/gemini-cli/package.json" 2>/dev/null || true)"
 # Timeout is workload-aware and set AFTER the verb is known (agentic web lookups
 # and corpus digests run minutes; the old flat 180s killed 8 of the first 13
 # real-workload calls). --timeout still wins over everything.
 MODE=text; TIMEOUT=""; SESSION=""; FILE_ARG=""; FALLBACK_LOCAL=false; GLOW=false; QUIET=false; SERVED=""
 TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=(); EXTRA_DIRS=()
+RUN_DIR=""; LOG_PROMPT=""; RESEARCH_EXTRA='{}'; POLICY_ARGS=()
 GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
 # A failed call is tried once more on the next listed model. ORIG_ARGS lets the
 # retry run this same command again; LM_GEMINI_FELL_FROM marks the retry so it
@@ -51,7 +74,9 @@ unset LM_GEMINI_FELL_FROM LM_GEMINI_TMP_CTX
 umask 077   # temp files and logs hold the prompt and context; only the owner reads them
 # Copies of the system prompt or piped context made for one call go when it ends.
 cleanup_tmp() { local f; for f in ${TMP_FILES[@]+"${TMP_FILES[@]}"}; do if [ -n "$f" ]; then rm -f "$f"; fi; done; return 0; }
-trap cleanup_tmp EXIT
+# A research run's private folder goes when the call really ends (not on the fall-through exec).
+cleanup_run() { cleanup_tmp; [ -z "$RUN_DIR" ] || python3 "$DIR/lib/research" _cleanup "$RUN_DIR"; return 0; }
+trap cleanup_run EXIT
 
 # The API key lives OUT of the global shell env: ~/.gemini/.env (chmod 600),
 # loaded here per-call so only this wrapper's process tree ever sees it. A key
@@ -66,7 +91,7 @@ show_help() {
   _sec USAGE
   _cmd 'lm gemini "prompt"'          'one-shot; piped stdin becomes context'
   _cmd 'lm gemini --file doc "prompt"' 'same, with a file as the context (no cat needed)'
-  _cmd 'lm gemini research "question"'   'web-shaped lookup, JSON with null-when-unsure; long default timeout'
+  _cmd 'lm gemini research "question"'   'the same as lm research: staged sources, every citation checked (lm research -h)'
   _cmd 'lm gemini ingest-repo [dir]' 'pack a whole repo (gitignore-aware) and load it into this project'"'"'s session'
   _cmd 'lm gemini ask "question"'    'ask the loaded session (other projects: --session NAME)'
   _cmd 'lm gemini history, show N'   'past calls, numbered (-1 = latest)'
@@ -115,7 +140,7 @@ emit_error() { # CODE MESSAGE EXIT
 log_line() { # KIND TEXT_OR_CODE MS
   mkdir -p "$DIR/logs"
   jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$1" --arg sess "${SESSION:-}" \
-    --arg model "$GEMINI_MODEL" --arg prompt "${PROMPT:-}" --arg r "$2" --argjson ms "${3:-0}" \
+    --arg model "$GEMINI_MODEL" --arg prompt "${LOG_PROMPT:-${PROMPT:-}}" --arg r "$2" --argjson ms "${3:-0}" \
     --argjson bin "$(( ${#PROMPT} + ${#CTX} ))" --argjson bout "${#2}" \
     --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
     '{ts:$ts, kind:$kind, session:(if $sess == "" then null else $sess end),
@@ -125,8 +150,11 @@ log_line() { # KIND TEXT_OR_CODE MS
      + (if $effort != "" then {effort:$effort} else {} end)
      + (if $system != "" then {system:true} else {} end)
      + (if $fell != "" then {fell_back_from:$fell} else {} end)
+     + (if $transport == "cli" then {gemini_bin:$gbin, gemini_version:(if $gver == "" then null else $gver end)} else {} end)
+     + $extra
      + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" \
-    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" --arg fell "${FELL_FROM:-}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
+    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" --arg fell "${FELL_FROM:-}" \
+    --arg gbin "$GEMINI_BIN" --arg gver "${GEMINI_VERSION:-}" --argjson extra "$RESEARCH_EXTRA" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
 }
 
 # Run the backend with a hard wall-clock cap (kills the whole process group —
@@ -142,14 +170,14 @@ run_gemini() { # extra args...; PROMPT in $PROMPT; stdin passes through
     if ($p == 0) { setpgrp(0,0); exec(@ARGV) or exit 127 }
     local $SIG{ALRM} = sub { kill "KILL", -$p; exit 124 };
     alarm $t; waitpid($p, 0); exit($? >> 8);
-  ' "$TIMEOUT" gemini -m "$GEMINI_MODEL" --skip-trust --approval-mode plan -o stream-json \
-    ${INCLUDE_ARGS[@]+"${INCLUDE_ARGS[@]}"} "$@" -p "$PROMPT"
+  ' "$TIMEOUT" "$GEMINI_BIN" -m "$GEMINI_MODEL" --skip-trust --approval-mode plan -o stream-json \
+    ${INCLUDE_ARGS[@]+"${INCLUDE_ARGS[@]}"} ${POLICY_ARGS[@]+"${POLICY_ARGS[@]}"} "$@" -p "$PROMPT"
 }
 
 # Every call writes its event stream to logs/gemini-live/<time>-<pid>.jsonl as it
 # runs, so `lm gemini watch` can follow it from another terminal, and the answer
 # and stats are read back from it afterwards. The newest 30 are kept.
-STREAM_DIR="$DIR/logs/gemini-live"
+STREAM_DIR="$(dirname "$LOG")/gemini-live"
 STREAM_PY="$DIR/lib/gemini-stream.py"
 new_stream_file() {
   mkdir -p "$STREAM_DIR"
@@ -242,8 +270,8 @@ case " $GEMINI_MODELS " in
 esac
 
 # Calls that go over the API directly do not need gemini-cli.
-[ "$TRANSPORT_PICK" = direct ] || [ -n "$EFFORT$SYSTEM_ARG" ] || command -v gemini >/dev/null 2>&1 \
-  || emit_error gemini_unavailable "gemini CLI not installed (brew install gemini-cli) — FLAG this to the user; fall back to claude/lm" 11
+[ "$TRANSPORT_PICK" = direct ] || [ -n "$EFFORT$SYSTEM_ARG" ] || [ -x "$GEMINI_BIN" ] \
+  || emit_error gemini_unavailable "gemini-cli is not installed at $GEMINI_BIN; install it with: $GEMINI_INSTALL. FLAG this to the user; fall back to claude/lm" 11
 
 # Sessions are per-project by default (user decision); cross-project reference is
 # manual — pass --session NAME to point at another project's session. gemini-cli
@@ -310,14 +338,16 @@ case "$CMD" in
     CTX="$(cat "$DIGEST_CORPUS")"
     KIND=digest; SESS_ARGS=()
     ;;
-  research)
-    # Web-shaped lookup: inherently slow and variable (agentic browsing), so it
-    # gets the long default timeout, and the null-when-unsure contract that the
-    # studio-search prompts used to carry by hand.
-    PROMPT_Q="${positionals[*]:1}"
-    [ -n "$PROMPT_Q" ] || emit_error invalid_args 'research needs a question: lm gemini research "..."' 2
-    PROMPT="Research this question, using web search where available: $PROMPT_Q
-Reply ONLY with JSON, no prose, no code fence: {\"answers\":[{\"item\":\"...\",\"value\":\"... or null\",\"source\":\"URL or null\"}],\"unsure\":\"anything you could not establish\"}. Use null for anything not verified — never guess."
+  _research-run)
+    # lib/research planned this run: it staged the sources in RUN_DIR/stage, wrote the
+    # prompt, and (for --no-web) a policy that removes the web tools. gemini-cli starts
+    # inside the staged folder, so the copies are all it can read.
+    RUN_DIR="${positionals[1]:-}"
+    { [ -f "$RUN_DIR/prompt.txt" ] && [ -d "$RUN_DIR/stage" ]; } || emit_error invalid_args "_research-run needs a run folder from lib/research" 2
+    PROMPT="$(cat "$RUN_DIR/prompt.txt")"; LOG_PROMPT="$(cat "$RUN_DIR/question.txt" 2>/dev/null || true)"
+    [ ! -f "$RUN_DIR/policy.toml" ] || POLICY_ARGS=(--policy "$RUN_DIR/policy.toml")
+    [ "${#EXTRA_DIRS[@]}" -eq 0 ] || emit_error invalid_args "research takes --dir through lib/research, which stages it" 2
+    cd "$RUN_DIR/stage"
     CTX=""; KIND=research; SESS_ARGS=()
     ;;
   *)
@@ -559,8 +589,28 @@ if [ "$KIND" = digest ]; then
   fi
   TEXT="$(printf '%s' "$JSONTEXT" | jq -c --argjson h "$hits" --argjson m "$misses" '. + {verified:{quotes_found:$h, quotes_missing:$m}}')"
 fi
+# Research: every answer row is checked against the staged file it cites (lib/research
+# _post). The checked rows are the answer; the model's raw reply rides along as text.
+if [ "$KIND" = research ]; then
+  _rawf="$RUN_DIR/reply.txt"; printf '%s' "$TEXT" > "$_rawf"
+  CHECKED="$(python3 "$DIR/lib/research" _post "$RUN_DIR" "$_rawf" "${STREAM:-}")" || CHECKED=""
+  if [ -z "$CHECKED" ]; then
+    fall_through research_malformed "reply was not JSON"
+    emit_error research_malformed "the research reply was not JSON, so nothing could be checked (lm gemini show -1 has the steps)" 10
+  fi
+  RESEARCH_EXTRA="$(printf '%s' "$CHECKED" | jq -c '{counts, web_calls, sources:[.sources[] | {label, files}]}')"
+  RAW_TEXT="$TEXT"; TEXT="$CHECKED"
+fi
 KSUF=""; [ "$SESSION_RESET" = true ] && KSUF="+reset"; [ "$RETRIED" = true ] && KSUF="$KSUF+retry"
 log_line "$KIND$KSUF" "$TEXT" "$ms"
+if [ "$KIND" = research ]; then
+  ENV="$(printf '%s' "$CHECKED" | jq -c --arg t "$RAW_TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" --arg served "$SERVED" \
+    --arg fell "$FELL_FROM" --arg gbin "$GEMINI_BIN" --arg gver "${GEMINI_VERSION:-}" \
+    '{ok:true} + . + {text:$t, model:$m, ms:$ms, gemini_bin:$gbin, gemini_version:$gver}
+     + (if $served != "" then {served:$served} else {} end) + (if $fell != "" then {fell_back_from:$fell} else {} end)')"
+  if [ "$MODE" = json ]; then printf '%s\n' "$ENV"; else printf '%s' "$ENV" | python3 "$DIR/lib/research" _render; fi
+  exit 0
+fi
 if [ "$MODE" = json ]; then
   jq -cn --arg t "$TEXT" --arg m "$GEMINI_MODEL" --argjson ms "$ms" \
     --arg s "$([ "$SESSIONLESS" = true ] && echo "" || echo "$SESSION")" \

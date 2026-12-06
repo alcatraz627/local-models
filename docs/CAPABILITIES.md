@@ -65,6 +65,7 @@ KEEP IT HANDY
 | `q --json ...` | an answer a script can read | small, 2-5 s | no |
 | `q describe-data --ctx data.csv --json` | exact rows, missing values, and numeric ranges | no model, under 2 s | no |
 | `lm gemini "..."` | the cloud lane: huge documents and web research | cloud, 10-120 s | yes |
+| `lm research "question"` | answer a question from named sources, every citation checked | cloud, 20-420 s | yes |
 | `lm gpt "..."` | a GPT model through Codex, read-only: a second opinion | cloud, 10-120 s | yes |
 | `lm fleet <intent> [--prompt P] files...` | ask one question of many independent files | small, depends on file count; -j sets the parallelism s | no |
 | `lm rag index|search|ask ...` | search exact text first, then by meaning | small, indexing: minutes for a big folder; search: under 2 s | no |

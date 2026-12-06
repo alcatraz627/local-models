@@ -99,7 +99,7 @@ examples_table() {
   _r 'screencapture -i /tmp/s.png && see /tmp/s.png --ui' 'grab a screen region, then read it'
   _r 'see --menubar "which app is focused?"'        'the live macOS menu-bar strip'
   _r 'q --web "current node LTS version?"'          'connected web search, cited answer'
-  _r 'lm gemini research "state of X" --json'       'connected Gemini research, null-when-unsure'
+  _r 'lm research "how does vg list grants" --dir ~/Code/Versable/vg' 'connected Gemini research, every citation checked'
   _r 'lm fleet review "src/**/*.ts"'                'every file matching a glob'
   _r 'rg -l TODO | lm fleet qa --items-from - --prompt "what is left?"' 'files matching a filter (stdin list)'
   _r 'lm gemini ingest docs/*.md src/*.py'          'connected Gemini: many files into one session'
@@ -130,7 +130,7 @@ examples_table() {
   _r 'lm gemini models'                              'the model pick-list (* = default)'
   _r 'lm gemini -m gemini-4-neon "…"'             'pick a model for one call'
   _r 'lm gemini ingest-repo . && lm gemini ask "where is retry handled?"' 'whole-repo Q&A'
-  _r 'lm gemini research "current state of X" --json' 'web-shaped, null-when-unsure'
+  _r 'lm research "rule for pushing to main in gcc"' 'reads named sources first; uncited rows go to unsure'
 
   _s 'IMAGE GEN: imagine (FLUX.2 klein, 10-20 s) and the image kit (lm studio)'
   _r 'lm imagine --enhance "a cozy reading nook"'       'LLM-expanded prompt'
@@ -331,7 +331,7 @@ lm_doctor() {
   opt ax      "ui-verify --app AX-tree reads"   "cargo install --git https://github.com/watzon/ax-cli"
   opt repomix "lm gemini ingest-repo packing"   "npm install -g repomix"
   opt glow    "--glow pretty rendering"         "brew install glow"
-  opt gemini  "the lm gemini side lane"         "brew install gemini-cli + key in ~/.gemini/.env"
+  opt "${GEMINI_NPM_PREFIX:-$HOME/.local/share/gemini-cli}/bin/gemini" "the lm gemini side lane" "npm install -g --prefix ~/.local/share/gemini-cli @google/gemini-cli + key in ~/.gemini/.env"
   if gemini_key_set; then
     add_row "optional: gemini API key" true true
     $json || printf '  %sok%s   optional: gemini API key (GEMINI_API_KEY or ~/.gemini/.env)\n' "$G" "$Rs"
@@ -726,6 +726,7 @@ case "$verb" in
   fleet)    shift; exec "$DIR/lib/fleet" "$@" ;;
   index)    shift; exec "$DIR/lib/repo-index" "$@" ;;
   gemini)   shift; exec "$DIR/lib/gemini" "$@" ;;
+  research) shift; exec "$DIR/lib/research" "$@" ;;
   gpt)      shift; exec "$DIR/lib/gpt" "$@" ;;
   ui-verify) shift; exec "$DIR/lib/ui-verify" "$@" ;;
   rag)      shift; exec "$DIR/lib/rag" "$@" ;;
@@ -816,6 +817,6 @@ case "$verb" in
   --version|-V|version) echo "lm ${LM_VERSION:-unknown}" ;;
   *) # Several words, or one with spaces, is a question typed straight after lm.
      if [ $# -gt 1 ] || [[ "$verb" == *" "* ]]; then ask_q "$@"; fi
-     g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini gpt ui-verify rag bench opencode studio net warm status models doctor timeline last examples version)"
+     g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini research gpt ui-verify rag bench opencode studio net warm status models doctor timeline last examples version)"
      echo "lm: unknown verb '$verb'${g:+ (did you mean '$g'?)}; run lm for the jobs, or lm \"your question\" to ask" >&2; exit 2 ;;
 esac

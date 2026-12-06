@@ -32,7 +32,7 @@ front_footer = "☁ marks a call that leaves this Mac. Every command takes -h."
 help_index = ["ask", "cmd", "doc", "read", "diff", "count", "again", "find", "web", "fast", "status", "failed"]
 help_index_note = "Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help q|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples"
 more_title = "local-model toolkit with an optional connected Gemini lane"
-more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "index", "gemini", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "index", "gemini", "research", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file (no cloud)" },
@@ -123,6 +123,8 @@ worker_died = { remedy = "a worker produced nothing; run again, or check the ser
 gemini_unavailable = { remedy = "gemini is not available; check the key in ~/.gemini/.env", next = "lm doctor" }
 gemini_error = { remedy = "gemini ended without an answer; lm gemini show -1 has the steps", next = "lm gemini show -1" }
 bad_model = { remedy = "that gemini model is not in the list; lm gemini models shows it", next = "lm gemini models" }
+research_malformed = { remedy = "the research reply was not JSON, so no citation could be checked; run it again", next = "lm gemini show -1" }
+research_unsafe = { remedy = "a staged copy looked like a log, transcript or key, so nothing was sent; lm research --dry-run --json lists the files", next = "" }
 gpt_unavailable = { remedy = "GPT is not available; check that codex is installed and logged in (codex login)", next = "" }
 gpt_error = { remedy = "Codex ended without an answer; the log path in the message has the steps", next = "lm gpt history" }
 gpt_bad_model = { remedy = "that GPT model is not in the list; lm gpt models --discover shows what you can add", next = "lm gpt models --discover" }
@@ -560,7 +562,7 @@ next = ""
 fill = "your question"
 examples = [
   { cmd = 'q --web "current node LTS version?"', says = "searches the web, answers from the results with citations", cloud = true },
-  { cmd = 'lm gemini research "state of X"', says = "a slower, deeper lookup (Gemini)", cloud = true },
+  { cmd = 'lm research "how does X work here"', says = "a slower, deeper lookup (Gemini) that reads local sources first and checks citations", cloud = true },
 ]
 
 [[job]]
@@ -640,7 +642,7 @@ examples = [
 [[job]]
 name = "gemini"
 kind = "job"
-aliases = ["research"]
+aliases = []
 summary = "the cloud lane: huge documents and web research"
 usage = 'lm gemini "..."'
 more_label = 'lm gemini "..."'
@@ -660,8 +662,34 @@ next = ""
 fill = "your prompt, and the file if there is one"
 examples = [
   { cmd = 'lm gemini --file big.md "summarize the risks"', says = "a file too big for the local model", cloud = true },
-  { cmd = 'lm gemini research "state of X"', says = "web lookup, with null where it is unsure", cloud = true },
   { cmd = "lm gemini ingest-repo .", says = 'load a whole repo, then lm gemini ask "..."', cloud = true, fill = ["."] },
+]
+
+[[job]]
+name = "research"
+kind = "job"
+aliases = []
+summary = "answer a question from named sources, every citation checked"
+usage = 'lm research "question"'
+more_label = 'lm research "..."'
+more_says = "Gemini reads named local sources before the web; each cited quote is looked up before you see it"
+help_says = "answer a question from named sources, every citation checked"
+note = "The question and copies of the named files go to Gemini. Repos under ~/Code/Versable are read only when you name them with --dir."
+inputs = "a question; optionally --dir folders, --gcc, --tool NAME, --no-web, --only, --dry-run"
+output = "answer rows with a source and a check result, the rows that failed under unsure; --json {ok, answers, unsure, sources, counts, text, ...}"
+exit_codes = "0 answered, or the help screen when you give it nothing; 1 the staged copies failed the deny scan, so nothing was sent; 2 bad usage; 10 call failed or the reply was not JSON; 11 gemini-cli or the key is missing; 13 timeout"
+cost_tier = "cloud"
+cost_secs = "20-420"
+leaves_mac = true
+side_effects = "copies the named files into a private temp folder, sends the question and the copies to Gemini; writes logs/gem-history.jsonl"
+keywords = ["gemini research", "research on the web", "research with gemini and cite the source"]
+see_also = ["gemini", "web"]
+next = ""
+fill = "your question"
+examples = [
+  { cmd = 'lm research "what is the rule for pushing to main in my gcc setup"', says = "picks gcc from the words, cites the rule file", cloud = true },
+  { cmd = 'lm research "how do I list active grants with vg" --dir ~/Code/Versable/vg', says = "a work repo is read only when you name it", cloud = true, fill = ["~/Code/Versable/vg"] },
+  { cmd = 'lm research "what does Chrome show in the address bar" --no-web --dry-run', says = "what would be sent, and nothing is", cloud = true },
 ]
 
 [[job]]
