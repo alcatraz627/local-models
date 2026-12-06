@@ -141,11 +141,93 @@ pick_target() { # NAME
   model="${out#* }"
 }
 
+# The models NAME stands for, into `targets`: one for an exact name or the one model a piece
+# names. A piece several models share is refused with their names, unless --all-matches
+# asks for every one of them (warm on qwen --all-matches loads the whole family).
+expand_target() { # NAME
+  local hits n
+  [ "$1" = "?" ] && { models_py list warm; exit 0; }
+  hits="$(models_py matches warm "$1" 2>/dev/null)" || hits=""
+  n="$(printf '%s' "$hits" | awk 'NF' | wc -l | tr -d ' ')"
+  if [ "$n" -gt 1 ]; then
+    # Exit 11, as a name warm cannot load always has been: lm net reads the code, not the words.
+    $ALL_MATCHES || fail model_missing 11 "warm: '$1' names $n models ($(printf '%s' "$hits" | paste -sd, - | sed 's/,/, /g')). Give more of the name, or add --all-matches to load all of them."
+    while IFS= read -r m; do [ -n "$m" ] && targets+=("$m"); done <<<"$hits"
+  else
+    pick_target "$1"; targets+=("$model")
+  fi
+}
+
+# Several models in one call (warm on small sweep 1h, warm on qwen --all-matches): every name is
+# checked, then the set is checked against free memory, and only then does anything load.
+warm_many() { # NAME... (TIME and --all-matches already taken out)
+  local m ttl="${MANY_TTL:-$DEFAULT_LEASE}" plan
+  require_ttl "$ttl"
+  targets=()
+  for m in "$@"; do expand_target "$m"; done
+  # The same model named twice (small and gemma4-e4b-warm) loads once.
+  targets=($(printf '%s\n' "${targets[@]}" | awk '!seen[$0]++'))
+  if ! ollama_ensure; then
+    $JSON_OUT || { server_down_msg; exit 10; }
+    fail server_down 10 "the Ollama server at $OLLAMA_HOST did not start"
+  fi
+  for m in "${targets[@]}"; do require_installed "$m"; done
+  if [ "${#targets[@]}" -gt 1 ]; then
+    plan="$(WARM_FREE_GB="$WARM_FREE_GB" python3 "$DIR/lib/warm_plan.py" "${targets[@]}")" || \
+      fail low_memory 14 "warm: these do not fit in memory together, so nothing was loaded:
+$plan"
+    $JSON_OUT || printf '%s\n' "$plan"
+  fi
+  [ "$ttl" = forever ] && ttl=-1
+  for m in "${targets[@]}"; do
+    say "loading $m for $ttl ..."
+    pin "$m" "$ttl"
+    if $JSON_OUT; then on_done "$m" "$ttl" "$m"; else fast_until_line "$m" "$ttl" "$m"; fi
+  done
+  $JSON_OUT || ollama_cli ps
+}
+
 cmd="${1:-status}"
 # bare `warm --json` means the status view, like bare `warm`
 [ "$cmd" = --json ] && set -- status --json && cmd=status
 # `warm on -h` (and off, status, restart) is a question about the command, never a model name
 case "$cmd" in on|off|status|restart) wants_help "${@:2}" && exec "$0" --help ;; esac
+# warm on and warm off take several names, a time anywhere among them, and --all-matches.
+ALL_MATCHES=false; MANY_TTL=""; names=()
+if [ "$cmd" = on ] || [ "$cmd" = off ]; then
+  for a in "${@:2}"; do
+    case "$a" in
+      --all-matches) ALL_MATCHES=true ;;
+      *) if [ "$cmd" = on ] && is_duration "$a"; then
+           [ -z "$MANY_TTL" ] || fail bad_lease 2 "warm: two times given ('$MANY_TTL' and '$a'); give one."
+           MANY_TTL="$a"
+         elif [ "$cmd" = on ] && [[ "$a" =~ ^[0-9] ]]; then
+           # No model name starts with a digit, so this was meant as a time and cannot be read.
+           fail bad_lease 2 "warm: '$a' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'."
+         else names+=("$a"); fi ;;
+    esac
+  done
+  if $ALL_MATCHES && [ "${#names[@]}" -eq 0 ]; then
+    fail model_missing 11 "warm: --all-matches needs a name to match, e.g. warm $cmd qwen --all-matches"
+  fi
+  if [ "${#names[@]}" -gt 1 ] || $ALL_MATCHES; then
+    if [ "$cmd" = on ]; then warm_many "${names[@]}"; exit 0; fi
+    ollama_up || { echo "server is down, nothing resident"; exit 0; }
+    targets=(); for a in "${names[@]}"; do [ "$a" = all ] && exec "$0" off all; expand_target "$a"; done
+    for m in "${targets[@]}"; do
+      echo "shutting down $m ..."
+      ollama_cli stop "$m" 2>/dev/null || true
+      "$DIR/lib/mem-room" --release "$m" || true
+    done
+    ollama_cli ps || true
+    exit 0
+  fi
+  # One name or none: the original path. A time typed before the name moves after it.
+  if [ "$cmd" = on ] && [ "${#names[@]}" -eq 1 ]; then
+    [ "${names[0]}" = "?" ] || expand_target "${names[0]}"
+    set -- on "${names[0]}" ${MANY_TTL:+"$MANY_TTL"}
+  fi
+fi
 case "$cmd" in
   on)
     target="${2:-}"

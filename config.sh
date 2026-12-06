@@ -105,6 +105,10 @@ LM_NET_NAME="${LM_NET_NAME:-}"                # empty means this machine's host 
 LM_NET_SEE="${LM_NET_SEE:-}"                  # empty means bin/see; the contract test points it at a stand-in
 LM_NET_IMAGINE="${LM_NET_IMAGINE:-}"          # empty means imagine-kit/imagine, the kit that draws for other devices
 
+# warm on with several models checks they fit together first (lib/warm_plan.py). Empty means
+# measure free memory; a number in GB stands in for it, which the warm contract test uses.
+WARM_FREE_GB="${WARM_FREE_GB:-}"
+
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).
 LM_ASCII="${LM_ASCII:-}"

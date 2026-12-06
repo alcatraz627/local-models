@@ -594,6 +594,26 @@ class WarmCodes(unittest.TestCase):
         self.assertEqual((got_exit, got["ok"], got["model"], got["keep_alive"]), (0, True, SWEEP, "1m"))
         self.assertTrue(got["expires_at"])
 
+    def test_several_models_load_in_one_call_and_a_set_too_big_loads_none(self):
+        small = "gemma4-e4b-warm"
+        OLLAMA.update(installed=[SWEEP, small], load="ok", loads=0, ps=[])
+        env = dict(os.environ, OLLAMA_HOST=self.url, WARM_LOAD_TIMEOUT="1", NO_COLOR="1",
+                   WARM_GUARD_LOG=str(TMP / "guard.jsonl"), WARM_FREE_GB="1")
+        cmd = [str(REPO / "bin" / "warm"), "on", "sweep", small, "1m", "--json"]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env)
+        self.assertEqual((out.returncode, OLLAMA["loads"]), (14, 0), out.stdout + out.stderr)
+        OLLAMA.update(loads=0)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=dict(env, WARM_FREE_GB="500"))
+        rows = [json.loads(l) for l in out.stdout.splitlines() if l.startswith("{")]
+        self.assertEqual((out.returncode, OLLAMA["loads"], sorted(r["model"] for r in rows)), (0, 2, sorted([SWEEP, small])))
+
+    def test_a_piece_naming_several_models_loads_none_without_all_matches(self):
+        OLLAMA.update(installed=["gemma4-e4b-warm", "gemma4:26b"], load="ok", loads=0, ps=[])
+        out = subprocess.run([str(REPO / "bin" / "warm"), "on", "gemma4", "1m"], capture_output=True, text=True,
+                             timeout=30, env=dict(os.environ, OLLAMA_HOST=self.url, NO_COLOR="1"))
+        self.assertEqual((out.returncode, OLLAMA["loads"]), (11, 0), out.stderr)
+        self.assertIn("--all-matches", out.stderr)
+
     def test_without_json_a_failure_is_a_sentence_and_the_same_exit_code(self):
         got_exit, got = self.warm("ok", installed=(), args=("sweep", "1m"))
         self.assertEqual((got_exit, got), (11, {}))

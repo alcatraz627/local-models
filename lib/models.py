@@ -425,13 +425,20 @@ def main(argv):
             return 2
         print(json.dumps({"ok": True, "kind": kind, "name": name}) if "--json" in flags else f"{kind} {name}")
         return 0
+    if cmd == "matches":
+        # Every model TOOL takes that the value names, one per line: one for an exact name, all of a
+        # family for a piece of a name (warm on qwen --all-matches loads them all).
+        rows, _ = catalog(cfg, tool)
+        hits, _ = match([r for r in rows if takes(tool, r)], pos[1] if len(pos) > 1 else "")
+        print("\n".join(r["name"] for r in hits))
+        return 0
     if cmd == "list":
         print_list(tool, cfg, "--json" in flags, "--names" in flags, "--describe" in flags)
         return 0
     if cmd == "help":
         print(help_line(tool, cfg))
         return 0
-    print(f"models.py: unknown command '{cmd}' (resolve, list, help, tools)", file=sys.stderr)
+    print(f"models.py: unknown command '{cmd}' (resolve, matches, list, help, tools)", file=sys.stderr)
     return 2
 
 
