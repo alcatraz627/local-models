@@ -20,33 +20,38 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$DIR/config.sh"
 # shellcheck source=/dev/null
 source "$DIR/bin/_lib.sh"
+wants_all "$@" && HELP_ALL=true
 
 MODEL=code; MODEL_SET=0; JSON=(); GLOW=(); CAP=240000; args=(); REPO=""; FULL=""; FINDINGS=0
 
 show_help() {
-  printf '%s%sreview%s %s— hand code / PRs / folders to the local reviewer%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title review 'hand code, PRs and folders to the local reviewer'
   _sec USAGE
-  _cmd 'review'            'uncommitted changes (git diff)'
-  _cmd 'review --staged'   'staged changes'
-  _cmd 'review <pr#|url>'  'a GitHub PR (gh pr diff)'
-  _cmd 'review <file>...'  'specific file(s)'
-  _cmd 'review <dir>'      'a folder (code files, walked)'
-  _cmd 'cat x | review'    'piped code (stdin)'
+  _cmd 'review'              'your uncommitted changes (git diff)'
+  _cmd 'review --staged'     'staged changes'
+  _cmd 'review <pr#|url>'    'a GitHub PR (gh pr diff)'
+  _cmd 'review <file>...'    'specific files'
+  _cmd 'review <dir>'        'a folder of code files'
+  _cmd 'cat x | review'      'piped code from stdin'
+  _cmd 'review history [N]'  'your past reviews, numbered'
+  _cmd 'review show N'       'one review in full; -1 is the latest'
   _sec EXAMPLES
   _ex 'review 214 --full'          '# a PR with its whole changed files, not just the diff'
   _ex 'review src/ -m big'         '# the big model instead of the code model'
-  _ex 'review --findings --json'   '# findings as data for a script (runs on the small model)'
+  _ex 'review --findings --json'   '# findings as data for a script (small model)'
   _ex 'review -m'                  '# every model name -m takes'
   _sec OPTIONS
-  _opt '-m MODEL'  "$(models_py help review)"
-  _opt '--full'    'PR: include FULL changed files (fetched via API at the PR head), not just the diff'
-  _opt '--repo S'  'owner/repo for a PR in another repo (e.g. versable-git/enhancement-product)'
-  _opt '--json'    'machine-readable review object (prose review in .text)'
-  _opt '--findings' 'schema-constrained findings: .data = {findings: [{file, line, severity, finding, suggestion}], summary}'
-  _opt '--glow'    'render the review through glow (TTY-only, no-op without glow)'
+  _opt '-m, --model M'  "$(models_py help review)"
+  _opt '--full'         'PR: include the whole changed files, fetched at the PR head, not only the diff'
+  _opt '--repo S'       'owner/repo for a PR in another repo'
+  _opt '--json'         'one machine-readable review object, the prose in .text'
+  _opt '--findings'     'schema-constrained findings: file, line, severity, finding, suggestion'
+  _opt '--glow'         'render the review through glow (terminal only)'
+  _opt '--'             'end of flags: everything after is a file or folder'
   _sec NOTES
-  printf '  %sruns the `review` intent (intents/review.toml) via q on the code tier;%s\n' "$Dm" "$Rs"
-  printf '  %slogged to q-history — re-render a past review with: q show N | glow%s\n' "$Dm" "$Rs"
+  _note 'This runs the review intent (intents/review.toml) through q on the code model, and logs to q-history.'
+  _note 'Re-render a past review with q show N | glow.'
+  _help_end 'review -h'
 }
 
 while [ $# -gt 0 ]; do

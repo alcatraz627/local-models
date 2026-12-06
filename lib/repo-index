@@ -110,14 +110,18 @@ case "$cmd" in
     fi
     ;;
   -h|--help|help)
-    printf '%s%sindex%s %s— lean repo symbol map: build once, answer "where is X" instantly%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+    _title 'lm index' 'a repo symbol map: build it once, then ask where a name is defined'
     _sec USAGE
-    _cmd 'lm index [dir]'            'build/refresh the symbol map (default: cwd)'
-    _cmd 'lm index find <sym> [dir]' 'file:line lookup — auto-rebuilds when stale'
-    _cmd 'lm index status [dir]'     'map location, size, freshness'
+    _cmd 'lm index [dir]'            'build or refresh the symbol map (default: the current folder)'
+    _cmd 'lm index find <sym> [dir]' 'the file and line of a name; rebuilds when stale'
+    _cmd 'lm index status [dir]'     'where the map is, its size and freshness'
+    _sec EXAMPLES
+    _ex 'lm index find fleet_worker' '# where is X, no model call'
+    _ex 'lm index status'            '# is the map up to date'
     _sec NOTES
-    printf '  %smaps live centrally (logs/index/) — indexing a repo never writes into it%s\n' "$Dm" "$Rs"
-    printf '  %sengine: universal-ctags if installed (brew install universal-ctags), else built-in rg patterns%s\n' "$Dm" "$Rs"
+    _note 'Maps live in logs/index/, so indexing a repo never writes into it.'
+    _note 'It uses universal-ctags when installed (brew install universal-ctags), else built-in rg patterns.'
+    _help_end 'lm index -h'
     ;;
   *)
     repo="$(resolve_dir "${1:-.}")"

@@ -2140,46 +2140,119 @@ def serve(port, open_browser=True):
 
 # The command line.
 
-HELP = """imagine: make and rework images on this Mac, from a prompt and optional source images
+def help_screen(show_all=False, color=None):
+    """The help screen, in the shape every lm tool uses: USAGE, EXAMPLES, OPTIONS, NOTES.
 
-USAGE
-  ./imagine [command] [options]
+    The kit stands alone, so this repeats the layout rules of lib/helpfmt.py in a few lines: columns
+    sized per section, a row that does not fit stacks, notes wrap in two lines, hidden rows show
+    with --all in their own section. Run under `lm studio`, the command names itself that.
+    """
+    prog = os.environ.get("IMAGINE_KIT_NAME") or "./imagine"
+    name = os.environ.get("IMAGINE_KIT_NAME") or "imagine"
+    if color is None:
+        color = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb" \
+            or bool(os.environ.get("LM_FORCE_COLOR")) and not os.environ.get("NO_COLOR")
+    try:
+        width = int(os.environ.get("COLUMNS", "")) or 100
+    except ValueError:
+        width = 100
+    if not os.environ.get("COLUMNS") and sys.stdout.isatty():
+        width = shutil.get_terminal_size((100, 24)).columns
+    paint = (lambda code, t: f"\033[{code}m{t}\033[0m") if color else (lambda code, t: t)
+    P = prog
+    usage = [
+        (P, "open the app in your browser", 0),
+        (f'{P} gen "prompt" [options]', "one image; prints the file it wrote", 0),
+        (f"{P} again N", "image N's request with a new roll of the dice", 0),
+        (f'{P} refine N "change"', "image N's start, with the prompt changed", 0),
+        (f'{P} rework N "change"', "image N itself as the source, changed as you say", 0),
+        (f"{P} check N", "image N against its request", 0),
+        (f"{P} history [N]", "past images, numbered", 0),
+        (f"{P} app [--port N] [--no-open]", "the app, on another port or with no browser", 1),
+        (f"{P} fix N [--tries K]", "draw image N again where a check failed", 1),
+        (f"{P} workspace [new|use|rename|delete NAME]", "collections of images", 1),
+        (f"{P} examples add", "put the built-in samples in this workspace", 1),
+        (f'{P} improve "idea" [--edit]', "turn a short idea into a fuller prompt", 1),
+        (f'{P} judge N good|bad "why"', "record your own verdict on one image", 1),
+        (f"{P} models", "each model and whether it is ready", 1),
+        (f"{P} download MODEL", "fetch a model; safe to stop and run again", 1),
+        (f"{P} recipe [NAME name=value]", "ready-made requests that check themselves", 1),
+        (f"{P} doctor", "check that everything needed is in place", 1),
+        (f"{P} servers", "other machines that can draw for this one", 1),
+        (f"{P} server add NAME ADDRESS", "add another machine that can draw", 1),
+    ]
+    examples = [
+        (f'{P} gen "a red bicycle in the rain"', "one image from a prompt", 0),
+        (f'{P} gen "make the jacket red" --from photo.jpg', "rework a source image", 0),
+        (f'{P} rework 12 "warmer light"', "change image 12 itself", 0),
+        (f'{P} gen "cup on the desk" --from cup.png --from desk.png', "combine sources", 1),
+        (f'{P} gen "five red circles" --tries 4', "each try checked", 1),
+    ]
+    options = [
+        ("--from IMAGE", "a source image; repeat for up to four", 0),
+        ("--model NAME", "klein (default), hidream, qwen, gemini or gpt", 0),
+        ("--tries N", "try up to 8 times, each checked", 0),
+        ("--style NAME", "photo, cinematic, illustration, watercolor, anime, 3d or product", 0),
+        ("--size WxH", "the output size (default follows the source)", 1),
+        ("--steps N", "how many steps to draw", 1),
+        ("--seed N", "a seed, to repeat a result", 1),
+        ("--loose [X]", "start loosely from the first source, X from 0.1 to 0.9", 1),
+        ("--area X,Y,W,H", "keep the change inside this part, as shares from 0 to 1", 1),
+        ("--on NAME", "draw on another machine", 1),
+        ("--json", "print the record, or an error, as JSON", 1),
+        ("--port N", "app: the port to serve on (default 7717)", 1),
+        ("--no-open", "app: do not open the browser", 1),
+        ("--edit", "improve: edit the new prompt before using it", 1),
+        ("--version, -V", "print the version", 1),
+    ]
+    notes = [("The guide is README.md, and PROMPTING.md covers how to write prompts that work.", 0)]
 
-EXAMPLES
-  ./imagine                                    open the app in your browser
-  ./imagine gen "a red bicycle in the rain"    one image from a prompt
-  ./imagine gen "make the jacket red" --from photo.jpg
-                                               rework a source image
-  ./imagine gen "put the cup on the desk" --from cup.png --from desk.png
-                                               combine up to four source images
-  ./imagine rework 12 "warmer light"           change image 12 itself
-  ./imagine history                            past images, numbered
+    def wrap(text, avail):
+        lines, cur = [], ""
+        for w in text.split():
+            if cur and len(cur) + 1 + len(w) > avail:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = f"{cur} {w}" if cur else w
+        return lines + [cur]
 
-COMMANDS
-  app [--port N] [--no-open]     the app (the default)
-  gen "prompt" [options]         one image; prints the file it wrote
-  again N                        image N's request with a new roll of the dice
-  refine N "change"              image N's starting point, with the prompt changed
-  rework N "change"              image N itself as the source, changed as you say
-  check N | fix N                image N against its request; fix draws it again where a check failed
-  workspace [new|use|rename|delete NAME]   collections of images; examples add restores the samples
-  improve "idea" [--edit]        turn a short idea into a fuller prompt
-  history [N] | judge N good|bad "why"   past images; record your own verdict on one
-  models | download MODEL       each model and whether it is ready; fetch one (safe to stop)
-  recipe [NAME name=value]       ready-made requests that check themselves; no name lists them
-  doctor                         check that everything needed is in place
-  servers | server add NAME ADDRESS   other machines that can draw for this one
+    hidden = {}
 
-OPTIONS FOR gen
-  --from IMAGE          a source image; repeat for up to four
-  --loose [0.1-0.9]     start loosely from the first source, not a strict edit
-  --model NAME          klein (default), hidream, qwen, gemini, gpt   --tries N  up to 8, checked
-  --style NAME          photo, cinematic, illustration, watercolor, anime, 3d, product
-  --size WxH  --steps N  --seed N   output size (default follows the source), steps, a seed to repeat a result
-  --area X,Y,W,H        with one source or rework: keep the change inside this part (shares, 0 to 1)
-  --on NAME  --json     draw on another machine; print the record, or an error, as JSON
+    def section(title, rows, kind):
+        keep = [r for r in rows if show_all or not r[2]]
+        n = len(rows) - len(keep)
+        if n:
+            hidden[title] = n
+        if not keep:
+            return []
+        shown = [("$ " + r[0]) if kind == "example" else r[0] for r in keep]
+        col = min(max(len(s) for s in shown), max(16, width - 34))
+        out = ["", paint("1;33", title)]
+        for (label, desc, _), s in zip(keep, shown):
+            text = ("# " + desc) if kind == "example" else desc
+            code = {"usage": "36", "option": "32"}.get(kind)
+            head = (paint("2", "$") + " " + label) if kind == "example" else paint(code, label)
+            if len(s) <= col and 2 + col + 2 + len(text) <= width:
+                out.append("  " + head + " " * (col - len(s) + 2) + paint("2", text))
+            else:
+                out.append("  " + head)
+                out += ["      " + paint("2", t) for t in wrap(text, width - 6)]
+        return out
 
-More: README.md for the guide, PROMPTING.md for how to write prompts that work."""
+    lines = [("\033[1m" if color else "") + paint("36", name) + " " + paint("2", "· make and rework images on this Mac, from a prompt and source images")]
+    lines += section("USAGE", usage, "usage")
+    lines += section("EXAMPLES", examples, "example")
+    lines += section("OPTIONS", options, "option")
+    kept = [n for n in notes if show_all or not n[1]]
+    lines += ["", paint("1;33", "NOTES")]
+    for t, _ in kept:
+        lines += ["  " + paint("2", w) for w in wrap(t, min(width, 100) - 2)]
+    if hidden:
+        parts = [f"{n} more row{'s' if n != 1 else ''} in {t}" if i == 0 else f"{n} in {t}"
+                 for i, (t, n) in enumerate(hidden.items())]
+        lines += ["", "  " + paint("2", f"{prog} -h --all   " + ", ".join(parts))]
+    return "\n".join(lines)
 
 
 def area_arg(text):
@@ -2215,7 +2288,7 @@ def cli(argv):
         return serve(a.port, not a.no_open)
     cmd, rest = argv[0], argv[1:]
     if cmd in ("-h", "--help", "help"):
-        return print(HELP)
+        return print(help_screen(show_all="--all" in rest))
     if cmd in ("-V", "--version"):
         return print(f"imagine {VERSION}")
 

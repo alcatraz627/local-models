@@ -29,25 +29,25 @@ BIG=false
 positionals=()
 
 show_help() {
-  printf '%s%slm rag%s %s— local vector index over docs + grounded, cited answers%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title 'lm rag' 'a local vector index over your docs, with grounded and cited answers'
   _sec USAGE
-  _cmd 'lm rag index <dir|file.md>…' 'chunk + embed markdown into the index (rebuilds from scratch)'
-  _cmd 'lm rag ask "question"'       'answer ONLY from retrieved excerpts, citations mandatory'
-  _cmd 'lm rag search "query"'       'raw top-k retrieval, no model call (debugging/eval)'
-  _cmd 'lm rag status'               'chunks, files, embedder, DB size'
+  _cmd 'lm rag index <dir|file.md>...' 'cut markdown into chunks and index them (rebuilds from scratch)'
+  _cmd 'lm rag ask "question"'         'answer only from the retrieved excerpts, with citations'
+  _cmd 'lm rag search "query"'         'the top matches, no model call (for debugging)'
+  _cmd 'lm rag status'                 'chunks, files, the embedder and the database size'
   _sec EXAMPLES
-  _ex 'lm rag index ~/.claude/rules ~/.claude/features ~/.claude/conventions' ''
-  _ex 'lm rag ask "what must happen before git add in the gcc repo?"'         ''
-  _ex 'lm rag ask --big -k 8 "how do warm leases interact with fleet?"'       '# heavier answerer, wider retrieval'
-  _ex 'lm rag ask "…" --json | jq .sources'                                   '# machine mode'
+  _ex 'lm rag index ~/.claude/rules ~/.claude/features' ''
+  _ex 'lm rag ask "what must happen before git add?"'   ''
+  _ex 'lm rag ask --big -k 8 "how do leases interact with fleet?"' '# bigger model, wider retrieval'
+  _ex 'lm rag ask "..." --json'                          '# machine mode'
   _sec OPTIONS
-  _opt '-k N'    "retrieved chunks (default $K)"
-  _opt '--big'   'answer on the big tier (default: warm small)'
+  _opt '-k N'    "how many chunks to retrieve (default $K)"
+  _opt '--big'   'answer on the big model (default: the warm small one)'
   _opt '--json'  'machine mode: {ok, text, sources, model, ms}'
-  _opt '-h'      'this help'
   _sec NOTES
-  printf '  %sfully local: embeddings + answers never leave the box · DB: %s%s\n' "$Dm" "$DB" "$Rs"
-  printf '  %sanswers refuse to guess: NOT IN CONTEXT means retrieval missed — try -k 8 or rephrase%s\n' "$Dm" "$Rs"
+  _note "Everything stays on this Mac: embeddings and answers. The database is $DB."
+  _note 'Answers refuse to guess: NOT IN CONTEXT means retrieval missed, so try -k 8 or other words.'
+  _help_end 'lm rag -h'
 }
 
 emit_error() { # CODE MESSAGE EXIT

@@ -306,25 +306,33 @@ case "$cmd" in
     ;;
   -h|--help|help)
     set +u
-    printf '%s%swarm%s %s— keep a model loaded so q answers instantly, and say when it unloads%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+    _title warm 'keep a model loaded so q answers instantly, and say when it unloads'
     _sec USAGE
-    _cmd 'warm on 1h'            "keep the small model (what q uses) loaded for an hour; default is $WARM_KEEP_ALIVE"
-    _cmd 'warm off'              'unload it now and give the memory back'
-    _cmd 'warm status'           'what is loaded, how much memory it holds, when it unloads'
+    _cmd 'warm on [NAME...] [TIME]'  "load models for TIME (default lease: small $WARM_KEEP_ALIVE, others $DEFAULT_LEASE)"
+    _cmd 'warm off [NAME...]'        'unload the small model, one or more tiers or models, or all'
+    _cmd 'warm status'               'what is loaded, how much memory it holds, when it unloads'
+    _cmd 'warm restart'              'unload the small model, then load it again'
     _sec EXAMPLES
-    _ex 'warm on 1h'             '# q stays fast until the time it prints'
-    _ex 'warm on code 4h'        '# keep the big coding model loaded for a long session'
+    _ex 'warm on 1h'                 '# q stays fast until the time it prints'
+    _ex 'warm on code 4h'            '# keep the big coding model loaded for a long session'
+    _ex 'warm on small sweep 1h'     '# two models in one call, after a memory check'
+    _ex 'warm on qwen --all-matches' '# every model whose name has qwen in it'
     _more
-    _cmd 'warm on [model] [time]' "load a model for a time (default $DEFAULT_LEASE; 'forever' keeps it until warm off). The model: $(models_py help warm)"
-    _cmd 'warm off [tier|model|all]'   'unload the small model, one tier, or everything loaded'
-    _cmd 'warm status --json'    'machine view: what is loaded, when each model expires, and what is installed'
-    _cmd 'warm on ... --json'    'one JSON line; a failed load exits 1 load_failed, 2 bad_lease, 10 server_down, 11 model_missing, 13 load_timeout or 14 low_memory'
-    _cmd 'warm restart'          'off, then on'
-    _ex 'warm off all'           '# back to zero memory'
-    _ex 'warm on qwen 30m'       '# a piece of a name works when only one model has it'
-    _ex "warm on '?'"            '# every name warm on takes'
+    _ex 'warm off all'               '# back to zero memory'
+    _ex 'warm on qwen 30m'           '# a piece of a name works when only one model has it'
+    _ex "warm on '?'"                '# every name warm on takes'
+    _ex 'warm status --json'         '# machine view, for scripts'
+    _less
+    _sec OPTIONS
+    _opt '--all-matches'  'a piece of a name loads or unloads every model that has it, not only one'
+    _opt '--json'         'status or on: one JSON line, for scripts'
     _sec NOTES
-    _note "Loaded models are your choice: GUI hosts only read the state ('lm status --json') and must not toggle it. The one exception is a device you mark with 'lm net manage NAME': it may load a model for a set time and release it, never pin one forever. 'lm fast 1h' is the same as 'warm on 1h'. A load gives up after WARM_LOAD_TIMEOUT seconds (default 300)."
+    _note "TIME is 90m, 2h, 1h30m or 45s, and forever keeps a model until warm off. A model that does not fit in memory is refused with exit 14."
+    _more
+    _note "With --json a failed load exits 1 load_failed, 2 bad_lease, 10 server_down, 11 model_missing, 13 load_timeout or 14 low_memory."
+    _note "GUI hosts only read the state (lm status --json) and must not toggle it. A device you mark with lm net manage NAME may load a model for a set time, never forever."
+    _note "lm fast 1h is the same as warm on 1h. A load gives up after $WARM_LOAD_TIMEOUT seconds."
+    _less
     _help_end 'warm -h'
     set -u
     ;;

@@ -25,11 +25,10 @@ source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 lm_identify
 
-# `q intents` — list the registry (the live source of truth for intents). Defined
-# early because the subcommand dispatch runs before the per-call intent helpers.
+# `q intents` and the help screen. list_intents prints the registry (the live source of truth
+# for intents) as rows; the dispatch below runs before the per-call intent helpers exist.
 list_intents() {
   local d="$DIR/intents" f n s
-  _sec INTENTS
   for f in "$d"/*.toml; do
     [ -f "$f" ] || continue
     n=$(yq -p toml -r '.name // ""' "$f" 2>/dev/null)
@@ -37,67 +36,82 @@ list_intents() {
     [ "$(yq -p toml -r '.needs_ctx // false' "$f" 2>/dev/null)" = true ] && n="$n *"
     _opt "$n" "$s"
   done
-  _note '* needs a document (--ctx/--file/stdin); add one by dropping a .toml in intents/'
 }
 
 show_help() {
-  printf '%s%sq%s %s— quick local LLM companion (macOS / Apple Silicon)%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title q 'quick answers from a local model on this Mac'
   _sec USAGE
-  _cmd 'q "<prompt>"'           'ask a question; an image or file path inside it is routed for you'
-  _cmd 'q <intent> "<prompt>"'  'ask | cmd | commit | summarize | qa | title | review ... (q intents lists them all)'
-  _cmd 'q again [--big|--code|--web]' 'the last answer was wrong: ask it again on a stronger lane (no flag: one step up; --dry-run shows the plan). q --again always works, even in a pipe'
-  _cmd 'q -c [N] "<prompt>"'    'follow up on your last exchange (or entry N)'
-  _cmd 'q history, show N'      'your recent queries, numbered; show -1 is your latest call (--all: anyone, not just you)'
-  _sec EXAMPLES
-  _ex 'q "how do I check disk usage"'        '# terse answer'
-  _ex 'q cmd "kill everything on port 3001"' '# one macOS command, checked against its --help'
-  _ex 'git diff | q commit'                  '# commit message from the diff'
-  _ex 'q summarize --file report.pdf'        '# PDF/Word/etc extracted locally'
-  _ex 'q -m big "why does this deadlock?"'   '# another model for one call; q -m alone lists every name'
+  _cmd 'q "<prompt>"'          'ask a question; an image or file path inside it is routed for you'
+  _cmd 'q <intent> "<prompt>"' 'ask, cmd, commit, summarize, qa, title, review and more (q intents)'
+  _cmd 'q -c [N] "<prompt>"'   'follow up on your last exchange, or on entry N'
+  _cmd 'q again'               'the last answer was wrong: ask again on a stronger lane'
+  _cmd 'q history [N]'         'your recent queries, numbered'
+  _cmd 'q show N'              'one entry in full; show -1 is your latest call'
   _more
-  _cmd 'q on | off | status'    'Tier W warm toggle (= warm)'
-  _cmd 'q check "<command>"'    'check a shell command'"'"'s programs and --flags against their own help, without running it (q --check always works)'
-  _cmd 'q intents'              'list available intents (the registry)'
-  _cmd 'q models'               'usable models + tiers (= lm models; ● resident)'
-  _ex 'q -c "and sorted by size?"'           '# follow-up with context'
-  _ex 'q title "<conversation text>"'        '# 2-5 word title'
-  _ex 'q describe-data --file data.csv'      '# schema + observations'
-  _ex 'q --preflight --file data.xlsx --json' '# extracted size and workbook sheets, no model call'
-  _ex 'q --json --ctx - qa "who signs off?" < doc.md'  '# machine mode'
+  _cmd 'q on | off | status'   'keep the model loaded, or free it (the same as warm)'
+  _cmd 'q restart'             'unload the model, then load it again'
+  _cmd 'q check "<command>"'   "check a command's flags against its own help, running nothing"
+  _cmd 'q intents [NAME]'      'list the intents, or print one intent'"'"'s system prompt'
+  _cmd 'q models'              'the models you can use (the same as lm models)'
+  _less
+  _sec EXAMPLES
+  _ex 'q "how do I check disk usage"'        '# a short answer'
+  _ex 'q cmd "kill everything on port 3001"' '# one macOS command, checked against its --help'
+  _ex 'git diff | q commit'                  '# a commit message from the diff'
+  _ex 'q summarize --file report.pdf'        '# PDF, Word and the like are read locally'
+  _ex 'q -m big "why does this deadlock?"'   '# another model for one call'
+  _more
+  _ex 'q -c "and sorted by size?"'           '# a follow-up that keeps the context'
+  _ex 'q title "<conversation text>"'        '# a title of 2 to 5 words'
+  _ex 'q describe-data --file data.csv'      '# the schema and what stands out'
+  _ex 'q --preflight --file data.xlsx --json' '# size and sheets, no model call'
+  _ex 'q --json --ctx - qa "who signs off?" < doc.md' '# machine mode'
   _ex 'q --think "harder reasoning task"'    '# show the thinking trace'
-  _ex 'q -m qwen cmd "..."'                  '# a piece of a name works when only one model has it'
+  _ex 'q -m qwen cmd "..."'                  '# a piece of a name works when one model has it'
   _ex 'q show -1'                            '# your latest call, in full'
+  _less
   _sec OPTIONS
-  _opt '--big / --code'  'use the big (reasoning) / code tier for this call'
-  _opt '--web'          'search the web first (DDG, no key) and answer from the results, cited'
-  _opt '--research'     'hand the question to lm research: Gemini reads named sources, every citation checked (leaves this Mac)'
-  _opt '--route / --no-route' 'force or skip the automatic routing of image paths, file paths and typos'
-  _opt '--diy'          'let q route itself with a planner pass: intent, web, file, tier, narrated in gray'
-  _opt '-c, --continue [N]' 'continue your last exchange / entry N'
-  _opt '-m, --model M'  "$(models_py help q)"
-  _opt '--think'        'show the reasoning trace (dimmed, on stderr; off by default)'
-  _opt '--effort L'     'low (thinking off, the default), medium or high (thinking on, trace hidden)'
-  _opt '--system S'     'a system prompt, as text or a file; replaces the intent'"'"'s (q intents NAME prints that one)'
-  _opt '--no-stats'     'hide the gray token line (text mode; machine modes always carry the counts)'
-  _opt '--raw'          'no system prompt (bare model)'
-  _opt '--json'         'machine mode: one JSON object on stdout, no ANSI'
-  _opt '--stream-json'  'machine mode: NDJSON chunk/done/error lines'
-  _opt '--format FILE'  'constrain output to a JSON schema (with --json: adds parsed .data)'
-  _opt '--glow'         'render the reply through glow (buffers output; TTY-only, no-op without glow)'
-  _opt '--ctx, --file FILE | -' 'context document from a file or stdin (- = stdin)'
-  _opt '--ctx-name S'   "the document's display name (framing hint)"
-  _opt '--sheet NAME|N' 'XLSX sheet to read (1-based number or name; required for multi-sheet describe-data)'
-  _opt '--preflight'    'inspect extracted input, context size, and sheet selection without a model call'
-  _opt '--prose'        'describe-data only: add optional model interpretation after exact profile'
-  _opt '--max-ctx N'    'read at most N chars of the document (default 16000; the cut is printed)'
-  _opt '--timeout S'    'wall-clock cap; structured timeout error after'
-  _opt '--intent X'     'intent as a flag (same set as the positional token)'
-  _opt '--all'          'with show -1, -c or history: include calls from other terminals, agents and hooks'
-  list_intents   # the live registry, same source as `q intents`, never drifts
-  _sec DEFAULTS
-  _note 'macOS/Apple-Silicon assumed; Linux only if you say "linux server/container". Thinking off, deterministic (temp 0), never asks, logged to logs/q-history.jsonl. --ctx/--file extracts text locally: PDF (poppler), Word/RTF/HTML (textutil), xlsx (zconvert to csv), text/csv/json/code as-is; binaries refused. Large tables fail rather than truncate.'
-  _sec CONFIGURATION
-  _note "$DIR/config.sh (WARM_MODEL, keep-alive)"
+  _opt '-m, --model M'           "$(models_py help q)"
+  _opt '--big'                   'use the big model for this call'
+  _opt '--code'                  'use the code model for this call'
+  _opt '-c, --continue [N]'      'continue your last exchange, or entry N'
+  _opt '--web'                   'search the web first and answer from the results, cited'
+  _opt '--ctx, --file FILE'      'a document to read, from a file or - for stdin'
+  _opt '--json'                  'machine mode: one JSON object on stdout, no colour'
+  _more
+  _opt '--research'              'hand the question to lm research (leaves this Mac)'
+  _opt '--route, --no-route'     'force or skip routing of image paths, file paths and typos'
+  _opt '--diy'                   'let q plan the call: intent, web, file and model'
+  _opt '--think'                 'show the reasoning trace, dimmed, on stderr'
+  _opt '--effort L'              'low (thinking off, the default), medium or high (on, trace hidden)'
+  _opt '--system S'              "a system prompt as text or a file, in place of the intent's"
+  _opt '--no-stats'              'hide the gray token line (machine modes always carry counts)'
+  _opt '--raw'                   'no system prompt: the bare model'
+  _opt '--stream-json'           'machine mode: one JSON line per chunk'
+  _opt '--format FILE'           'constrain the output to a JSON schema (with --json: adds .data)'
+  _opt '--glow'                  'render the reply through glow (terminal only)'
+  _opt '--ctx-name S'            "the document's display name"
+  _opt '--sheet NAME|N'          'the xlsx sheet to read, by name or number (needed for several sheets)'
+  _opt '--preflight'             'inspect the input, size and sheets without a model call'
+  _opt '--prose'                 'describe-data only: add a model reading after the exact profile'
+  _opt '--max-ctx N'             'read at most N characters of the document (default 16000)'
+  _opt '--timeout S'             'stop after S seconds with a timeout error'
+  _opt '--intent X'              'the intent as a flag (the same set as the positional word)'
+  _opt '--dry-run'               'q again: show the plan, run nothing'
+  _opt '--again, --check'        'the forms of q again and q check that work inside a pipe'
+  _opt '--all'                   'with show, -c or history: include other terminals, agents and hooks'
+  _opt '--'                      'end of flags: everything after is the question'
+  _less
+  _sec INTENTS
+  _more
+  list_intents
+  _less
+  _sec NOTES
+  _note 'macOS and Apple Silicon are assumed. Thinking is off, answers are deterministic, and every call is logged to logs/q-history.jsonl.' 
+  _more
+  _note '--ctx and --file read text locally: PDF, Word, RTF, HTML, xlsx (as csv), text and code. Binaries are refused and large tables fail rather than cut.'
+  _note "$DIR/config.sh sets the model tiers and the keep-alive."
+  _less
   _help_end 'q -h'
 }
 
@@ -251,7 +265,12 @@ case "${1:-}" in
                            [ -f "$DIR/intents/$2.toml" ] || usage_fail q "no intent named '$2' (q intents lists them)"
                            printf '%s\n' "$(yq -p toml -r '.system_prompt // "(no system prompt)"' "$DIR/intents/$2.toml" 2>/dev/null)"; exit 0
                          fi
-                         list_intents; exit 0 ;;
+                         _title 'q intents' 'what each intent does; * needs a document (--ctx, --file or stdin)'
+                         _sec INTENTS
+                         list_intents
+                         _note 'Add an intent by dropping a .toml file in intents/. q intents NAME prints its system prompt.'
+                         _help_end ''
+                         exit 0 ;;
   models)                exec "$DIR/bin/lm" models "${@:2}" ;;
   on|off|status|restart) exec "$DIR/bin/warm" "$@" ;;
 esac

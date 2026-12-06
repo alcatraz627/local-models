@@ -795,51 +795,45 @@ def add_server(name, url):
 
 # The command line.
 
-HELP = """lm net: let other devices use this machine's models, and use theirs
-
-USAGE
-  lm net [command]
-
-EXAMPLES
-  lm net                         this device, the servers it knows, the devices that asked
-  lm net serve                   offer this machine's models to approved devices
-  lm net approve m5air           approve a device once, for everything; works before it first asks
-  lm net off m5air               switch a device off; lm net on m5air brings it back
-  lm net manage pi               also let pi load and release models here, for a set time
-  lm net add studio 100.64.0.7   remember another machine as a server, and ask it for approval
-  lm net log                     who used what, most recent last
-
-COMMANDS
-  status                 the default: identity, servers and devices
-  serve [--port N] [--bind ADDR]
-                         offer this machine (default port 5119) on itself and on Tailscale, never on the
-                         home network; --bind ADDR listens on that one address instead
-  devices                devices that asked to use this machine, and your answer for each
-  approve NAME           yes for this device, for every service
-  off NAME | on NAME     switch an approved device off or back on
-  manage NAME            let an approved device load and release models; approval alone does not
-  unmanage NAME          take that back; the device keeps everything approval gives it
-  forget NAME            remove a device from the list
-  servers                the machines this device can ask
-  add NAME ADDRESS       remember a server and say hello to it
-  remove NAME            forget a server
-  ping [NAME]            ask each server, or one, whether it is up and whether you are approved
-  read SERVER IMAGE ["question"]       have a server's vision model read a picture
-  diff SERVER IMAGE_A IMAGE_B ["..."]  have a server say what changed between two pictures
-  log [N]                the last N requests (default 20)
-
-OPTIONS
-  --json                 with status, devices, servers, ping or log: print JSON
-
-CALLS A SERVER ANSWERS (JSON, a fixed "code" on every refusal)
-  GET  /v1/status        any approved device: what is loaded and until when, what can be woken, free memory,
-                         and whether the Claude Code and Codex remote servers run ("coding": true, false,
-                         or null when the process list could not be read)
-  POST /v1/warm          a managing device: {"model": "small", "minutes": 30} loads one tier or model;
-                         at most 120 minutes for small and 60 for others, never forever
-  POST /v1/release       a managing device: {"model": "granite4:tiny-h"} unloads that one model now
-  Refusal codes: not_manager, server_down, model_missing, low_memory, bad_lease, bad_model, pinned,
-  load_timeout, load_failed, release_failed. A wake leaves a pin or a longer lease as it is."""
+def help_text():
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py). `lm net -h` and `lm net help` print this one screen."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from helpfmt import Screen, color_on
+    sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm net -h --all")
+    sc.title("lm net", "let other devices use this machine's models, and use theirs")
+    sc.section("USAGE")
+    sc.row("usage", "lm net", "this device, the servers it knows, the devices that asked")
+    sc.row("usage", "lm net serve", "offer this machine's models to approved devices")
+    sc.row("usage", "lm net approve NAME", "yes for this device, for every service; works before it first asks")
+    sc.row("usage", "lm net off NAME", "switch a device off; lm net on NAME brings it back")
+    sc.row("usage", "lm net add NAME ADDRESS", "remember another machine as a server, and say hello to it")
+    sc.row("usage", "lm net log [N]", "who used what, the last N requests (default 20)")
+    sc.row("usage", "lm net status", "the default: identity, servers and devices", hidden=True)
+    sc.row("usage", "lm net devices", "devices that asked to use this machine, and your answer for each", hidden=True)
+    sc.row("usage", "lm net on NAME", "switch an approved device back on", hidden=True)
+    sc.row("usage", "lm net manage NAME", "let an approved device load and release models", hidden=True)
+    sc.row("usage", "lm net unmanage NAME", "take that back; the device keeps everything approval gives it", hidden=True)
+    sc.row("usage", "lm net forget NAME", "remove a device from the list", hidden=True)
+    sc.row("usage", "lm net servers", "the machines this device can ask", hidden=True)
+    sc.row("usage", "lm net remove NAME", "forget a server", hidden=True)
+    sc.row("usage", "lm net ping [NAME]", "is each server (or one) up, and are you approved", hidden=True)
+    sc.row("usage", 'lm net read SERVER IMAGE ["q"]', "have a server's vision model read a picture", hidden=True)
+    sc.row("usage", 'lm net diff SERVER A B ["q"]', "have a server say what changed between two pictures", hidden=True)
+    sc.section("EXAMPLES")
+    sc.row("example", "lm net serve", "offer this machine on itself and on Tailscale")
+    sc.row("example", "lm net approve m5air", "approve a device once, for everything")
+    sc.row("example", "lm net manage pi", "also let pi load and release models here, for a set time", hidden=True)
+    sc.row("example", "lm net add studio 100.64.0.7", "remember another machine as a server", hidden=True)
+    sc.row("example", "lm net ping", "is every server up, and are you approved", hidden=True)
+    sc.section("OPTIONS")
+    sc.row("option", "--json", "status, devices, servers, ping and log: print JSON")
+    sc.row("option", "--port N", "serve: the port to offer on (default 5119)", hidden=True)
+    sc.row("option", "--bind ADDR", "serve: listen on this one address instead of itself and Tailscale", hidden=True)
+    sc.section("NOTES")
+    sc.note("serve never listens on the home network. A device needs approval to use a service and a second mark, "
+            "lm net manage, to load or release models.")
+    sc.note("The calls a server answers and their refusal codes: docs/CAPABILITIES.md, section 8.", hidden=True)
+    return "\n".join(sc.render())
 
 
 def print_devices(rows):
@@ -858,8 +852,8 @@ def cli(argv):
     argv = [a for a in argv if a != "--json"]
     cmd, rest = (argv[0], argv[1:]) if argv else ("status", [])
     devices = Devices(Settings.home)
-    if cmd in ("-h", "--help", "help"):
-        return print(HELP)
+    if cmd in ("-h", "--help", "help") or "-h" in rest or "--help" in rest:
+        return print(help_text())
     if cmd == "status":
         me, known, asked = identity(), servers(), devices.all()
         if as_json:

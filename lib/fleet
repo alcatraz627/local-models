@@ -29,28 +29,35 @@ esac
 LEASE_TTL="30m"   # lease bound: long enough for any sane batch, short enough to self-heal
 
 show_help() {
-  printf '%s%sfleet%s %s— fan one intent across N files, with optional content judge%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title 'lm fleet' 'run one intent over many files, optionally gated by a content judge'
   _sec USAGE
-  _cmd 'lm fleet <intent> <file ...>'      'fan the intent across the files'
-  _cmd 'lm fleet <intent> --items-from F'  'read item paths from F (one per line; - = stdin)'
-  _cmd 'lm fleet sample <run-dir>'          'inspect source and answer for a repeatable sample'
-  _cmd 'lm fleet verdict <run-dir> ...'    'record accepted/rejected/unsure for an item'
-  _cmd 'lm fleet audit <run-dir>'           'compare gate passes with human reviews'
-  _sec OPTIONS
-  _opt '-m, --model M'     "$(models_py help fleet)"
-  _opt '-j N'              'concurrency (default 2, max 4 — RAM caps the fleet, not you)'
-  _opt '--prompt "..."'    'extra per-item query text (intents like qa need one)'
-  _opt '--judge CMD'       'per-item gate: CMD <result.json>; exit 0 = pass ($FLEET_ITEM = source file)'
-  _opt '--judge-version V' 'identify the caller judge contract in the run record'
-  _opt '--timeout N'       'per-worker seconds (default 300)'
-  _opt '--out DIR'         'run record dir (default outputs/fleet/<ts>-<intent>/)'
-  _opt '--json'            'machine mode: emit index.jsonl on stdout, no ANSI'
+  _cmd 'lm fleet <intent> <file...>'      'run the intent on each file'
+  _cmd 'lm fleet <intent> --items-from F' 'read the file paths from F, one per line (- is stdin)'
+  _cmd 'lm fleet sample <run-dir>'        'look at the source and answer of a repeatable sample'
+  _cmd 'lm fleet verdict <run-dir>'       'record a verdict for one item (--item, --status, --note)'
+  _cmd 'lm fleet audit <run-dir>'         'compare the gate passes with the human reviews'
   _sec EXAMPLES
   _ex 'lm fleet review src/*.sh'                       '# audit every script'
-  _ex 'lm fleet qa --prompt "who owns this?" docs/*.md' '# same question, N docs'
-  _ex 'git diff --name-only | lm fleet review --items-from - -m code' '# review changed files'
-  _ex 'lm fleet summarize -m sweep notes/*.md'    '# the fast sweep model for a big batch; lm fleet -m lists every name'
-  printf '\n  %sdefault checks only valid nonempty output; --judge adds your content gate%s\n' "$Dm" "$Rs"
+  _ex 'lm fleet qa --prompt "who owns this?" docs/*.md' '# one question over many docs'
+  _ex 'git diff --name-only | lm fleet review --items-from -' '# review changed files'
+  _ex 'lm fleet summarize -m sweep notes/*.md'         '# the fast model for a big batch'
+  _sec OPTIONS
+  _opt '-m, --model M'     "$(models_py help fleet)"
+  _opt '-j N'              'how many at once (default 2, at most 4: memory limits the fleet)'
+  _opt '--prompt "..."'    'extra text for each item (intents like qa need one)'
+  _opt '--items-from F'    'read the file paths from F, one per line (- is stdin)'
+  _opt '--judge CMD'       'a gate per item: CMD <result.json>, exit 0 is a pass'
+  _opt '--judge-version V' 'name the judge contract in the run record'
+  _opt '--timeout N'       'seconds per worker (default 300)'
+  _opt '--out DIR'         'the run record folder (default outputs/fleet/<time>-<intent>/)'
+  _opt '--json'            'machine mode: index.jsonl on stdout, no colour'
+  _opt '--count N'         'sample: how many items to look at'
+  _opt '--item N'          'verdict: the item number'
+  _opt '--status S'        'verdict: accepted, rejected or unsure'
+  _opt '--note TEXT'       'verdict: why'
+  _sec NOTES
+  _note 'By default only valid, nonempty output passes. --judge adds your own content gate; the source file is in $FLEET_ITEM.'
+  _help_end 'lm fleet -h'
 }
 
 emit_error() { # CODE MESSAGE EXIT

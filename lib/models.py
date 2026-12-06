@@ -313,31 +313,14 @@ def valid_lines(tool, cfg, rows=None):
 
 
 def help_line(tool, cfg=None):
-    """TOOL's -m description: the default and a few valid names, from config.sh only (never the installed list)."""
+    """TOOL's -m description for a help row: the default, and where the full list is. One short line."""
     cfg = cfg or config()
     rows, _ = catalog(cfg, tool, with_installed=False)
     mine = names_for(tool, cfg, rows)
     d = next(r for r in mine if r["default"])
-    dfull = f" = {d['name']}" if d["short"] and d["kind"] != "mlx" else (" = Qwen3-VL on MLX" if d["kind"] == "mlx" else "")
-    first = f"{label(d)} (default{dfull})"
-    if tool in ("q", "review", "fleet", "warm"):
-        rest = [label(r) for r in mine if r["tier"] and not r["default"]]
-        body = f"a tier: {first}, {', '.join(rest)}; or any installed Ollama model"
-    elif tool == "see":
-        body = f"mlx (default, Qwen3-VL), big, {bare(cfg['VISION_MODEL'])} or any installed vision model; mlx:<repo> for any MLX repo"
-    elif tool == "imagine":
-        rest = [r["name"] for r in mine if not r["default"]]
-        body = f"{first}, {', '.join(rest[:-1])} or {rest[-1]}; or a Hugging Face repo (org/name)"
-    elif tool == "opencode":
-        body = f"a tier: {first}, small, big, sweep; a Gemini name such as neon; or provider/model"
-    elif tool == "agent":
-        rest = [label(r) for r in mine if r["kind"] == "gemini" and not r["default"]]
-        body = f"{first}, {' or '.join(rest)}; a local tier (needs --check); or provider/model"
-    else:
-        rest = [label(r) for r in mine if not r["default"]]
-        body = f"{first}, {', '.join(rest[:-1])} or {rest[-1]}; a full name works too"
-    lists = "-m alone lists them all" if TOOLS[tool]["flag"] == "-m" else f"{TOOLS[tool]['display']} on ? lists them all"
-    return f"{body}. {lists}"
+    dfull = f" ({d['name']})" if d["short"] and d["kind"] != "mlx" else (" (Qwen3-VL)" if d["kind"] == "mlx" else "")
+    lists = "-m alone lists every name" if TOOLS[tool]["flag"] == "-m" else f"{TOOLS[tool]['display']} on ? lists every name"
+    return f"the model, default {label(d)}{dfull}; {lists}"
 
 
 def example_part(mine):

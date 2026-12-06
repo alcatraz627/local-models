@@ -1214,31 +1214,45 @@ class Runner:
 
 
 def usage():
-    mhelp = models.help_line("agent").replace("; a local", ";\n    a local")
-    return f"""{YEL}lm agent{RST} {DIM}a model as a read-only agent, with limits and a check it cannot set{RST}
-
-  lm agent run "task" [-m NAME]
-                [--dir PATH]... [--check CMD] [--timeout 10m] [--web] [--think]
-                [--ask pause|never] [--child-model M] [--skills] [--json] [--] [task]
-  lm agent answer [RUN] "answer" [...]   answer the open question of a paused run
-  lm agent stop RUN|all                  end a run, its server, its children and its tools
-  lm agent ps [--json]                   runs that are working or waiting
-
-  -m NAME: {mhelp}.
-  The default model is neon, a Google cloud model: the task and every file the agent reads
-  leave this Mac. Cloud models are Google's only (no GPT; use lm gpt). A local tier stays here
-  and needs --check. Everything after -- is the task, even words that start with a dash.
-  Read-only: read, grep, glob, sub-agents (two at once, ten minutes each, no grandchildren)
-  and a question to you. No shell. Folders: the launch folder plus each --dir, checked after
-  symlinks resolve; secret-shaped files (env, keys, credentials) are never read, and a grep or
-  glob is refused when ripgrep would open or list one.
-  The check runs with the answer on stdin and in $LM_AGENT_ANSWER; exit 0 is a pass.
-  logs/agent-history.jsonl records each run with its token counts; cost stays empty, because
-  opencode has no price for these models.
-  Exit: 0 passed · 1 check failed or no answer · 4 paused on a question · 10 backend failed
-        11 model or key unavailable · 12 no such folder or run · 13 timed out or expired
-        130 stopped · 2 bad usage
-"""
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py); colour follows stdout."""
+    from helpfmt import Screen, color_on
+    sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm agent -h --all")
+    sc.title("lm agent", "a read-only agent on a local or cloud model, with a check it cannot set")
+    sc.section("USAGE")
+    sc.row("usage", 'lm agent run "task"', "start a run and follow it here")
+    sc.row("usage", 'lm agent answer [RUN] "text"', "answer the question a paused run asked")
+    sc.row("usage", "lm agent stop RUN|all", "end a run, its server, its sub-agents and their tools")
+    sc.row("usage", "lm agent ps", "runs that are working or waiting")
+    sc.section("EXAMPLES")
+    sc.row("example", 'lm agent run "where is the retry logic?"', "a cloud model, read-only")
+    sc.row("example", 'lm agent run --dir ../api "how is auth done?"', "also read another folder")
+    sc.row("example", 'lm agent run --check "pytest -q" "why does x fail?"', "pass or fail decided by a command", hidden=True)
+    sc.row("example", 'lm agent answer 3a7f "yes, the second one"', "answer a paused run", hidden=True)
+    sc.row("example", "lm agent stop all", "end everything that is running", hidden=True)
+    sc.section("OPTIONS")
+    sc.row("option", "-m, --model M", models.help_line("agent"))
+    sc.row("option", "--dir PATH", "also let the agent read this folder (repeat for more)")
+    sc.row("option", "--check CMD", "a command that decides pass or fail; it gets the answer on stdin")
+    sc.row("option", "--timeout T", "stop the run after this long, 90 or 10m (default 10m)")
+    sc.row("option", "--json", "one JSON line on stdout, for scripts")
+    sc.row("option", "--web", "let the agent search and fetch from the web", hidden=True)
+    sc.row("option", "--think", "show the model's reasoning text in the steps", hidden=True)
+    sc.row("option", "--ask MODE", "pause (default) stops at a question; never makes assumptions and lists them", hidden=True)
+    sc.row("option", "--child-model M", "the model for sub-agents (a local one needs --check)", hidden=True)
+    sc.row("option", "--skills", "allow the agent to use skills", hidden=True)
+    sc.row("option", "--gcc LEVEL", "add the owner's gcc rules to the run: full, core or off (default off)", hidden=True)
+    sc.row("option", "--brief", "ps: one line saying how many runs are working or waiting", hidden=True)
+    sc.row("option", "--", "end of flags: everything after is the task", hidden=True)
+    sc.section("NOTES")
+    sc.note("The default model, neon, is a Google cloud model: the task and every file it reads leave this Mac. "
+            "Cloud models are Google's only (lm gpt runs GPT). A local model stays here and needs --check.")
+    sc.note("It can read, grep, glob and start two sub-agents; it cannot run a shell. It reads only the launch folder "
+            "and each --dir, and never files with secret-shaped names.")
+    sc.note("Exit: 0 passed, 1 check failed or no answer, 2 bad usage, 4 paused on a question, 10 backend failed, "
+            "11 model or key unavailable, 12 no such folder or run, 13 timed out, 130 stopped.", hidden=True)
+    sc.note("The check gets the answer in $LM_AGENT_ANSWER too. logs/agent-history.jsonl records each run's token counts; "
+            "cost stays empty because opencode has no price for these models.", hidden=True)
+    return "\n".join(sc.render())
 
 
 def fail(msg, code, rc, as_json=False):

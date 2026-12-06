@@ -94,40 +94,52 @@ if [ -z "${GEMINI_API_KEY:-}" ] && [ -f "$HOME/.gemini/.env" ]; then
 fi
 
 show_help() {
-  printf '%s%slm gemini%s %s— the cloud lane (Google): huge context and web research. Your text leaves this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title 'lm gemini' 'the cloud lane (Google): huge context and web research. Your text leaves this Mac'
   _sec USAGE
-  _cmd 'lm gemini "prompt"'          'one-shot; piped stdin becomes context'
-  _cmd 'lm gemini --file doc "prompt"' 'same, with a file as the context (no cat needed)'
-  _cmd 'lm gemini research "question"'   'the same as lm research: staged sources, every citation checked (lm research -h)'
-  _cmd 'lm gemini ingest-repo [dir]' 'pack a whole repo (gitignore-aware) and load it into this project'"'"'s session'
-  _cmd 'lm gemini ask "question"'    'ask the loaded session (other projects: --session NAME)'
-  _cmd 'lm gemini history, show N'   'past calls, numbered (-1 = latest)'
-  _sec EXAMPLES
-  _ex 'git diff | lm gemini "review this"'        '# piped text becomes the context'
-  _ex 'lm gemini -m neon --file spec.md "gaps?"'  '# the stronger model for one call'
-  _ex 'lm gemini -m'                              '# every model name -m takes'
+  _cmd 'lm gemini "prompt"'            'one-shot; piped stdin becomes context'
+  _cmd 'lm gemini --file F "prompt"'   'the same, with a file as the context (no cat needed)'
+  _cmd 'lm gemini research "question"' 'the same as lm research: sources first, every citation checked'
+  _cmd 'lm gemini ingest-repo [dir]'   "pack a whole repo, gitignore-aware, into this project's session"
+  _cmd 'lm gemini ask "question"'      'ask the loaded session (other projects: --session NAME)'
+  _cmd 'lm gemini history [N]'         'past calls, numbered'
+  _cmd 'lm gemini show N'              'one call in full; -1 is the latest'
   _more
-  _cmd 'lm gemini "... @img.png"'    'vision: @path attaches an image (relative to CWD)'
-  _cmd 'lm gemini ingest <files...>' "feed files into this project's persistent session"
-  _cmd 'lm gemini digest <dir|files...>' 'one-shot corpus digest -> JSON {claims[],summary}, each claim grep-verified against the corpus'
-  _cmd 'lm gemini models'            'list the model pick-list and which is the default'
-  _cmd 'lm gemini watch [N]'         'follow a call running in another terminal: tools it uses, the answer as it arrives (N = older calls)'
+  _cmd 'lm gemini "... @img.png"'      'vision: @path attaches an image, relative to the current folder'
+  _cmd 'lm gemini ingest <files...>'   "feed files into this project's persistent session"
+  _cmd 'lm gemini digest <dir|files>'  'a JSON digest of a corpus; each claim is grep-checked'
+  _cmd 'lm gemini models'              'the model pick-list, with the default marked'
+  _cmd 'lm gemini models discover'     'look up which models your key can use'
+  _cmd 'lm gemini watch [N]'           'follow a call in another terminal: its tools, then the answer'
+  _less
+  _sec EXAMPLES
+  _ex 'git diff | lm gemini "review this"'       '# piped text becomes the context'
+  _ex 'lm gemini -m neon --file spec.md "gaps?"' '# the stronger model for one call'
+  _ex 'lm gemini -m'                             '# every model name -m takes'
   _sec OPTIONS
-  _opt '--file FILE'    'one-shot only: use this file as the context, like cat FILE | lm gemini'
-  _opt '-m, --model M'  "$(models_py help gemini). Set the default in config.sh"
-  _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly, so no file, folder or web tools: pass files with --file)'
-  _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; over the API directly, no tools, like --effort)'
-  _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
-  _opt '--session NAME' 'explicit session (default: the project dir name; sessions are per-project)'
-  _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout, except research)'
-  _opt '--dir DIR'      'let gemini read this folder too, besides the one you run it in (repeat for more; read-only)'
-  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model (one-shot, digest and research retry once by default)'
-  _opt '--fallback-local' 'if gemini is unavailable, answer via the local big tier (q -m big) instead of failing; reply is marked local'
-  _opt '--glow'         'render the answer as markdown through glow (also works on show N)'
-  _opt '--quiet'        'hide the live step lines a terminal shows on stderr while the call runs'
-  _opt '--direct | --cli' "force the transport: the API directly, or gemini-cli (default: direct when piped context is over $GEMINI_DIRECT_BYTES bytes, one-shot/digest only; the direct route has no tools or @image, so --dir with such context needs --cli)"
+  _opt '-m, --model M'    "$(models_py help gemini)"
+  _opt '--file FILE'      'one-shot: use this file as the context'
+  _opt '--json'           'machine mode: {ok, text, model, ms, session} on stdout'
+  _opt '--session NAME'   'a named session (default: the project folder name)'
+  _more
+  _opt '--effort L'       'how hard it thinks: low, medium or high (one-shot and digest, API only)'
+  _opt '--system S'       'a system prompt as text or a file (one-shot and digest, API only)'
+  _opt '--timeout N'      'stop after N seconds (default 300 for one-shot and ask, 420 for the rest)'
+  _opt '--dir DIR'        'let gemini read this folder too, read-only (repeat for more)'
+  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model'
+  _opt '--fallback-local' 'if gemini is unavailable, answer with the local big model, marked local'
+  _opt '--glow'           'render the answer as markdown through glow (also works on show)'
+  _opt '--quiet'          'hide the live step lines a terminal shows on stderr'
+  _opt '--direct, --cli'  'force the transport: the API directly, or gemini-cli'
+  _opt '--discover'       'models: look up what your key can use, as models discover does'
+  _opt '--all'            'history and show: include other terminals, agents and hooks'
+  _opt '--'               'end of flags: everything after is the prompt'
+  _less
   _sec NOTES
-  _note "model $GEMINI_MODEL (override -m, list: lm gemini models) · read-only (--approval-mode plan) · never call the gemini binary directly. If unavailable (auth/tier): a structured gemini_unavailable error, so flag it and fall back to claude or lm."
+  _note "The default model is $GEMINI_MODEL (change it in config.sh). The lane is read-only; if gemini is unavailable you get a gemini_unavailable error."
+  _more
+  _note "--direct is the default when piped context is over $GEMINI_DIRECT_BYTES bytes; it has no tools or @image, so --dir with such context needs --cli."
+  _note 'A timeout retries once at 1.5 times the limit, except research. Never call the gemini binary directly.'
+  _less
   _help_end 'lm gemini -h'
 }
 

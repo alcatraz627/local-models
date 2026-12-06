@@ -188,7 +188,7 @@ check("the raw gcc scripts folder fails the same scan", rc == 1 and any(h["file"
 
 print("R8. entry points: lm research, q --research and lm gemini research reach the same code")
 helps = [run([LM, "research", "-h"]), run([Q, "--research", "-h"]), run([LM, "gemini", "research", "-h"])]
-check("all three print the research help, exit 0", all(rc == 0 and out.startswith("lm research:") for rc, out, _ in helps),
+check("all three print the research help, exit 0", all(rc == 0 and out.startswith("lm research ") for rc, out, _ in helps),
       [(rc, out[:40]) for rc, out, _ in helps])
 check("q --research says the question leaves this Mac", "leave this Mac" in helps[1][2], helps[1][2][:120])
 reg = tomllib.load(open(os.path.join(ROOT, "lib/verbs.toml"), "rb"))
@@ -478,7 +478,7 @@ check("--only with no source named exits 2", rc == 2, (rc, err[:120]))
 rc, out, err = run([RES, "--dry-run", "--json", "--only", "--tool", "lm", "--tool", "lm", "q"], env=FAKE_ENV, cwd=src)
 check("a repeated --tool is gathered once", rc == 0 and len(last_json(out).get("help", [])) == 1, (rc, last_json(out).get("help")))
 rc, out, err = run([RES], env=FAKE_ENV, cwd=src)
-check("no arguments at all still prints the help, exit 0", rc == 0 and out.startswith("lm research:"), rc)
+check("no arguments at all still prints the help, exit 0", rc == 0 and out.startswith("lm research "), rc)
 
 print("A17. a reply with prose braces or two JSON objects still parses")
 rc, got = post_rows("parse1", {A: DOC}, "I looked {briefly}. " + json.dumps({"answers": [{"item": "p", "value": "150 GB in steady state",

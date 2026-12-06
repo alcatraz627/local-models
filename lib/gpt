@@ -31,28 +31,37 @@ CACHE="${CODEX_HOME:-$HOME/.codex}/models_cache.json"
 MODE=text; TIMEOUT=300; FILE_ARG=""; EFFORT=""; SYSTEM_ARG=""; CTX=""; PROMPT=""; T0_MS=""
 
 show_help() {
-  printf '%s%slm gpt%s %s— an OpenAI GPT model through Codex, read-only. Your text leaves this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
-  printf '%sCodex can read files anywhere on this Mac, and what it reads goes to OpenAI; key and credential stores are fenced off.%s\n' "$Dm" "$Rs"
+  _title 'lm gpt' 'an OpenAI GPT model through Codex, read-only. Your text leaves this Mac'
   _sec USAGE
-  _cmd 'lm gpt "prompt"'               'one-shot; piped stdin becomes context'
-  _cmd 'lm gpt --file doc "prompt"'    'same, with a file as the context'
-  _cmd 'lm gpt models'                 'the pick-list and which is the default'
-  _cmd 'lm gpt history, show N'        'past calls, numbered (-1 = latest)'
-  _sec EXAMPLES
-  _ex 'git diff | lm gpt "what breaks?"'       '# a second opinion on a change'
-  _ex 'lm gpt -m astra --effort high "..."'    '# another model, thinking harder'
-  _ex 'lm gpt -m'                              '# every model name -m takes'
+  _cmd 'lm gpt "prompt"'            'one-shot; piped stdin becomes context'
+  _cmd 'lm gpt --file F "prompt"'   'the same, with a file as the context'
+  _cmd 'lm gpt models'              'the pick-list, with the default marked'
+  _cmd 'lm gpt history [N]'         'past calls, numbered'
+  _cmd 'lm gpt show N'              'one call in full; -1 is the latest'
   _more
-  _cmd 'lm gpt models --discover'      'what this login offers, against the pick-list'
+  _cmd 'lm gpt models --discover'   'what this login offers, against the pick-list'
+  _less
+  _sec EXAMPLES
+  _ex 'git diff | lm gpt "what breaks?"'    '# a second opinion on a change'
+  _ex 'lm gpt -m astra --effort high "..."' '# another model, thinking harder'
+  _ex 'lm gpt -m'                           '# every model name -m takes'
   _sec OPTIONS
   _opt '-m, --model M'  "$(models_py help gpt)"
-  _opt '--effort L'     'how hard the model thinks: low, medium or high (xhigh and max where the model offers them)'
-  _opt '--system S'     'a system prompt: text, or a file holding it'
+  _opt '--effort L'     'how hard it thinks: low, medium or high (xhigh and max where offered)'
   _opt '--file FILE'    'use this file as the context, like cat FILE | lm gpt'
   _opt '--json'         'machine mode: {ok, text, model, effort, ms} on stdout'
-  _opt '--timeout N'    'wall-clock cap in seconds (default 300)'
+  _more
+  _opt '--system S'     'a system prompt as text or a file'
+  _opt '--timeout N'    'stop after N seconds (default 300)'
+  _opt '--discover'     'models: what this login offers, as models --discover does'
+  _opt '--all'          'history and show: include other terminals, agents and hooks'
+  _opt '--'             'end of flags: everything after is the prompt'
+  _less
   _sec NOTES
-  _note "read-only: Codex can read files anywhere on this Mac, not just this folder, and what it reads goes to OpenAI. Key and credential stores are fenced off (~/.ssh, ~/.gemini, ~/.aws, .env files, *.pem, *.key, auth.json and the like); it cannot change anything or use the network. GPT is scarcer than Gemini; use it for a second opinion or a review, not bulk work."
+  _note 'Codex can read files anywhere on this Mac and what it reads goes to OpenAI; key and credential stores are fenced off.'
+  _more
+  _note 'It cannot change anything or use the network. GPT is scarcer than Gemini: use it for a second opinion or a review, not bulk work.'
+  _less
   _help_end 'lm gpt -h'
 }
 

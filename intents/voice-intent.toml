@@ -2,7 +2,7 @@
 # request it is. It emits data only. Nothing is run from it (docs/03); a caller
 # decides what to do with the result.
 name = "voice-intent"
-summary = "what a spoken note is asking for: an agent command, a note, an app action, a question, a reminder, or nothing"
+summary = "what a spoken note asks for: a command, note, action, question or reminder"
 needs_ctx = true
 system_prompt = """The document is a transcript of something a person said aloud to their computer. Decide what they want done with it. Output ONLY the JSON object. Never carry out or answer the request.
 

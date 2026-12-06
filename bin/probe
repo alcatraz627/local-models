@@ -19,6 +19,25 @@ import sys, os, re, json, time, subprocess, urllib.request, pathlib
 
 DIR = pathlib.Path(__file__).resolve().parent.parent
 HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+sys.path.insert(0, str(DIR / "lib"))
+from helpfmt import Screen, color_on  # noqa: E402
+
+
+def help_screen():
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py)."""
+    sc = Screen(color=color_on(), cmd_all="lm probe -h --all")
+    sc.title("lm probe", "check whether a local model can be trusted to take a task on its own")
+    sc.section("USAGE")
+    sc.row("usage", "lm probe <model>", "run about nine short judgment tests and write a report to read and mark")
+    sc.section("EXAMPLES")
+    sc.row("example", "lm probe qwen3.6:35b-a3b", "test that model")
+    sc.row("example", "lm probe gemma4:26b --out r.md", "write the report to r.md")
+    sc.section("OPTIONS")
+    sc.row("option", "--out PATH", "where to write the report (default probe/runs/<model>-<time>.md)")
+    sc.section("NOTES")
+    sc.note("The tests ask whether it checks when it should, admits what it does not know and stays consistent. "
+            "It loads the model and takes a few minutes.")
+    return "\n".join(sc.render())
 
 
 def load_items():
@@ -94,15 +113,7 @@ def run_item(model, it):
 
 def main():
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
-        print("probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own\n"
-              "\n"
-              "  Runs about nine short judgment tests against the model (does it ask when it should,\n"
-              "  admit when it does not know, stay consistent, follow multi-turn instructions) and\n"
-              "  writes a report to probe/runs/ for you to read and mark. It takes a few minutes and\n"
-              "  loads the model, so name one you mean to test.\n"
-              "\n"
-              "  probe qwen3.6:35b-a3b          test that model\n"
-              "  probe gemma4:26b --out r.md    write the report to r.md")
+        print(help_screen())
         sys.exit(0)
     if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
         print("usage: probe <model> [--out PATH]   (probe -h explains what it does)", file=sys.stderr)

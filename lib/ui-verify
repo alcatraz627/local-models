@@ -31,26 +31,26 @@ APP=""
 positionals=()
 
 show_help() {
-  printf '%s%slm ui-verify%s %s— check enumerable UI claims against a screenshot, locally%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
+  _title 'lm ui-verify' 'check facts about a screenshot, locally: a strict pass, fail or unsure'
   _sec USAGE
-  _cmd 'lm ui-verify <image> "claim" ["claim"…]' 'verify each claim against a local --ui read'
-  _cmd 'lm ui-verify --app <Name> "claim" […]'   'verify against the LIVE accessibility tree (exact, no pixels)'
+  _cmd 'lm ui-verify <image> "claim" ...' 'check each claim against a local read of the image'
+  _cmd 'lm ui-verify --app NAME "claim"'  'check against the live accessibility tree of a running app'
   _sec EXAMPLES
-  _ex 'lm ui-verify shot.png "there is a Save button" "3 tabs are visible"' ''
-  _ex 'lm ui-verify shot.png --region top "the Logs tab is selected"'       '# crop first — small crops read near-perfectly'
-  _ex 'lm ui-verify --app Finder "there is a Force Quit menu item"'         '# semantic ground truth from the AX tree'
-  _ex 'lm ui-verify shot.png "count shows 457" --json | jq .results'        '# machine mode for review agents'
+  _ex 'lm ui-verify shot.png "there is a Save button"' ''
+  _ex 'lm ui-verify shot.png --region top "Logs is selected"' '# crop first: small crops read best'
+  _ex 'lm ui-verify --app Finder "there is a Trash item"' '# exact, from the accessibility tree'
+  _ex 'lm ui-verify shot.png "count shows 457" --json' '# for review agents'
   _sec OPTIONS
-  _opt '--app NAME'    'read the running app'\''s accessibility tree instead of a screenshot (needs ax + Accessibility perm)'
-  _opt '--region NAME' 'verify against a named crop (top|bottom|left|right|center)'
-  _opt '--crop WxH+X+Y' 'verify against an exact pixel window'
-  _opt '--boxes'       'add machine-measured text positions (3x3 grid) — makes placement claims rulable'
-  _opt '--big'         'judge on the big tier instead of the warm default'
-  _opt '--json'        'machine mode: {ok, verdict, pass, fail, unsure, results, artifact}'
-  _opt '-h, --help'    'this help'
+  _opt '--app NAME'      'read the accessibility tree of the running app, not a screenshot'
+  _opt '--region NAME'   'check a named crop: top, bottom, left, right or center'
+  _opt '--crop WxH+X+Y'  'check an exact pixel window'
+  _opt '--boxes'         'add measured text positions on a 3x3 grid, so placement claims can be ruled'
+  _opt '--big'           'judge on the big model instead of the warm small one'
+  _opt '--json'          'machine mode: {ok, verdict, pass, fail, unsure, results, artifact}'
   _sec NOTES
-  printf '  %sstrict gate: unsure never passes · aesthetics are NOT enumerable — this checks facts only%s\n' "$Dm" "$Rs"
-  printf '  %sthe inventory read lands an artifact (see open -1) — cite it as evidence%s\n' "$Dm" "$Rs"
+  _note 'A strict gate: unsure never passes. It checks facts only, because looks cannot be counted. --app needs the ax tool and Accessibility permission.'
+  _note 'The image read is kept as an artifact (see open -1); cite it as evidence.'
+  _help_end 'lm ui-verify -h'
 }
 
 emit_error() { # CODE MESSAGE EXIT

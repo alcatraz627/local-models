@@ -1368,7 +1368,7 @@ class CommandLine(unittest.TestCase):
     def test_help_three_ways_is_the_same_and_starts_with_the_name(self):
         outs = [self.run_kit(flag).stdout for flag in ("-h", "--help", "help")]
         self.assertEqual(len(set(outs)), 1)
-        self.assertTrue(outs[0].startswith("imagine: "))
+        self.assertTrue(outs[0].startswith("imagine \u00b7 "))
         self.assertLessEqual(len(outs[0].splitlines()), 40)
 
     def test_gen_prints_the_file_and_json_gives_the_record(self):

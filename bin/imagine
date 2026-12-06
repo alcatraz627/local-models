@@ -130,50 +130,62 @@ enhance_prompt() {
 
 show_help() {
   local d="${IMAGINE_MODEL:-flux2}"   # whichever model config.sh makes the default
-  printf '%s%simagine%s %s— draw an image on this Mac'"'"'s GPU, offline and free (default model: %s)%s\n' "$Bd" "$C" "$Rs" "$Dm" "$d" "$Rs"
+  _title 'lm imagine' "draw an image on this Mac's GPU, offline and free (default model: $d)"
   _sec USAGE
-  _cmd 'lm imagine "<prompt>"'      'generate with the default model (flux2 takes 10-20 seconds)'
+  _cmd 'lm imagine "<prompt>"'       'draw with the default model (flux2 takes 10 to 20 seconds)'
   _cmd 'lm imagine refine N "delta"' 'keep the look of entry N and change the prompt a little'
-  _cmd 'lm imagine vary N'          'same prompt as entry N, new roll of the dice'
-  _cmd 'lm imagine history, show N' 'recent images, numbered (★ = starred) · one in full'
-  _cmd 'lm imagine star N, prune'  'keep one safe · list (or -y: Trash) the images you did not star'
+  _cmd 'lm imagine vary N'           'the same prompt as entry N, with a new roll of the dice'
+  _cmd 'lm imagine history [N]'      'recent images, numbered (a star marks a kept one)'
+  _cmd 'lm imagine show N'           'one entry in full'
+  _cmd 'lm imagine star N'           'keep one safe from prune (again to unstar)'
+  _cmd 'lm imagine prune [-y]'       'list the images you did not star; -y moves them to the Trash'
+  _more
+  _cmd 'lm imagine redo N'           'run entry N again exactly'
+  _cmd 'lm imagine gallery'          'rebuild outputs/index.html from history'
+  _cmd 'lm imagine critique IMG ["goal"]' 'a local vision model critiques an image'
+  _less
   _sec EXAMPLES
   _ex 'lm imagine "a neon city at night, rain"' ''
   _ex 'lm imagine --enhance "tired developer at 3am"' '# a model writes a richer prompt first'
-  _ex 'lm imagine "a sign reading \"OPEN\""' '# one short quoted line is drawn and checked'
-  _ex 'lm imagine refine 12 "warmer light"' '# steer entry 12 without losing it'
-  _ex 'lm imagine -m qwen "a poster that says OPEN LATE"' '# the model that draws text best; lm imagine -m lists them'
+  _ex 'lm imagine "a sign reading \"OPEN\""'  '# one short quoted line is drawn and checked'
+  _ex 'lm imagine refine 12 "warmer light"'   '# steer entry 12 without losing it'
+  _ex 'lm imagine -m qwen "a poster that says OPEN LATE"' '# the model that draws text best'
   _more
-  _cmd 'lm imagine redo N'          're-run entry N exactly'
-  _cmd 'lm imagine gallery'         'regenerate outputs/index.html from history'
-  _cmd 'lm imagine critique IMG ["goal"]' 'local vision-model critique of an image'
-  _ex 'lm imagine vary 12' '# same prompt, new roll'
+  _ex 'lm imagine vary 12'                    '# the same prompt, a new roll'
   _ex 'lm imagine --from photo.png "make it watercolor"' '# start from an input image'
   _ex 'lm imagine --style photo "a corgi on a skateboard"' ''
-  _ex 'lm imagine critique out.png "a moody forest"' '# local vision critique'
-  _ex 'lm imagine star 12 && imagine prune -y' '# keep the good one, Trash the rest'
+  _ex 'lm imagine critique out.png "a moody forest"' '# a local vision critique'
+  _ex 'lm imagine history --json'             '# the history as JSON'
+  _less
   _sec OPTIONS
-  _opt '-e, --enhance'      'a model rewrites your idea into a rich prompt (smart default)'
-  _opt '--from IMG [--strength X]' 'img2img: start from an input image (X=0..1, default 0.5)'
-  _opt '--style NAME'       'photo | cinematic | anime | watercolor | 3d | cyberpunk'
-  _opt '-s, --steps N'      'denoising steps (model-aware default: flux2 8, schnell 4, qwen 20)'
-  _opt '--neg "..."'        'negative prompt (dev/qwen only, ignored with a warning elsewhere)'
-  _opt '--guidance N'       'prompt adherence (dev/qwen; model default applied)'
-  _opt '--seed N'           'reproducibility (default: random, always recorded)'
-  _opt '--stepwise'         'save each denoising step to outputs/steps/<ts>/'
-  _opt '-q, --quant 3..8'   'weight quantization at load (default 8)'
-  _opt '-W / -H N'          'width / height (default 1024x1024)'
-  _opt '-m, --model M'      "$(models_py help imagine)"
-  _opt '-o, --output PATH'  'output path (default outputs/img-<ts>.png)'
-  _opt '--open / --no-open' 'force/suppress auto-open (default: open only on a TTY)'
+  _opt '-m, --model M'        "$(models_py help imagine)"
+  _opt '-e, --enhance'        'a model rewrites your idea into a richer prompt'
+  _opt '--style NAME'         'photo, cinematic, anime, watercolor, 3d or cyberpunk'
+  _opt '-o, --output PATH'    'where to write the image (default outputs/img-<time>.png)'
+  _more
+  _opt '--from IMG'           'start from an input image (img2img)'
+  _opt '--strength X'         'with --from: how far to move from it, 0 to 1 (default 0.5)'
+  _opt '-s, --steps N'        'denoising steps (default by model: flux2 8, schnell 4, qwen 20)'
+  _opt '--neg, --negative S'  'a negative prompt (dev and qwen only, ignored elsewhere with a warning)'
+  _opt '--guidance N'         'how closely to follow the prompt (dev and qwen)'
+  _opt '--seed N'             'make a result repeatable (default random, always recorded)'
+  _opt '--stepwise'           'save each denoising step to outputs/steps/<time>/'
+  _opt '-q, --quant N'        'weight quantization at load, 3 to 8 (default 8)'
+  _opt '-W, --width N'        'image width (default 1024)'
+  _opt '-H, --height N'       'image height (default 1024)'
+  _opt '--open, --no-open'    'force or suppress opening the image (default: open on a terminal)'
+  _opt '--json'               'history: the entries as JSON'
+  _less
   _sec MODELS
-  _opt "schnell$([ "$d" = schnell ] && echo '  (default)')"  'fast ~46s · great light · weak text/coherence'
-  _opt "flux2$([ "$d" = flux2 ] && echo '  (default)')"     'FLUX.2 klein 4B · 10-20 s · layout, colour, one-line text, edits'
-  _opt "qwen$([ "$d" = qwen ] && echo '  (default)')"       'needs ~44 GB free · refuses to start without it · minutes'
-  _opt "dev$([ "$d" = dev ] && echo '  (default)')"         'high quality · gated · non-commercial · slow'
-  _note 'default: config.sh IMAGINE_MODEL · per call: -m NAME (lm imagine -m lists them) · first use downloads weights'
+  _opt "schnell$([ "$d" = schnell ] && echo ' (default)')"  'fast, about 46 s; great light, weak text'
+  _opt "flux2$([ "$d" = flux2 ] && echo ' (default)')"      'FLUX.2 klein 4B, 10 to 20 s; layout, colour, one line of text, edits'
+  _opt "qwen$([ "$d" = qwen ] && echo ' (default)')"        'needs about 44 GB free and refuses to start without it; minutes'
+  _opt "dev$([ "$d" = dev ] && echo ' (default)')"          'high quality; gated, non-commercial, slow'
   _sec NOTES
-  _note 'Local; no network after the one-time download. No tokens or billing. Each PNG documents itself and history records the full config, so redo, vary and refine can reproduce any past run.'
+  _note 'Everything runs on this Mac: no network after the one-time weights download, no tokens, no billing.'
+  _more
+  _note 'The default model is IMAGINE_MODEL in config.sh. Each PNG documents itself, and history records the full settings so redo, vary and refine can reproduce any run.'
+  _less
   _help_end 'lm imagine -h'
 }
 

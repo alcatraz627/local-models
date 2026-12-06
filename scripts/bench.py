@@ -13,6 +13,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lib"))
+from helpfmt import Screen, color_on  # noqa: E402
+
+
+def help_screen():
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py)."""
+    sc = Screen(color=color_on(), cmd_all="lm bench -h --all")
+    sc.title("lm bench", "run a fixed workload and record behaviour, speed, disk and memory")
+    sc.section("USAGE")
+    sc.row("usage", "lm bench <set>", "run the fixture set; quick and retrieval ship in probe/bench/")
+    sc.row("usage", "lm bench <path.json>", "run a fixture set from any file")
+    sc.section("EXAMPLES")
+    sc.row("example", "lm bench quick", "a fixed speed and disk workload")
+    sc.row("example", "lm bench retrieval --repeat 3 --json", "three runs of the retrieval set, as JSON")
+    sc.section("OPTIONS")
+    sc.row("option", "--repeat N", "run the whole set N times (default 1)")
+    sc.row("option", "--timeout S", "seconds allowed for each case (default 120)")
+    sc.row("option", "--out PATH", "where to write the report (default outputs/bench/<time>-<set>.json)")
+    sc.row("option", "--json", "print the summary as one JSON line")
+    sc.section("NOTES")
+    sc.note("Memory is the peak of each command's own process; Ollama and MLX model processes are not counted. "
+            "Exit 1 when any case fails.")
+    return "\n".join(sc.render())
 
 
 def disk_kib():
@@ -78,7 +101,10 @@ def run_case(case, timeout):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(help_screen())
+        return
+    ap = argparse.ArgumentParser(add_help=False, prog="lm bench")
     ap.add_argument("fixture_set", help="JSON fixture set under probe/bench/ or an explicit path")
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--timeout", type=int, default=120)

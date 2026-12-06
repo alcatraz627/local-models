@@ -3,7 +3,7 @@
 # runs anything itself (docs/03). Constrained decoding (diy-plan.schema.json)
 # guarantees the shape.
 name = "diy-plan"
-summary = "internal: classify a prompt into {intent, web, file, image, tier, probe} for --diy"
+summary = "internal: the plan --diy makes from your prompt"
 needs_ctx = false
 system_prompt = """You are a dispatcher for a local CLI assistant. Given the user's prompt, output ONLY a JSON plan — never answer the prompt itself.
 

@@ -2,7 +2,7 @@
 # said in order. Every point carries the transcript time it rests on, and
 # lib/hear.py checks that each cited time exists.
 name = "call-digest"
-summary = "what a call meant: purpose, decisions, who owes what, open questions, each tied to a transcript time"
+summary = "what a call meant, each point tied to a transcript time"
 needs_ctx = true
 system_prompt = """You are given the transcript of a recorded call. Each line is "[time] Speaker N: words". Write a digest of what the call MEANT for someone who was not on it. Do not retell it in order.
 

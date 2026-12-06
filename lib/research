@@ -876,57 +876,41 @@ def render(env):
 
 
 # ── the command ──
-HELP = """lm research: answer a question from named sources, with every citation checked
-The question and the staged copies go to Gemini: they leave this Mac.
-
-USAGE
-  lm research "question"            sources picked from the words of the question
-  q --research "question"           the same command
-  lm gemini research "question"     the same command
-  lm research -m neon "question"    the stronger Gemini model for a hard question
-  lm research --dry-run "question"  what it would read and which model, nothing sent
-
-OPTIONS
-  --dir PATH      also read this folder (its git-tracked files, filtered); repeat for more
-  --gcc           also read gcc (~/.claude rules, features, conventions, skills, scripts), filtered
-  --tool NAME     run NAME's help and read it; only for commands on lib/research-tools.toml
-  --no-web        remove the web tools from the run
-  --only          no automatic pick: only what the flags name (name at least one)
-  --dry-run       print the sources, every refused file and any help, and send nothing
-  --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
-{model_help}
-  --timeout N     wall-clock cap in seconds (default 420, no retry); a run that hits it says
-                  "no answer", and --timeout 900 gives a hard question longer
-  --quiet         no live step lines
-  Value flags also take the --flag=VALUE form.
-
-NOTES
-  Files reach the model as copies, one by one. A filter drops logs, env files, keys and
-  credential stores by name, data files named for sessions, tokens or secrets, and any file
-  whose content looks like a secret; a doc or script about tokens or sessions is kept when
-  its content is clean. A second scan with a different test (random-looking strings) drops
-  any copy it flags. Both are best effort, not a guarantee. Every run says on stderr how
-  many files were refused and names the first few; --dry-run and --json list every one.
-  No command runs unless you name it with --tool, and git never runs a command from a
-  repo's own config.
-  Repos under ~/Code/Versable are never read unless a --dir names them, even when a parent
-  folder is read. Your home folder, its hidden folders (but ~/.claude), ~/Library, and
-  ~/Downloads, ~/Desktop and ~/Documents (but a git repo inside them) are not read as
-  this folder; name them with --dir if you mean it.
-  Each answer row is checked against the file it cites: the quote must be one passage of
-  that file, holding the value's commands, flags and numbers whole. A row that fails is
-  shown under "unsure" with the reason; a row whose quote is real but says less than the
-  value is "quote found, claim not checked". Web sources are kept and marked "not checked";
-  on a --no-web run, or without a URL, a web row goes to "unsure". The JSON's outcome says
-  answered, unsure or no_answer (no rows and no note: nothing came back)."""
-
-
 def help_text():
-    """The help screen, with the -m line drawn from the same model list the flag reads."""
-    import textwrap
-    line = textwrap.wrap("Gemini model: " + models.help_line("research"), 74)
-    rows = [f"  -m, --model M   {line[0]}"] + [f"                  {l}" for l in line[1:]]
-    return HELP.replace("{model_help}", "\n".join(rows))
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py); the -m row reads the same model list the flag does."""
+    from helpfmt import Screen, color_on
+    sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm research -h --all")
+    sc.title("lm research", "answer a question from named sources, with every citation checked")
+    sc.section("USAGE")
+    sc.row("usage", 'lm research "question"', "sources picked from the words of the question")
+    sc.row("usage", 'lm research --dry-run "question"', "what it would read and which model, sending nothing")
+    sc.row("usage", 'q --research "question"', "the same command", hidden=True)
+    sc.row("usage", 'lm gemini research "question"', "the same command", hidden=True)
+    sc.section("EXAMPLES")
+    sc.row("example", 'lm research "how does vg list grants" --dir ~/Code/Versable/vg', "also read that folder")
+    sc.row("example", 'lm research -m neon "which rule covers pushing to main?"', "the stronger model")
+    sc.row("example", 'lm research --gcc --only "what is the rule for commits?"', "read only the gcc files", hidden=True)
+    sc.row("example", 'lm research --dry-run --json "question"', "list every file it would send", hidden=True)
+    sc.section("OPTIONS")
+    sc.row("option", "-m, --model M", models.help_line("research"))
+    sc.row("option", "--dir PATH", "also read this folder, its git-tracked files filtered (repeat for more)")
+    sc.row("option", "--dry-run", "print the sources, every refused file and any help, and send nothing")
+    sc.row("option", "--json", "{ok, answers, unsure, sources, counts, text, ...} on stdout")
+    sc.row("option", "--gcc", "also read gcc: ~/.claude rules, features, conventions, skills, scripts", hidden=True)
+    sc.row("option", "--tool NAME", "run NAME's help and read it (only commands in lib/research-tools.toml)", hidden=True)
+    sc.row("option", "--no-web", "remove the web tools from the run", hidden=True)
+    sc.row("option", "--only", "no automatic pick: only what the flags name (name at least one)", hidden=True)
+    sc.row("option", "--timeout N", "stop after N seconds (default 420, no retry); 900 gives a hard question longer", hidden=True)
+    sc.row("option", "--no-fallthrough", "do not retry a failed call on the next listed model", hidden=True)
+    sc.row("option", "--quiet", "no live step lines", hidden=True)
+    sc.row("option", "--", "end of flags: everything after is the question", hidden=True)
+    sc.section("NOTES")
+    sc.note("The question and the staged file copies go to Gemini, so they leave this Mac. Logs, env files, keys, "
+            "credential stores and files that look like secrets are dropped first, as a best effort.")
+    sc.note("Each answer row is checked against the file it cites; a row that fails goes under unsure with the reason. "
+            "What it reads, refuses and checks: docs/CAPABILITIES.md, section lm research.")
+    sc.note("Value flags also take the --flag=VALUE form.", hidden=True)
+    return "\n".join(sc.render())
 
 
 def fail(code, msg, rc, as_json):
