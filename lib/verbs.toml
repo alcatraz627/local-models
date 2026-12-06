@@ -32,7 +32,7 @@ front_footer = "☁ marks a call that leaves this Mac. Every command takes -h."
 help_index = ["ask", "cmd", "doc", "read", "diff", "count", "again", "find", "web", "fast", "status", "failed"]
 help_index_note = "Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help q|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples"
 more_title = "local-model toolkit with an optional connected Gemini lane"
-more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "index", "gemini", "research", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "agent", "index", "gemini", "research", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file (no cloud)" },
@@ -948,6 +948,32 @@ examples = [
   { cmd = "lm opencode", says = "start opencode with the code model loaded, released when you exit" },
   { cmd = "lm opencode -m big", says = "the same on the big model; small and sweep are faster and weaker" },
   { cmd = 'lm opencode run --auto "fix the failing test"', says = "one task with no screen" },
+]
+
+[[job]]
+name = "agent"
+kind = "job"
+aliases = []
+summary = "a model as a read-only agent, with limits and a check it cannot set"
+usage = 'lm agent run "task" [-m neon|small|sweep] [--dir PATH] [--check CMD] [--timeout 10m]'
+more_label = 'lm agent run "task"'
+more_says = "a read-only agent on opencode: private server, two sub-agents at once, and your check decides the exit"
+help_says = "a model as a read-only agent"
+inputs = "a task; -m takes neon (default), another cloud model or a local tier; --dir adds a folder; --check CMD gets the answer on stdin"
+output = "step lines on stderr while it runs, then the answer on stdout (--json: one object)"
+exit_codes = "0 passed; 1 the check failed or no answer; 2 bad usage or a local parent with no --check; 4 paused on a question; 10 backend failed; 11 model or key unavailable; 13 timed out; 130 stopped"
+cost_tier = "cloud"
+cost_secs = "10 to 120"
+leaves_mac = true
+side_effects = "starts a private opencode server for the run and ends it after; a cloud model sends the task and the files it reads off this Mac; writes outputs/agent/<run>/ and logs/agent-history.jsonl"
+keywords = ["agent that reads the code and answers", "run an agent", "sub-agents", "agent with a check", "harness"]
+see_also = ["opencode", "fleet"]
+next = ""
+examples = [
+  { cmd = 'lm agent run "which file sets the port?"', says = "a read-only agent on the cloud model", cloud = true },
+  { cmd = 'lm agent run -m small --check ./check.sh "sum the n column of data.csv"', says = "a local parent, allowed only with a check", cloud = true },
+  { cmd = 'lm agent answer RUN "b.txt"', says = "answer the question a paused run asked", cloud = true },
+  { cmd = "lm agent stop RUN", says = "end a run, its sub-agents and every process it started", cloud = true },
 ]
 
 [[job]]

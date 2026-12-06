@@ -1,0 +1,1165 @@
+#!/usr/bin/env python3
+"""lm agent: run a model as a read-only agent, with limits and a check that the model cannot set.
+
+The layer sits on opencode. Each run starts its own private opencode server, with its own
+config, data and key, so stopping the run really ends the agent and everything it started.
+The layer decides the exit code from the run's own result, a nonempty answer and an
+optional check command, never from what the model says about itself.
+
+Commands: run, answer, stop, ps. A run is a detached runner process that owns the server;
+the command you typed follows it, prints a line per tool step, and returns the answer.
+Design and limits: docs/opencode.md, section "lm agent".
+"""
+import base64
+import http.client
+import json
+import os
+import queue
+import re
+import secrets
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS = os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
+HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
+TEST = os.environ.get("LM_AGENT_TEST") == "1"
+
+# One exit code per outcome, from the suite-wide table in docs/CAPABILITIES.md.
+EXIT = {"passed": 0, "failed": 1, "usage": 2, "waiting": 4, "backend_failed": 10,
+        "unavailable": 11, "timeout": 13, "expired": 13, "stopped": 130}
+TERMINAL = ("passed", "failed", "backend_failed", "unavailable", "timeout", "expired", "stopped")
+
+DEFAULT_TIMEOUT = 600          # whole run, while it is working
+CHILD_TIMEOUT = 600            # each sub-agent
+WAIT_MAX = 24 * 3600           # a run paused on a question keeps its server this long
+MAX_CHILDREN = 2               # sub-agents running at once
+CHECK_TIMEOUT = 120
+
+# Shell commands read mode allows. Each is a pattern opencode matches against one simple
+# command; a pipeline or a chain is split into its commands first, and each must pass.
+READ_SHELL = ["ls *", "pwd", "cat *", "head *", "tail *", "wc *", "rg *", "grep *", "find *",
+              "file *", "stat *", "du *", "which *", "cut *", "sort *", "nl *", "man *",
+              "git log *", "git show *", "git diff *", "git status *", "git ls-files *", "git blame *"]
+# Denied after the allows, so they win. They close writes (redirects, find -delete, sort -o),
+# paths outside the run's folder (absolute, home, parent, variables), and secret-shaped names.
+SHELL_DENY = ["*>*", "*<*", "*$*", "*`*", "* /*", "*\"/*", "*'/*", "*=/*", "*~*", "*..*",
+              "find *-delete*", "find *-exec*", "find *-ok*", "find *-fprint*", "find *-fls*",
+              "sort *-o*", "rg *--pre*", "*--output*", "*--ext-diff*",
+              "*.env*", "*id_rsa*", "*id_ed25519*", "*.pem*", "*credential*", "*secret*",
+              "*.ssh*", "*.gnupg*", "*keychain*", "*.netrc*"]
+SECRET_READ = ["*.env", "*.env.*", "*.pem", "*.key", "*.p12", "*id_rsa*", "*id_ed25519*",
+               "*credential*", "*secret*", "*/.ssh/*", ".ssh/*", "*/.gnupg/*", "*.netrc",
+               "*keychain*", "*auth.json"]
+
+# Local models this layer can lease, with the context opencode is told about (docs/opencode.md).
+LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144, 8192),
+                "gemma4:26b": (262144, 16384), "qwen3.6:35b-a3b": (262144, 32768)}
+
+INSTRUCTIONS = """# lm agent
+
+You run inside lm agent, a read-only harness. You can read and search files, list folders,
+run a short list of read-only shell commands, and, as the main agent, ask the user with the
+question tool and hand separate parts of the work to the lm-child sub-agent. You cannot
+create, edit or delete files, and shell commands that write are refused.
+
+Before each group of tool calls, write one short line saying what you are about to do.
+Use relative paths for shell commands; absolute paths are refused there, so use the read,
+grep and glob tools for files in other allowed folders.
+If the task leaves a choice that only the user can make, ask with the question tool
+instead of guessing. A sub-agent cannot ask the user or start sub-agents of its own.
+When you finish, give the answer plainly.
+"""
+INSTRUCTIONS_NEVER_ASK = """
+Do not ask the user anything. Where a choice is open, make a reasonable assumption and
+list your assumptions at the end of the answer.
+"""
+
+C = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
+DIM, YEL, RST = ("\033[2m", "\033[33m", "\033[0m") if C else ("", "", "")
+
+
+def now():
+    return time.time()
+
+
+def utc(ts=None):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts if ts is not None else now()))
+
+
+def write_json(path, obj):
+    """Replace a JSON file whole, so a reader never sees half of it."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1)
+    os.replace(tmp, path)
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def append_line(path, row):
+    """Append one JSONL row in a single write, so parallel writers never tear a line."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = (json.dumps(row) + "\n").encode()
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+def alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def parse_secs(text):
+    m = re.fullmatch(r"(\d+)([smh]?)", str(text).strip())
+    if not m:
+        raise ValueError(text)
+    return int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
+
+
+def config_values():
+    """Model names from config.sh, so the tiers here match the rest of the suite."""
+    script = ('source "$1" >/dev/null 2>&1; printf "%s\\n" "${SWEEP_MODEL:-granite4:tiny-h}" '
+              '"${BIG_MODEL:-gemma4:26b}" "${CODE_MODEL:-qwen3.6:35b-a3b}" '
+              '"${OPENCODE_SMALL_MODEL:-gemma4:e4b-it-qat}" "${GEMINI_MODELS:-}"')
+    out = subprocess.run(["bash", "-c", script, "_", os.path.join(DIR, "config.sh")],
+                         capture_output=True, text=True).stdout.split("\n")
+    out += [""] * 5
+    return {"sweep": out[0], "big": out[1], "code": out[2], "small": out[3], "gemini": out[4].split()}
+
+
+def resolve_model(name):
+    """Turn what the user typed into (kind, providerID, modelID): kind is cloud, local or test."""
+    name = (name or "neon").strip()
+    cfg = config_values()
+    if name in ("small", "sweep", "big", "code"):
+        return "local", "ollama", cfg[name]
+    if name.startswith("ollama/"):
+        return "local", "ollama", name.split("/", 1)[1]
+    if TEST and name.startswith("fake/"):
+        return "test", "fake", name.split("/", 1)[1]
+    if "/" in name:
+        return "cloud", name.split("/", 1)[0], name.split("/", 1)[1]
+    hits = [g for g in cfg["gemini"] if g == name] or [g for g in cfg["gemini"] if name in g]
+    if len(hits) == 1:
+        return "cloud", "google", hits[0]
+    raise ValueError(f"unknown model '{name}': use neon, hydrogen, a provider/model name, "
+                     "or a local tier (small, sweep)")
+
+
+# ── private server ──────────────────────────────────────────────────────────────────────
+
+
+class Server:
+    """A private opencode server that lives exactly as long as the run that started it.
+
+    Its config, data, state and cache folders are private to the run, so it loads none of
+    the owner's plugins, MCP servers, agents or skills, and it holds its own copy of the key.
+    opencode ends the server when its stdin closes; the runner also kills it and every
+    process under it on the way out.
+    """
+
+    def __init__(self, private, cwd, config, skills=False):
+        self.private, self.cwd = private, cwd
+        for d in ("data", "config", "state", "cache"):
+            os.makedirs(os.path.join(private, d), exist_ok=True)
+        self.config_path = os.path.join(private, "opencode.json")
+        write_json(self.config_path, config)
+        self.password = secrets.token_urlsafe(32)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OPENCODE_")}
+        env.update({
+            "XDG_DATA_HOME": os.path.join(private, "data"), "XDG_CONFIG_HOME": os.path.join(private, "config"),
+            "XDG_STATE_HOME": os.path.join(private, "state"), "XDG_CACHE_HOME": os.path.join(private, "cache"),
+            "OPENCODE_CONFIG": self.config_path, "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+            "OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_PASSWORD": self.password,
+            "OPENCODE_CLIENT": "lm-agent",
+        })
+        models = os.path.expanduser("~/.cache/opencode/models.json")
+        if os.path.exists(models):
+            env["OPENCODE_MODELS_PATH"] = models
+        if not skills:
+            env["OPENCODE_DISABLE_CLAUDE_CODE"] = "1"
+        self.log = open(os.path.join(private, "server.log"), "w")
+        self.proc = subprocess.Popen(["opencode", "serve", "--stdio", "--port", "0"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=self.log, env=env, cwd=cwd,
+                                     start_new_session=True)
+        line = self.proc.stdout.readline().decode()
+        try:
+            self.url = json.loads(line)["url"]
+        except (ValueError, KeyError):
+            raise RuntimeError("the private opencode server did not start")
+        # opencode keeps writing to stdout after it is ready; drain it so it never blocks.
+        threading.Thread(target=lambda: self.proc.stdout.read(), daemon=True).start()
+        self.auth = "Basic " + base64.b64encode(f"opencode:{self.password}".encode()).decode()
+
+    def call(self, method, path, body=None, timeout=60):
+        req = urllib.request.Request(self.url + path, method=method,
+                                     data=None if body is None else json.dumps(body).encode())
+        req.add_header("Authorization", self.auth)
+        req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                text = r.read().decode()
+                return r.status, (json.loads(text) if text.strip() else None)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode(errors="replace")[:600]
+        except (urllib.error.URLError, OSError) as e:
+            return 0, str(e)
+
+    def events(self, sink):
+        """Read the server's event stream into a queue, on a thread that never blocks on us."""
+        def loop():
+            u = urllib.parse.urlparse(self.url)
+            try:
+                conn = http.client.HTTPConnection(u.hostname, u.port, timeout=None)
+                conn.request("GET", "/api/event", headers={"Authorization": self.auth, "Accept": "text/event-stream"})
+                resp = conn.getresponse()
+                buf = []
+                while True:
+                    raw = resp.fp.readline()
+                    if not raw:
+                        break
+                    line = raw.decode(errors="replace").rstrip("\r\n")
+                    if line.startswith("data:"):
+                        buf.append(line[5:].lstrip())
+                    elif line == "" and buf:
+                        try:
+                            sink.put((now(), json.loads("\n".join(buf))))
+                        except ValueError:
+                            pass
+                        buf = []
+            except OSError:
+                pass
+            sink.put((now(), {"type": "lm.stream.closed", "data": {}}))
+        threading.Thread(target=loop, daemon=True).start()
+
+    def tree(self):
+        """Every process under the server: its own group plus anything it parented."""
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid="], capture_output=True, text=True).stdout
+        rows = [tuple(int(x) for x in line.split()) for line in out.splitlines() if len(line.split()) == 3]
+        found = {self.proc.pid}
+        changed = True
+        while changed:
+            changed = False
+            for pid, ppid, pgid in rows:
+                if pid not in found and (ppid in found or pgid == self.proc.pid):
+                    found.add(pid)
+                    changed = True
+        return found
+
+    def close(self):
+        """End the server and every process it started, then forget its private folder."""
+        pids = self.tree()
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        pids |= {p for p in pids if alive(p)}
+        kill_all(pids, self.proc.pid)
+        self.log.close()
+        # Deleted outright, not moved to the Trash: the folder holds the run's copy of the key.
+        shutil.rmtree(self.private, ignore_errors=True)
+
+
+def kill_all(pids, group=None):
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        if group:
+            try:
+                os.killpg(group, sig)
+            except OSError:
+                pass
+        for p in pids:
+            try:
+                os.kill(p, sig)
+            except OSError:
+                pass
+        deadline = now() + 3
+        while now() < deadline and any(alive(p) for p in pids):
+            time.sleep(0.1)
+        if not any(alive(p) for p in pids):
+            return
+
+
+def google_credential():
+    """The owner's Google key from opencode's own store, read in memory and never printed."""
+    try:
+        out = subprocess.run(["opencode", "auth", "export", "google"], capture_output=True, text=True, timeout=60)
+        creds = json.loads(out.stdout)
+    except (subprocess.SubprocessError, ValueError, OSError):
+        return None
+    for c in creds:
+        if c.get("integrationID") == "google" and c.get("active", True):
+            return c
+    return None
+
+
+def agent_rules(spec, child=False):
+    """The permission rules for the parent or a child: deny everything, then allow the read set."""
+    rules = [{"action": "*", "resource": "*", "effect": "deny"}]
+    for tool in ("read", "grep", "glob"):
+        rules.append({"action": tool, "resource": "*", "effect": "allow"})
+    shell = READ_SHELL + spec.get("test_shell_allow", [])
+    rules += [{"action": "shell", "resource": p, "effect": "allow"} for p in shell]
+    rules += [{"action": "shell", "resource": p, "effect": "deny"} for p in SHELL_DENY]
+    rules += [{"action": "read", "resource": p, "effect": "deny"} for p in SECRET_READ]
+    rules.append({"action": "external_directory", "resource": "*", "effect": "deny"})
+    for d in spec["dirs"]:
+        for root in {d, os.path.realpath(d)}:
+            rules.append({"action": "external_directory", "resource": root, "effect": "allow"})
+            rules.append({"action": "external_directory", "resource": root.rstrip("/") + "/*", "effect": "allow"})
+    if spec["web"]:
+        rules += [{"action": "webfetch", "resource": "*", "effect": "allow"},
+                  {"action": "websearch", "resource": "*", "effect": "allow"}]
+    if spec["skills"]:
+        rules.append({"action": "skill", "resource": "*", "effect": "allow"})
+    else:
+        rules.append({"action": "skill", "resource": "*", "effect": "deny"})
+    if child:
+        rules += [{"action": "question", "resource": "*", "effect": "deny"},
+                  {"action": "subagent", "resource": "*", "effect": "deny"}]
+    else:
+        ask = "deny" if spec["ask"] == "never" else "allow"
+        rules.append({"action": "question", "resource": "*", "effect": ask})
+        # Every sub-agent start asks; the layer answers, which is how it caps how many run at once.
+        rules.append({"action": "subagent", "resource": "lm-child", "effect": "ask"})
+    rules += [{"action": "edit", "resource": "*", "effect": "deny"}]
+    return rules
+
+
+def build_config(spec, private):
+    """The whole opencode config for one run. Nothing is inherited from the owner's config."""
+    instructions = os.path.join(private, "lm-agent.md")
+    with open(instructions, "w") as f:
+        f.write(INSTRUCTIONS + (INSTRUCTIONS_NEVER_ASK if spec["ask"] == "never" else ""))
+    child = {"mode": "subagent", "description": "A read-only helper for one separate part of the task. "
+             "Give it the full context it needs; it cannot ask the user.", "permissions": agent_rules(spec, child=True)}
+    if spec.get("child_model"):
+        child["model"] = spec["child_model"]["ref"]
+    cfg = {
+        "default_agent": "lm",
+        "instructions": [instructions],
+        "experimental": {"subagent_depth": 1},
+        "agents": {
+            "build": {"disabled": True}, "plan": {"disabled": True},
+            "explore": {"disabled": True}, "general": {"disabled": True},
+            "lm": {"mode": "primary", "description": "lm agent, read-only", "permissions": agent_rules(spec)},
+            "lm-child": child,
+        },
+        "providers": {},
+    }
+    local = [m for m in (spec["model"], spec.get("child_model")) if m and m["kind"] == "local"]
+    if local:
+        models = {}
+        for m in local:
+            ctx, out = LOCAL_LIMITS.get(m["id"], (131072, 8192))
+            models[m["id"]] = {"name": m["id"], "limit": {"context": ctx, "output": out}}
+        cfg["providers"]["ollama"] = {"name": "Ollama (local)", "package": "aisdk:@ai-sdk/openai-compatible",
+                                      "settings": {"baseURL": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") + "/v1",
+                                                   "apiKey": "ollama"}, "models": models}
+    if spec["model"]["kind"] == "test":
+        cfg["providers"]["fake"] = {"name": "stand-in model", "package": "aisdk:@ai-sdk/openai-compatible",
+                                    "settings": {"baseURL": os.environ["LM_AGENT_TEST_PROVIDER"], "apiKey": "x"},
+                                    "models": {spec["model"]["id"]: {"name": "stand-in", "limit": {"context": 64000, "output": 4000}}}}
+    return cfg
+
+
+# ── the runner: owns the server and the event loop ──────────────────────────────────────
+
+
+def tool_summary(name, inp):
+    inp = inp or {}
+    for key in ("command", "path", "filePath", "pattern", "url", "query", "description"):
+        if inp.get(key):
+            return f"{name} {str(inp[key])[:120]}"
+    if name == "question":
+        qs = inp.get("questions") or [{}]
+        return f"question {str(qs[0].get('question', ''))[:120]}"
+    return name
+
+
+class Runner:
+    """One run: start the server, send the prompt, follow events to an outcome, clean up."""
+
+    def __init__(self, run_dir):
+        self.run_dir = run_dir
+        self.spec = read_json(os.path.join(run_dir, "spec.json"))
+        self.state = read_json(os.path.join(run_dir, "state.json"), {})
+        self.steps = open(os.path.join(run_dir, "steps.log"), "a", buffering=1)
+        self.events_log = open(os.path.join(run_dir, "events.jsonl"), "a", buffering=1)
+        self.q = queue.Queue()
+        self.stop_requested = False
+        self.server = None
+        self.sid = None
+        self.children = {}          # sessionID -> {n, start, end, timed_out}
+        self.not_children = set()
+        self.slots_pending = 0      # sub-agent starts approved, child session not seen yet
+        self.held = []              # sub-agent starts waiting for a free slot
+        self.max_children = int(self.spec.get("max_children", MAX_CHILDREN))
+        self.child_timeout = float(self.spec.get("child_timeout", CHILD_TIMEOUT))
+        self.tool_count = 0
+        self.tool_names, self.tool_inputs = {}, {}
+        self.denied = 0
+        self.errors = []
+        self.main_done = None
+        self.question = None
+        self.reasoning_seen = False
+        self.lease = None
+        self.work_secs = 0.0        # time spent working, not waiting on the user
+
+    def set_state(self, **kw):
+        self.state.update(kw, updated=utc())
+        write_json(os.path.join(self.run_dir, "state.json"), self.state)
+
+    def step(self, kind, text):
+        line = json.dumps({"t": round(now(), 3), "kind": kind, "text": text})
+        self.steps.write(line + "\n")
+
+    def run(self):
+        signal.signal(signal.SIGTERM, lambda *a: setattr(self, "stop_requested", True))
+        signal.signal(signal.SIGINT, lambda *a: setattr(self, "stop_requested", True))
+        private = tempfile.mkdtemp(prefix="lm-agent-")
+        os.chmod(private, 0o700)
+        self.set_state(status="starting", runner_pid=os.getpid(), private_dir=private)
+        result = None
+        try:
+            result = self.start(private)
+            if result is None:
+                result = self.loop()
+        except Exception as e:  # any failure inside the layer is reported, never a pass
+            self.errors.append(f"layer error: {e}")
+            result = "backend_failed"
+        self.finish(result)
+
+    def start(self, private):
+        m = self.spec["model"]
+        if m["kind"] == "local":
+            self.lease = m["id"]
+            r = subprocess.run([os.path.join(DIR, "bin", "warm"), "on", m["id"], "60m"], capture_output=True, text=True)
+            if r.returncode != 0:
+                self.errors.append(f"could not load {m['id']}: {(r.stderr or r.stdout).strip()[:200]}")
+                return "unavailable"
+        cred = None
+        if m["kind"] == "cloud" and m["provider"] == "google":
+            cred = google_credential()
+            if not cred:
+                self.errors.append("no Google key in opencode's store; run: opencode auth login google")
+                return "unavailable"
+        try:
+            self.server = Server(private, self.spec["cwd"], build_config(self.spec, private), skills=self.spec["skills"])
+        except (RuntimeError, OSError) as e:
+            self.errors.append(str(e))
+            return "unavailable"
+        self.set_state(server_pid=self.server.proc.pid)
+        self.server.events(self.q)
+        if cred:
+            st, body = self.server.call("POST", "/api/credential", {
+                "integrationID": "google", "label": cred.get("label") or "API key",
+                "value": cred["value"], "activate": True})
+            cred = None
+            if st != 200:
+                self.errors.append(f"the private server refused the key (HTTP {st})")
+                return "unavailable"
+        st, body = self.server.call("POST", "/api/session", {
+            "location": {"directory": self.spec["cwd"]}, "agent": "lm",
+            "model": {"providerID": m["provider"], "id": m["id"]},
+            "title": "lm agent " + os.path.basename(self.run_dir)})
+        if st != 200:
+            self.errors.append(f"could not create a session (HTTP {st}): {str(body)[:200]}")
+            return "backend_failed"
+        self.sid = body["data"]["id"]
+        self.set_state(status="running", session=self.sid)
+        st, body = self.server.call("POST", f"/api/session/{self.sid}/prompt", {"text": self.spec["prompt"]})
+        if st != 200:
+            self.errors.append(f"the prompt was refused (HTTP {st}): {str(body)[:200]}")
+            return "backend_failed"
+        return None
+
+    # The loop's clock counts working time only: a run paused on a question is not timing out.
+    def loop(self):
+        last = now()
+        while True:
+            try:
+                t, ev = self.q.get(timeout=0.2)
+                self.events_log.write(json.dumps({"t": round(t, 3), **ev}) + "\n")
+                outcome = self.handle(ev)
+                if outcome:
+                    return outcome
+            except queue.Empty:
+                pass
+            tick = now()
+            if self.question is None:
+                self.work_secs += tick - last
+            last = tick
+            if self.stop_requested:
+                self.interrupt_all()
+                return "stopped"
+            if self.question is not None:
+                self.take_answer()
+            if self.question is not None:
+                if tick - self.question["asked"] > float(self.spec.get("wait_max", WAIT_MAX)):
+                    self.errors.append("nobody answered the question in time")
+                    self.interrupt_all()
+                    return "expired"
+            elif self.work_secs > float(self.spec["timeout"]):
+                self.errors.append(f"the run passed its {int(self.spec['timeout'])}s time cap")
+                self.interrupt_all()
+                return "timeout"
+            self.cap_children(tick)
+            if self.main_done and not self.running_children() and not self.held and not self.slots_pending:
+                return self.main_done
+
+    def running_children(self):
+        return [s for s, c in self.children.items() if c["end"] is None]
+
+    def owner_of(self, sid):
+        """Which session a session belongs to: the run's own, one of its children, or neither."""
+        if sid == self.sid:
+            return "main"
+        if sid in self.children:
+            return "child"
+        if sid in self.not_children or not sid:
+            return None
+        st, body = self.server.call("GET", f"/api/session/{sid}", timeout=10)
+        parent = body.get("data", {}).get("parentID") if st == 200 and isinstance(body, dict) else None
+        if parent == self.sid:
+            self.add_child(sid)
+            return "child"
+        self.not_children.add(sid)
+        return None
+
+    def add_child(self, sid):
+        if sid in self.children:
+            return
+        self.slots_pending = max(0, self.slots_pending - 1)
+        n = len(self.children) + 1
+        self.children[sid] = {"n": n, "start": now(), "end": None, "timed_out": False}
+        self.step("child", f"child {n} started")
+
+    def release_held(self):
+        while self.held and len(self.running_children()) + self.slots_pending < self.max_children:
+            req = self.held.pop(0)
+            self.approve(req)
+
+    def approve(self, req):
+        self.slots_pending += 1
+        self.server.call("POST", f"/api/session/{req['sessionID']}/permission/{req['id']}/reply", {"decision": "once"})
+
+    def cap_children(self, tick):
+        for sid, c in self.children.items():
+            if c["end"] is None and not c["timed_out"] and tick - c["start"] > self.child_timeout:
+                c["timed_out"] = True
+                self.server.call("POST", f"/api/session/{sid}/interrupt", timeout=10)
+                self.step("child", f"child {c['n']} passed its {int(self.child_timeout)}s cap and was stopped")
+
+    def handle(self, ev):
+        typ, data = ev.get("type", ""), ev.get("data") or {}
+        if typ == "lm.stream.closed":
+            if not self.main_done:
+                self.errors.append("the server's event stream closed")
+                return "backend_failed"
+            return None
+        if typ == "session.created" and data.get("parentID") == self.sid:
+            self.add_child(data.get("sessionID"))
+            return None
+        if typ == "permission.asked":
+            who = self.owner_of(data.get("sessionID"))
+            if who is None:
+                return None
+            if data.get("action") == "subagent" and who == "main":
+                if len(self.running_children()) + self.slots_pending < self.max_children:
+                    self.approve(data)
+                else:
+                    self.held.append(data)
+                    self.step("child", f"a sub-agent waits for a free slot ({self.max_children} at once)")
+                return None
+            self.server.call("POST", f"/api/session/{data['sessionID']}/permission/{data['id']}/reply",
+                             {"decision": "reject", "message": "lm agent is read-only and allows no approvals."})
+            self.step("denied", f"{data.get('action')} {', '.join(data.get('resources') or [])[:120]}")
+            return None
+        if typ == "form.created":
+            form = data.get("form") or {}
+            who = self.owner_of(form.get("sessionID"))
+            if who is None:
+                return None
+            if who == "main" and (form.get("metadata") or {}).get("kind") == "question" and self.spec["ask"] != "never":
+                fields = [{"key": f.get("key"), "title": f.get("title"), "question": f.get("description"),
+                           "options": [o.get("label") for o in f.get("options") or []],
+                           "multiple": f.get("type") == "multiselect"} for f in form.get("fields") or []]
+                self.question = {"form": form["id"], "session": form["sessionID"], "fields": fields, "asked": now()}
+                self.set_state(status="waiting", question={k: v for k, v in self.question.items() if k != "asked"},
+                               waiting_since=utc())
+                self.step("question", " / ".join(f["question"] or f["title"] or "" for f in fields))
+                return None
+            self.server.call("DELETE", f"/api/session/{form['sessionID']}/form/{form['id']}?message="
+                             + urllib.parse.quote("This run cannot ask the user."))
+            return None
+        sid = data.get("sessionID")
+        if not sid or not typ.startswith("session."):
+            return None
+        who = self.owner_of(sid)
+        if who is None:
+            return None
+        tag = "" if who == "main" else f"[child {self.children[sid]['n']}] "
+        if typ == "session.tool.success" or typ == "session.tool.failed":
+            self.tool_count += 1
+            name = self.tool_names.get(data.get("id"), "tool")
+            inp = self.tool_inputs.get(data.get("id"), {})
+            if typ == "session.tool.success":
+                self.step("tool", tag + tool_summary(name, inp))
+            else:
+                msg = ((data.get("error") or {}).get("message") or "").strip().splitlines()
+                reason = msg[0][:100] if msg else "failed"
+                if "denied" in reason.lower() or "Permission" in reason:
+                    self.denied += 1
+                self.step("tool_failed", f"{tag}{tool_summary(name, inp)} ({reason})")
+            return None
+        if typ == "session.tool.input.started":
+            self.tool_names[data.get("id")] = data.get("name")
+            return None
+        if typ == "session.tool.called":
+            self.tool_inputs[data.get("id")] = data.get("input") or {}
+            return None
+        if typ == "session.text.ended":
+            text = (data.get("text") or "").strip()
+            if text:
+                self.step("note", tag + text.splitlines()[0][:200])
+            return None
+        if typ == "session.reasoning.ended":
+            text = (data.get("text") or "").strip()
+            if text:
+                self.reasoning_seen = True
+                if self.spec["think"]:
+                    self.step("think", tag + " ".join(text.split())[:400])
+            return None
+        if typ == "session.step.failed":
+            msg = (data.get("error") or {}).get("message") or "a model step failed"
+            self.errors.append(f"{tag}{msg[:300]}")
+            self.step("error", tag + msg[:200])
+            return None
+        if typ == "session.retry.scheduled":
+            self.step("retry", tag + json.dumps(data)[:160])
+            return None
+        if typ.startswith("session.execution.") and typ != "session.execution.started":
+            outcome = typ.rsplit(".", 1)[1]
+            if who == "child":
+                c = self.children[sid]
+                if c["end"] is None:
+                    c["end"] = now()
+                    self.step("child", f"child {c['n']} {'timed out' if c['timed_out'] else outcome}")
+                self.release_held()
+                return None
+            if outcome == "succeeded":
+                self.main_done = "answered"
+            else:
+                err = (data.get("error") or {}).get("message") or data.get("reason") or outcome
+                self.errors.append(f"the run {outcome}: {str(err)[:300]}")
+                self.main_done = "backend_failed"
+            return None
+        if typ == "session.execution.started" and who == "main":
+            self.main_done = None
+        return None
+
+    def take_answer(self):
+        path = os.path.join(self.run_dir, "answer.json")
+        ans = read_json(path)
+        if not ans:
+            return
+        os.replace(path, path + ".taken")
+        values = ans.get("answers") or []
+        answer = {}
+        for i, f in enumerate(self.question["fields"]):
+            v = values[i] if i < len(values) else ""
+            answer[f["key"]] = [x.strip() for x in v.split(",")] if f["multiple"] else v
+        st, body = self.server.call("POST", f"/api/session/{self.question['session']}/form/{self.question['form']}/reply",
+                                    {"answer": answer})
+        if st in (200, 204):
+            self.step("answered", "; ".join(values)[:200])
+            self.question = None
+            self.set_state(status="running", question=None, waiting_since=None)
+        else:
+            self.step("error", f"the answer was refused (HTTP {st}): {str(body)[:160]}")
+
+    def interrupt_all(self):
+        if not self.server or not self.sid:
+            return
+        for sid in [self.sid] + self.running_children():
+            self.server.call("POST", f"/api/session/{sid}/interrupt", timeout=10)
+
+    def final_text(self):
+        st, body = self.server.call("GET", f"/api/session/{self.sid}/message?limit=200&order=desc")
+        if st != 200 or not isinstance(body, dict):
+            return ""
+        for msg in body.get("data") or []:
+            if msg.get("type") == "user":
+                break
+            if msg.get("type") == "assistant":
+                text = "\n".join(c.get("text", "") for c in msg.get("content") or [] if c.get("type") == "text").strip()
+                if text:
+                    return text
+        return ""
+
+    def run_check(self, answer):
+        cmd = self.spec.get("check")
+        if not cmd:
+            return "none", None
+        path = os.path.join(self.run_dir, "answer.txt")
+        env = dict(os.environ, LM_AGENT_ANSWER=path, LM_AGENT_RUN=self.run_dir)
+        try:
+            r = subprocess.run(["bash", "-c", cmd], input=answer, text=True, capture_output=True, cwd=self.spec["cwd"],
+                               env=env, timeout=CHECK_TIMEOUT)
+            out = (r.stdout + r.stderr).strip()[-400:]
+            return ("pass" if r.returncode == 0 else "fail"), out
+        except subprocess.TimeoutExpired:
+            return "fail", f"the check ran past {CHECK_TIMEOUT}s"
+
+    def finish(self, outcome):
+        answer = ""
+        if self.server and self.sid and outcome == "answered":
+            answer = self.final_text()
+        with open(os.path.join(self.run_dir, "answer.txt"), "w") as f:
+            f.write(answer)
+        check, check_out = "not_run", None
+        if outcome == "answered":
+            if not answer.strip():
+                self.errors.append("the model gave no answer")
+                result = "failed"
+            else:
+                check, check_out = self.run_check(answer)
+                result = "failed" if check == "fail" else "passed"
+        else:
+            result = outcome
+        if self.spec["think"] and not self.reasoning_seen:
+            self.step("think", "this model gave no reasoning text; the steps and notes above are all there is")
+        self.cleanup()
+        children = [{"n": c["n"], "secs": round((c["end"] or now()) - c["start"], 1), "timed_out": c["timed_out"]}
+                    for c in self.children.values()]
+        res = {"result": result, "exit": EXIT[result], "answer": answer, "check": check, "check_output": check_out,
+               "errors": self.errors, "steps": self.tool_count, "denied": self.denied, "children": children,
+               "secs": round(now() - self.spec["started"], 1)}
+        write_json(os.path.join(self.run_dir, "result.json"), res)
+        m = self.spec["model"]
+        append_line(HISTORY, {
+            "ts": utc(), "run": os.path.basename(self.run_dir), "model": f"{m['provider']}/{m['id']}",
+            "model_kind": m["kind"], "mode": "read", "check": self.spec.get("check") or None, "check_result": check,
+            "result": result, "exit": EXIT[result], "secs": res["secs"], "steps": self.tool_count,
+            "children": len(self.children), "answer_chars": len(answer), "error": (self.errors or [None])[0],
+            "caller": self.spec["cwd"], "tty": self.spec.get("tty") or None, "session": self.spec.get("term_session") or None})
+        self.set_state(status="done", result=result, question=None)
+
+    def cleanup(self):
+        if self.server:
+            if self.sid:
+                st, body = self.server.call("GET", f"/api/experimental/session/{self.sid}/export")
+                if st == 200:
+                    text = json.dumps(body)
+                    for secret in (self.server.password,):
+                        text = text.replace(secret, "[redacted]")
+                    with open(os.path.join(self.run_dir, "transcript.json"), "w") as f:
+                        f.write(text)
+                self.server.call("DELETE", f"/api/session/{self.sid}", timeout=10)
+            self.server.close()
+        else:
+            shutil.rmtree(self.state.get("private_dir") or "/nonexistent-lm-agent", ignore_errors=True)
+        if self.lease:
+            subprocess.run([os.path.join(DIR, "bin", "warm"), "off", self.lease], capture_output=True)
+
+
+# ── the command side ────────────────────────────────────────────────────────────────────
+
+
+def usage():
+    return f"""{YEL}lm agent{RST} {DIM}a model as a read-only agent, with limits and a check it cannot set{RST}
+
+  lm agent run "task" [-m neon|hydrogen|small|sweep|provider/model] [--dir PATH]...
+                [--check CMD] [--timeout 10m] [--web] [--think] [--ask pause|never]
+                [--child-model M] [--skills] [--json]
+  lm agent answer [RUN] "answer" [...]   answer the open question of a paused run
+  lm agent stop RUN|all                  end a run, its server, its children and its tools
+  lm agent ps [--json]                   runs that are working or waiting
+
+  Read-only: read, search, find, a short list of read-only shell commands, sub-agents
+  (two at once, ten minutes each, no grandchildren) and a question to you. Folders: the
+  launch folder plus each --dir. A cloud model leaves this Mac; a local model needs --check.
+  The check runs with the answer on stdin and in $LM_AGENT_ANSWER; exit 0 is a pass.
+  Exit: 0 passed · 1 check failed or no answer · 4 paused on a question · 10 backend failed
+        11 model or key unavailable · 13 timed out or expired · 130 stopped · 2 bad usage
+"""
+
+
+def fail_usage(msg, as_json=False):
+    if as_json:
+        print(json.dumps({"ok": False, "code": "invalid_args", "message": msg}))
+    print(f"lm agent: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def find_run(ref):
+    if not os.path.isdir(RUNS):
+        return None
+    names = sorted(n for n in os.listdir(RUNS) if os.path.isdir(os.path.join(RUNS, n)))
+    if ref in (None, "", "last"):
+        return os.path.join(RUNS, names[-1]) if names else None
+    hits = [n for n in names if n == ref or n.endswith(ref)]
+    return os.path.join(RUNS, hits[-1]) if len(hits) >= 1 else None
+
+
+def live_runs():
+    out = []
+    if not os.path.isdir(RUNS):
+        return out
+    for n in sorted(os.listdir(RUNS)):
+        st = read_json(os.path.join(RUNS, n, "state.json"), {})
+        if st.get("status") in ("starting", "running", "waiting") and alive(st.get("runner_pid")):
+            out.append((n, st))
+    return out
+
+
+def render(line):
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None
+    kind, text = row.get("kind"), row.get("text", "")
+    mark = {"tool": "·", "tool_failed": "✗", "denied": "✗", "note": ">", "think": "~", "child": "+",
+            "question": "?", "answered": "=", "error": "!", "retry": "↻"}.get(kind, "·")
+    color = YEL if kind in ("question", "error", "tool_failed", "denied") else DIM
+    return f"{color}  {mark} {text}{RST}"
+
+
+def follow(run_dir, as_json, interactive):
+    """Print the run's step lines as they arrive, until it ends or pauses on a question."""
+    steps_path = os.path.join(run_dir, "steps.log")
+    pos = 0
+    shown_question = None
+    while True:
+        st = read_json(os.path.join(run_dir, "state.json"), {})
+        if os.path.exists(steps_path):
+            with open(steps_path) as f:
+                f.seek(pos)
+                chunk = f.read()
+                cut = chunk.rfind("\n") + 1
+                pos += len(chunk[:cut].encode())
+                for line in chunk[:cut].splitlines():
+                    out = render(line)
+                    if out and not as_json:
+                        print(out, file=sys.stderr, flush=True)
+        status = st.get("status")
+        if status == "done":
+            return finish_output(run_dir, as_json)
+        if status == "waiting" and st.get("question") and shown_question != st["question"]["form"]:
+            shown_question = st["question"]["form"]
+            if interactive:
+                answers = []
+                for f in st["question"]["fields"]:
+                    opts = f" [{' / '.join(f['options'])}]" if f.get("options") else ""
+                    try:
+                        with open("/dev/tty") as tty:
+                            print(f"{YEL}? {f.get('question') or f.get('title')}{opts}{RST}", file=sys.stderr)
+                            print("> ", end="", file=sys.stderr, flush=True)
+                            answers.append(tty.readline().strip())
+                    except OSError:
+                        interactive = False
+                        break
+                if interactive:
+                    write_json(os.path.join(run_dir, "answer.json"), {"answers": answers, "ts": utc()})
+                    continue
+            name = os.path.basename(run_dir)
+            if as_json:
+                print(json.dumps({"ok": False, "code": "waiting", "run": name, "question": st["question"]["fields"],
+                                  "answer_with": f"lm agent answer {name} \"...\""}))
+            else:
+                for f in st["question"]["fields"]:
+                    opts = f" [{' / '.join(f['options'])}]" if f.get("options") else ""
+                    print(f"{YEL}waiting: {f.get('question') or f.get('title')}{opts}{RST}", file=sys.stderr)
+                print(f"{DIM}answer it with: lm agent answer {name} \"...\"   (the run keeps its question open for a day){RST}",
+                      file=sys.stderr)
+            return EXIT["waiting"]
+        if status in ("starting", "running", "waiting") and not alive(st.get("runner_pid")) and st.get("runner_pid"):
+            mark_dead(run_dir, st)
+            continue
+        time.sleep(0.1)
+
+
+def finish_output(run_dir, as_json):
+    res = read_json(os.path.join(run_dir, "result.json"), {})
+    spec = read_json(os.path.join(run_dir, "spec.json"), {})
+    name = os.path.basename(run_dir)
+    if as_json:
+        print(json.dumps({"ok": res.get("result") == "passed", "run": name, **res,
+                          "model": f"{spec['model']['provider']}/{spec['model']['id']}"}))
+    else:
+        if res.get("answer"):
+            print(res["answer"])
+        summary = f"{res.get('result')} · {res.get('steps', 0)} steps · {len(res.get('children') or [])} children · {res.get('secs')}s"
+        if res.get("check") not in (None, "none", "not_run"):
+            summary += f" · check {res['check']}"
+        print(f"{DIM}{summary} · {name}{RST}", file=sys.stderr)
+        for e in res.get("errors") or []:
+            print(f"{YEL}  {e}{RST}", file=sys.stderr)
+        if res.get("check") == "fail" and res.get("check_output"):
+            print(f"{YEL}  check said: {res['check_output'][-200:]}{RST}", file=sys.stderr)
+    return int(res.get("exit", 1))
+
+
+def mark_dead(run_dir, st):
+    """A runner that died without finishing: end what it left behind and record the run as stopped."""
+    pid = st.get("server_pid")
+    if pid and alive(pid):
+        kill_all({pid}, pid)
+    if st.get("private_dir"):
+        shutil.rmtree(st["private_dir"], ignore_errors=True)
+    if not os.path.exists(os.path.join(run_dir, "result.json")):
+        res = {"result": "stopped", "exit": EXIT["stopped"], "answer": "", "check": "not_run",
+               "errors": ["the runner process ended without finishing"], "steps": 0, "children": [], "secs": None}
+        write_json(os.path.join(run_dir, "result.json"), res)
+        spec = read_json(os.path.join(run_dir, "spec.json"), {})
+        m = spec.get("model") or {}
+        append_line(HISTORY, {"ts": utc(), "run": os.path.basename(run_dir), "model": f"{m.get('provider')}/{m.get('id')}",
+                              "model_kind": m.get("kind"), "mode": "read", "check": spec.get("check"), "check_result": "not_run",
+                              "result": "stopped", "exit": EXIT["stopped"], "error": res["errors"][0], "caller": spec.get("cwd")})
+    st.update(status="done", result=read_json(os.path.join(run_dir, "result.json"), {}).get("result", "stopped"))
+    write_json(os.path.join(run_dir, "state.json"), st)
+
+
+def cmd_run(argv):
+    args = {"prompt": [], "model": None, "dirs": [], "check": None, "timeout": DEFAULT_TIMEOUT, "web": False,
+            "think": False, "ask": "pause", "child_model": None, "skills": False, "json": "--json" in argv}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        def val():
+            if i + 1 >= len(argv):
+                fail_usage(f"{a} needs a value", args["json"])
+            return argv[i + 1]
+        if a in ("-h", "--help"):
+            print(usage())
+            return 0
+        if a in ("-m", "--model"):
+            args["model"] = val(); i += 2
+        elif a == "--dir":
+            d = os.path.abspath(os.path.expanduser(val()))
+            if not os.path.isdir(d):
+                print(f"lm agent: --dir {d} is not a folder", file=sys.stderr)
+                return 12
+            args["dirs"].append(d); i += 2
+        elif a == "--check":
+            args["check"] = val(); i += 2
+        elif a == "--timeout":
+            try:
+                args["timeout"] = parse_secs(val())
+            except ValueError:
+                fail_usage(f"--timeout takes seconds or 10m, got '{argv[i + 1]}'", args["json"])
+            i += 2
+        elif a == "--ask":
+            if val() not in ("pause", "never"):
+                fail_usage("--ask takes pause or never (Frontdesk cards come later)", args["json"])
+            args["ask"] = argv[i + 1]; i += 2
+        elif a == "--child-model":
+            args["child_model"] = val(); i += 2
+        elif a in ("--web", "--think", "--skills", "--json"):
+            args[a[2:]] = True; i += 1
+        elif a == "--write":
+            fail_usage("write mode is not built yet; this slice is read-only", args["json"])
+        elif a.startswith("-") and a != "-":
+            fail_usage(f"unknown flag {a} (lm agent -h)", args["json"])
+        else:
+            args["prompt"].append(a); i += 1
+    prompt = " ".join(args["prompt"]).strip()
+    if not prompt and not sys.stdin.isatty():
+        prompt = sys.stdin.read().strip()
+    if not prompt:
+        fail_usage('give the task: lm agent run "..."', args["json"])
+    try:
+        kind, provider, mid = resolve_model(args["model"])
+        child = resolve_model(args["child_model"]) if args["child_model"] else None
+    except ValueError as e:
+        fail_usage(str(e), args["json"])
+    if kind == "local" and not args["check"]:
+        fail_usage(f"a local model as the parent needs --check CMD: local parents lose track of their work "
+                   f"unless something checks the answer (lm agent run -m {args['model']} --check 'CMD' \"...\")", args["json"])
+    if child and child[0] == "local" and not args["check"]:
+        fail_usage("a local child model needs --check CMD, so a wrong answer from it cannot pass", args["json"])
+    if not shutil.which("opencode"):
+        print("lm agent: opencode is not installed (brew install opencode)", file=sys.stderr)
+        return 11
+    cwd = os.getcwd()
+    pwd = os.environ.get("PWD")
+    if pwd and os.path.isdir(pwd) and os.path.samefile(pwd, cwd):
+        cwd = pwd
+    # Names sort in start order, so "the newest run" is the last name.
+    t = now()
+    run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + f"{int(t * 1000) % 1000:03d}-" + secrets.token_hex(2)
+    run_dir = os.path.join(RUNS, run_id)
+    os.makedirs(run_dir)
+    spec = {"prompt": prompt, "model": {"kind": kind, "provider": provider, "id": mid},
+            "child_model": ({"kind": child[0], "ref": f"{child[1]}/{child[2]}", "id": child[2]} if child else None),
+            "dirs": args["dirs"], "check": args["check"], "timeout": args["timeout"], "web": args["web"],
+            "think": args["think"], "ask": args["ask"], "skills": args["skills"], "cwd": cwd, "started": now(),
+            "tty": os.environ.get("LM_TTY") or None, "term_session": os.environ.get("LM_SESSION") or None}
+    if TEST:
+        spec["test_shell_allow"] = [p for p in os.environ.get("LM_AGENT_TEST_SHELL_ALLOW", "").split("\n") if p]
+        for key, env in (("child_timeout", "LM_AGENT_CHILD_TIMEOUT"), ("wait_max", "LM_AGENT_WAIT_MAX"),
+                         ("max_children", "LM_AGENT_MAX_CHILDREN")):
+            if os.environ.get(env):
+                spec[key] = float(os.environ[env])
+    write_json(os.path.join(run_dir, "spec.json"), spec)
+    write_json(os.path.join(run_dir, "state.json"), {"status": "starting", "created": utc()})
+    tools = "read, search, find, read-only shell, sub-agents, ask" + (", web" if args["web"] else "")
+    if args["ask"] == "never":
+        tools = tools.replace(", ask", "")
+    folders = ", ".join([cwd] + args["dirs"])
+    if not args["json"]:
+        where = "leaves this Mac" if kind == "cloud" else "stays on this Mac"
+        print(f"{DIM}agent {run_id} · {provider}/{mid} ({where}) · read-only · tools: {tools} · folders: {folders} · "
+              f"check: {args['check'] or 'none'} · cap {args['timeout']}s{RST}", file=sys.stderr)
+    log = open(os.path.join(run_dir, "runner.log"), "w")
+    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_runner", run_dir], stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=log, start_new_session=True, close_fds=True)
+    st = read_json(os.path.join(run_dir, "state.json"))
+    st["runner_pid"] = proc.pid
+    write_json(os.path.join(run_dir, "state.json"), st)
+    return attach(run_dir, args["json"])
+
+
+def attach(run_dir, as_json):
+    """Follow a run in this terminal. Ctrl-C here stops the run, not just the view of it."""
+    interactive = sys.stdin.isatty() and sys.stderr.isatty() and not as_json
+    def on_int(*a):
+        stop_run(run_dir)
+        raise SystemExit(finish_output(run_dir, as_json))
+    signal.signal(signal.SIGINT, on_int)
+    return follow(run_dir, as_json, interactive)
+
+
+def stop_run(run_dir, wait=15):
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    if st.get("status") == "done":
+        return False
+    pid = st.get("runner_pid")
+    if alive(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        deadline = now() + wait
+        while now() < deadline and alive(pid):
+            time.sleep(0.1)
+        if alive(pid):
+            os.kill(pid, signal.SIGKILL)
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    if st.get("status") != "done":
+        mark_dead(run_dir, st)
+    return True
+
+
+def cmd_stop(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print("lm agent stop RUN|all   end a run, its server, its sub-agents and every tool process it started")
+        return 0 if argv else 2
+    targets = [os.path.join(RUNS, n) for n, _ in live_runs()] if argv[0] == "all" else [find_run(argv[0])]
+    if not targets or targets == [None]:
+        print(f"lm agent: no run matches '{argv[0]}'", file=sys.stderr)
+        return 12
+    for t in targets:
+        stopped = stop_run(t)
+        res = read_json(os.path.join(t, "result.json"), {})
+        print(f"{os.path.basename(t)}: {'stopped' if stopped else 'already ended'} ({res.get('result', '?')})")
+    return 0
+
+
+def cmd_answer(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print('lm agent answer [RUN] "answer" [...]   one answer per question, in order')
+        return 0 if argv else 2
+    as_json = "--json" in argv
+    argv = [a for a in argv if a != "--json"]
+    named = os.path.join(RUNS, argv[0])
+    run_dir = named if len(argv) > 1 and os.path.isdir(named) else None
+    answers = argv[1:] if run_dir else argv
+    if not run_dir:
+        waiting = [n for n, st in live_runs() if st.get("status") == "waiting"]
+        if len(waiting) != 1:
+            names = ", ".join(waiting) or "none"
+            print(f"lm agent: {len(waiting)} runs are waiting ({names}); name one: lm agent answer RUN \"...\"", file=sys.stderr)
+            return 12
+        run_dir = os.path.join(RUNS, waiting[0])
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    if st.get("status") != "waiting" or not alive(st.get("runner_pid")):
+        print(f"lm agent: {os.path.basename(run_dir)} is not waiting on a question ({st.get('status')})", file=sys.stderr)
+        return 12
+    write_json(os.path.join(run_dir, "answer.json"), {"answers": answers, "ts": utc()})
+    deadline = now() + 10
+    while now() < deadline and os.path.exists(os.path.join(run_dir, "answer.json")):
+        time.sleep(0.1)
+    return attach(run_dir, as_json)
+
+
+def cmd_ps(argv):
+    runs = live_runs()
+    if "--json" in argv:
+        print(json.dumps([{"run": n, "status": st.get("status"), "since": st.get("created"),
+                           "question": (st.get("question") or {}).get("fields")} for n, st in runs]))
+        return 0
+    if "--brief" in argv:
+        if runs:
+            working = sum(1 for _, st in runs if st.get("status") != "waiting")
+            print(f"{working} working · {len(runs) - working} waiting on a question")
+        return 0
+    if not runs:
+        print("no lm agent runs are working or waiting")
+        return 0
+    for n, st in runs:
+        spec = read_json(os.path.join(RUNS, n, "spec.json"), {})
+        extra = ""
+        if st.get("status") == "waiting":
+            extra = " · " + "; ".join((f.get("question") or "") for f in st["question"]["fields"])[:100]
+        print(f"{n}  {st.get('status'):8} {spec['model']['provider']}/{spec['model']['id']}  {spec['prompt'][:60]}{extra}")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(usage())
+        return 0 if argv else 2
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "_runner":
+        Runner(rest[0]).run()
+        return 0
+    os.makedirs(RUNS, exist_ok=True)
+    table = {"run": cmd_run, "answer": cmd_answer, "stop": cmd_stop, "ps": cmd_ps}
+    if cmd not in table:
+        fail_usage(f"unknown command '{cmd}': run, answer, stop or ps (lm agent -h)")
+    return table[cmd](rest)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
