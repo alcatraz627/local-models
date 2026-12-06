@@ -91,8 +91,8 @@ def unloads_in(minutes):
 
 def fake(**state):
     """Set what the stand-in model server holds, and forget the calls made to it so far."""
-    FAKE_STATE.write_text(json.dumps(dict({"server": "up", "resident": [], "installed": [SMALL, SWEEP], "need": {},
-                                           "exit": 0, "sleep": 0}, **state)))
+    FAKE_STATE.write_text(json.dumps(dict({"server": "up", "resident": [], "installed": [SMALL, SWEEP],
+                                           "need": {"gemma4-e4b-warm": 6, SWEEP: 4}, "exit": 0, "sleep": 0}, **state)))
     FAKE_CALLS.write_text("")
 
 
@@ -403,15 +403,64 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.host.devices.find("racer")["state"], "off")
         self.assertEqual(self.refusal().code, "switched_off")
 
-    def test_approving_a_device_named_ahead_of_time_leaves_one_row_for_it(self):
+    def test_approving_a_device_named_ahead_of_time_leaves_one_row_and_asks_for_the_mark_again(self):
         self.host.devices.decide("pi", "approved")
         self.host.devices.mark("pi", True)
         self.as_device("pi")
         self.assertEqual(self.refusal().code, "waiting")         # Tailscale could not vouch for it
         self.assertEqual(run_cli("approve", "pi").returncode, 0)
         rows = [d for d in self.host.devices.all() if d["name"] == "pi"]
-        self.assertEqual([(d["state"], d["manage"], bool(d["key"])) for d in rows], [("approved", True, True)])
+        # Nothing vouched for the device that connected, so the placeholder's manage mark does not pass to it.
+        self.assertEqual([(d["state"], d["manage"], bool(d["key"])) for d in rows], [("approved", False, True)])
         self.assertTrue(self.read()["ok"])
+
+    def test_a_queued_wake_stops_when_its_device_loses_the_mark_and_a_third_is_told_busy(self):
+        fake(sleep=2)
+        self.as_manager("first")
+        first_key = lmnet.identity()
+        self.as_manager("second")
+        second_key = lmnet.identity()
+        answers = {}
+
+        def wake(who, key):
+            lmnet.identity = lambda: key
+            try:
+                answers[who] = lmnet.call(self.url, "/v1/warm", {"model": "sweep", "minutes": 5}, timeout=30)
+            except lmnet.NetError as err:
+                answers[who] = err.code
+        real_identity = lmnet.identity
+        self.addCleanup(setattr, lmnet, "identity", real_identity)
+        one = threading.Thread(target=wake, args=("first", first_key)); one.start(); time.sleep(0.5)
+        two = threading.Thread(target=wake, args=("second", second_key)); two.start(); time.sleep(0.5)
+        lmnet.identity = lambda: second_key
+        self.assertEqual(self.refused("/v1/warm", {"model": "sweep", "minutes": 5}).code, "busy")
+        self.assertEqual(run_cli("unmanage", "second").returncode, 0)   # while second waits behind first
+        one.join(20); two.join(20)
+        self.assertTrue(answers["first"]["changed"])
+        self.assertEqual(answers["second"], "not_manager")
+        self.assertEqual(len(warm_calls("on")), 1)
+
+    def test_a_model_of_unknown_size_is_not_loaded(self):
+        fake(need={})
+        self.as_manager("sizer")
+        err = self.refused("/v1/warm", {"model": "sweep", "minutes": 5})
+        self.assertEqual((err.code, err.status), ("low_memory", 503))
+        self.assertEqual(warm_calls("on"), [])
+
+    def test_an_unload_time_that_cannot_be_read_counts_as_a_pin(self):
+        fake(resident=[{"name": SWEEP, "size": 1, "expires_at": "garbage"}])
+        self.as_manager("reader")
+        self.assertEqual(self.refused("/v1/release", {"model": SWEEP}).code, "pinned")
+        self.assertEqual(self.ask("/v1/warm", {"model": "sweep", "minutes": 5})["why"], "pinned")
+        self.assertEqual((warm_calls("off"), warm_calls("on")), ([], []))
+
+    def test_a_negative_request_length_is_refused_at_once(self):
+        import http.client
+        conn = http.client.HTTPConnection(self.url.split("//")[1], timeout=5)
+        conn.putrequest("POST", "/v1/warm")
+        conn.putheader("Content-Length", "-1")
+        conn.endheaders()
+        self.assertEqual(conn.getresponse().status, 400)
 
     def test_the_tier_names_match_config_sh(self):
         out = subprocess.run(["bash", "-c", 'source ./config.sh; echo "$WARM_MODEL $BIG_MODEL $CODE_MODEL $SWEEP_MODEL"'],

@@ -214,7 +214,8 @@ class Devices:
 
         A device named ahead of time that then connected without Tailscale vouching for it has two
         rows, the name and the waiting device. Approving it approves the waiting device and drops the
-        placeholder, carrying over a manage mark given to the placeholder.
+        placeholder. A manage mark given to the placeholder is not carried over: nothing vouched for
+        the device that connected, so the owner gives that mark again with `lm net manage`.
         """
         with self.held():
             rows = self.all()
@@ -229,7 +230,7 @@ class Devices:
                 if state == "approved":
                     spare = [d for d in rows if d is not row and not d.get("key")
                              and d["name"].lower() == name.lower()]
-                    row["manage"] = bool(row.get("manage") or any(d.get("manage") for d in spare))
+                    row["manage"] = bool(row.get("manage"))
                     rows = [d for d in rows if not any(d is s for s in spare)]
             row["decided"] = now()
             self._save(rows)
@@ -279,6 +280,7 @@ class Host:
         self.waiting = 0
         self.count = threading.Lock()
         self.managing = threading.Lock()   # one wake or release at a time; status never waits on it
+        self.manage_queue = threading.Lock()   # at most one more call queued behind it (see take_turn)
 
     def admit(self, name, secret, ip, service):
         """Return the device's row when it may use this machine; raise a refusal a person can act on otherwise."""
@@ -402,7 +404,9 @@ class Host:
             raise NetError("server_down", f"{self.name} could not read its model server.", 503)
         for row in got["resident"]:
             left = seconds_left(row.get("expires_at"))
-            row.update(size_gb=round((row.get("size") or 0) / 2**30, 1), pinned=left is not None and left > PINNED_AFTER_S,
+            # An unload time that cannot be read counts as a pin, so a phone never unloads or
+            # shortens something it cannot see the end of.
+            row.update(size_gb=round((row.get("size") or 0) / 2**30, 1), pinned=left is None or left > PINNED_AFTER_S,
                        unloads_in_min=None if left is None or left > PINNED_AFTER_S else max(0, round(left / 60)))
         return got
 
@@ -424,7 +428,25 @@ class Host:
         except (OSError, ValueError, subprocess.SubprocessError):
             return 0
 
-    def wake(self, body):
+    def take_turn(self, device):
+        """Wait for the one wake-or-release slot, then check the device may still manage.
+
+        Only one call waits: a second gets `busy` at once, so a burst of requests cannot pile up
+        threads. The device row is read again after the wait, so `lm net off` or `unmanage` given
+        while a request waited still stops it.
+        """
+        if not self.manage_queue.acquire(blocking=False):
+            raise NetError("busy", f"{self.name} is already loading or releasing a model. Try again in a minute.", 409)
+        try:
+            self.managing.acquire()
+        finally:
+            self.manage_queue.release()
+        fresh = self.devices.find(device)
+        if not fresh or fresh.get("state") != "approved" or not fresh.get("manage"):
+            self.managing.release()
+            raise refusal("not_manager", self.name)
+
+    def wake(self, body, device):
         """Load one model for a set time. Never shortens a lease already running and never touches a pin."""
         model = pick_model(body)
         minutes = body.get("minutes")
@@ -432,31 +454,41 @@ class Host:
         if type(minutes) is not int or not 0 < minutes <= cap:
             raise NetError("bad_lease", f"A wake needs a whole number of minutes from 1 to {cap} for this model. "
                            "Keeping a model loaded forever is set only at the machine itself.")
-        with self.managing:
-            now_loaded = resident(self.loaded(), model)
-            if now_loaded and now_loaded["pinned"]:
-                return dict(model=now_loaded["name"], changed=False, why="pinned", expires_at=now_loaded["expires_at"])
-            left = seconds_left(now_loaded["expires_at"]) if now_loaded else None
-            if left is not None and left >= minutes * 60:
-                return dict(model=now_loaded["name"], changed=False, why="longer_lease", expires_at=now_loaded["expires_at"])
-            if now_loaded is None:
-                need = self.need_gb(model)
-                if need and free_gb() < need:
-                    raise refusal("low_memory", self.name)
-            code, _ = self.warm("on", model, f"{minutes}m", "--json", timeout=Settings.load_timeout + LOAD_GRACE_S)
-            if code is None:
-                raise refusal("load_timeout", self.name)
-            if code != 0:
-                raise refusal(WARM_EXITS.get(code, "load_failed"), self.name)
-            after = resident(self.loaded(), model)
-            if after is None:
-                raise refusal("load_failed", self.name)
-            return dict(model=after["name"], changed=True, minutes=minutes, expires_at=after["expires_at"])
+        self.take_turn(device)
+        try:
+            return self._wake(model, minutes)
+        finally:
+            self.managing.release()
 
-    def release(self, body):
+    def _wake(self, model, minutes):
+        now_loaded = resident(self.loaded(), model)
+        if now_loaded and now_loaded["pinned"]:
+            return dict(model=now_loaded["name"], changed=False, why="pinned", expires_at=now_loaded["expires_at"])
+        left = seconds_left(now_loaded["expires_at"]) if now_loaded else None
+        if left is not None and left >= minutes * 60:
+            return dict(model=now_loaded["name"], changed=False, why="longer_lease", expires_at=now_loaded["expires_at"])
+        if now_loaded is None:
+            need = self.need_gb(model)
+            if not need:
+                raise NetError("low_memory", f"{self.name} could not tell how much memory {model} needs, "
+                               "so it did not risk loading it.", 503)
+            if free_gb() < need:
+                raise refusal("low_memory", self.name)
+        code, _ = self.warm("on", model, f"{minutes}m", "--json", timeout=Settings.load_timeout + LOAD_GRACE_S)
+        if code is None:
+            raise refusal("load_timeout", self.name)
+        if code != 0:
+            raise refusal(WARM_EXITS.get(code, "load_failed"), self.name)
+        after = resident(self.loaded(), model)
+        if after is None:
+            raise refusal("load_failed", self.name)
+        return dict(model=after["name"], changed=True, minutes=minutes, expires_at=after["expires_at"])
+
+    def release(self, body, device):
         """Unload exactly the one model named, now. A model pinned at this machine stays."""
         model = pick_model(body)
-        with self.managing:
+        self.take_turn(device)
+        try:
             state = self.loaded()
             row = resident(state, model)
             if row is None:
@@ -470,6 +502,8 @@ class Host:
                 raise refusal("release_failed", self.name)
             return {"model": row["name"], "released": True, "server": after["server"],
                     "resident": [r["name"] for r in after["resident"]]}
+        finally:
+            self.managing.release()
 
 
 def same_model(a, b):
@@ -544,11 +578,15 @@ def make_handler(host):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass   # the caller gave up waiting; the work it asked for is done and logged
 
         def who(self):
             secret = self.headers.get("Authorization", "").replace("Bearer ", "", 1).strip()
-            return self.headers.get("X-LM-Device", "").strip(), secret, self.client_address[0]
+            # A device name is a short label; anything longer is cut so it cannot flood the log.
+            return self.headers.get("X-LM-Device", "").strip()[:64], secret, self.client_address[0]
 
         def do_GET(self):
             path = self.path.split("?")[0]
@@ -592,6 +630,8 @@ def make_handler(host):
                 if route is None and manage is None:
                     raise NetError("not_found", "No such call.", 404)
                 size = int(self.headers.get("Content-Length") or 0)
+                if size < 0:
+                    raise NetError("bad_request", "The request length is not valid.", 400)
                 if size > MAX_BODY:
                     raise NetError("too_big", "That picture is too big to send.", 413)
                 # Take the whole request before answering: refusing mid-upload reaches the
@@ -605,7 +645,7 @@ def make_handler(host):
                     detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes") if k in body)
                     if not row.get("manage"):
                         raise refusal("not_manager", host.name)
-                    out = getattr(host, manage)(body)
+                    out = getattr(host, manage)(body, row["name"])
                     if out.get("changed") is False:
                         detail += ", left as is: " + out["why"]
                 else:

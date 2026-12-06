@@ -41,7 +41,7 @@ The three "gemini backend unavailable ()" errors were timeouts. Each call ran ab
 | Line | Status | Evidence |
 |---|---|---|
 | Ten real questions replayed | pass | `research-replay.md`, 15 questions (9 real, 6 added in the same shape): 9 right, 1 plausible, 1 half right, 4 wrong or empty; the vg question named the wrong product from this repo |
-| Source-choice design, reviewed by Sol | partly | `research-harness-plan.md` by Fable; Sol's review is running |
+| Source-choice design, reviewed by Sol | pass | `research-harness-plan.md` by Fable; `sol-review-research-harness.md` (16 findings); `sol-review-research-harness-response.md` (15 accepted, 1 partly); plan revised |
 | No web push by default | open | |
 | Reads past the current folder on request | pass | `lm gemini --dir` read CLAUDE.md from another folder; without it the same call said CANNOT |
 | Every answer names a source or says unsure | open | |
@@ -53,7 +53,7 @@ The three "gemini backend unavailable ()" errors were timeouts. Each call ran ab
 |---|---|---|
 | Existing tools measured against the six asks | pass | `harness-audit.md`, real runs |
 | Harness plan by Fable | pass | `research-harness-plan.md`, Part 2: a thin `lm agent` layer over opencode, ten tasks that each fail when broken |
-| Sol reviewed the harness plan | open | |
+| Sol reviewed the harness plan | pass | Same review and response as the research plan; findings 3 to 6 and 12 to 15 are the harness ones |
 | First slice built and passing | open | |
 
 ## Ergonomics
