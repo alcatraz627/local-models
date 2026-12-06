@@ -11,7 +11,9 @@
 #   mem-room MODEL [SECONDS]     take (or reuse) a grant; prints the grant id, if one was made
 #   mem-room --release MODEL     end this model's grants now
 #   mem-room --need MODEL        print the GB this model would be granted (0 = under the cap)
+#   mem-room --need-gb MODEL     print the GB this model needs to load, whatever the cap (0 = unknown)
 #
+# --need-gb works with no guard installed: lm net checks free memory against it before a wake.
 # Always exits 0: a missing guard or an unreadable model must never block a load.
 set -uo pipefail
 HOST="${OLLAMA_HOST:-http://127.0.0.1:11434}"
@@ -19,23 +21,26 @@ OVERHEAD_GB="${LM_ROOM_OVERHEAD_GB:-8}"   # context cache and runtime on top of 
 FLOOR_GB="${LM_ROOM_FLOOR_GB:-16}"        # at or below this the standing cap already fits
 MAX_GB="${LM_ROOM_MAX_GB:-48}"            # the most zrecover will grant
 
-command -v zrecover >/dev/null 2>&1 || exit 0
-command -v jq >/dev/null 2>&1 || exit 0
-
 mode=grant
 case "${1:-}" in
   --release) mode=release; shift ;;
   --need)    mode=need; shift ;;
+  --need-gb) mode=size; shift ;;
 esac
 model="${1:-}"; secs="${2:-900}"
-[ -n "$model" ] || exit 0
 
-# The weights file names the server process, so the grant can match one model
-# and nothing else that happens to run under llama-server.
-show="$(curl -s -m 5 "$HOST/api/show" -d "$(jq -cn --arg m "$model" '{model:$m}')" 2>/dev/null)" || exit 0
-sha="$(printf '%s' "$show" | jq -r '.modelfile // ""' 2>/dev/null | sed -n 's/^FROM .*sha256-\([0-9a-f]\{12\}\).*/\1/p' | sed -n '1p')"
-[ -n "$sha" ] || exit 0
-match="llama-server .*sha256-$sha"
+command -v jq >/dev/null 2>&1 || { [ "$mode" = size ] && echo 0; exit 0; }
+[ "$mode" = size ] || command -v zrecover >/dev/null 2>&1 || exit 0
+[ -n "$model" ] || { [ "$mode" = size ] && echo 0; exit 0; }
+
+if [ "$mode" != size ]; then
+  # The weights file names the server process, so the grant can match one model
+  # and nothing else that happens to run under llama-server.
+  show="$(curl -s -m 5 "$HOST/api/show" -d "$(jq -cn --arg m "$model" '{model:$m}')" 2>/dev/null)" || exit 0
+  sha="$(printf '%s' "$show" | jq -r '.modelfile // ""' 2>/dev/null | sed -n 's/^FROM .*sha256-\([0-9a-f]\{12\}\).*/\1/p' | sed -n '1p')"
+  [ -n "$sha" ] || exit 0
+  match="llama-server .*sha256-$sha"
+fi
 
 if [ "$mode" = release ]; then
   zrecover grants --json 2>/dev/null | jq -r --arg m "$match" '.[]? | select(.match == $m) | .id' 2>/dev/null \
@@ -45,9 +50,27 @@ fi
 
 bytes="$(curl -s -m 5 "$HOST/api/tags" 2>/dev/null \
   | jq -r --arg m "$model" '[.models[]? | select(.name == $m or (.name | startswith($m + ":")))][0].size // 0' 2>/dev/null)"
-[[ "${bytes:-0}" =~ ^[0-9]+$ ]] || bytes=0
+[[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+# The server stops itself when idle, so a size check before a load often finds it down.
+# The model's manifest on disk holds the same layer sizes the server would report.
+if [ "$bytes" -eq 0 ] && [ "$mode" = size ] && [[ "$model" != *..* ]]; then
+  name="${model%%:*}"; tag=latest
+  [[ "$model" == *:* ]] && tag="${model##*:}"
+  case "$name" in
+    */*/*) rel="$name" ;;
+    */*)   rel="registry.ollama.ai/$name" ;;
+    *)     rel="registry.ollama.ai/library/$name" ;;
+  esac
+  manifest="${OLLAMA_MODELS:-$HOME/.ollama/models}/manifests/$rel/$tag"
+  [ -f "$manifest" ] && bytes="$(jq -r '[.layers[]?.size] | add // 0' "$manifest" 2>/dev/null)"
+  [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+fi
 need=$(( (bytes + 1073741823) / 1073741824 + OVERHEAD_GB ))
 [ "$need" -gt "$MAX_GB" ] && need="$MAX_GB"
+if [ "$mode" = size ]; then
+  [ "$bytes" -eq 0 ] && echo 0 || echo "$need"
+  exit 0
+fi
 if [ "$bytes" -eq 0 ] || [ "$need" -le "$FLOOR_GB" ]; then
   [ "$mode" = need ] && echo 0
   exit 0

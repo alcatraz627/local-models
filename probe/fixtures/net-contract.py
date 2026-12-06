@@ -2,32 +2,78 @@
 """Checks that lm net lets in only the devices its owner approved, and logs every request.
 
 It starts a real lm net server on a spare port with a scratch settings folder
-and a stand-in for the vision tool, then talks to it as several devices. No
-model is loaded and nothing outside the scratch folder is touched.
+and stand-ins for the vision tool, the warm tool, the memory sizer and the
+model server, then talks to it as several devices. No model is loaded and
+nothing outside the scratch folder is touched.
 
 What it does not cover: a real Tailscale lookup (a stand-in vouches for names),
-a real vision read, and two machines on a real network.
+a real vision read, a real model load, and two machines on a real network.
 
 Run: python3 probe/fixtures/net-contract.py
 """
 import base64
+import datetime
 import json
 import os
 import pathlib
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="lm-net-test-"))
-STAND_IN = TMP / "see"
-STAND_IN.write_text('#!/bin/sh\necho \'{"read": "a flat red square"}\'\n')
-STAND_IN.chmod(STAND_IN.stat().st_mode | stat.S_IEXEC)
 REPO = pathlib.Path(__file__).resolve().parents[2]
+
+
+def stand_in(name, text):
+    path = TMP / name
+    path.write_text(text)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return path
+
+
+STAND_IN = stand_in("see", '#!/bin/sh\necho \'{"read": "a flat red square"}\'\n')
+FAKE_STATE, FAKE_CALLS = TMP / "fake-state.json", TMP / "fake-calls.jsonl"
+# The warm tool as lm net sees it: status --json, on MODEL TIME --json, off MODEL, against a state file.
+FAKE_WARM = stand_in("warm", f"""#!{sys.executable}
+import datetime, json, os, pathlib, sys, time
+state_file, calls = pathlib.Path({str(FAKE_STATE)!r}), pathlib.Path({str(FAKE_CALLS)!r})
+st, args = json.loads(state_file.read_text()), sys.argv[1:]
+with open(calls, "a") as f:
+    f.write(json.dumps({{"args": args, "load_timeout": os.environ.get("WARM_LOAD_TIMEOUT")}}) + "\\n")
+up = st["server"] == "up"
+if args == ["status", "--json"]:
+    print(json.dumps({{"server": st["server"], "resident": st["resident"] if up else [],
+                      "installed": st["installed"] if up else None}}))
+    sys.exit(0)
+if args[0] == "on":
+    time.sleep(st["sleep"])
+    if st["exit"]:
+        print(json.dumps({{"ok": False, "code": "stand-in"}}))
+        sys.exit(st["exit"])
+    model, until = args[1], datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=int(args[2][:-1]))
+    name = model if ":" in model else model + ":latest"
+    st["resident"] = [r for r in st["resident"] if r["name"] != name] + [
+        {{"name": name, "size": 4 * 2**30, "expires_at": until.isoformat()}}]
+elif args[0] == "off":
+    st["resident"] = [r for r in st["resident"] if r["name"] != args[1]]
+state_file.write_text(json.dumps(st))
+print(json.dumps({{"ok": True}}))
+""")
+FAKE_ROOM = stand_in("mem-room", f"""#!{sys.executable}
+import json, pathlib, sys
+print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.argv[2], 0))
+""")
 os.environ.update(LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN),
+                  LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
+for tier_var in ("WARM_MODEL", "BIG_MODEL", "CODE_MODEL", "SWEEP_MODEL"):
+    os.environ.pop(tier_var, None)
 sys.path.insert(0, str(REPO / "lib"))
 sys.path.insert(0, str(REPO / "imagine-kit"))
 import kit    # noqa: E402
@@ -35,6 +81,29 @@ import lmnet  # noqa: E402
 
 PICTURE = base64.b64encode(b"\x89PNG" + b"0" * 200).decode()
 VOUCHED = {}                    # address -> the name the stand-in network vouches for
+SMALL, SWEEP = "gemma4-e4b-warm:latest", "granite4:tiny-h"
+PINNED = "2318-03-20T10:00:00.000000000+00:00"      # what the server reports for a model kept forever
+
+
+def unloads_in(minutes):
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).isoformat()
+
+
+def fake(**state):
+    """Set what the stand-in model server holds, and forget the calls made to it so far."""
+    FAKE_STATE.write_text(json.dumps(dict({"server": "up", "resident": [], "installed": [SMALL, SWEEP], "need": {},
+                                           "exit": 0, "sleep": 0}, **state)))
+    FAKE_CALLS.write_text("")
+
+
+def warm_calls(verb):
+    return [c["args"] for c in map(json.loads, FAKE_CALLS.read_text().splitlines()) if c["args"][0] == verb]
+
+
+def run_cli(*args):
+    """Run lm net's command line as the owner would, in its own process."""
+    return subprocess.run([sys.executable, str(REPO / "lib" / "lmnet.py"), *args], capture_output=True, text=True,
+                          env=dict(os.environ, LM_NET_HOME=str(TMP / "host")), timeout=30)
 
 
 class Contract(unittest.TestCase):
@@ -178,6 +247,260 @@ class Contract(unittest.TestCase):
         lmnet.identity()
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE((TMP / "client-keyed" / "identity.json").stat().st_mode), 0o600)
+
+    # Waking and releasing models from another device.
+
+    def as_manager(self, name):
+        """An approved device the owner has also marked as allowed to load and release models."""
+        self.as_device(name)
+        lmnet.call(self.url, "/v1/hello")
+        self.host.devices.decide(name, "approved")
+        self.host.devices.mark(name, True)
+
+    def ask(self, path, body=None):
+        return lmnet.call(self.url, path, body, timeout=30)
+
+    def refused(self, path, body=None):
+        with self.assertRaises(lmnet.NetError) as err:
+            self.ask(path, body)
+        return err.exception
+
+    def test_status_is_for_approved_devices_and_tells_down_from_empty(self):
+        fake(resident=[{"name": SWEEP, "size": 4 * 2**30, "expires_at": unloads_in(30)},
+                       {"name": SMALL, "size": 6 * 2**30, "expires_at": PINNED}])
+        self.as_device("viewer")
+        self.assertEqual(self.refused("/v1/status").code, "waiting")
+        self.host.devices.decide("viewer", "approved")
+        got = self.ask("/v1/status")
+        self.assertEqual((got["server"], got["may_manage"]), ("up", False))
+        rows = {r["name"]: r for r in got["resident"]}
+        self.assertEqual((rows[SMALL]["pinned"], rows[SWEEP]["pinned"]), (True, False))
+        self.assertIn(rows[SWEEP]["unloads_in_min"], (29, 30))
+        tiers = {t["tier"]: t for t in got["tiers"]}
+        self.assertEqual((tiers["small"]["max_minutes"], tiers["sweep"]["max_minutes"]), (120, 60))
+        self.assertEqual((tiers["sweep"]["loaded"], tiers["sweep"]["installed"], tiers["big"]["installed"]),
+                         (True, True, False))
+        self.assertIsInstance(got["free_gb"], float)
+        fake(server="down")
+        got = self.ask("/v1/status")
+        self.assertEqual((got["server"], got["resident"]), ("down", []))
+
+    def test_approval_alone_does_not_let_a_device_wake_or_release_models(self):
+        fake(resident=[{"name": SWEEP, "size": 4 * 2**30, "expires_at": unloads_in(5)}])
+        self.as_device("borrower")
+        lmnet.call(self.url, "/v1/hello")
+        self.host.devices.decide("borrower", "approved")
+        self.assertEqual(self.refused("/v1/warm", {"model": "sweep", "minutes": 1}).code, "not_manager")
+        err = self.refused("/v1/release", {"model": SWEEP})
+        self.assertEqual((err.code, err.status), ("not_manager", 403))
+        self.assertEqual((warm_calls("on"), warm_calls("off")), ([], []))
+        self.assertEqual(run_cli("manage", "borrower").returncode, 0)
+        got = self.ask("/v1/warm", {"model": "sweep", "minutes": 30})
+        self.assertEqual((got["model"], got["changed"]), (SWEEP, True))
+        self.assertEqual(warm_calls("on"), [["on", SWEEP, "30m", "--json"]])
+        sent = [c for c in map(json.loads, FAKE_CALLS.read_text().splitlines()) if c["args"][0] == "on"]
+        self.assertEqual(sent[0]["load_timeout"], "7")              # lm net's own deadline reaches warm
+        self.assertEqual(run_cli("unmanage", "borrower").returncode, 0)
+        self.assertEqual(self.refused("/v1/release", {"model": SWEEP}).code, "not_manager")
+        mine = [(r["service"], r["verdict"]) for r in self.log_rows() if r["device"] == "borrower"]
+        self.assertEqual(mine, [("/v1/warm", "failed: not_manager"), ("/v1/release", "failed: not_manager"),
+                                ("/v1/warm", "ok"), ("/v1/release", "failed: not_manager")])
+        self.assertEqual(self.log_rows()[-2]["detail"], "sweep 30")
+
+    def test_a_wake_takes_only_a_bounded_time(self):
+        fake()
+        self.as_manager("timer")
+        for model, minutes in (("sweep", 0), ("sweep", -5), ("sweep", 61), ("small", 121), ("small", "forever"),
+                               ("small", "30m"), ("small", 30.5), ("small", True), ("small", None)):
+            self.assertEqual(self.refused("/v1/warm", {"model": model, "minutes": minutes}).code, "bad_lease",
+                             (model, minutes))
+        self.assertEqual(warm_calls("on"), [])
+        self.ask("/v1/warm", {"model": "small", "minutes": 120})
+        self.ask("/v1/warm", {"tier": "sweep", "minutes": 60})
+        self.assertEqual([c[1:3] for c in warm_calls("on")], [["gemma4-e4b-warm", "120m"], [SWEEP, "60m"]])
+
+    def test_a_wake_never_cuts_a_pin_or_a_longer_lease_short(self):
+        fake(resident=[{"name": SMALL, "size": 1, "expires_at": PINNED},
+                       {"name": SWEEP, "size": 1, "expires_at": unloads_in(50)}])
+        self.as_manager("extender")
+        got = self.ask("/v1/warm", {"model": "small", "minutes": 30})
+        self.assertEqual((got["changed"], got["why"], got["expires_at"]), (False, "pinned", PINNED))
+        got = self.ask("/v1/warm", {"model": "sweep", "minutes": 30})
+        self.assertEqual((got["changed"], got["why"]), (False, "longer_lease"))
+        self.assertEqual(warm_calls("on"), [])
+        self.assertEqual(json.loads(FAKE_STATE.read_text())["resident"][0]["expires_at"], PINNED)
+        self.assertTrue(self.ask("/v1/warm", {"model": "sweep", "minutes": 60})["changed"])
+        self.assertEqual(warm_calls("on"), [["on", SWEEP, "60m", "--json"]])
+
+    def test_a_wake_that_cannot_fit_in_free_memory_is_refused_before_anything_loads(self):
+        fake(need={SWEEP: 12})
+        self.as_manager("squeezer")
+        real = lmnet.free_gb
+        self.addCleanup(setattr, lmnet, "free_gb", real)
+        lmnet.free_gb = lambda: 4.0
+        err = self.refused("/v1/warm", {"model": "sweep", "minutes": 10})
+        self.assertEqual((err.code, err.status), ("low_memory", 503))
+        self.assertEqual(warm_calls("on"), [])
+        fake(need={SWEEP: 12}, resident=[{"name": SWEEP, "size": 1, "expires_at": unloads_in(2)}])
+        self.assertTrue(self.ask("/v1/warm", {"model": "sweep", "minutes": 10})["changed"])   # already loaded: no new memory
+
+    def test_each_way_a_load_fails_reaches_the_device_as_its_own_code(self):
+        self.as_manager("unlucky")
+        for code, expected in ((1, "load_failed"), (10, "server_down"), (11, "model_missing"), (13, "load_timeout"),
+                               (14, "low_memory"), (99, "load_failed")):
+            fake(exit=code)
+            self.assertEqual(self.refused("/v1/warm", {"model": "sweep", "minutes": 5}).code, expected, code)
+        self.addCleanup(setattr, lmnet.Settings, "load_timeout", lmnet.Settings.load_timeout)
+        self.addCleanup(setattr, lmnet, "LOAD_GRACE_S", lmnet.LOAD_GRACE_S)
+        lmnet.Settings.load_timeout, lmnet.LOAD_GRACE_S = 1, 0
+        fake(sleep=4)                                   # warm itself never gives up: lm net's own deadline answers
+        started = time.time()
+        err = self.refused("/v1/warm", {"model": "sweep", "minutes": 5})
+        self.assertEqual((err.code, err.status), ("load_timeout", 504))
+        self.assertLess(time.time() - started, 4)
+
+    def test_a_release_unloads_exactly_the_one_model_named(self):
+        fake(resident=[{"name": SWEEP, "size": 1, "expires_at": unloads_in(30)},
+                       {"name": SMALL, "size": 1, "expires_at": unloads_in(30)}])
+        self.as_manager("releaser")
+        for bad in ("all", "forever", 'gemma4","keep_alive":-1', "../x", ""):
+            self.assertEqual(self.refused("/v1/release", {"model": bad}).code, "bad_model", bad)
+        self.assertEqual(self.refused("/v1/warm", {"model": "all", "minutes": 5}).code, "bad_model")
+        self.assertEqual(warm_calls("off"), [])
+        got = self.ask("/v1/release", {"model": SWEEP})
+        self.assertEqual((got["released"], got["model"], got["resident"]), (True, SWEEP, [SMALL]))
+        self.assertEqual(warm_calls("off"), [["off", SWEEP]])
+        self.assertEqual([r["name"] for r in json.loads(FAKE_STATE.read_text())["resident"]], [SMALL])
+        got = self.ask("/v1/release", {"model": SWEEP})
+        self.assertEqual((got["released"], got["resident"]), (False, [SMALL]))
+        self.assertEqual(self.ask("/v1/release", {"tier": "small"})["model"], SMALL)
+        self.assertEqual(warm_calls("off"), [["off", SWEEP], ["off", SMALL]])
+        fake(resident=[{"name": SMALL, "size": 1, "expires_at": PINNED}])
+        err = self.refused("/v1/release", {"model": "small"})
+        self.assertEqual((err.code, err.status), ("pinned", 409))
+        self.assertEqual(warm_calls("off"), [])
+        fake(server="down")
+        self.assertEqual(self.ask("/v1/release", {"model": "small"})["server"], "down")
+
+    def test_switching_a_device_off_wins_over_a_request_already_in_flight(self):
+        self.as_device("racer")
+        self.refusal()
+        self.host.devices.decide("racer", "approved")
+        real_now, owner = lmnet.now, []
+
+        def slow_now():
+            # The first clock read happens while the request holds the device list it read.
+            # The owner switches the device off from a terminal at that moment.
+            if not owner:
+                owner.append(subprocess.Popen([sys.executable, str(REPO / "lib" / "lmnet.py"), "off", "racer"],
+                                              stdout=subprocess.DEVNULL, env=dict(os.environ, LM_NET_HOME=str(TMP / "host"))))
+                time.sleep(1.5)
+            return real_now()
+        lmnet.now = slow_now
+        self.addCleanup(setattr, lmnet, "now", real_now)
+        self.read()
+        self.assertEqual(owner[0].wait(timeout=20), 0)
+        self.assertEqual(self.host.devices.find("racer")["state"], "off")
+        self.assertEqual(self.refusal().code, "switched_off")
+
+    def test_approving_a_device_named_ahead_of_time_leaves_one_row_for_it(self):
+        self.host.devices.decide("pi", "approved")
+        self.host.devices.mark("pi", True)
+        self.as_device("pi")
+        self.assertEqual(self.refusal().code, "waiting")         # Tailscale could not vouch for it
+        self.assertEqual(run_cli("approve", "pi").returncode, 0)
+        rows = [d for d in self.host.devices.all() if d["name"] == "pi"]
+        self.assertEqual([(d["state"], d["manage"], bool(d["key"])) for d in rows], [("approved", True, True)])
+        self.assertTrue(self.read()["ok"])
+
+    def test_the_tier_names_match_config_sh(self):
+        out = subprocess.run(["bash", "-c", 'source ./config.sh; echo "$WARM_MODEL $BIG_MODEL $CODE_MODEL $SWEEP_MODEL"'],
+                             cwd=REPO, capture_output=True, text=True, env=os.environ)
+        self.assertEqual(out.stdout.split(), [lmnet.Settings.tiers[t] for t in ("small", "big", "code", "sweep")])
+
+
+OLLAMA = {}                     # how the stand-in model server answers: installed names, and what a load does
+
+
+class StandInOllama(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status, body):
+        data = json.dumps(body).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except OSError:
+            pass                # the caller gave up first, as a deadline is meant to
+
+    def do_GET(self):
+        self.answer(200, {"version": "stand-in"} if self.path == "/api/version" else
+                    {"models": [{"name": n, "size": 1} for n in OLLAMA["installed"]]} if self.path == "/api/tags" else
+                    {"models": OLLAMA["ps"]})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path != "/api/generate":
+            return self.answer(200, {})                  # /api/show: nothing, so no memory grant is asked for
+        OLLAMA["loads"] += 1
+        load = OLLAMA["load"]
+        if load == "hang":
+            time.sleep(4)
+        if load == "killed":                             # the memory guard kills the load while it runs
+            with open(TMP / "guard.jsonl", "a") as f:
+                f.write(json.dumps({"action": "kill", "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
+        if load == "vanish":                             # the model was removed after warm checked for it
+            OLLAMA["installed"] = []
+        if load in ("error", "killed", "vanish"):
+            return self.answer(500, {"error": "llama runner process has terminated"})
+        OLLAMA["ps"] = [{"name": SWEEP, "size": 1, "expires_at": unloads_in(1)}]
+        self.answer(200, {"done": True})
+
+
+class WarmCodes(unittest.TestCase):
+    """bin/warm itself, against a stand-in model server: each failed load exits with its own code."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), StandInOllama)
+        cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def warm(self, load, installed=(SWEEP,), args=("sweep", "1m", "--json")):
+        OLLAMA.update(installed=list(installed), load=load, loads=0, ps=[])
+        out = subprocess.run([str(REPO / "bin" / "warm"), "on", *args], capture_output=True, text=True, timeout=30,
+                             env=dict(os.environ, OLLAMA_HOST=self.url, WARM_LOAD_TIMEOUT="1", NO_COLOR="1",
+                                      WARM_GUARD_LOG=str(TMP / "guard.jsonl")))
+        lines = out.stdout.strip().splitlines()
+        return out.returncode, json.loads(lines[-1]) if lines and lines[-1].startswith("{") else {}
+
+    def test_each_failed_load_names_its_cause_with_a_fixed_exit_code(self):
+        for load, installed, exit_code, code, loads in (
+                ("ok", (), 11, "model_missing", 0), ("error", (SWEEP,), 1, "load_failed", 1),
+                ("killed", (SWEEP,), 14, "low_memory", 1), ("hang", (SWEEP,), 13, "load_timeout", 1),
+                ("vanish", (SWEEP,), 11, "model_missing", 1)):
+            got_exit, got = self.warm(load, installed)
+            self.assertEqual((got_exit, got.get("ok"), got.get("code"), OLLAMA["loads"]),
+                             (exit_code, False, code, loads), load)
+        got_exit, got = self.warm("ok", args=("sweep", "0x", "--json"))
+        self.assertEqual((got_exit, got["code"], OLLAMA["loads"]), (2, "bad_lease", 0))
+
+    def test_a_finished_load_answers_with_the_model_and_its_unload_time(self):
+        got_exit, got = self.warm("ok")
+        self.assertEqual((got_exit, got["ok"], got["model"], got["keep_alive"]), (0, True, SWEEP, "1m"))
+        self.assertTrue(got["expires_at"])
+
+    def test_without_json_a_failure_is_a_sentence_and_the_same_exit_code(self):
+        got_exit, got = self.warm("ok", installed=(), args=("sweep", "1m"))
+        self.assertEqual((got_exit, got), (11, {}))
 
 
 if __name__ == "__main__":

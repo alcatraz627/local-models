@@ -76,7 +76,7 @@ KEEP IT HANDY
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
 | `lm opencode [-m small|big|code|sweep] [args]` | opencode on a local model, held for the session | code, 30 to load; then interactive s | no |
 | `lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]` | the image kit: make, rework and check images, in your browser or here | image, 10 to 30 per image on this Mac with the default model s | no |
-| `lm net [serve|devices|approve NAME|off NAME|on NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
+| `lm net [serve|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
 | `lm timeline [N] [--errors] [--tool T] [--all] [--json]` | your recent calls, newest last | no model, under 1 s | no |
 | `lm last [tool] [--all] [--json]` | your latest call, in full | no model, under 1 s | no |
 | `lm models [--json]` | installed models and which tier each is | no model, under 1 s | no |
@@ -404,6 +404,14 @@ Automation: `lm fleet` and `lm opencode` lease automatically and release on exit
 only the daily 19:00 `warm off all` backstop (gcc-schedule); there is no morning warm-up. After 3 cold loads of the same big model in 5 minutes, `q` prints a one-line
 lease suggestion (never auto-pins — residency is yours).
 
+From another device, over `lm net`. Any approved device can read `GET /v1/status`: what is
+loaded and until when, which tiers can be woken, and free memory. Loading and releasing need a
+second mark from you, `lm net manage NAME`. A managing device sends `POST /v1/warm` with
+`{"model": "small", "minutes": 30}` (at most 120 minutes for small, 60 for others) and
+`POST /v1/release` with one model name. A wake never shortens a running lease or replaces a
+`forever` pin, and a pinned model cannot be released from outside. Every refusal carries a fixed
+code (`lm net help` lists them), and every call is in `lm net log`.
+
 ```bash
 lm status                      # server, free memory, resident (size, time left, tier), running MLX
                                #   processes, on-disk with tier labels
@@ -538,13 +546,14 @@ server-down, cancelled, model-missing) are history lines too, so patterns are mi
 | Code | Meaning | Used by |
 |---|---|---|
 | 0 | success | all |
-| 1 | the work ran and failed, or a check failed (generation failed, a `doctor` check failed, a `ui-verify` claim did not pass) | imagine, lm doctor, ui-verify, review |
+| 1 | the work ran and failed, or a check failed (generation failed, a `doctor` check failed, a `ui-verify` claim did not pass, a model did not load) | imagine, lm doctor, ui-verify, review, warm |
 | 2 | bad usage: unknown flag, flag missing its value, bad argument, unknown verb | all |
 | 3 | `review --findings` produced no structured findings after one retry | review |
 | 10 | the Ollama server is down or unreachable, or a backend call failed | q, see, warm, imagine, lm models, lm gemini |
 | 11 | the model or backend is not available (model not pulled, gemini unavailable) | q, see, warm, lm gemini |
 | 12 | input unreadable or missing: file, image, history entry, optional dependency | q, see, imagine, review, lm gemini, lm |
-| 13 | wall-clock timeout | q, see, lm gemini |
+| 13 | wall-clock timeout | q, see, lm gemini, warm |
+| 14 | not enough free memory to load the model | warm |
 | 127 | a required program is not installed | q |
 | 130 | cancelled by the caller | q |
 
