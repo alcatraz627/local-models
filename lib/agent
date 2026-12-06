@@ -11,6 +11,7 @@ the command you typed follows it, prints a line per tool step, and returns the a
 Design and limits: docs/opencode.md, section "lm agent".
 """
 import base64
+import fnmatch
 import http.client
 import json
 import os
@@ -44,22 +45,22 @@ CHILD_TIMEOUT = 600            # each sub-agent
 WAIT_MAX = 24 * 3600           # a run paused on a question keeps its server this long
 MAX_CHILDREN = 2               # sub-agents running at once
 CHECK_TIMEOUT = 120
+MAX_RETRIES = 2                # provider retries opencode may schedule before the run gives up
 
-# Shell commands read mode allows. Each is a pattern opencode matches against one simple
-# command; a pipeline or a chain is split into its commands first, and each must pass.
-READ_SHELL = ["ls *", "pwd", "cat *", "head *", "tail *", "wc *", "rg *", "grep *", "find *",
-              "file *", "stat *", "du *", "which *", "cut *", "sort *", "nl *", "man *",
-              "git log *", "git show *", "git diff *", "git status *", "git ls-files *", "git blame *"]
-# Denied after the allows, so they win. They close writes (redirects, find -delete, sort -o),
-# paths outside the run's folder (absolute, home, parent, variables), and secret-shaped names.
-SHELL_DENY = ["*>*", "*<*", "*$*", "*`*", "* /*", "*\"/*", "*'/*", "*=/*", "*~*", "*..*",
-              "find *-delete*", "find *-exec*", "find *-ok*", "find *-fprint*", "find *-fls*",
-              "sort *-o*", "rg *--pre*", "*--output*", "*--ext-diff*",
-              "*.env*", "*id_rsa*", "*id_ed25519*", "*.pem*", "*credential*", "*secret*",
-              "*.ssh*", "*.gnupg*", "*keychain*", "*.netrc*"]
-SECRET_READ = ["*.env", "*.env.*", "*.pem", "*.key", "*.p12", "*id_rsa*", "*id_ed25519*",
-               "*credential*", "*secret*", "*/.ssh/*", ".ssh/*", "*/.gnupg/*", "*.netrc",
-               "*keychain*", "*auth.json"]
+# Names that mark a file or folder as holding secrets. This is the one list every path
+# decision uses. It is matched case-insensitively against each part of a path, because the
+# Mac's disk is case-insensitive and ".ENV" opens the same file as ".env".
+SECRET_NAMES = [".env", ".env.*", "*.env", "*.env.*", ".envrc", "env.local", "*.pem", "*.key", "*.p12",
+                "*.pfx", "*.keystore", "*.jks", "*id_rsa*", "*id_ed25519*", "*id_ecdsa*", "*id_dsa*",
+                "*credential*", "*secret*", "*keychain*", "*auth.json", ".ssh", ".gnupg", ".aws", ".netrc",
+                ".npmrc", ".pypirc"]
+# A grep or glob walks its folder first to look for secret-shaped files. Past these limits
+# the walk gives up and the search is refused, rather than letting an unchecked search run.
+SCAN_MAX_ENTRIES = 100000
+SCAN_MAX_SECS = 4.0
+# An include pattern this plain is matched against file names the way ripgrep does, so a
+# grep limited to "*.py" is not refused over an .env file it would never open.
+SIMPLE_INCLUDE = re.compile(r"[A-Za-z0-9_.*?-]+")
 
 # Local models this layer can lease, with the context opencode is told about (docs/opencode.md).
 LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144, 8192),
@@ -67,14 +68,16 @@ LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144,
 
 INSTRUCTIONS = """# lm agent
 
-You run inside lm agent, a read-only harness. You can read and search files, list folders,
-run a short list of read-only shell commands, and, as the main agent, ask the user with the
-question tool and hand separate parts of the work to the lm-child sub-agent. You cannot
-create, edit or delete files, and shell commands that write are refused.
+You run inside lm agent, a read-only harness. You can read files, list folders, search
+file contents with grep and find files with glob, and, as the main agent, ask the user with
+the question tool and hand separate parts of the work to the lm-child sub-agent. There is no
+shell. You cannot create, edit or delete files.
 
 Before each group of tool calls, write one short line saying what you are about to do.
-Use relative paths for shell commands; absolute paths are refused there, so use the read,
-grep and glob tools for files in other allowed folders.
+You may read only inside the launch folder and any extra folders the user named. Files with
+secret-shaped names (env files, keys, credentials) are always refused; do not try to reach
+them another way. If a grep is refused because its folder holds such files, search a
+narrower path or give an include pattern such as "*.py".
 If the task leaves a choice that only the user can make, ask with the question tool
 instead of guessing. A sub-agent cannot ask the user or start sub-agents of its own.
 When you finish, give the answer plainly.
@@ -124,15 +127,149 @@ def append_line(path, row):
 
 
 def alive(pid):
+    """Whether a process is still running. A zombie, dead but not yet reaped, counts as dead.
+
+    A dead child of this process is reaped here, so its pid stops answering. A zombie that
+    belongs to some other parent still answers a signal check, so its state is read from ps.
+    """
     if not pid:
         return False
     try:
+        done, _ = os.waitpid(pid, os.WNOHANG)
+        if done == pid:
+            return False
+    except ChildProcessError:
+        pass
+    except OSError:
+        pass
+    try:
         os.kill(pid, 0)
-        return True
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(out) and not out.startswith("Z")
+
+
+def ps_table():
+    """Every process on the Mac as pid -> (parent pid, group id, start time)."""
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,lstart="], capture_output=True, text=True).stdout
+    table = {}
+    for line in out.splitlines():
+        f = line.split(None, 3)
+        if len(f) == 4 and f[0].isdigit():
+            table[int(f[0])] = (int(f[1]), int(f[2]), f[3].strip())
+    return table
+
+
+def proc_command(pid):
+    return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+
+
+def is_secret_name(name):
+    low = name.lower()
+    return any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES)
+
+
+def inside(path, root):
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+class PathGuard:
+    """Decides every read, grep and glob a run asks for, by where the path really leads.
+
+    A request passes only when the real location of its target, with symlinks resolved, sits
+    inside the launch folder or a --dir, and no part of the path, as given or as resolved,
+    has a secret-shaped name. A grep must also find no secret-shaped file in the folder it
+    would search, since it reads every file there; a glob must find none it would list.
+    Each method returns None to allow, or the reason the model is told when refused.
+    """
+
+    def __init__(self, cwd, dirs):
+        self.cwd = cwd
+        self.roots = []
+        for d in [cwd] + list(dirs):
+            lexical = os.path.normpath(os.path.abspath(d))
+            self.roots.append((lexical, os.path.realpath(d)))
+
+    def resolve(self, raw):
+        if raw == "~" or raw.startswith("~/"):
+            raw = os.path.expanduser(raw)
+        given = os.path.normpath(os.path.join(self.cwd, raw))
+        return given, os.path.realpath(given)
+
+    def check(self, raw):
+        given, real = self.resolve(raw)
+        root = next((r for _, r in self.roots if inside(real, r)), None)
+        if root is None:
+            return f"{raw} is outside the folders this run may read"
+        parts = os.path.relpath(real, root).split(os.sep)
+        lexical = next((r for pair in self.roots for r in pair if inside(given, r)), None)
+        parts += os.path.relpath(given, lexical).split(os.sep) if lexical else given.split(os.sep)
+        if any(p not in ("", ".", "..") and is_secret_name(p) for p in parts):
+            return f"{raw} has a secret-shaped name (env files, keys, credentials); those are never read"
+        return None
+
+    def scan(self, raw, hidden, include=None):
+        """Count the files a search under raw would touch that are secret-shaped or lead outside."""
+        _, top = self.resolve(raw)
+        if not os.path.isdir(top):
+            return 0
+        simple = include if include and SIMPLE_INCLUDE.fullmatch(include) else None
+        hits, seen, deadline = 0, 0, now() + SCAN_MAX_SECS
+        for base, dirs, files in os.walk(top):
+            seen += len(dirs) + len(files)
+            if seen > SCAN_MAX_ENTRIES or now() > deadline:
+                return None
+            # ripgrep skips .git, and without hidden it skips every dot-named file and folder.
+            dirs[:] = [d for d in dirs if d != ".git" and (hidden or not d.startswith("."))]
+            rel = os.path.relpath(base, top)
+            rel_parts = [] if rel == "." else rel.split(os.sep)
+            for name in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
+                if not hidden and name.startswith("."):
+                    continue
+                full = os.path.join(base, name)
+                if os.path.islink(full):
+                    if self.check(full):
+                        hits += 1
+                    continue
+                if simple and not fnmatch.fnmatchcase(name, simple):
+                    continue
+                if any(is_secret_name(p) for p in rel_parts + [name]):
+                    hits += 1
+        return hits
+
+    def decide(self, action, data):
+        if action == "read":
+            for raw in data.get("resources") or ["."]:
+                why = self.check(raw)
+                if why:
+                    return why
+            return None
+        meta = data.get("metadata")
+        if not isinstance(meta, dict) or "root" not in meta:
+            return f"lm agent could not tell which folder this {action} searches, so it is refused"
+        raw = meta.get("path") or "."
+        if raw in ("undefined", "null"):
+            raw = "."
+        why = self.check(raw)
+        if why:
+            return why
+        if action == "grep":
+            hits = self.scan(raw, hidden=True, include=meta.get("include"))
+            verb = "grep would read them"
+            advice = "search a narrower path, or give include a file pattern such as \"*.py\" that leaves them out"
+        else:
+            hits = self.scan(raw, hidden=bool(meta.get("hidden")))
+            verb = "glob would list their names"
+            advice = "search a narrower path, or leave hidden off"
+        if hits is None:
+            return f"{raw} is too large to check for secret-shaped files; search a smaller folder"
+        if hits:
+            return (f"{raw} holds {hits} secret-shaped file(s) (env files, keys, credentials, or links that "
+                    f"lead outside), and {verb}; {advice}")
+        return None
 
 
 def parse_secs(text):
@@ -186,6 +323,7 @@ class Server:
 
     def __init__(self, private, cwd, config, skills=False):
         self.private, self.cwd = private, cwd
+        self.known = {}             # pid -> start time of every process seen under the server
         for d in ("data", "config", "state", "cache"):
             os.makedirs(os.path.join(private, d), exist_ok=True)
         self.config_path = os.path.join(private, "opencode.json")
@@ -258,41 +396,57 @@ class Server:
             sink.put((now(), {"type": "lm.stream.closed", "data": {}}))
         threading.Thread(target=loop, daemon=True).start()
 
-    def tree(self):
-        """Every process under the server: its own group plus anything it parented."""
-        out = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid="], capture_output=True, text=True).stdout
-        rows = [tuple(int(x) for x in line.split()) for line in out.splitlines() if len(line.split()) == 3]
-        found = {self.proc.pid}
+    def remember(self, table=None):
+        """Note every process now under the server, so it can be ended even after it is orphaned.
+
+        A tool process whose server dies is handed to launchd and no longer looks like the
+        server's; only a record taken while the server lived still names it. Each pid is kept
+        with its start time, so a pid the system later reuses is never mistaken for it.
+        Returns True when a process not seen before was added.
+        """
+        table = table if table is not None else ps_table()
+        found = {self.proc.pid} | {p for p, start in self.known.items() if table.get(p, (0, 0, None))[2] == start}
         changed = True
         while changed:
             changed = False
-            for pid, ppid, pgid in rows:
+            for pid, (ppid, pgid, _) in table.items():
                 if pid not in found and (ppid in found or pgid == self.proc.pid):
                     found.add(pid)
                     changed = True
-        return found
+        before = len(self.known)
+        for pid in found:
+            if pid in table:
+                self.known.setdefault(pid, table[pid][2])
+        return len(self.known) > before
 
     def close(self):
         """End the server and every process it started, then forget its private folder."""
-        pids = self.tree()
+        self.remember()
         try:
             self.proc.stdin.close()
         except OSError:
             pass
         try:
-            self.proc.wait(timeout=5)
+            self.proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             pass
-        pids |= {p for p in pids if alive(p)}
-        kill_all(pids, self.proc.pid)
+        kill_known(self.known)
         self.log.close()
         # Deleted outright, not moved to the Trash: the folder holds the run's copy of the key.
         shutil.rmtree(self.private, ignore_errors=True)
 
 
-def kill_all(pids, group=None):
+def kill_known(known):
+    """End each remembered process that is still the same process, and the group each one leads."""
+    table = ps_table()
+    pids = {int(p) for p, start in known.items() if table.get(int(p), (0, 0, None))[2] == start}
+    groups = {p for p in pids if table[p][1] == p}
+    kill_all(pids, groups)
+
+
+def kill_all(pids, groups=()):
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        if group:
+        for group in groups:
             try:
                 os.killpg(group, sig)
             except OSError:
@@ -323,14 +477,18 @@ def google_credential():
 
 
 def agent_rules(spec, child=False):
-    """The permission rules for the parent or a child: deny everything, then allow the read set."""
+    """The permission rules for the parent or a child: deny everything, then open the read set.
+
+    Read, grep and glob ask, and the runner answers each request after checking the real
+    path (PathGuard), because rules matched against path text cannot see symlinks, case
+    variants or what a search folder holds. There is no shell: the contract tests alone may
+    allow a few exact commands, and only when LM_AGENT_TEST=1.
+    """
     rules = [{"action": "*", "resource": "*", "effect": "deny"}]
     for tool in ("read", "grep", "glob"):
-        rules.append({"action": tool, "resource": "*", "effect": "allow"})
-    shell = READ_SHELL + spec.get("test_shell_allow", [])
-    rules += [{"action": "shell", "resource": p, "effect": "allow"} for p in shell]
-    rules += [{"action": "shell", "resource": p, "effect": "deny"} for p in SHELL_DENY]
-    rules += [{"action": "read", "resource": p, "effect": "deny"} for p in SECRET_READ]
+        rules.append({"action": tool, "resource": "*", "effect": "ask"})
+    if TEST:
+        rules += [{"action": "shell", "resource": p, "effect": "allow"} for p in spec.get("test_shell_allow") or []]
     rules.append({"action": "external_directory", "resource": "*", "effect": "deny"})
     for d in spec["dirs"]:
         for root in {d, os.path.realpath(d)}:
@@ -385,6 +543,12 @@ def build_config(spec, private):
         cfg["providers"]["ollama"] = {"name": "Ollama (local)", "package": "aisdk:@ai-sdk/openai-compatible",
                                       "settings": {"baseURL": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") + "/v1",
                                                    "apiKey": "ollama"}, "models": models}
+    # A fresh private server only has opencode's built-in catalog, which can lag behind
+    # Google's newest models, so each cloud model a run uses is named here explicitly.
+    cloud = [m for m in (spec["model"], spec.get("child_model")) if m and m["kind"] == "cloud" and m["provider"] == "google"]
+    if cloud:
+        cfg["providers"]["google"] = {"models": {m["id"]: {"name": m["id"], "limit": {"context": 1048576, "output": 65536}}
+                                                 for m in cloud}}
     if spec["model"]["kind"] == "test":
         cfg["providers"]["fake"] = {"name": "stand-in model", "package": "aisdk:@ai-sdk/openai-compatible",
                                     "settings": {"baseURL": os.environ["LM_AGENT_TEST_PROVIDER"], "apiKey": "x"},
@@ -417,6 +581,7 @@ class Runner:
         self.events_log = open(os.path.join(run_dir, "events.jsonl"), "a", buffering=1)
         self.q = queue.Queue()
         self.stop_requested = False
+        self.retries = 0
         self.server = None
         self.sid = None
         self.children = {}          # sessionID -> {n, start, end, timed_out}
@@ -434,6 +599,10 @@ class Runner:
         self.reasoning_seen = False
         self.lease = None
         self.work_secs = 0.0        # time spent working, not waiting on the user
+        self.guard = PathGuard(self.spec["cwd"], self.spec.get("dirs") or [])
+        self.rejects = []           # (when, request, reason) refusals not sent yet
+        self.cleaned = False
+        self.last_snapshot = 0.0
 
     def set_state(self, **kw):
         self.state.update(kw, updated=utc())
@@ -457,7 +626,30 @@ class Runner:
         except Exception as e:  # any failure inside the layer is reported, never a pass
             self.errors.append(f"layer error: {e}")
             result = "backend_failed"
-        self.finish(result)
+        try:
+            self.finish(result)
+        except Exception as e:  # a crash while finishing still ends the run as failed, never a hang
+            self.fail_finish(e)
+
+    def fail_finish(self, err):
+        self.errors.append(f"layer error while finishing: {type(err).__name__}: {str(err)[:200]}")
+        try:
+            self.cleanup()
+        except Exception as e:
+            self.errors.append(f"cleanup failed: {str(e)[:200]}")
+        res = {"result": "failed", "exit": EXIT["failed"], "answer": "", "check": "not_run", "check_output": None,
+               "errors": self.errors, "steps": self.tool_count, "denied": self.denied, "children": [],
+               "secs": round(now() - self.spec["started"], 1)}
+        write_json(os.path.join(self.run_dir, "result.json"), res)
+        try:
+            m = self.spec["model"]
+            append_line(HISTORY, {"ts": utc(), "run": os.path.basename(self.run_dir), "model": f"{m['provider']}/{m['id']}",
+                                  "model_kind": m["kind"], "mode": "read", "check": self.spec.get("check") or None,
+                                  "check_result": "not_run", "result": "failed", "exit": EXIT["failed"],
+                                  "error": self.errors[-1], "caller": self.spec["cwd"]})
+        except Exception:
+            pass
+        self.set_state(status="done", result="failed", question=None)
 
     def start(self, private):
         m = self.spec["model"]
@@ -519,6 +711,9 @@ class Runner:
             if self.question is None:
                 self.work_secs += tick - last
             last = tick
+            self.send_rejects(tick)
+            if tick - self.last_snapshot >= 1.0:
+                self.snapshot(tick)
             if self.stop_requested:
                 self.interrupt_all()
                 return "stopped"
@@ -536,6 +731,47 @@ class Runner:
             self.cap_children(tick)
             if self.main_done and not self.running_children() and not self.held and not self.slots_pending:
                 return self.main_done
+
+    def snapshot(self, tick):
+        """Record the server's process tree, here and in state.json, for the kill at the end."""
+        self.last_snapshot = tick
+        if self.server and self.server.remember():
+            self.set_state(procs={str(p): s for p, s in self.server.known.items()})
+
+    def reply(self, req, body):
+        st, _ = self.server.call("POST", f"/api/session/{req['sessionID']}/permission/{req['id']}/reply", body)
+        return st
+
+    def refuse(self, req, reason):
+        """Queue a refusal. opencode refuses every other pending request of the same session along
+        with it, so refusals wait until the requests that arrived with it have been allowed."""
+        self.rejects.append((now(), req, reason))
+        self.step("denied", f"{req.get('action')} {', '.join(req.get('resources') or [])[:80]} ({reason[:100]})")
+
+    def send_rejects(self, tick):
+        """Send the queued refusals, one message per session naming every reason.
+
+        opencode gives the first refusal's message to every request still pending in that
+        session, so a message per request would reach the model as one reason for all of them.
+        A sub-agent start held for a free slot is refused with them, so it leaves the queue.
+        """
+        if not self.rejects:
+            return
+        oldest = self.rejects[0][0]
+        if (not self.q.empty() and tick - oldest < 1.0) or tick - oldest < 0.15:
+            return
+        by_session = {}
+        for _, req, reason in self.rejects:
+            by_session.setdefault(req["sessionID"], []).append((req, reason))
+        self.rejects = []
+        for sid, items in by_session.items():
+            reasons = [r for _, r in items]
+            head = (f"lm agent refused this: {reasons[0]}." if len(reasons) == 1 else
+                    f"lm agent refused {len(reasons)} requests: " + "; ".join(reasons) + ".")
+            msg = head + " Any other request sent in the same step was refused with it; send that one again."
+            for req, _ in items:
+                self.reply(req, {"decision": "reject", "message": msg})
+            self.held = [h for h in self.held if h.get("sessionID") != sid]
 
     def running_children(self):
         return [s for s, c in self.children.items() if c["end"] is None]
@@ -570,8 +806,10 @@ class Runner:
             self.approve(req)
 
     def approve(self, req):
-        self.slots_pending += 1
-        self.server.call("POST", f"/api/session/{req['sessionID']}/permission/{req['id']}/reply", {"decision": "once"})
+        # A start opencode already refused (a refusal in the same session takes it along)
+        # never becomes a child, so it must not hold a slot.
+        if 200 <= self.reply(req, {"decision": "once"}) < 300:
+            self.slots_pending += 1
 
     def cap_children(self, tick):
         for sid, c in self.children.items():
@@ -601,9 +839,17 @@ class Runner:
                     self.held.append(data)
                     self.step("child", f"a sub-agent waits for a free slot ({self.max_children} at once)")
                 return None
-            self.server.call("POST", f"/api/session/{data['sessionID']}/permission/{data['id']}/reply",
-                             {"decision": "reject", "message": "lm agent is read-only and allows no approvals."})
-            self.step("denied", f"{data.get('action')} {', '.join(data.get('resources') or [])[:120]}")
+            if data.get("action") in ("read", "grep", "glob"):
+                try:
+                    why = self.guard.decide(data["action"], data)
+                except Exception as e:  # a check that cannot finish refuses
+                    why = f"lm agent could not check this path ({type(e).__name__})"
+                if why is None:
+                    self.reply(data, {"decision": "once"})
+                else:
+                    self.refuse(data, why)
+                return None
+            self.refuse(data, "lm agent is read-only and allows no approvals")
             return None
         if typ == "form.created":
             form = data.get("form") or {}
@@ -667,6 +913,14 @@ class Runner:
             return None
         if typ == "session.retry.scheduled":
             self.step("retry", tag + json.dumps(data)[:160])
+            # opencode backs off for over a minute on a failing provider; a run that cannot
+            # reach its model should say so in seconds, so the caller can fall back.
+            if who == "main":
+                self.retries += 1
+                if self.retries > MAX_RETRIES:
+                    self.errors.append(f"the provider kept failing ({self.retries} retries); gave up")
+                    self.interrupt_all()
+                    self.main_done = "backend_failed"
             return None
         if typ.startswith("session.execution.") and typ != "session.execution.started":
             outcome = typ.rsplit(".", 1)[1]
@@ -693,7 +947,6 @@ class Runner:
         ans = read_json(path)
         if not ans:
             return
-        os.replace(path, path + ".taken")
         values = ans.get("answers") or []
         answer = {}
         for i, f in enumerate(self.question["fields"]):
@@ -707,6 +960,9 @@ class Runner:
             self.set_state(status="running", question=None, waiting_since=None)
         else:
             self.step("error", f"the answer was refused (HTTP {st}): {str(body)[:160]}")
+        # Only now does answer.json go: `lm agent answer` waits for it to vanish and then reads
+        # the state, so the state must already say whether the answer was taken.
+        os.replace(path, path + ".taken")
 
     def interrupt_all(self):
         if not self.server or not self.sid:
@@ -715,6 +971,8 @@ class Runner:
             self.server.call("POST", f"/api/session/{sid}/interrupt", timeout=10)
 
     def final_text(self):
+        """The answer is the text of the model's last message alone. A line it wrote before an
+        earlier tool call ("I will read the file now") is an intent, never the answer."""
         st, body = self.server.call("GET", f"/api/session/{self.sid}/message?limit=200&order=desc")
         if st != 200 or not isinstance(body, dict):
             return ""
@@ -722,9 +980,7 @@ class Runner:
             if msg.get("type") == "user":
                 break
             if msg.get("type") == "assistant":
-                text = "\n".join(c.get("text", "") for c in msg.get("content") or [] if c.get("type") == "text").strip()
-                if text:
-                    return text
+                return "\n".join(c.get("text", "") for c in msg.get("content") or [] if c.get("type") == "text").strip()
         return ""
 
     def run_check(self, answer):
@@ -734,8 +990,8 @@ class Runner:
         path = os.path.join(self.run_dir, "answer.txt")
         env = dict(os.environ, LM_AGENT_ANSWER=path, LM_AGENT_RUN=self.run_dir)
         try:
-            r = subprocess.run(["bash", "-c", cmd], input=answer, text=True, capture_output=True, cwd=self.spec["cwd"],
-                               env=env, timeout=CHECK_TIMEOUT)
+            r = subprocess.run(["bash", "-c", cmd], input=answer, text=True, errors="replace", capture_output=True,
+                               cwd=self.spec["cwd"], env=env, timeout=CHECK_TIMEOUT)
             out = (r.stdout + r.stderr).strip()[-400:]
             return ("pass" if r.returncode == 0 else "fail"), out
         except subprocess.TimeoutExpired:
@@ -755,6 +1011,11 @@ class Runner:
             else:
                 check, check_out = self.run_check(answer)
                 result = "failed" if check == "fail" else "passed"
+            capped = [c["n"] for c in self.children.values() if c["timed_out"]]
+            if capped:
+                self.errors.append(f"sub-agent {', '.join(map(str, capped))} passed its {int(self.child_timeout)}s "
+                                   "cap and was stopped, so the answer is missing its work")
+                result = "failed"
         else:
             result = outcome
         if self.spec["think"] and not self.reasoning_seen:
@@ -776,6 +1037,9 @@ class Runner:
         self.set_state(status="done", result=result, question=None)
 
     def cleanup(self):
+        if self.cleaned:
+            return
+        self.cleaned = True
         if self.server:
             if self.sid:
                 st, body = self.server.call("GET", f"/api/experimental/session/{self.sid}/export")
@@ -806,9 +1070,10 @@ def usage():
   lm agent stop RUN|all                  end a run, its server, its children and its tools
   lm agent ps [--json]                   runs that are working or waiting
 
-  Read-only: read, search, find, a short list of read-only shell commands, sub-agents
-  (two at once, ten minutes each, no grandchildren) and a question to you. Folders: the
-  launch folder plus each --dir. A cloud model leaves this Mac; a local model needs --check.
+  Read-only: read, grep, glob, sub-agents (two at once, ten minutes each, no grandchildren)
+  and a question to you. No shell. Folders: the launch folder plus each --dir, checked after
+  symlinks resolve; secret-shaped files (env, keys, credentials) are never read or searched.
+  A cloud model leaves this Mac; a local model needs --check.
   The check runs with the answer on stdin and in $LM_AGENT_ANSWER; exit 0 is a pass.
   Exit: 0 passed · 1 check failed or no answer · 4 paused on a question · 10 backend failed
         11 model or key unavailable · 13 timed out or expired · 130 stopped · 2 bad usage
@@ -823,13 +1088,41 @@ def fail_usage(msg, as_json=False):
 
 
 def find_run(ref):
+    """The run a name points at: the exact run id, or a suffix of at least four characters that
+    only one run ends with. Returns (run folder or None, why not, kind), where kind is
+    found, short, ambiguous or none."""
+    names = sorted(n for n in os.listdir(RUNS) if os.path.isdir(os.path.join(RUNS, n))) if os.path.isdir(RUNS) else []
+    if ref in names:
+        return os.path.join(RUNS, ref), None, "found"
+    if len(ref) < 4:
+        return None, f"'{ref}' is too short to name a run; give the run id or at least its last four characters", "short"
+    hits = [n for n in names if n.endswith(ref)]
+    if len(hits) == 1:
+        return os.path.join(RUNS, hits[0]), None, "found"
+    if hits:
+        return None, f"'{ref}' matches {len(hits)} runs ({', '.join(hits[-3:])}); give more of the run id", "ambiguous"
+    return None, f"no run matches '{ref}'", "none"
+
+
+ACTIVE = ("starting", "running", "waiting")
+
+
+def reap_dead():
+    """Close out runs whose runner died without finishing, so none stays 'running' forever
+    and no private folder (which can hold a key copy) is left behind. Returns their names."""
+    reaped = []
     if not os.path.isdir(RUNS):
-        return None
-    names = sorted(n for n in os.listdir(RUNS) if os.path.isdir(os.path.join(RUNS, n)))
-    if ref in (None, "", "last"):
-        return os.path.join(RUNS, names[-1]) if names else None
-    hits = [n for n in names if n == ref or n.endswith(ref)]
-    return os.path.join(RUNS, hits[-1]) if len(hits) >= 1 else None
+        return reaped
+    for n in sorted(os.listdir(RUNS)):
+        run_dir = os.path.join(RUNS, n)
+        st = read_json(os.path.join(run_dir, "state.json"), {})
+        if st.get("status") not in ACTIVE:
+            continue
+        pid = st.get("runner_pid")
+        if (pid and not alive(pid)) or (not pid and now() - os.path.getmtime(os.path.join(run_dir, "state.json")) > 60):
+            mark_dead(run_dir, st)
+            reaped.append(n)
+    return reaped
 
 
 def live_runs():
@@ -838,7 +1131,7 @@ def live_runs():
         return out
     for n in sorted(os.listdir(RUNS)):
         st = read_json(os.path.join(RUNS, n, "state.json"), {})
-        if st.get("status") in ("starting", "running", "waiting") and alive(st.get("runner_pid")):
+        if st.get("status") in ACTIVE and alive(st.get("runner_pid")):
             out.append((n, st))
     return out
 
@@ -860,6 +1153,7 @@ def follow(run_dir, as_json, interactive):
     steps_path = os.path.join(run_dir, "steps.log")
     pos = 0
     shown_question = None
+    checked = 0.0
     while True:
         st = read_json(os.path.join(run_dir, "state.json"), {})
         if os.path.exists(steps_path):
@@ -903,9 +1197,14 @@ def follow(run_dir, as_json, interactive):
                 print(f"{DIM}answer it with: lm agent answer {name} \"...\"   (the run keeps its question open for a day){RST}",
                       file=sys.stderr)
             return EXIT["waiting"]
-        if status in ("starting", "running", "waiting") and not alive(st.get("runner_pid")) and st.get("runner_pid"):
-            mark_dead(run_dir, st)
-            continue
+        # Whether the runner lives costs a ps call when it is not our child, so look twice a second.
+        if status in ACTIVE and st.get("runner_pid") and now() - checked >= 0.5:
+            checked = now()
+            if not alive(st["runner_pid"]):
+                st = read_json(os.path.join(run_dir, "state.json"), {})
+                if st.get("status") != "done":
+                    mark_dead(run_dir, st)
+                continue
         time.sleep(0.1)
 
 
@@ -931,10 +1230,17 @@ def finish_output(run_dir, as_json):
 
 
 def mark_dead(run_dir, st):
-    """A runner that died without finishing: end what it left behind and record the run as stopped."""
+    """A runner that died without finishing: end what it left behind and record the run as stopped.
+
+    The server and the tool processes the runner recorded are ended only while each is still
+    the same process (same start time, and the server still an opencode server), so a pid the
+    system has since reused is left alone.
+    """
     pid = st.get("server_pid")
-    if pid and alive(pid):
-        kill_all({pid}, pid)
+    if pid and alive(pid) and "opencode" in proc_command(pid):
+        kill_all({pid}, {pid})
+    if st.get("procs"):
+        kill_known(st["procs"])
     if st.get("private_dir"):
         shutil.rmtree(st["private_dir"], ignore_errors=True)
     if not os.path.exists(os.path.join(run_dir, "result.json")):
@@ -1033,7 +1339,7 @@ def cmd_run(argv):
                 spec[key] = float(os.environ[env])
     write_json(os.path.join(run_dir, "spec.json"), spec)
     write_json(os.path.join(run_dir, "state.json"), {"status": "starting", "created": utc()})
-    tools = "read, search, find, read-only shell, sub-agents, ask" + (", web" if args["web"] else "")
+    tools = "read, grep, glob, sub-agents, ask" + (", web" if args["web"] else "")
     if args["ask"] == "never":
         tools = tools.replace(", ask", "")
     folders = ", ".join([cwd] + args["dirs"])
@@ -1054,6 +1360,7 @@ def attach(run_dir, as_json):
     """Follow a run in this terminal. Ctrl-C here stops the run, not just the view of it."""
     interactive = sys.stdin.isatty() and sys.stderr.isatty() and not as_json
     def on_int(*a):
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         stop_run(run_dir)
         raise SystemExit(finish_output(run_dir, as_json))
     signal.signal(signal.SIGINT, on_int)
@@ -1085,10 +1392,19 @@ def cmd_stop(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print("lm agent stop RUN|all   end a run, its server, its sub-agents and every tool process it started")
         return 0 if argv else 2
-    targets = [os.path.join(RUNS, n) for n, _ in live_runs()] if argv[0] == "all" else [find_run(argv[0])]
-    if not targets or targets == [None]:
-        print(f"lm agent: no run matches '{argv[0]}'", file=sys.stderr)
-        return 12
+    if argv[0] == "all":
+        for n in reap_dead():
+            print(f"{n}: its runner had died; cleaned up (stopped)")
+        targets = [os.path.join(RUNS, n) for n, _ in live_runs()]
+        if not targets:
+            print("no lm agent runs are working or waiting")
+            return 0
+    else:
+        run_dir, why, _ = find_run(argv[0])
+        if not run_dir:
+            print(f"lm agent: {why}", file=sys.stderr)
+            return 12
+        targets = [run_dir]
     for t in targets:
         stopped = stop_run(t)
         res = read_json(os.path.join(t, "result.json"), {})
@@ -1102,8 +1418,14 @@ def cmd_answer(argv):
         return 0 if argv else 2
     as_json = "--json" in argv
     argv = [a for a in argv if a != "--json"]
-    named = os.path.join(RUNS, argv[0])
-    run_dir = named if len(argv) > 1 and os.path.isdir(named) else None
+    run_dir = None
+    if len(argv) > 1:
+        # With two or more words, the first names a run when it matches one; otherwise every
+        # word is an answer and the one waiting run takes them. A name that fits several refuses.
+        run_dir, why, kind = find_run(argv[0])
+        if kind == "ambiguous":
+            print(f"lm agent: {why}", file=sys.stderr)
+            return 12
     answers = argv[1:] if run_dir else argv
     if not run_dir:
         waiting = [n for n, st in live_runs() if st.get("status") == "waiting"]
@@ -1124,9 +1446,11 @@ def cmd_answer(argv):
 
 
 def cmd_ps(argv):
+    reap_dead()
     runs = live_runs()
     if "--json" in argv:
         print(json.dumps([{"run": n, "status": st.get("status"), "since": st.get("created"),
+                           "runner_pid": st.get("runner_pid"), "server_pid": st.get("server_pid"),
                            "question": (st.get("question") or {}).get("fields")} for n, st in runs]))
         return 0
     if "--brief" in argv:

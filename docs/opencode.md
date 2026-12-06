@@ -117,12 +117,37 @@ lm agent ps                                              # runs working or waiti
 What a run gets:
 
 - Its own opencode server, with private config, data and key folders. None of your opencode plugins, MCP servers, agents or `~/.claude` skills load (`--skills` turns skills on). The Google key is copied in memory from opencode's own store (`opencode auth export google`) into the private server, and the private folder is deleted when the run ends.
-- Tools: read, grep, glob, a short list of read-only shell commands, the `lm-child` sub-agent and a question to you. Writes, edits and every other tool are denied. `--web` adds web search and fetch.
-- Folders: the launch folder (and its git repo) plus each `--dir`. Shell commands may use relative paths only, so other folders are reached through the read tools.
-- Sub-agents: two at once, ten minutes each, read-only, no grandchildren, and they cannot ask you.
-- A ten-minute cap on working time (`--timeout`). Time spent waiting on your answer does not count; a paused run keeps its question open for a day.
+- Tools: read, grep, glob, the `lm-child` sub-agent and a question to you. Writes, edits and every other tool are denied. `--web` adds web search and fetch.
+- No shell. An allow list of commands matched as text could not be made safe. Quoting, wildcards and pager options turned "read-only" commands into writes and code execution.
+- Folders: the launch folder plus each `--dir`, not the rest of a git repo around them. The layer decides every read, grep and glob itself. It follows symlinks to where they really lead and refuses anything outside those folders.
+- Sub-agents: two at once, ten minutes each, read-only, no grandchildren, and they cannot ask you. A sub-agent stopped at its cap makes the run fail, since the answer lacks its work.
+- A ten-minute cap on working time (`--timeout`). Time spent waiting on your answer does not count. A paused run keeps its question open for a day.
 
-The exit code comes from the run, not the model: 0 passed, 1 the check failed or the answer was empty, 4 paused on a question, 10 the backend failed, 11 the model or key is missing, 13 timed out, 130 stopped. A backend failure or an empty answer never reaches the check, so an always-pass check cannot turn it into a pass.
+Secret files are never read. A secret-shaped name means an env file (`.env`, `.env.local`), a key (`*.pem`, `*.key`, `id_rsa`), a credential (`*credential*`, `*secret*`, `auth.json`) or a folder such as `.ssh`. The match ignores letter case and looks through symlinks.
+
+| Tool | When it is refused |
+|---|---|
+| read | The path, or where its symlink leads, has a secret-shaped name |
+| grep | Its folder holds a secret-shaped file, because ripgrep would read it. A narrower path or an `include` such as `*.py` gets past this |
+| glob | It would list a secret-shaped name |
+
+Listing a folder with read still shows such names, never their contents.
+
+`stop` and `answer` take a run id, or a suffix at least four characters long that only one run ends with. `lm agent ps` and `stop all` clean up any run whose runner died. They end its server and tool processes and delete its private folder. `ps --json` shows each run's runner and server pid.
+
+The exit code comes from the run, not the model.
+
+| Exit | Meaning |
+|---|---|
+| 0 | passed |
+| 1 | the check failed, the answer was empty, or a sub-agent hit its cap |
+| 4 | paused on a question |
+| 10 | the backend failed |
+| 11 | the model or key is missing |
+| 13 | timed out |
+| 130 | stopped |
+
+A backend failure or an empty answer never reaches the check, so an always-pass check cannot turn it into a pass. The answer is the text of the model's last message only. A line it wrote before an earlier tool call never counts.
 
 Step lines print on stderr while the run works, one per finished tool call, with a `>` line for each note the model writes before its steps. `--think` adds the model's reasoning, or one line saying the model gave none. Each run leaves `outputs/agent/<run>/` (steps, events, transcript, answer, result) and one row in `logs/agent-history.jsonl`.
 
