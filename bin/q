@@ -69,6 +69,7 @@ show_help() {
   _sec OPTIONS
   _opt '--big / --code'  'use the big (reasoning) / code tier for this call'
   _opt '--web'          'search the web first (DDG, no key) and answer from the results, cited'
+  _opt '--research'     'hand the question to lm research: Gemini reads named sources, every citation checked (leaves this Mac)'
   _opt '--route / --no-route' 'force or skip the automatic routing of image paths, file paths and typos'
   _opt '--diy'          'let q route itself with a planner pass: intent, web, file, tier, narrated in gray'
   _opt '-c, --continue [N]' 'continue your last exchange / entry N'
@@ -213,6 +214,9 @@ print(json.dumps({"ask": ask, "intent": r.get("intent", "ask"), "model": r.get("
 case "${1:-}" in
   --again)               shift; again_run "$@"; exit $? ;;
   --check)               shift; exec python3 "$DIR/lib/cmdcheck.py" "$@" ;;
+  --research)            shift
+                         printf '%sq --research: this is lm research; the question and the files it reads leave this Mac for Gemini%s\n' "$eDm" "$eRs" >&2
+                         exec "$DIR/lib/research" "$@" ;;
   again)                 if [ -t 0 ]; then shift; again_run "$@"; exit $?; fi ;;
   check)                 if [ -t 0 ]; then shift; exec python3 "$DIR/lib/cmdcheck.py" "$@"; fi ;;
   -h|--help|help)        show_help; exit 0 ;;

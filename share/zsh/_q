@@ -9,6 +9,7 @@ _q() {
     '--big[use the big (reasoning) tier for this call]'
     '--code[use the code tier for this call]'
     '--web[search the web first (DDG, no key) and answer from the results, cited]'
+    '--research[hand the question to lm research\: Gemini reads named sources]'
     '--route[force the automatic routing of image paths, file paths and typos]'
     '--no-route[skip the automatic routing of image paths, file paths and typos]'
     '--diy[let q route itself with a planner pass\: intent, web, file, tier]'

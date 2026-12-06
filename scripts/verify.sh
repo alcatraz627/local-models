@@ -32,7 +32,7 @@ for f in bin/lm bin/q bin/see bin/review bin/warm lib/fleet lib/repo-index lib/g
 done
 # bin/probe is Python. Parse it without writing bytecode into the user's cache.
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/probe 2>/dev/null || { bad "syntax: bin/probe (ast.parse)"; SYN_FAIL=1; }
-for f in lib/data-profile.py lib/fleet-review.py scripts/bench.py; do
+for f in lib/data-profile.py lib/fleet-review.py scripts/bench.py lib/research; do
   python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>/dev/null || { bad "syntax: $f"; SYN_FAIL=1; }
 done
 [ "$SYN_FAIL" -eq 0 ] && ok "syntax on all bin/ lib/ scripts/ entrypoints (bash -n + ast.parse)"
@@ -46,6 +46,8 @@ BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
   && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
+RC="$(python3 probe/fixtures/research-contract.py 2>&1)" \
+  && ok "lm research: sources, filter, citation check, entry points, backend (no model): $(printf '%s' "$RC" | tail -n 1)" || bad "research contract: $(printf '%s' "$RC" | rg -m 3 FAIL | tr '\n' ' ')"
 TC="$(python3 probe/fixtures/text-check.py 2>&1)" \
   && ok "quoted lettering read-back: $(printf '%s' "$TC" | tail -n 1)" || bad "text check: $(printf '%s' "$TC" | rg -m 3 FAIL | tr '\n' ' ')"
 
