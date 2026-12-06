@@ -90,7 +90,9 @@ def main():
         thinking["thinkingLevel"] = effort
     body = {
         "contents": [{"role": "user", "parts": [{"text": text}]}],
-        "generationConfig": {"thinkingConfig": thinking, "maxOutputTokens": 32768},
+        # Thinking counts against this cap, so at high effort on a large pack 32K was spent on
+        # thinking alone and no answer came back. 65K is the ceiling the current models list.
+        "generationConfig": {"thinkingConfig": thinking, "maxOutputTokens": 65536},
     }
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
