@@ -73,7 +73,7 @@ A `q` call on a model woken with a timed lease turned it into a pin with no end 
 
 | Line | Status | Evidence |
 |---|---|---|
-| Plan with csync, by Fable, reviewed by Sol | pass | `phone-plan.md`, `sol-review-phone.md` (18 findings) |
+| Plan with csync, by Fable, reviewed by Sol | pass | `phone-plan.md`, `sol-review-phone.md` (18 findings, all accepted), `phone-review-response.md`; one new owner question about a home-network route |
 | Status request from an approved device | open | |
 | Wake a named model on request | open | |
 | Unapproved device refused | open | |
@@ -83,7 +83,7 @@ A `q` call on a model woken with a timed lease turned it into a pin with no end 
 | Line | Status | Evidence |
 |---|---|---|
 | Plan with checks for each of five steps, by Fable | pass | `hear-app-plan.md` |
-| Sol reviewed it, findings answered | partly | `sol-review-hear.md` has 17 findings; the plan revision and response table are being written |
+| Sol reviewed it, findings answered | pass | `sol-review-hear.md`, 17 findings; all 17 accepted and checked against the cited code; `hear-review-response.md`; the plan was revised in place |
 
 ## Frontdesk
 
