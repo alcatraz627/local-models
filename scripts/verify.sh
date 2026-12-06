@@ -62,6 +62,7 @@ echo "── docs: the index lists every doc and has no dead link ──"
 if net_out="$(python3 -W ignore probe/fixtures/net-contract.py 2>&1)"; then ok "lm net: only approved devices get in, every request is logged ($(printf '%s' "$net_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "lm net contract: $(printf '%s' "$net_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 if pack_out="$(python3 probe/fixtures/gccpack-contract.py 2>&1)"; then ok "gcc pack for opencode: every always-on rule, every Claude Code tool translated ($(printf '%s' "$pack_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "gcc pack: $(printf '%s' "$pack_out" | rg -m 3 '^(FAIL|ERROR|AssertionError)' | tr '\n' ' ')"; fi
 if style_out="$(python3 probe/fixtures/style-contract.py 2>&1)"; then ok "terminal style: glyphs, family colours and the doc table agree ($(printf '%s' "$style_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "terminal style: $(printf '%s' "$style_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
+if help_out="$(python3 probe/fixtures/help-contract.py 2>&1)"; then ok "help screens: every tool's -h and -h --all follow docs/help-guidelines.md ($(printf '%s' "$help_out" | tail -n 1))"; else bad "help contract: $(printf '%s' "$help_out" | rg -m 3 '^FAIL' | tr '\n' ' ')"; fi
 if docs_out="$(python3 probe/fixtures/docs-index.py 2>&1)"; then ok "$(printf '%s' "$docs_out" | tail -n 1)"; else bad "docs index: $(printf '%s' "$docs_out" | head -n 3 | tr '\n' ' ')"; fi
 
 echo "── imagine-kit: the standalone image kit (stand-in engine, no model) ──"

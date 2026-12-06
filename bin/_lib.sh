@@ -40,7 +40,7 @@ lm_fix_line() { # CODE
 }
 
 # ── Terminal colors (TTY / NO_COLOR / TERM=dumb aware) ──
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+if { [ -t 1 ] || [ -n "${LM_FORCE_COLOR:-}" ]; } && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
   Y=$'\033[1;33m'; C=$'\033[36m'; G=$'\033[32m'; Dm=$'\033[2m'; Rs=$'\033[0m'; Bd=$'\033[1m'
 else Y= C= G= Dm= Rs= Bd= ; fi
 # The same palette for text written to STDERR, decided by stderr's own TTY: the set above
@@ -50,65 +50,36 @@ if [ -t 2 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
 else eY= eC= eDm= eRs= eRed= eG= eBd= ; fi
 
 # ── Help rendering ──
-# Rows wrap at HELP_W columns so no line runs off a normal terminal. A help screen
-# is the short version by default: everything after `_more` is shown only with
-# --all, and `_help_end` says how much was left out.
-HELP_W=100
+# Every help screen is built by calls to _title, _sec, _cmd, _opt, _ex and _note, then printed by
+# _help_end. The calls only collect rows; lib/helpfmt.py lays the screen out (columns sized per
+# section, no wrapped rows, stacked rows on a narrow terminal, a closing line that counts hidden
+# rows). The rules are in docs/help-guidelines.md. After `_more` the rows are hidden until
+# --all, and each one still prints inside its own section; `_less` ends the hidden stretch.
 HELP_ALL=false     # set by the tool when --all is among its args
-_help_hide=false; _help_hidden=0
-_more() { $HELP_ALL || _help_hide=true; }
+_help_hide=false
+_HELP_BUF=()
+_help_add() { # TAG A B  (one record for helpfmt.py; the hidden flag is appended)
+  local h=0; $_help_hide && h=1
+  _HELP_BUF+=("$1"$'\t'"$2"$'\t'"${3:-}"$'\t'"$h")
+}
+_more() { _help_hide=true; }
+_less() { _help_hide=false; }
+_title() { _HELP_BUF+=("T"$'\t'"$1"$'\t'"$2"); } # NAME SUMMARY
+_sec()  { _HELP_BUF+=("S"$'\t'"$1"); }
+_cmd()  { _help_add C "$1" "$2"; }
+_opt()  { _help_add O "$1" "$2"; }
+_ex()   { _help_add E "$1" "${2#\# }"; }
+_note() { _help_add N "$1"; }
 _help_end() { # COMMAND the user types to see the rest, e.g. "q -h --all"
-  local was=$_help_hide n=$_help_hidden
-  _help_hide=false; _help_hidden=0
-  if $was && [ "$n" -gt 0 ]; then printf '\n  %s%s --all   shows the other %s rows (every flag, the rest of the examples)%s\n' "$Dm" "$1" "$n" "$Rs"; fi
+  local -a a=(render)
+  [ -z "$C" ] || a+=(--color)
+  ! $HELP_ALL || a+=(--all)
+  [ -z "${1:-}" ] || a+=(--cmd "$1 --all")
+  printf '%s\n' ${_HELP_BUF[@]+"${_HELP_BUF[@]}"} | python3 "$LM_ROOT_DIR/lib/helpfmt.py" "${a[@]}"
+  _HELP_BUF=(); _help_hide=false
 }
-# Fill the array _WL with TEXT broken into lines of at most AVAIL characters.
-_wrap_lines() { # AVAIL TEXT
-  local avail="$1" line="" word; local -a words
-  _WL=()
-  read -ra words <<<"$2"
-  for word in ${words[@]+"${words[@]}"}; do
-    if [ -n "$line" ] && [ $(( ${#line} + 1 + ${#word} )) -gt "$avail" ]; then _WL+=("$line"); line="$word"
-    else line="${line:+$line }$word"; fi
-  done
-  _WL+=("$line")
-}
-_help_row() { # COLOR WIDTH LABEL DESC
-  if $_help_hide; then _help_hidden=$((_help_hidden + 1)); return 0; fi
-  local col="$1" w="$2" label="$3" avail lead l
-  avail=$(( HELP_W - w - 3 )); [ "$avail" -lt 30 ] && avail=30
-  _wrap_lines "$avail" "$4"
-  lead="$(printf '%*s' $((w + 3)) '')"
-  if [ "${#label}" -gt "$w" ]; then
-    printf '  %s%s%s\n' "$col" "$label" "$Rs"
-    for l in "${_WL[@]}"; do printf '%s%s%s%s\n' "$lead" "$Dm" "$l" "$Rs"; done
-  else
-    printf '  %s%-*s%s %s%s%s\n' "$col" "$w" "$label" "$Rs" "$Dm" "${_WL[0]}" "$Rs"
-    for l in "${_WL[@]:1}"; do printf '%s%s%s%s\n' "$lead" "$Dm" "$l" "$Rs"; done
-  fi
-}
-_sec() { $_help_hide && return 0; printf '\n%s%s%s\n' "$Y" "$1" "$Rs"; }
-_cmd() { _help_row "$C" 32 "$1" "$2"; }
-_opt() { _help_row "$G" 32 "$1" "$2"; }
-_ex()  {
-  if $_help_hide; then _help_hidden=$((_help_hidden + 1)); return 0; fi
-  local avail=$(( HELP_W - 49 )) l
-  _wrap_lines "$avail" "$2"
-  if [ "${#1}" -gt 44 ]; then
-    printf '  %s$%s %s\n' "$Dm" "$Rs" "$1"
-    for l in "${_WL[@]}"; do printf '%*s%s%s%s\n' 5 '' "$Dm" "$l" "$Rs"; done
-  else
-    printf '  %s$%s %-44s %s%s%s\n' "$Dm" "$Rs" "$1" "$Dm" "${_WL[0]}" "$Rs"
-    for l in "${_WL[@]:1}"; do printf '%*s%s%s%s\n' 49 '' "$Dm" "$l" "$Rs"; done
-  fi
-}
-_kv()  { $_help_hide && return 0; printf '  %s%-9s%s %s\n' "$Dm" "$1" "$Rs" "$2"; }
-# A gray note line under a help section; wraps like the rows do.
-_note() {
-  if $_help_hide; then _help_hidden=$((_help_hidden + 1)); return 0; fi
-  local l; _wrap_lines $(( HELP_W - 2 )) "$1"
-  for l in "${_WL[@]}"; do printf '  %s%s%s\n' "$Dm" "$l" "$Rs"; done
-}
+# A "name   value" line for run summaries (not help screens).
+_kv()  { printf '  %s%-9s%s %s\n' "$Dm" "$1" "$Rs" "$2"; }
 # True when any argument asks for help (-h, --help, help). Verbs call it first so
 # that asking for help can never run the verb.
 wants_help() { local a; for a in "$@"; do case "$a" in -h|--help) return 0 ;; esac; done; return 1; }
