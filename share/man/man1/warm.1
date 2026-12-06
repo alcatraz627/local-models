@@ -13,6 +13,13 @@ Input: on, off, status or restart; a tier or model; a duration such as
 .PP
 Output: what is loaded and when it unloads; status \-\-json is the
 machine view; on \-\-json prints one JSON line.
+.SH OPTIONS
+.TP
+.B \-\-all\-matches
+a piece of a name loads or unloads every model that has it, not only one
+.TP
+.B \-\-json
+status or on: one JSON line, for scripts
 .SH EXAMPLES
 .TP
 .B warm on 1h
@@ -22,8 +29,7 @@ Keep the small model loaded for an hour.
 Keep the coding model loaded for a long session.
 .TP
 .B warm on qwen 30m
-A piece of a name works when only one model has it; warm on '?' lists
-the names.
+A piece of a name works when one model has it.
 .TP
 .B warm status
 What is loaded and when it unloads.

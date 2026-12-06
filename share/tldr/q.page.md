@@ -23,7 +23,7 @@
 
 `q --big "reason through this tradeoff"`
 
-- Any model by tier, name or a piece of its name; q -m lists them:
+- A model by tier, name or a piece of its name:
 
 `q -m qwen "write a bash loop over files"`
 

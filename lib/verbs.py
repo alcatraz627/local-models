@@ -21,7 +21,8 @@ import tomllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 REGISTRY = os.path.join(HERE, "verbs.toml")
-HELP_W = 100
+sys.path.insert(0, HERE)
+from helpfmt import Screen  # noqa: E402
 
 
 def load():
@@ -30,45 +31,15 @@ def load():
 
 
 class Pal:
-    """The same palette bin/_lib.sh uses; empty strings when colour is off."""
+    """The colour switch for a screen: on when the wrapper passed --color. Rows and codes come from helpfmt."""
 
     def __init__(self, on):
+        self.on = on
         if on:
             self.Y, self.C, self.G = "\033[1;33m", "\033[36m", "\033[32m"
             self.Dm, self.Rs, self.Bd = "\033[2m", "\033[0m", "\033[1m"
         else:
             self.Y = self.C = self.G = self.Dm = self.Rs = self.Bd = ""
-
-
-def wrap(avail, text):
-    lines, line = [], ""
-    for word in text.split():
-        if line and len(line) + 1 + len(word) > avail:
-            lines.append(line)
-            line = word
-        else:
-            line = f"{line} {word}" if line else word
-    lines.append(line)
-    return lines
-
-
-def row(p, col, w, label, desc):
-    """One aligned help row, wrapped the way bin/_lib.sh's _help_row does."""
-    avail = max(HELP_W - w - 3, 30)
-    lines = wrap(avail, desc)
-    lead = " " * (w + 3)
-    out = []
-    if len(label) > w:
-        out.append(f"  {col}{label}{p.Rs}")
-        out += [f"{lead}{p.Dm}{l}{p.Rs}" for l in lines]
-    else:
-        out.append(f"  {col}{label.ljust(w)}{p.Rs} {p.Dm}{lines[0]}{p.Rs}")
-        out += [f"{lead}{p.Dm}{l}{p.Rs}" for l in lines[1:]]
-    return out
-
-
-def note(p, text):
-    return [f"  {p.Dm}{l}{p.Rs}" for l in wrap(HELP_W - 2, text)]
 
 
 def by_name(reg):
@@ -99,47 +70,61 @@ def did_you_mean(word, cands):
 # screens
 
 
-def screen_front(reg, p):
-    s = reg["screens"]
-    jobs = by_name(reg)
-    out = [f"{p.Bd}{p.C}lm{p.Rs} {p.Dm}— {s['front_title']}{p.Rs}", "", f"{p.Y}JOBS{p.Rs}"]
-    for n in s["front_jobs"]:
-        out += row(p, p.C, 32, jobs[n]["front_label"], jobs[n]["front_says"])
-    out += ["", f"{p.Y}KEEP IT HANDY{p.Rs}"]
-    for n in s["front_handy"]:
-        out += row(p, p.C, 32, jobs[n]["front_label"], jobs[n]["front_says"])
-    out += ["", f"  {p.Dm}{s['front_footer']}{p.Rs}"]
-    return out
+def new_screen(p, width=None):
+    return Screen(color=p.on, width=width)
 
 
-def screen_more(reg, p):
+def screen_front(reg, p, width=None):
     s = reg["screens"]
     jobs = by_name(reg)
-    out = [f"{p.Bd}{p.C}lm{p.Rs} {p.Dm}— {s['more_title']}{p.Rs}", "", f"{p.Y}COMMANDS{p.Rs}"]
+    sc = new_screen(p, width)
+    sc.title("lm", s["front_title"])
+    sc.section("USAGE")
+    for n in s["front_jobs"] + s["front_handy"]:
+        sc.row("usage", jobs[n]["front_label"], jobs[n]["front_says"])
+    sc.section("EXAMPLES")
+    for e in s["front_examples"]:
+        sc.row("example", e["cmd"], e["says"])
+    sc.section("OPTIONS")
+    for o in s["front_options"]:
+        sc.row("option", o["label"], o["says"])
+    sc.section("NOTES")
+    for line in s["front_notes"]:
+        sc.note(line)
+    return sc.render()
+
+
+def screen_more(reg, p, width=None):
+    s = reg["screens"]
+    jobs = by_name(reg)
+    sc = new_screen(p, width)
+    sc.title("lm more", s["more_title"])
+    sc.section("USAGE")
     for n in s["more_order"]:
         j = jobs[n]
-        out.append(f"  {p.C}{j['more_label'].ljust(22)}{p.Rs} {p.Dm}{j['more_says']}{p.Rs}")
-    out += ["", f"{p.Y}EXAMPLES{p.Rs}"]
+        sc.row("usage", j["more_label"], j["more_says"])
+    sc.section("EXAMPLES")
     for e in s["more_examples"]:
-        if e["says"]:
-            out.append(f"  {p.Dm}${p.Rs} {e['cmd'].ljust(43)} {p.Dm}# {e['says']}{p.Rs}")
-        else:
-            out.append(f"  {p.Dm}${p.Rs} {e['cmd']}")
-    out += ["", f"{p.Y}MORE{p.Rs}"]
+        sc.row("example", e["cmd"], e["says"])
+    sc.section("NOTES")
     for line in s["more_footer"]:
-        out.append("  " + line.replace("{c}", p.C).replace("{r}", p.Rs).replace("{d}", p.Dm))
-    return out
+        sc.note(line)
+    return sc.render()
 
 
-def screen_help(reg, p, token):
+def screen_help(reg, p, token, width=None):
     s = reg["screens"]
     jobs = by_name(reg)
+    sc = new_screen(p, width)
     if not token:
-        out = [f"{p.Bd}{p.C}lm help <job>{p.Rs} {p.Dm}— say what you want to do, get the commands{p.Rs}", "", f"{p.Y}JOBS{p.Rs}"]
+        sc.title("lm help", "say what you want to do, get the commands")
+        sc.section("JOBS")
         for n in s["help_index"]:
-            out += row(p, p.C, 44, f"lm help {n}", jobs[n]["help_says"] if jobs[n].get("help_says") else jobs[n]["summary"])
-        out += ["", *note(p, s["help_index_note"])]
-        return out, 0
+            sc.row("usage", f"lm help {n}", jobs[n]["help_says"] if jobs[n].get("help_says") else jobs[n]["summary"])
+        sc.section("NOTES")
+        for line in s["help_index_notes"]:
+            sc.note(line)
+        return sc.render(), 0
     j = resolve(reg, token)
     if j is None:
         names = [x["name"] for x in reg["job"]]
@@ -150,19 +135,16 @@ def screen_help(reg, p, token):
         msg = (f"lm help: unknown job '{token}'{f' (did you mean {chr(39)}{g}{chr(39)}?)' if g else ''}\n"
                f"  jobs: {' '.join(s['help_index'])}\n  more: {' '.join(more)}\n  tools: {' '.join(tools)}")
         return msg.split("\n"), 2
-    out = [f"{p.Bd}{p.C}lm help {token}{p.Rs} {p.Dm}— {j['summary']}{p.Rs}"]
-    seen = []
+    sc.title(f"lm help {token}", j["summary"])
+    sc.section("EXAMPLES")
     for e in j["examples"]:
-        sec = e.get("section", "START")
-        if sec not in seen:
-            seen.append(sec)
-            out += ["", f"{p.Y}{sec}{p.Rs}"]
-        out += row(p, p.C, 44, e["cmd"], e["says"])
-    if j.get("note"):
-        out += ["", *note(p, j["note"])]
-    if j["leaves_mac"]:
-        out += ["", *note(p, "☁ This leaves your Mac.")]
-    return out, 0
+        sc.row("example", e["cmd"], e["says"])
+    notes = ([j["note"]] if j.get("note") else []) + (["\u2601 This leaves your Mac."] if j["leaves_mac"] else [])
+    if notes:
+        sc.section("NOTES")
+        for n in notes:
+            sc.note(n)
+    return sc.render(), 0
 
 
 # the agent menu
@@ -181,35 +163,42 @@ def cost_tag(j):
     return f"{j['cost_tier']}, {j['cost_secs']} s{cloud}"
 
 
+def short_usage(j):
+    """A usage label that fits a table column: the full usage when short, else the one the lm more screen shows."""
+    for cand in (j["usage"], j.get("more_label") or ""):
+        if cand and len(cand) <= 34:
+            return cand
+    return f"lm {j['name']}"
+
+
 def screen_capabilities(reg, p, job=None):
+    sc = new_screen(p)
     if job:
         j = resolve(reg, job)
         if j is None:
             return [f"lm --capabilities: no job '{job}' (lm --capabilities lists them)"], 2
-        out = [f"{p.Bd}{p.C}lm {j['name']}{p.Rs} {p.Dm}— {j['summary']}{p.Rs}", ""]
-        for k, label in (("usage", "usage"), ("inputs", "inputs"), ("output", "output"), ("exit_codes", "exit codes"),
-                         ("cost_tier", "cost"), ("side_effects", "side effects")):
-            v = j[k] if k != "cost_tier" else cost_tag(j)
-            out.append(f"  {p.Y}{label.ljust(12)}{p.Rs} {v}")
-        out.append(f"  {p.Y}{'leaves mac'.ljust(12)}{p.Rs} {'yes ☁' if j['leaves_mac'] else 'no'}")
-        out.append(f"  {p.Y}{'see also'.ljust(12)}{p.Rs} {', '.join(j['see_also']) or '-'}")
-        out += ["", f"{p.Y}EXAMPLES{p.Rs}"]
+        sc.title(f"lm {j['name']}", j["summary"])
+        sc.section("USAGE")
+        sc.row("usage", j["usage"], "")
+        sc.section("EXAMPLES")
         for e in j["examples"]:
-            out += row(p, p.C, 44, e["cmd"], e["says"])
-        return out, 0
-    out = [f"{p.Bd}{p.C}lm --capabilities{p.Rs} {p.Dm}— {len(reg['job'])} entries. --json is the machine form, lm --capabilities <job> shows one{p.Rs}"]
-    for kind, title in (("job", "JOBS"), ("topic", "TOPICS (help pages over the tools)"), ("tool", "TOOLS")):
-        out += ["", f"{p.Y}{title}{p.Rs}"]
+            sc.row("example", e["cmd"], e["says"])
+        sc.section("NOTES")
+        for k, label in (("inputs", "Takes"), ("output", "Prints"), ("exit_codes", "Exit codes"), ("side_effects", "Side effects")):
+            sc.note(f"{label}: {j[k]}")
+        sc.note(f"Cost: {cost_tag(j)}. See also: {', '.join(j['see_also']) or 'none'}.")
+        return sc.render(), 0
+    sc.title("lm --capabilities", f"{len(reg['job'])} entries; --json is the machine form, lm --capabilities <job> shows one")
+    for kind, title in (("job", "JOBS"), ("topic", "TOPICS"), ("tool", "TOOLS")):
+        sc.section(title)
         for j in reg["job"]:
             if j["kind"] == kind:
-                out += row(p, p.C, 34, j["usage"], f"{j['summary']}  [{cost_tag(j)}]")
-    out += ["", f"{p.Y}CONVENTIONS{p.Rs}"]
-    c = reg["conventions"]
-    out += row(p, p.G, 14, "json", c["json_flag"])
-    out += row(p, p.G, 14, "history", c["history_scope"])
-    out += row(p, p.G, 14, "no terminal", c["no_tty_behaviour"])
-    out += row(p, p.G, 14, "exit codes", "; ".join(f"{k} {v}" for k, v in c["exit_codes"].items()))
-    return out, 0
+                cloud = " \u2601" if j["leaves_mac"] else ""
+                sc.row("usage", short_usage(j), f"{j.get('help_says') or j['summary']} [{j['cost_tier']}{cloud}]")
+    sc.section("NOTES")
+    sc.note("The bracket is the kind of model the job uses, and a cloud mark when it leaves this Mac. "
+            "Timings and side effects: lm --capabilities <job>.")
+    return sc.render(), 0
 
 
 # lm how
@@ -617,7 +606,7 @@ def emit_hint(reg, key, color=False, **kw):
 
 def tool_rows(tool):
     """USAGE and OPTIONS rows parsed from `<tool> -h --all`, in plain text."""
-    env = dict(os.environ, NO_COLOR="1")
+    env = dict(os.environ, NO_COLOR="1", COLUMNS="300")   # wide, so no row stacks
     try:
         out = subprocess.run([os.path.join(ROOT, "bin", tool), "-h", "--all"], capture_output=True, text=True, timeout=30, env=env).stdout
     except Exception:
@@ -930,7 +919,7 @@ def tldr_page(reg, name):
 
 
 def doc_block(reg):
-    plain = "\n".join(screen_front(reg, Pal(False)))
+    plain = "\n".join(screen_front(reg, Pal(False), width=100))
     out = ["<!-- generated by scripts/gen-verbs.sh from lib/verbs.toml; edit the registry, not this block -->", "",
            "```text", plain, "```", "",
            "| Command | What it does | Cost | Leaves the Mac |", "|---|---|---|---|"]

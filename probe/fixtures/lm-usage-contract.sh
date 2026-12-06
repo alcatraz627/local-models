@@ -65,7 +65,7 @@ unset GEMINI_API_KEY LM_GEMINI_LOG
 
 # q --research hands over to lm research wherever it sits among the flags.
 out="$(NO_COLOR=1 "$ROOT/bin/q" --json --research -h </dev/null 2>/dev/null)"; rc=$?
-case "$rc:$out" in "0:lm research:"*) ok "q --json --research reaches lm research" ;; *) bad "q --json --research (rc=$rc)" "${out:0:120}" ;; esac
+case "$rc:$out" in "0:lm research "*) ok "q --json --research reaches lm research" ;; *) bad "q --json --research (rc=$rc)" "${out:0:120}" ;; esac
 
 # q --effort on a stopped server starts the server before asking whether the model thinks.
 # A stand-in launchctl that cannot start anything keeps the server down, so q must say the
@@ -237,7 +237,7 @@ m_run "$LM" models --for nosuch-tool
 [ "$RC" = 2 ] && case "$ERR" in *"q review fleet"*) true ;; *) false ;; esac && ok "lm models --for an unknown tool names the tools" || bad "lm models --for nosuch-tool (rc=$RC)" "${ERR:0:160}"
 for t in q see gemini gpt imagine fleet warm review opencode agent research; do
   h="$("${MENV[@]}" python3 "$ROOT/lib/models.py" help "$t" 2>/dev/null)"
-  case "$h" in *"(default"*"lists them all"*) ok "the $t model help names its default and how to list the rest" ;; *) bad "$t model help line" "$h" ;; esac
+  case "$h" in *"default "*"lists every name"*) ok "the $t model help names its default and how to list the rest" ;; *) bad "$t model help line" "$h" ;; esac
 done
 rm -rf "$MV"
 

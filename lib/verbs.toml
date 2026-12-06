@@ -25,28 +25,43 @@ history_scope = "q, see and lm history default to calls from your own terminal. 
 no_tty_behaviour = "No colour, no gray hints, no prompts. Scripted forms (flags, --json, pipes) behave the same with or without a terminal. Error envelopes in --json mode are {ok:false, code, message, remedy, next}: branch on code, not on message."
 
 [screens]
-front_title = "local models on this Mac (nothing leaves the machine unless marked ☁)"
+front_title = "local models on this Mac (nothing leaves the machine unless marked \u2601)"
 front_jobs = ["ask", "cmd", "read", "diff", "doc", "again", "find", "review"]
 front_handy = ["status", "fast", "how", "help", "more"]
-front_footer = "☁ marks a call that leaves this Mac. Every command takes -h."
+front_examples = [
+  { cmd = 'lm "how do I see what is using port 5432"', says = "a quick answer from the small local model" },
+  { cmd = 'lm read paste "what does the error say?"', says = "the screenshot on your clipboard" },
+  { cmd = 'lm doc report.pdf "what is the decision?"', says = "ask about a file" },
+]
+front_options = [
+  { label = "--version, -V", says = "print the version" },
+  { label = "--capabilities", says = "every job and what it takes, for a person or an agent" },
+  { label = "--json", says = "machine output where a command has it" },
+]
+front_notes = [
+  "\u2601 marks a call that leaves this Mac. Every command takes -h.",
+  "The other tools (q, see, imagine, hear, studio, gemini, agent and more): lm more.",
+]
 help_index = ["ask", "cmd", "doc", "read", "diff", "count", "again", "find", "web", "fast", "status", "failed"]
-help_index_note = "Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm help q|see|imagine|review|warm|probe|ui-verify|index|bench. Everything with examples: lm examples"
-more_title = "local-model toolkit with an optional connected Gemini lane"
-more_order = ["q", "imagine", "see", "review", "probe", "fleet", "opencode", "agent", "index", "gemini", "gpt", "research", "net", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+help_index_notes = [
+  "Also: lm help json | table | gemini | review | imagine | batch | retrieval. Tool help: lm <tool> -h.",
+  "Everything with examples: lm examples.",
+]
+more_title = "every command, including the rarely used ones"
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
-  { cmd = "lm q summarize --file report.pdf", says = "read a local file (no cloud)" },
-  { cmd = 'lm q --big "reason through this"', says = "heavier on-demand model" },
-  { cmd = "git diff | lm q commit", says = "commit message from the diff" },
-  { cmd = 'lm imagine --enhance "a cozy reading nook"', says = "" },
+  { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
+  { cmd = 'lm q --big "reason through this"', says = "the bigger model, loaded on demand" },
+  { cmd = "git diff | lm q commit", says = "a commit message from the diff" },
+  { cmd = 'lm imagine "a cozy reading nook"', says = "an image from a prompt" },
   { cmd = 'lm imagine refine 12 "warmer light"', says = "iterate on generation 12" },
-  { cmd = "lm models   ·   lm status   ·   lm doctor", says = "what is installed / running / healthy" },
-  { cmd = "lm warm on", says = "pin the small model — q is then sub-second" },
+  { cmd = "lm hear memo.m4a", says = "the words in a voice note" },
+  { cmd = "lm warm on", says = "keep the small model loaded for 2h, so q answers at once" },
 ]
 more_footer = [
-  "per-command help (every flag + examples):  {c}lm help <verb>{r}, or {c}<verb> -h{r} for q, see, imagine, review, warm, gemini, fleet",
-  "the full menu with examples:  {c}glow ~/Code/local-models/docs/CAPABILITIES.md{r}",
-  "{d}docs: ~/Code/local-models/docs/  (STATE · CAPABILITIES · q-spec · 03-tool-orchestration-decision · research){r}",
+  "Every command takes -h for its flags and examples, and lm help <job> gives the steps for one job.",
+  "The full menu with examples: glow ~/Code/local-models/docs/CAPABILITIES.md",
 ]
 
 [how]
@@ -155,9 +170,10 @@ usage = 'lm "question"'
 words = 'lm "{words}"'
 delegate = "q"
 front_label = 'lm "question"'
-front_says = 'answer; an image path, a file or "gemini ..." in it routes itself'
+front_says = "an answer; image paths, files and typos in it route themselves"
 help_says = "get a quick answer"
-more_label = ""
+more_label = 'lm ask "question"'
+more_says = "a quick answer from the small local model"
 note = "Wrong or thin answer? lm help again. A question about something current? lm help web."
 inputs = "a question as text; an image or file path inside it is routed for you"
 output = "plain text answer on stdout; with q --json: {ok, text, model, ms, ...}"
@@ -172,8 +188,8 @@ next = "small_answer"
 fill = "your question"
 examples = [
   { cmd = 'lm "how do I see what is using port 5432"', says = "the answer comes back in a few seconds" },
-  { cmd = "lm fast 1h", says = "the first answer after a pause takes about 5 s; this keeps it instant" },
-  { cmd = 'lm "what text is in ~/Desktop/shot.png"', says = "an image path in the question goes to the image reader" },
+  { cmd = "lm fast 1h", says = "avoids the 5 s first answer after a pause" },
+  { cmd = 'lm "what text is in ~/Desktop/shot.png"', says = "an image path in it goes to the image reader" },
   { cmd = "git diff | q commit", says = "a commit message written from the diff", keywords = ["commit message"] },
   { cmd = 'pbpaste | q "tighten this copy"', says = "text on your clipboard as the input", keywords = ["clipboard text", "summarize my clipboard"] },
 ]
@@ -187,9 +203,9 @@ usage = 'lm cmd "task"'
 words = 'lm cmd "{words}"'
 delegate = "q"
 front_label = 'lm cmd "task"'
-front_says = "one shell command, checked against the tool's own --help"
+front_says = "one shell command, checked against the tool's own help"
 help_says = "get one shell command you can trust"
-note = "It checks that the program exists and that each --flag appears in its own --help, then prints a gray line saying what it found. It never runs the command. A flag it cannot find means the model guessed: lm again --web."
+note = "It checks that the program exists and each --flag is in its own help, and never runs the command. A flag it cannot find means the model guessed: lm again --web."
 inputs = "a task described in words"
 output = "the command and nothing else on stdout; a gray line on stderr says what was checked"
 exit_codes = "0 produced, 2 bad usage, 10 server down, 13 timeout"
@@ -203,7 +219,7 @@ next = "small_answer"
 fill = "your task, in words"
 examples = [
   { cmd = 'lm cmd "list the 5 largest files in ~/Downloads"', says = "prints the command and nothing else", keywords = ["shell command", "command line", "one-liner"] },
-  { cmd = 'q check "ls -lah --sort=size"', says = "check a command you already have, without running it", keywords = ["check this command"] },
+  { cmd = 'q check "ls -lah --sort=size"', says = "check a command you have, running nothing", keywords = ["check this command"] },
 ]
 
 [[job]]
@@ -214,7 +230,7 @@ summary = "text or an answer out of an image"
 usage = 'lm read <img|paste|latest> ["q"]'
 delegate = "see"
 front_label = 'lm read <img|paste|latest> ["q"]'
-front_says = "text or an answer from an image (exact text is read first)"
+front_says = "text or an answer from an image; exact text first"
 help_says = "get the text or an answer out of an image or screenshot"
 note = "Exact readers (text, counts) run first; the vision model only adds what they cannot see."
 inputs = "an image path, 'paste' (the clipboard image) or 'latest' (the newest screenshot), plus an optional question"
@@ -231,7 +247,7 @@ go = ["lm read latest", "lm read paste"]
 fill = "the image path"
 examples = [
   { cmd = "lm read shot.png", says = "what is in the image" },
-  { cmd = 'lm read shot.png "what is the build id?"', says = "asks for text, IDs and numbers are read exactly first" },
+  { cmd = 'lm read shot.png "what is the build id?"', says = "text, IDs and numbers are read exactly first" },
   { cmd = "lm read paste", says = "the screenshot on your clipboard (Cmd-Ctrl-Shift-4)", keywords = ["clipboard"] },
   { cmd = "lm read latest", says = "your newest screenshot file", keywords = ["last screenshot", "newest screenshot", "latest screenshot"] },
   { cmd = "see shot.png --ocr", says = "just the exact text, about a second", keywords = ["exact text", "ocr"] },
@@ -262,7 +278,7 @@ see_also = ["read", "count"]
 next = ""
 fill = "the two image paths"
 examples = [
-  { cmd = "lm diff before.png after.png", says = "a three-line summary: where, whether text changed, whether colours changed" },
+  { cmd = "lm diff before.png after.png", says = "a short summary of where and what changed" },
   { cmd = "see diff a.png b.png --no-read --json", says = "the measured evidence only, no model" },
 ]
 
@@ -274,7 +290,7 @@ summary = "ask about, or summarize, a file"
 usage = 'lm doc <file> ["q"]'
 delegate = "q"
 front_label = 'lm doc <file> ["q"]'
-front_says = "ask about or summarize a file (says how much of it was read)"
+front_says = "ask about or summarize a file; says how much it read"
 help_says = "ask about, or summarize, a file"
 note = "It tells you how much of the file it read. A long file is cut at 16,000 characters: raise it with --max-ctx 40000, or use cat file | lm gemini \"...\" (the file leaves this Mac)."
 inputs = "a file (PDF, Word, HTML, text, spreadsheet) and an optional question"
@@ -302,7 +318,7 @@ summary = "the answer was wrong; ask the same thing on a stronger model"
 usage = "lm again [--big|--code|--web]"
 delegate = "q"
 front_label = "lm again [--big|--web]"
-front_says = "redo your last question on a stronger model (--web leaves this Mac ☁)"
+front_says = "redo your last question stronger (--web leaves this Mac ☁)"
 help_says = "the answer was wrong: try again, stronger"
 note = "Answers are deterministic: asking the same thing twice gives the same answer, so retyping never helps."
 inputs = "none; it takes your last question from this terminal's history"
@@ -345,7 +361,7 @@ see_also = ["timeline", "last"]
 next = ""
 fill = "the words to look for"
 examples = [
-  { cmd = 'lm find "port 5432"', says = "matching questions and answers across q, see, gemini and imagine, yours first" },
+  { cmd = 'lm find "port 5432"', says = "matching questions and answers across the tools, yours first" },
   { cmd = "lm timeline 15", says = "your last 15 calls, newest last" },
   { cmd = "lm timeline --all", says = "include agents and hooks (dimmed)" },
   { cmd = "lm last", says = "your latest call, in full" },
@@ -358,10 +374,10 @@ aliases = []
 summary = "review code, a PR or your uncommitted changes"
 usage = "lm review [PR|files|dir]"
 front_label = "lm review"
-front_says = "review your uncommitted changes (a few minutes, on the code model)"
+front_says = "review your uncommitted changes on the code model"
 help_says = "review code, a PR or your uncommitted changes"
 more_label = "lm review <x>"
-more_says = "review a PR / files / folder / diff (local coder)"
+more_says = "review a PR, files or a folder on the local coder"
 note = "More flags: review -h"
 inputs = "nothing (uncommitted changes), a PR number, files or a folder"
 output = "a prose review; with --findings a schema-valid list of findings"
@@ -391,7 +407,7 @@ front_label = "lm status"
 front_says = "what is loaded, free memory, when it unloads"
 help_says = "see what is loaded and how much memory is free"
 more_label = "lm status"
-more_says = "server + warm + models at a glance"
+more_says = "the server, what is loaded and the models at a glance"
 inputs = "none"
 output = "server state, free memory, loaded models with unload times, MLX processes; --json is the machine view other tools read"
 exit_codes = "0 always when it could print"
@@ -416,7 +432,7 @@ aliases = []
 summary = "keep answers instant"
 usage = "lm fast [1h|off]"
 front_label = "lm fast 1h"
-front_says = "keep answers instant for an hour (lm fast off to free the memory)"
+front_says = "keep answers instant for an hour; lm fast off frees memory"
 help_says = "keep answers instant for a while"
 note = "Without it the first answer after a pause takes about 5 s while the model loads. Nothing stays loaded on its own."
 inputs = "a duration such as 1h or 30m, or 'off'"
@@ -443,10 +459,10 @@ aliases = []
 summary = "the steps for one job"
 usage = "lm help [job]"
 front_label = "lm help <job>"
-front_says = "the steps for one job: ask, cmd, doc, read, diff, count, again, find, web, fast, failed"
+front_says = "the steps for one job (lm help lists them)"
 help_says = "the list of jobs"
 more_label = "lm help <job>"
-more_says = "short route from a job to the right command"
+more_says = "the steps for one job"
 inputs = "a job name, or nothing for the list"
 output = "a short screen of steps for that job"
 exit_codes = "0 shown, 2 unknown job"
@@ -471,7 +487,7 @@ aliases = []
 summary = "every command, including the rarely used ones"
 usage = "lm more"
 front_label = "lm more"
-front_says = "everything else: gemini ☁, gpt ☁, research ☁, agent ☁, opencode, net, fleet, rag, imagine, probe, ui-verify"
+front_says = "every other command, including gemini, imagine and hear"
 help_says = "every command, including the rarely used ones"
 inputs = "none"
 output = "the full command list with a few examples"
@@ -495,11 +511,11 @@ aliases = []
 summary = "find the command for what you want, without running it"
 usage = 'lm how "what I want" [--go] [--json]'
 front_label = 'lm how "what I want"'
-front_says = "find the command for it, run nothing (--go runs read-only ones)"
+front_says = "find the command for it; --go runs read-only ones"
 more_label = 'lm how "..."'
 more_says = "say what you want, get the command (--go runs read-only ones)"
 help_says = "say what you want, get the command"
-note = "Matching is by words first and costs nothing. Only when no job matches well does it ask the small model to pick a job by name; the command always comes from this registry. --go runs only the few read-only commands that need nothing from you, and otherwise says what to fill in. Cloud jobs appear only when your words ask for the web or gemini."
+note = "Matching is by words and costs nothing; only when none fits does it ask the small model. --go runs only read-only commands, and a cloud job needs you to ask for it."
 inputs = "what you want, in your own words"
 output = "the command with the parts you must fill in picked out, one line on why, up to two alternatives (a cloud one is marked); --json: {command, job, why, alternatives, matched_by, go, fill}, where go says --go would run it and fill says what you must supply"
 exit_codes = "0 found (or --go ran it), 2 bad usage (including --go with --json, and --go on a command that needs your input), 12 nothing matched (with --no-model), 10 the model fallback failed"
@@ -512,7 +528,7 @@ see_also = ["help", "more"]
 next = ""
 examples = [
   { cmd = 'lm how "text from my last screenshot"', says = "prints the command, runs nothing" },
-  { cmd = 'lm how "what is using memory" --go', says = "prints it, then runs it (only read-only commands; others say what to fill in)" },
+  { cmd = 'lm how "what is using memory" --go', says = "also runs it, if it only reads" },
   { cmd = 'lm how "redo that on a bigger model" --json', says = "the answer as JSON for a script" },
 ]
 
@@ -563,7 +579,7 @@ next = ""
 fill = "your question"
 examples = [
   { cmd = 'q --web "current node LTS version?"', says = "searches the web, answers from the results with citations", cloud = true },
-  { cmd = 'lm research "how does X work here"', says = "a slower, deeper lookup (Gemini) that reads local sources first and checks citations", cloud = true },
+  { cmd = 'lm research "how does X work here"', says = "a deeper lookup that checks its citations", cloud = true },
 ]
 
 [[job]]
@@ -611,7 +627,7 @@ next = ""
 fill = "your prompt"
 examples = [
   { cmd = 'q --json "is 91 a prime number? answer yes or no"', says = "one JSON object with text, model and timing" },
-  { cmd = 'q --json --format schema.json "classify: ..."', says = "the answer follows your schema, parsed under .data" },
+  { cmd = 'q --json --format schema.json "classify: ..."', says = "the answer follows your schema, in .data" },
 ]
 
 [[job]]
@@ -647,7 +663,7 @@ aliases = []
 summary = "the cloud lane: huge documents and web research"
 usage = 'lm gemini "..."'
 more_label = 'lm gemini "..."'
-more_says = "the gemini lane — huge-context ingestion, ideation (wrapper-only)"
+more_says = "the Google lane: huge context, ideation (leaves this Mac)"
 help_says = "the cloud lane: huge documents and web research"
 note = "Gemini is an external service: the text you send leaves this Mac. Sample-check what it says."
 inputs = "a prompt, optionally a file, piped stdin or a whole repo"
@@ -663,8 +679,8 @@ next = ""
 fill = "your prompt, and the file if there is one"
 examples = [
   { cmd = 'lm gemini --file big.md "summarize the risks"', says = "a file too big for the local model", cloud = true },
-  { cmd = "lm gemini ingest-repo .", says = 'load a whole repo, then lm gemini ask "..."', cloud = true, fill = ["."] },
-  { cmd = 'lm gemini -m neon --file spec.md "what is missing?"', says = "the stronger model for one call; lm gemini -m lists the names", cloud = true },
+  { cmd = "lm gemini ingest-repo .", says = 'load a whole repo, then ask about it', cloud = true, fill = ["."] },
+  { cmd = 'lm gemini -m neon --file spec.md "what is missing?"', says = "the stronger model for one call", cloud = true },
 ]
 
 [[job]]
@@ -674,8 +690,8 @@ aliases = []
 summary = "answer a question from named sources, every citation checked"
 usage = 'lm research "question"'
 more_label = 'lm research "..."'
-more_says = "Gemini reads named local sources before the web; each cited quote is looked up before you see it"
-help_says = "answer a question from named sources, every citation checked"
+more_says = "Gemini reads named sources; every cited quote is checked"
+help_says = "answer from named sources, citations checked"
 note = "The question and copies of the named files go to Gemini. Repos under ~/Code/Versable are read only when you name them with --dir."
 inputs = "a question; optionally --dir folders, --gcc, --tool NAME, --no-web, --only, --dry-run"
 output = "answer rows with a source and a check result, the rows that failed under unsure; --json {ok, answers, unsure, sources, counts, text, ...}"
@@ -689,10 +705,10 @@ see_also = ["gemini", "agent", "web"]
 next = ""
 fill = "your question"
 examples = [
-  { cmd = 'lm research "what is the rule for pushing to main in my gcc setup"', says = "picks gcc from the words, cites the rule file", cloud = true },
-  { cmd = 'lm research "how do I list active grants with vg" --dir ~/Code/Versable/vg', says = "a work repo is read only when you name it", cloud = true, fill = ["~/Code/Versable/vg"] },
-  { cmd = 'lm research "what does Chrome show in the address bar" --no-web --dry-run', says = "what would be sent, and nothing is", cloud = true },
-  { cmd = 'lm research -m neon "why does the build cache miss"', says = "the stronger Gemini model for a hard question", cloud = true },
+  { cmd = 'lm research "the rule for pushing to main in gcc"', says = "picks gcc from the words", cloud = true },
+  { cmd = 'lm research "list grants with vg" --dir ~/Code/Versable/vg', says = "read only when you name it", cloud = true, fill = ["~/Code/Versable/vg"] },
+  { cmd = 'lm research "Chrome address bar" --no-web --dry-run', says = "what would be sent; nothing is", cloud = true },
+  { cmd = 'lm research -m neon "why does the build cache miss"', says = "the stronger model", cloud = true },
 ]
 
 [[job]]
@@ -702,7 +718,7 @@ aliases = ["codex"]
 summary = "a GPT model through Codex, read-only: a second opinion"
 usage = 'lm gpt "..."'
 more_label = 'lm gpt "..."'
-more_says = "an OpenAI GPT model through Codex, read-only (second opinions, reviews)"
+more_says = "an OpenAI GPT model through Codex, read-only (leaves this Mac)"
 help_says = "a GPT model through Codex, read-only: a second opinion"
 note = "GPT is an external service: the text you send leaves this Mac. It is scarcer than Gemini; save it for reviews."
 inputs = "a prompt, optionally a file or piped stdin"
@@ -718,8 +734,8 @@ next = ""
 fill = "your prompt, and the file if there is one"
 examples = [
   { cmd = 'lm gpt --file plan.md "what is wrong with this plan"', says = "a second opinion from a different model", cloud = true },
-  { cmd = 'lm gpt -m astra --effort high "..."', says = "pick the model by its short name, and how hard it thinks", cloud = true },
-  { cmd = "lm gpt -m", says = "every model name -m takes, the default marked", cloud = true },
+  { cmd = 'lm gpt -m astra --effort high "..."', says = "a short model name, thinking harder", cloud = true },
+  { cmd = "lm gpt -m", says = "every model name -m takes", cloud = true },
 ]
 
 [[job]]
@@ -729,7 +745,7 @@ aliases = ["batch"]
 summary = "ask one question of many independent files"
 usage = "lm fleet <intent> [--prompt P] files..."
 more_label = "lm fleet <intent> ..."
-more_says = "fan one intent across N files (envelope gate; optional content judge)"
+more_says = "run one intent over many files, with an optional judge"
 help_says = "ask one question of many independent files"
 note = "The default check only confirms each answer is non-empty; add a task-specific --judge."
 inputs = "an intent and a list of files (or --items-from a list)"
@@ -746,7 +762,7 @@ fill = "the intent and the files"
 examples = [
   { cmd = 'lm fleet qa --prompt "who owns this?" docs/*.md', says = "fan out across files" },
   { cmd = "lm fleet sample <run-dir>", says = "look at a sample of what it answered" },
-  { cmd = "lm fleet summarize -m sweep notes/*.md", says = "the fast sweep model for a big batch; lm fleet -m lists every name" },
+  { cmd = "lm fleet summarize -m sweep notes/*.md", says = "the fast model, for a big batch" },
 ]
 
 [[job]]
@@ -756,7 +772,7 @@ aliases = ["retrieval"]
 summary = "search exact text first, then by meaning"
 usage = "lm rag index|search|ask ..."
 more_label = "lm rag index|search"
-more_says = "local vector retrieval: index docs, search by meaning"
+more_says = "a local vector index: index docs, search by meaning"
 help_says = "search exact text first, then by meaning"
 inputs = "markdown files or folders to index, then a query"
 output = "the best-matching passages with their sources"
@@ -782,7 +798,7 @@ aliases = []
 summary = "repo symbol map: build once, ask where a name is defined"
 usage = "lm index [find X]"
 more_label = "lm index [find X]"
-more_says = 'repo symbol map — build once, "where is X" instantly'
+more_says = "a repo symbol map: build once, ask \"where is X\""
 help_says = "where is a function or class defined"
 inputs = "a repo, then a symbol name"
 output = "file:line of each definition"
@@ -820,9 +836,9 @@ see_also = []
 next = ""
 fill = "your prompt"
 examples = [
-  { cmd = 'lm imagine "a cozy reading nook"', says = "about 1-2 minutes with the default model, free, offline", keywords = ["generate an image", "draw", "make a picture", "image of"] },
+  { cmd = 'lm imagine "a cozy reading nook"', says = "10 to 20 seconds, free and offline", keywords = ["generate an image", "draw", "make a picture", "image of"] },
   { cmd = 'lm imagine refine 12 "warmer light"', says = "redo a past generation with one change", keywords = ["refine", "steer", "iterate on"], fill = ["12", '"warmer light"'] },
-  { cmd = 'lm imagine -m qwen "a poster that says OPEN LATE"', says = "the image model that draws text best (needs about 44 GB free); lm imagine -m lists them" },
+  { cmd = 'lm imagine -m qwen "a poster that says OPEN LATE"', says = "the model that draws text best" },
 ]
 
 [[job]]
@@ -866,7 +882,7 @@ aliases = []
 summary = "judge whether a local model is trustworthy"
 usage = "lm probe <model>"
 more_label = "lm probe <model>"
-more_says = "judge if a local model is trustworthy — reliability/judgment eval"
+more_says = "check whether a local model can be trusted with a task"
 help_says = "judge whether a local model is trustworthy"
 inputs = "a model name"
 output = "a reliability and judgment report"
@@ -890,7 +906,7 @@ aliases = []
 summary = "run a fixed behavior and latency fixture set"
 usage = "lm bench <set>"
 more_label = "lm bench <set>"
-more_says = "run a fixed behavior and latency fixture set"
+more_says = "run a fixed speed, memory and disk workload"
 help_says = "run a fixed behavior and latency fixture set"
 inputs = "a fixture set name such as quick"
 output = "correctness, latency and disk figures"
@@ -913,7 +929,7 @@ aliases = []
 summary = "check claims about a screenshot against a UI inventory"
 usage = 'lm ui-verify <img> "claim"'
 more_label = "lm ui-verify <img> ..."
-more_says = "check enumerable UI claims against a screenshot (local verify gate)"
+more_says = "check facts about a screenshot (a strict local gate)"
 help_says = "check claims about a screenshot"
 inputs = "a screenshot (or --app Name) and one or more claims in words"
 output = "a pass, fail or unsure verdict for each claim"
@@ -938,9 +954,9 @@ aliases = []
 summary = "opencode on a local or cloud model, for work that edits files"
 usage = "lm opencode [-m NAME] [args]"
 more_label = "lm opencode [-m model] [args]"
-more_says = "opencode on a local model (loaded for the session, released on exit) or a cloud one such as neon"
+more_says = "opencode on a local or cloud model, loaded for the session"
 help_says = "opencode on a local or cloud model"
-note = "A cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a read-only question across several files, lm agent is the safer tool. A GPT name is refused, because opencode has no OpenAI provider here: use lm gpt."
+note = "A cloud model (-m neon) sends what it reads off this Mac. For a read-only question across files, lm agent is safer. GPT names are refused here: use lm gpt."
 inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word (code is the default), a Gemini name such as neon, provider/model, ollama/NAME or an installed model; lm opencode -m lists them; a GPT name is refused and pointed at lm gpt"
 output = "the opencode session"
 exit_codes = "the exit code of opencode; 0 for -m with no name (it lists the names); 2 when -m is a GPT name or not a model it knows (the message lists the valid ones); 12 when opencode is not installed"
@@ -952,11 +968,11 @@ keywords = ["coding agent on the local model", "run opencode", "local coding ses
 see_also = ["agent", "review", "fast"]
 next = ""
 examples = [
-  { cmd = "lm opencode", says = "start opencode with the code model loaded, released when you exit" },
-  { cmd = "lm opencode -m big", says = "the same on the big model; small and sweep are faster and weaker" },
+  { cmd = "lm opencode", says = "the code model, released when you exit" },
+  { cmd = "lm opencode -m big", says = "the big model; small and sweep are faster" },
   { cmd = 'lm opencode run --auto "fix the failing test"', says = "one task with no screen" },
-  { cmd = 'lm opencode -m neon run "fix the failing test"', says = "the same on a cloud model, no local model loaded", cloud = true },
-  { cmd = "lm opencode -m", says = "every model name -m takes: tiers, Gemini names, installed models" },
+  { cmd = 'lm opencode -m neon run "fix the failing test"', says = "a cloud model, nothing loaded here", cloud = true },
+  { cmd = "lm opencode -m", says = "every model name -m takes" },
 ]
 
 [[job]]
@@ -966,7 +982,7 @@ aliases = []
 summary = "a model as a read-only agent, with limits and a check it cannot set"
 usage = 'lm agent run "task" [-m NAME] [--dir PATH] [--check CMD] [--timeout 10m]'
 more_label = 'lm agent run "task"'
-more_says = "a read-only agent on opencode: private server, two sub-agents at once, and your check decides the exit"
+more_says = "a read-only agent on opencode; your check decides the exit"
 help_says = "a model as a read-only agent"
 inputs = "a task; -m takes neon (default), hydrogen or another Gemini name, google/MODEL, or a local tier such as small (which needs --check); lm agent run -m lists them; --dir adds a folder; --check CMD gets the answer on stdin"
 output = "step lines on stderr while it runs, then the answer on stdout (--json: one object)"
@@ -981,10 +997,10 @@ next = ""
 fill = "your task, in words"
 examples = [
   { cmd = 'lm agent run "which file sets the port?"', says = "a read-only agent on the cloud model", cloud = true },
-  { cmd = 'lm agent run -m small --check ./check.sh "sum the n column of data.csv"', says = "a local parent, allowed only with a check", cloud = true },
+  { cmd = 'lm agent run -m small --check ./c.sh "sum column n"', says = "a local model needs a check", cloud = true },
   { cmd = 'lm agent answer RUN "b.txt"', says = "answer the question a paused run asked", cloud = true },
-  { cmd = "lm agent stop RUN", says = "end a run, its sub-agents and every process it started", cloud = true },
-  { cmd = "lm agent run -m", says = "every model name -m takes, the default marked", cloud = true },
+  { cmd = "lm agent stop RUN", says = "end a run and everything it started", cloud = true },
+  { cmd = "lm agent run -m", says = "every model name -m takes", cloud = true },
 ]
 
 [[job]]
@@ -994,7 +1010,7 @@ aliases = []
 summary = "the image kit: make, rework and check images, in your browser or here"
 usage = "lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]"
 more_label = "lm studio [command]"
-more_says = "the image studio in your browser, or one image from the command line"
+more_says = "the image studio in your browser, or one image from the shell"
 help_says = "make and rework images in a browser app"
 inputs = "nothing to open the app; or a studio command with its own arguments (lm studio help lists them)"
 output = "the app in your browser; a studio command prints the file it wrote, or JSON with --json"
@@ -1009,7 +1025,7 @@ next = ""
 examples = [
   { cmd = "lm studio", says = "open the studio in your browser" },
   { cmd = 'lm studio gen "make the jacket red" --from photo.jpg', says = "rework one photo from the command line" },
-  { cmd = "lm studio models", says = "the image models, and whether each is downloaded" },
+  { cmd = "lm studio models", says = "the image models, downloaded or not" },
   { cmd = "lm studio download klein", says = "fetch the default image model (16 GB)" },
 ]
 
@@ -1020,7 +1036,7 @@ aliases = []
 summary = "let other devices use this machine's models, and use theirs"
 usage = "lm net [serve [--port N] [--bind ADDR]|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]"
 more_label = "lm net [command]"
-more_says = "offer this machine's models to devices you approve, or use another machine's"
+more_says = "offer this machine's models to approved devices, or use theirs"
 help_says = "share models between your devices"
 inputs = "a command; approve, off, on, manage, unmanage and forget take a device name; add takes a name and an address"
 output = "plain text; --json with status, devices, servers, ping or log prints JSON. A server also answers GET /v1/status to approved devices (loaded models, free memory, and whether the Claude Code and Codex servers run), and POST /v1/warm and /v1/release to devices marked with manage, in JSON with a fixed code on every refusal"
@@ -1033,10 +1049,10 @@ keywords = ["use my other mac", "share models with another device", "approve a d
 see_also = ["status", "read"]
 next = ""
 examples = [
-  { cmd = "lm net", says = "this device, the servers it knows, and the devices that asked to use it" },
-  { cmd = "lm net serve", says = "offer this machine's models to approved devices until you press Ctrl-C" },
-  { cmd = "lm net approve m5air", says = "approve a device once, for everything; works before it first asks" },
-  { cmd = "lm net manage pi", says = "also let an approved device load and release models here, for a set time" },
+  { cmd = "lm net", says = "this device, the servers it knows, the devices that asked" },
+  { cmd = "lm net serve", says = "offer this machine's models until you press Ctrl-C" },
+  { cmd = "lm net approve m5air", says = "approve a device once, for everything" },
+  { cmd = "lm net manage pi", says = "also let it load and release models here, for a set time" },
   { cmd = "lm net add studio 100.64.0.7", says = "remember another machine as a server and ask it for approval" },
   { cmd = "lm net log", says = "who used what, allowed or refused" },
 ]
@@ -1048,7 +1064,7 @@ aliases = []
 summary = "your recent calls, newest last"
 usage = "lm timeline [N] [--errors] [--tool T] [--all] [--json]"
 more_label = "lm timeline [N]"
-more_says = "merged history of every tool: q, see, imagine, fleet, gemini, gpt, agent, opencode (--errors, --tool T, --json)"
+more_says = "your calls across every tool (--errors, --tool T, --json)"
 help_says = "your recent calls, newest last"
 note = "Each row starts with a handle like q#3689: open it with q show 3689."
 inputs = "optionally how many rows, a tool, --errors"
@@ -1063,7 +1079,7 @@ see_also = ["last", "find", "failed"]
 next = ""
 go = "lm timeline"
 examples = [
-  { cmd = "lm timeline", says = "your last 20 calls across q, see, imagine, fleet, gemini, gpt, agent and opencode" },
+  { cmd = "lm timeline", says = "your last 20 calls across every tool" },
   { cmd = "lm timeline --errors", says = "only failed calls, each with its reason and what to do" },
   { cmd = "lm timeline --all", says = "also agents, hooks and other terminals (dimmed)" },
 ]
@@ -1075,7 +1091,7 @@ aliases = []
 summary = "your latest call, in full"
 usage = "lm last [tool] [--all] [--json]"
 more_label = "lm last [tool]"
-more_says = "open the newest history entry in full (optionally of one tool)"
+more_says = "the newest history entry in full"
 help_says = "your latest call, in full"
 inputs = "optionally a tool name"
 output = "the newest history entry of yours, in full; --json is the history row as one JSON object"
@@ -1100,7 +1116,7 @@ aliases = []
 summary = "installed models and which tier each is"
 usage = "lm models [--json] | lm models --for TOOL [--names|--json]"
 more_label = "lm models [--for TOOL]"
-more_says = "list usable models and tiers (● resident; --json); --for TOOL: the names that tool's -m takes"
+more_says = "every model you can use, in one table (--for TOOL)"
 help_says = "installed models and which tier each is"
 inputs = "nothing, or --for TOOL (q, review, fleet, warm, see, imagine, gemini, research, gpt, opencode, agent)"
 output = "each installed model, whether it is loaded, and the tier it fills; --json adds the gemini list. With --for TOOL: the names that tool's -m takes, the default marked; --names prints one per line for shell completion"
@@ -1127,7 +1143,7 @@ aliases = []
 summary = "health check of the whole toolkit"
 usage = "lm doctor [--json]"
 more_label = "lm doctor"
-more_says = "smoke-check the toolkit (deps, tiers, vision, venv, PATH; --json)"
+more_says = "check the toolkit: dependencies, models, venv, PATH"
 help_says = "health check of the whole toolkit"
 inputs = "none"
 output = "one pass or fail line per dependency; --json {ok, failed, checks}"
@@ -1152,7 +1168,7 @@ aliases = []
 summary = "a showcase of everything, grouped by job"
 usage = "lm examples"
 more_label = "lm examples"
-more_says = "colored, comprehensive showcase of the whole suite"
+more_says = "a showcase of the whole suite, grouped by job"
 help_says = "a showcase of everything, grouped by job"
 inputs = "none"
 output = "real commands you can paste, grouped by job"
@@ -1178,7 +1194,7 @@ aliases = []
 summary = "quick local LLM companion: answers, shell commands, commit messages, file Q&A"
 usage = 'q [intent] "<prompt>" [--big|--code|--web] [--ctx FILE] [--json]'
 more_label = 'lm q "..."'
-more_says = "quick local LLM — answers, macOS cmds, titles, file Q&A; size tiers"
+more_says = "quick local answers, macOS commands, titles, file Q&A"
 help_says = "the quick-answer tool behind lm ask, lm cmd and lm doc"
 inputs = "a prompt, optional intent, optional document (--ctx FILE or stdin)"
 output = "plain text; --json one object; --stream-json NDJSON; --format SCHEMA adds parsed .data"
@@ -1196,7 +1212,7 @@ examples = [
   { cmd = "git diff | q commit", says = "commit message from the diff" },
   { cmd = "q summarize --file report.pdf", says = "PDF, Word and the like extracted locally" },
   { cmd = 'q --big "reason through this tradeoff"', says = "the heavier model, on demand" },
-  { cmd = 'q -m qwen "write a bash loop over files"', says = "any model by tier, name or a piece of its name; q -m lists them" },
+  { cmd = 'q -m qwen "write a bash loop over files"', says = "a model by tier, name or a piece of its name" },
   { cmd = "q intents", says = "list the available intents" },
   { cmd = "q show -1", says = "your latest call, in full" },
 ]
@@ -1208,7 +1224,7 @@ aliases = []
 summary = "read an image into text with a local vision model (the image never leaves this Mac)"
 usage = 'see <image|paste|latest> ["question"] [--ocr|--ui] [--json]'
 more_label = "lm see <img>"
-more_says = "read an image/screenshot into text (local VLM)"
+more_says = "read an image or screenshot into text (local vision model)"
 help_says = "the image tool behind lm read and lm diff"
 inputs = "an image path, paste, latest, or a subcommand (count, odd, diff, more, history, show)"
 output = "plain text; --json one object; --ui --json adds the parsed element list under .data"
@@ -1225,10 +1241,10 @@ examples = [
   { cmd = 'see paste "what does the error say?"', says = "straight from the clipboard" },
   { cmd = "see latest", says = "your newest screenshot" },
   { cmd = "see shot.png --ocr", says = "the exact text, no model, about a second" },
-  { cmd = "see dashboard.png --ui", says = "a sectioned inventory of a website or app UI" },
+  { cmd = "see dashboard.png --ui", says = "an inventory of a website or app UI" },
   { cmd = "see count squares.png --color red", says = "only the red objects" },
   { cmd = "see diff a.png b.png --no-read --json", says = "the measured evidence only, no model" },
-  { cmd = 'see shot.png -m big "what state is the toggle in?"', says = "the bigger Ollama vision model; see -m lists every name" },
+  { cmd = 'see shot.png -m big "what state is the toggle in?"', says = "the bigger vision model" },
 ]
 
 [[job]]
@@ -1238,7 +1254,7 @@ aliases = []
 summary = "keep a model loaded so q answers instantly, and say when it unloads"
 usage = "warm on|off|status [model] [time]"
 more_label = "lm warm on|off"
-more_says = "warm-model toggle (snappy on / zero-idle off)"
+more_says = "keep a model loaded for a while, or free it"
 help_says = "the residency tool behind lm fast"
 inputs = "on, off, status or restart; a tier or model; a duration such as 1h30m"
 output = "what is loaded and when it unloads; status --json is the machine view; on --json prints one JSON line"
@@ -1253,7 +1269,7 @@ next = ""
 examples = [
   { cmd = "warm on 1h", says = "keep the small model loaded for an hour" },
   { cmd = "warm on code 4h", says = "keep the coding model loaded for a long session" },
-  { cmd = "warm on qwen 30m", says = "a piece of a name works when only one model has it; warm on '?' lists the names" },
+  { cmd = "warm on qwen 30m", says = "a piece of a name works when one model has it" },
   { cmd = "warm status", says = "what is loaded and when it unloads" },
   { cmd = "warm status --json", says = "the machine view: what is loaded and when each model expires" },
   { cmd = "warm off", says = "unload the small model and give the memory back" },

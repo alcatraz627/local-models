@@ -468,7 +468,7 @@ with tempfile.TemporaryDirectory(prefix="verbs-shots.") as shots:
     open(os.path.join(shots, "Screenshot test.png"), "w").close()
     rc, out = run_pty([LM], env_extra={"LM_HINTS": "1", "SEE_SCREENSHOT_DIR": shots})
     check("bare lm on a terminal suggests lm read latest after a fresh screenshot",
-          "suggest:" in out and "lm read latest" in out.split("JOBS")[0], out[:160])
+          "suggest:" in out and "lm read latest" in out.split("USAGE")[0], out[:160])
     rc, out = run_pty([LM], env_extra={"LM_HINTS": "0", "SEE_SCREENSHOT_DIR": shots})
     check("LM_HINTS=0 silences the suggestion", "suggest:" not in out)
     rc, out, _ = run([LM], env_extra={"LM_HINTS": "1", "SEE_SCREENSHOT_DIR": shots})
@@ -574,7 +574,7 @@ with tempfile.TemporaryDirectory(prefix="verbs-file.") as scratch:
     shotfile = os.path.join(scratch, "fresh.png")
     open(shotfile, "w").close()
     rc, out = run_pty([LM], env_extra={"LM_HINTS": "1", "SEE_SCREENSHOT_DIR": shotfile})
-    check("a SEE_SCREENSHOT_DIR that is a file suggests nothing", rc == 0 and "suggest:" not in out and "JOBS" in out, out[:120])
+    check("a SEE_SCREENSHOT_DIR that is a file suggests nothing", rc == 0 and "suggest:" not in out and "USAGE" in out, out[:120])
     stubdir = os.path.join(scratch, "stub")
     os.makedirs(stubdir)
     empty = os.path.join(scratch, "noshots")
@@ -588,7 +588,7 @@ with tempfile.TemporaryDirectory(prefix="verbs-file.") as scratch:
             t0 = time.time()
             rc, out = run_pty([LM], env_extra={"LM_HINTS": "1", "SEE_SCREENSHOT_DIR": empty, "PATH": stubdir + os.pathsep + os.environ["PATH"]})
             took = time.time() - t0
-            ok = ("an image is on your clipboard" in out) if secs == "0.03" else (rc == 0 and "JOBS" in out and took < 0.5)
+            ok = ("an image is on your clipboard" in out) if secs == "0.03" else (rc == 0 and "USAGE" in out and took < 0.5)
             if ok:
                 break
         if secs == "0.03":

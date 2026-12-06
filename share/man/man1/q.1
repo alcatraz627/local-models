@@ -17,120 +17,117 @@ Output: plain text; \-\-json one object; \-\-stream\-json NDJSON;
 \-\-format SCHEMA adds parsed .data.
 .SH OPTIONS
 .TP
-.B \-\-big / \-\-code
-use the big (reasoning) / code tier for this call
+.B \-m, \-\-model M
+the model, default small (gemma4\-e4b\-warm); \-m alone lists every name
 .TP
-.B \-\-web
-search the web first (DDG, no key) and answer from the results, cited
+.B \-\-big
+use the big model for this call
 .TP
-.B \-\-research
-hand the question to lm research: Gemini reads named sources, every
-citation checked (leaves this Mac)
-.TP
-.B \-\-route / \-\-no\-route
-force or skip the automatic routing of image paths, file paths and typos
-.TP
-.B \-\-diy
-let q route itself with a planner pass: intent, web, file, tier,
-narrated in gray
+.B \-\-code
+use the code model for this call
 .TP
 .B \-c, \-\-continue [N]
-continue your last exchange / entry N
+continue your last exchange, or entry N
 .TP
-.B \-m, \-\-model M
-a tier: small (default = gemma4\-e4b\-warm), big, code, sweep; or any
-installed Ollama model. \-m alone lists them all
+.B \-\-web
+search the web first and answer from the results, cited
 .TP
-.B \-\-think
-show the reasoning trace (dimmed, on stderr; off by default)
-.TP
-.B \-\-effort L
-low (thinking off, the default), medium or high (thinking on, trace
-hidden)
-.TP
-.B \-\-system S
-a system prompt, as text or a file; replaces the intent's (q intents
-NAME prints that one)
-.TP
-.B \-\-no\-stats
-hide the gray token line (text mode; machine modes always carry the
-counts)
-.TP
-.B \-\-raw
-no system prompt (bare model)
+.B \-\-ctx, \-\-file FILE
+a document to read, from a file or \- for stdin
 .TP
 .B \-\-json
-machine mode: one JSON object on stdout, no ANSI
+machine mode: one JSON object on stdout, no colour
+.TP
+.B \-\-research
+hand the question to lm research (leaves this Mac)
+.TP
+.B \-\-route, \-\-no\-route
+force or skip routing of image paths, file paths and typos
+.TP
+.B \-\-diy
+let q plan the call: intent, web, file and model
+.TP
+.B \-\-think
+show the reasoning trace, dimmed, on stderr
+.TP
+.B \-\-effort L
+low (thinking off, the default), medium or high (on, trace hidden)
+.TP
+.B \-\-system S
+a system prompt as text or a file, in place of the intent's
+.TP
+.B \-\-no\-stats
+hide the gray token line (machine modes always carry counts)
+.TP
+.B \-\-raw
+no system prompt: the bare model
 .TP
 .B \-\-stream\-json
-machine mode: NDJSON chunk/done/error lines
+machine mode: one JSON line per chunk
 .TP
 .B \-\-format FILE
-constrain output to a JSON schema (with \-\-json: adds parsed .data)
+constrain the output to a JSON schema (with \-\-json: adds .data)
 .TP
 .B \-\-glow
-render the reply through glow (buffers output; TTY\-only, no\-op without
-glow)
-.TP
-.B \-\-ctx, \-\-file FILE | \-
-context document from a file or stdin (\- = stdin)
+render the reply through glow (terminal only)
 .TP
 .B \-\-ctx\-name S
-the document's display name (framing hint)
+the document's display name
 .TP
 .B \-\-sheet NAME|N
-XLSX sheet to read (1\-based number or name; required for multi\-sheet
-describe\-data)
+the xlsx sheet to read, by name or number (needed for several sheets)
 .TP
 .B \-\-preflight
-inspect extracted input, context size, and sheet selection without a
-model call
+inspect the input, size and sheets without a model call
 .TP
 .B \-\-prose
-describe\-data only: add optional model interpretation after exact
-profile
+describe\-data only: add a model reading after the exact profile
 .TP
 .B \-\-max\-ctx N
-read at most N chars of the document (default 16000; the cut is printed)
+read at most N characters of the document (default 16000)
 .TP
 .B \-\-timeout S
-wall\-clock cap; structured timeout error after
+stop after S seconds with a timeout error
 .TP
 .B \-\-intent X
-intent as a flag (same set as the positional token)
+the intent as a flag (the same set as the positional word)
+.TP
+.B \-\-dry\-run
+q again: show the plan, run nothing
+.TP
+.B \-\-again, \-\-check
+the forms of q again and q check that work inside a pipe
 .TP
 .B \-\-all
-with show \-1, \-c or history: include calls from other terminals,
-agents and hooks
+with show, \-c or history: include other terminals, agents and hooks
+.TP
+.B \-\-
+end of flags: everything after is the question
 .SH INTENTS
 .TP
 .B ask
 Direct answer, <=2 sentences.
 .TP
 .B call\-digest
-What a call meant: purpose, decisions, who owes what, open questions,
-each tied to a transcript time.
+What a call meant, each point tied to a transcript time.
 .TP
 .B cmd
 A single macOS shell command, nothing else.
 .TP
 .B code\-dispatch
-Scoped code change under a pre\-written judge \[u2014] the local coder
-as a worker, never an architect.
+A scoped code change under a judge written beforehand.
 .TP
 .B commit
 A git commit message (pipe the diff in).
 .TP
 .B complete
-Finish an unfinished code file \[u2014] implement stubs to spec, output
-the whole file.
+Finish a code file: fill the stubs, print the whole file.
 .TP
 .B describe\-data
 Deterministic row, schema, missing\-value, and numeric range profile.
 .TP
 .B diy\-plan
-Internal: classify a prompt into {intent, web, file, image, tier, probe}
-for \-\-diy.
+Internal: the plan \-\-diy makes from your prompt.
 .TP
 .B explain\-code
 What the code does + flags dangerous bits.
@@ -139,7 +136,7 @@ What the code does + flags dangerous bits.
 Answer grounded ONLY in the context document.
 .TP
 .B review
-Code/PR review \[u2014] bugs, risks, broken invariants, missing tests.
+Code or PR review: bugs, risks, broken invariants, missing tests.
 .TP
 .B summarize
 TL;DR of the context document, length\-adaptive.
@@ -148,8 +145,8 @@ TL;DR of the context document, length\-adaptive.
 A 2\-5 word title (tab titles, fire\-and\-forget).
 .TP
 .B voice\-intent
-What a spoken note is asking for: an agent command, a note, an app
-action, a question, a reminder, or nothing.
+What a spoken note asks for: a command, note, action, question or
+reminder.
 .SH EXAMPLES
 .TP
 .B q \(dqhow do I check disk usage\(dq
@@ -168,7 +165,7 @@ PDF, Word and the like extracted locally.
 The heavier model, on demand.
 .TP
 .B q \-m qwen \(dqwrite a bash loop over files\(dq
-Any model by tier, name or a piece of its name; q \-m lists them.
+A model by tier, name or a piece of its name.
 .TP
 .B q intents
 List the available intents.

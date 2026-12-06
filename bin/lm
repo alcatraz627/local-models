@@ -61,108 +61,80 @@ suggest_next() {
   return 0
 }
 
-# lm examples — a colored, comprehensive showcase of the suite, grouped by task.
-# Everything here is a real command you can paste; connected examples are labeled.
+# lm examples: a showcase of the suite, grouped by task. Every row is a real command you can
+# paste; the ones that leave this Mac say so.
 examples_table() {
-  _r() { _help_row "$C" 53 "$1" "$2"; }
-  _s() { printf '\n%s%s%s\n' "$Y" "$1" "$Rs"; }
-  printf '%s%slm examples%s %s  local tools, plus the web and Gemini lanes that leave this Mac%s\n' "$Bd" "$C" "$Rs" "$Dm" "$Rs"
-
-  _s 'THE DAILY JOBS: lm'
-  _r 'lm "how do I see what is using port 5432"'    'quick answer; paths and typos in it route themselves'
-  _r 'lm cmd "5 largest files in ~/Downloads"'      'one shell command, checked against its --help'
-  _r 'lm read paste "what does the error say?"'     'the screenshot on your clipboard'
-  _r 'lm doc report.pdf "what is the decision?"'    'a file, and how much of it was read'
-  _r 'lm again --web'                               'the last answer was wrong: same question, stronger'
-  _r 'lm find "port 5432"'                          'search your past answers'
-  _r 'lm fast 1h'                                   'keep answers instant for an hour'
-
-  _s 'ASK & FILE Q&A: q'
-  _r 'q "explain this stack trace: <paste>"'        'quick answer on the warm model'
-  _r 'q cmd "free up port 3001"'                    'one macOS command, no prose'
-  _r 'q --big "reason through this tradeoff"'        'heavier MoE, on demand'
-  _r 'q --code "write a retry wrapper" --ctx api.ts' 'code tier grounded in a file'
-  _r 'git diff | q commit'                          'commit message from the diff'
-  _r 'q summarize --file report.pdf'                'PDF/Word/HTML extracted locally'
-  _r 'q --ctx sales.xlsx qa "which rows are outliers?"' 'spreadsheet Q&A (xlsx→csv)'
-  _r 'q describe-data --ctx sales.xlsx --json'     'exact table counts and numeric ranges'
-  _r 'q --preflight --ctx sales.xlsx --json'       'inspect sheets and context before a call'
-  _r 'q --format SCHEMA "classify: …"'              'constrained decoding → parsed .data'
-
-  _s 'INPUTS & PIPING: local, except labeled connected calls'
-  _r 'git diff | q commit'                          'pipe stdin straight into an intent'
-  _r 'pbpaste | q "tighten this copy"'              'clipboard text as input (macOS)'
-  _r 'q --ctx - qa "who signs off?" < contract.md'  'a file as context via stdin'
-  _r 'q summarize --file report.pdf'                'a file: PDF/Word/HTML/xlsx auto-extracted'
-  _r 'cat run.log | lm gemini "what failed and why?"' 'connected Gemini: piped stdin becomes context'
-  _r 'kubectl get pods -o json | q --ctx - qa "any crashloops?"' 'a tool'\''s JSON output as context'
-  _r 'screencapture -i /tmp/s.png && see /tmp/s.png --ui' 'grab a screen region, then read it'
-  _r 'see --menubar "which app is focused?"'        'the live macOS menu-bar strip'
-  _r 'q --web "current node LTS version?"'          'connected web search, cited answer'
-  _r 'lm research "how does vg list grants" --dir ~/Code/Versable/vg' 'connected Gemini research, every citation checked'
-  _r 'lm fleet review "src/**/*.ts"'                'every file matching a glob'
-  _r 'rg -l TODO | lm fleet qa --items-from - --prompt "what is left?"' 'files matching a filter (stdin list)'
-  _r 'lm gemini ingest docs/*.md src/*.py'          'connected Gemini: many files into one session'
-  _r 'lm gemini ingest-repo .'                      'connected Gemini: pack repo, gitignore-aware'
-
-  _s 'VISION: see (read a screenshot into text)'
-  _r 'see shot.png "what state is the toggle in?"'   'grounded read (Qwen3-VL on MLX; minicpm-v4.6 if memory is tight)'
-  _r 'see dashboard.png --ui'                        'UI inventory (Qwen3-VL by default)'
-  _r 'see modal.png --mlx "is the dropdown open?"'   'high-accuracy mlx structure read'
-  _r 'see receipt.png --ocr'                         'exact text, Apple Vision, ~300ms'
-  _r 'see shot.png --region top --ui'                'crop a region, then read it'
-  _r 'see --menubar "which app is focused?"'         'grab + read the live top strip'
-  _r 'see "~/Desktop/a shot.png" --ui'               'quoted spaced / ~ paths resolve'
-  _r 'UI_DEFAULT_MLX=0 see shot.png --ui'            'revert --ui to the ollama tier'
-
-  _s 'COMPARE: see diff (does B faithfully imitate A?)'
-  _r 'see diff before.png after.png'                 '$0 evidence pack + one judged read'
-  _r 'see diff a.png b.png --only E5 --grid 32'      'refine one extractor, no model call'
-
-  _s 'BATCH FAN-OUT: lm fleet (envelope gate; --judge checks content)'
-  _r 'lm fleet review src/*.sh'                      'audit every script'
-  _r 'lm fleet qa --prompt "find brand names" *.xlsx -m sweep' 'sweep sheets on the grunt tier'
-  _r 'lm fleet summarize docs/*.md -m sweep -j 4'    'granite4:tiny-h; verify the summaries'
-  _r 'lm fleet sample outputs/fleet/<run> --count 5' 'human-check a source/answer sample'
-  _r 'lm fleet audit outputs/fleet/<run>'            'separate envelope, judge, and human gates'
-
-  _s 'CONNECTED GEMINI: external service, wrapper-only'
-  _r 'lm gemini models'                              'the model pick-list (* = default)'
-  _r 'lm gemini -m gemini-4-neon "…"'             'pick a model for one call'
-  _r 'lm gemini ingest-repo . && lm gemini ask "where is retry handled?"' 'whole-repo Q&A'
-  _r 'lm research "rule for pushing to main in gcc"' 'reads named sources first; uncited rows go to unsure'
-
-  _s 'IMAGE GEN: imagine (FLUX.2 klein, 10-20 s) and the image kit (lm studio)'
-  _r 'lm imagine --enhance "a cozy reading nook"'       'LLM-expanded prompt'
-  _r 'lm imagine refine 12 "warmer light"'              'seed-locked iterate on gen 12'
-  _r 'lm studio'                                        'the image kit in your browser'
-  _r 'lm studio gen "five red circles in a row" --tries 4' 'each try checked; stops at a pass'
-  _r 'lm studio recipe sign material=wooden words=OPEN' 'a request known to work, checked'
-  _r 'lm studio fix 13'                                 'draw #13 again where a check failed'
-
-  _s 'SPEECH: hear (recordings and voice notes into text)'
-  _r 'lm hear memo.m4a'                              'the words, in a few seconds'
-  _r 'lm hear call.mp4 --speakers'                   'who said what, with times'
-  _r 'lm hear call call.mp4'                         'transcript plus a digest that cites times'
-  _r 'lm hear intent --text "open slack and mute general"' 'what a spoken note asks for; runs nothing'
-  _r 'lm hear check call.mp4'                        'two transcribers, and where they differ'
-
-  _s 'UI VERIFY & REPO'
-  _r 'lm ui-verify shot.png "the CTA is disabled"'   'strict pass/fail/unsure gate'
-  _r 'lm ui-verify --app Finder "there is a Trash item"' 'judge the live accessibility tree'
-  _r 'lm index find fleet_worker'                    'where is X, no model call'
-  _r 'lm rag index docs/ && lm rag search "concept"' 'vector retrieval when exact search misses'
-
-  _s 'STATUS, PROGRESS & OPS'
-  _r 'lm status   ·   lm models   ·   lm doctor'     'running / installed / healthy'
-  _r 'LM_PROGRESS=1 see --mlx shot.png'              'show load/step progress lines'
-  _r '.venv/bin/python scripts/mem-guard.py --once'  'memory pressure + would-kill target'
-  _r 'lm timeline 30'                                'merged history: q, see, imagine, fleet, gemini'
-  _r 'lm timeline --errors --tool see'               'only the failed reads, with tool#N to open them'
-  _r 'lm last gemini'                                'the newest gemini call, in full'
-  _r 'lm bench quick'                                'fixed correctness, latency, disk workload'
-
-  printf '\n%severy command has -h · full menu: glow ~/Code/local-models/docs/CAPABILITIES.md%s\n' "$Dm" "$Rs"
+  _title 'lm examples' 'real commands you can paste, grouped by job; the lm gemini and web ones leave this Mac'
+  _sec DAILY
+  _ex 'lm "how do I see what is using port 5432"'    '# a quick answer; paths and typos route themselves'
+  _ex 'lm cmd "5 largest files in ~/Downloads"'       '# one shell command, checked against its --help'
+  _ex 'lm read paste "what does the error say?"'      '# the screenshot on your clipboard'
+  _ex 'lm doc report.pdf "what is the decision?"'     '# a file, and how much of it was read'
+  _ex 'lm again --web'                                '# the last answer was wrong: stronger, on the web'
+  _ex 'lm find "port 5432"'                           '# search your past answers'
+  _ex 'lm fast 1h'                                    '# keep answers instant for an hour'
+  _sec ASK
+  _ex 'q "explain this stack trace: <paste>"'         '# a quick answer on the warm model'
+  _ex 'q cmd "free up port 3001"'                     '# one macOS command, no prose'
+  _ex 'q --big "reason through this tradeoff"'        '# the bigger model, on demand'
+  _ex 'q --code "write a retry wrapper" --ctx api.ts' '# the code model, grounded in a file'
+  _ex 'git diff | q commit'                           '# a commit message from the diff'
+  _ex 'q summarize --file report.pdf'                 '# PDF, Word and HTML are read locally'
+  _ex 'q --ctx sales.xlsx qa "which rows are outliers?"' '# spreadsheet questions'
+  _ex 'q describe-data --ctx sales.xlsx --json'       '# exact table counts and numeric ranges'
+  _ex 'q --preflight --ctx sales.xlsx --json'         '# inspect sheets and size before a call'
+  _ex 'q --format SCHEMA "classify: ..."'             '# constrained output, parsed into .data'
+  _sec PIPING
+  _ex 'pbpaste | q "tighten this copy"'               '# clipboard text as input'
+  _ex 'q --ctx - qa "who signs off?" < doc.md'        '# a file through stdin'
+  _ex 'cat run.log | lm gemini "what failed and why?"' '# piped stdin becomes context'
+  _ex 'q --web "current node LTS version?"'           '# web search, cited answer'
+  _ex 'lm research "how does vg list grants" --dir ~/Code/Versable/vg' '# every citation checked'
+  _ex 'lm gemini ingest docs/*.md src/*.py'           '# many files into one session'
+  _ex 'lm gemini ingest-repo .'                       '# pack the repo, gitignore-aware'
+  _sec VISION
+  _ex 'see shot.png "what state is the toggle in?"'   '# a grounded read'
+  _ex 'see dashboard.png --ui'                        '# an inventory of the UI'
+  _ex 'see receipt.png --ocr'                         '# exact text, about 300 ms'
+  _ex 'see shot.png --region top --ui'                '# crop a region, then read it'
+  _ex 'see --menubar "which app is focused?"'         '# grab and read the menu-bar strip'
+  _ex 'see diff before.png after.png'                 '# what changed, with a judged read'
+  _ex 'see diff a.png b.png --only E5 --grid 32'      '# refine one extractor, no model'
+  _sec BATCH
+  _ex 'lm fleet review src/*.sh'                      '# audit every script'
+  _ex 'lm fleet qa --prompt "find brand names" *.xlsx -m sweep' '# sweep sheets on the fast tier'
+  _ex 'lm fleet summarize docs/*.md -m sweep -j 4'    '# four at a time'
+  _ex 'lm fleet sample outputs/fleet/<run> --count 5' '# check a sample by eye'
+  _ex 'lm fleet audit outputs/fleet/<run>'            '# the gates, one by one'
+  _sec IMAGES
+  _ex 'lm imagine --enhance "a cozy reading nook"'    '# the idea expanded into a fuller prompt'
+  _ex 'lm imagine refine 12 "warmer light"'           '# same seed, change the prompt'
+  _ex 'lm studio'                                     '# the image kit in your browser'
+  _ex 'lm studio gen "five red circles" --tries 4'    '# each try checked, stops at a pass'
+  _ex 'lm studio recipe sign material=wooden words=OPEN' '# a request known to work'
+  _ex 'lm studio fix 13'                              '# draw #13 again where a check failed'
+  _sec SPEECH
+  _ex 'lm hear memo.m4a'                              '# the words, in a few seconds'
+  _ex 'lm hear call.mp4 --speakers'                   '# who said what, with times'
+  _ex 'lm hear call call.mp4'                         '# a transcript plus a digest citing times'
+  _ex 'lm hear intent --text "open slack and mute general"' '# what it asks for; runs nothing'
+  _ex 'lm hear check call.mp4'                        '# two transcribers, and where they differ'
+  _sec VERIFY
+  _ex 'lm ui-verify shot.png "the CTA is disabled"'   '# a strict pass, fail or unsure'
+  _ex 'lm ui-verify --app Finder "there is a Trash item"' '# judge the live accessibility tree'
+  _ex 'lm index find fleet_worker'                    '# where is X, no model call'
+  _ex 'lm rag index docs/'                            '# vector search for when exact search misses'
+  _sec STATUS
+  _ex 'lm status'                                     '# what is running'
+  _ex 'lm models'                                     '# what is installed'
+  _ex 'lm doctor'                                     '# what is healthy'
+  _ex 'lm timeline 30'                                '# your last 30 calls, any tool'
+  _ex 'lm timeline --errors --tool see'               '# only the failed reads'
+  _ex 'lm last gemini'                                '# the newest gemini call, in full'
+  _ex 'lm bench quick'                                '# a fixed speed and disk workload'
+  _sec NOTES
+  _note 'Every command has -h. The full menu: glow ~/Code/local-models/docs/CAPABILITIES.md'
+  _help_end ''
 }
 
 # Machine-readable status for GUI hosts (better-file-browser native host).
@@ -256,14 +228,13 @@ lm_status() {
   local mlx; mlx="$(mlx_lines)"
   if [ -n "$mlx" ]; then printf '%smlx%s      running now (outside ollama)\n%s\n' "$Y" "$Rs" "$mlx"
   else printf '%smlx%s      none running\n' "$Y" "$Rs"; fi
-  printf '%smodels%s   on disk\n' "$Y" "$Rs"
-  local list
-  if list="$(ollama_cli list 2>/dev/null)"; then
-    printf '%s\n' "$list" | sed '1d' | while IFS= read -r l; do
-      [ -n "$l" ] || continue
-      tier="$(tier_label "${l%% *}")"
-      printf '  %s%s\n' "$l" "${tier:+   ${Dm}tier $tier${Rs}}"
-    done
+  printf '%smodels%s   on disk (lm models shows the cloud ones too)\n' "$Y" "$Rs"
+  local tags resident contract
+  if tags="$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null)" && printf '%s' "$tags" | jq -e . >/dev/null 2>&1; then
+    resident="$(curl -s -m 2 "$OLLAMA_HOST/api/ps" 2>/dev/null | jq -c '[.models[]?.name]' 2>/dev/null || echo '[]')"
+    contract="$(jq -cn --arg s "${WARM_MODEL:-gemma4-e4b-warm}" --arg b "${BIG_MODEL:-gemma4:26b}" --arg c "${CODE_MODEL:-qwen3.6:35b-a3b}" --arg w "$(resolve_tier sweep)" \
+      '{tiers: [{alias:"small",model:$s},{alias:"big",model:$b},{alias:"code",model:$c},{alias:"sweep",model:$w}], gemini: [], gpt: []}')"
+    print_models_table "$(models_table_data "$contract" "$tags" "${resident:-[]}" '[]' false)" --local-only --no-heading
   else
     echo "  (listed once the server is up)"
   fi
@@ -350,21 +321,26 @@ lm_doctor() {
   [ "$fails" -eq 0 ] || exit 1
 }
 
-# What models can q/imagine actually use right now: on-disk (Ollama), which is
-# resident, and which is the configured default. --json for machine consumers.
-# The cloud lanes, from config.sh; * marks each lane's default.
-print_cloud_lanes() {
-  local _l _m _line _def _list
-  for _l in gemini gpt; do
-    if [ "$_l" = gemini ]; then _def="${GEMINI_MODEL:-}"; _list="${GEMINI_MODELS:-}"; else _def="${GPT_MODEL:-}"; _list="${GPT_MODELS:-}"; fi
-    _line=""; for _m in $_list; do [ "$_m" = "$_def" ] && _line+=" *$_m" || _line+=" $_m"; done
-    printf '%s%-6s%s %s  %s(lm %s -m <model> · lm %s models)%s\n' "$Y" "$_l" "$Rs" "${_line# }" "$Dm" "$_l" "$_l" "$Rs"
-  done
+# What models you can use right now: on disk (Ollama), which are loaded, the cloud lanes with
+# their defaults, and the image models. One table (lib/model-table.py), also used by lm status.
+# --json is for machine consumers.
+# The JSON the table reads: tiers and cloud lanes come from config, so they print with the server down.
+models_table_data() { # CONTRACT TAGS RESIDENT IMAGE DOWN
+  jq -cn --argjson c "$1" --argjson tags "$2" --argjson r "$3" --argjson image "$4" --argjson down "$5" \
+     --arg vision "${VISION_MODEL:-minicpm-v4.6}" --arg embed "${RAG_EMBED_MODEL:-nomic-embed-text}" \
+     '{tiers: $c.tiers, vision: $vision, embed: $embed, resident: $r, tags: [$tags.models[]? | {name, size}], down: $down,
+       cloud: [{lane: "gemini", default: ([$c.gemini[] | select(.default) | .name][0] // ""), models: [$c.gemini[].name]},
+               {lane: "gpt", default: ([$c.gpt[] | select(.default) | .name][0] // ""), models: [$c.gpt[].name]}],
+       image: $image}'
+}
+print_models_table() { # DATA [extra flags]
+  local d="$1"; shift
+  printf '%s' "$d" | python3 "$DIR/lib/model-table.py" ${C:+--color} "$@"
 }
 
 lm_models() {
   local model="${WARM_MODEL:-gemma4-e4b-warm}" big="${BIG_MODEL:-gemma4:26b}" code="${CODE_MODEL:-qwen3.6:35b-a3b}" tags ps resident avail
-  local sweep vision; sweep="$(resolve_tier sweep)"; vision="${VISION_MODEL:-minicpm-v4.6}"
+  local sweep; sweep="$(resolve_tier sweep)"
   # tiers (the aliases `q -m` accepts) and gemini are the contract for other
   # tools such as bfb's native host. They come from config, so they are given
   # even when the server is down: the gemini models still work then.
@@ -375,11 +351,12 @@ lm_models() {
                 {alias: "code", model: $code}, {alias: "sweep", model: $sweep}],
         gemini: ($glist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $gdef)})),
         gpt: ($olist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $odef)}))}')"
+  # The image models belong to the studio (imagine-kit), which knows which are downloaded.
+  local image; image="$("$DIR/imagine-kit/imagine" models --json 2>/dev/null)" || image='[]'
+  printf '%s' "$image" | jq -e 'type == "array"' >/dev/null 2>&1 || image='[]'
   tags=$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null) \
     || { # The tiers come from config.sh, so they print with the server down, marked not loaded.
-         [ "${1:-}" = --json ] || printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(none loaded: the server is down)%s\n' \
-           "$Y" "$Rs" "$model" "$big" "$code" "$sweep" "$vision" "$Dm" "$Rs"
-         [ "${1:-}" = --json ] || print_cloud_lanes   # the cloud lanes work without the local server
+         [ "${1:-}" = --json ] || print_models_table "$(models_table_data "$contract" '{}' '[]' "$image" true)"
          [ "${1:-}" != --json ] || lm_err_json server_down "server down: nothing answered at $OLLAMA_HOST" | jq -c --argjson c "$contract" '. + $c'
          echo "server down — start: launchctl kickstart -k gui/$(id -u)/$LM_LAUNCHD_LABEL" >&2; return 10; }
   # A reachable-but-erroring server (HTTP 500 body) makes curl exit 0 with non-JSON;
@@ -389,10 +366,6 @@ lm_models() {
          echo "server reachable but returned no model list" >&2; return 10; }
   ps=$(curl -s -m 2 "$OLLAMA_HOST/api/ps" 2>/dev/null)
   resident=$(printf '%s' "$ps" | jq -c '[.models[]?.name]' 2>/dev/null || echo '[]')
-  # The image models belong to the studio (imagine-kit), which knows which are downloaded.
-  local image; image="$("$DIR/imagine-kit/imagine" models --json 2>/dev/null)" || image='[]'
-  printf '%s' "$image" | jq -e 'type == "array"' >/dev/null 2>&1 || image='[]'
-  # The text output below is for people.
   if [ "${1:-}" = "--json" ]; then
     jq -n --arg default "$model" --argjson resident "${resident:-[]}" \
       --argjson tags "$(printf '%s' "$tags" | jq '[.models[]? | {name, size: (.size // 0), family: .details.family}]' 2>/dev/null || echo '[]')" \
@@ -400,26 +373,8 @@ lm_models() {
       '{default: $default, resident: $resident, available: $tags, image: $image} + $c'
     return
   fi
-  printf '%smodels on disk%s  (● resident · tier = q -m <tier>)\n' "$Y" "$Rs"
-  # Sizes are written the way `ollama list` and `lm status` write them (decimal units).
-  printf '%s' "$tags" | jq -r --arg sm "$model" --arg bg "$big" --arg cd "$code" --arg sw "$sweep" --arg vi "$vision" --argjson r "${resident:-[]}" '
-    .models[]? | .name as $n | (.size // 0) as $b
-    | (if $b < 1000000000 then "\($b/1000000|floor) MB" elif $b < 10000000000 then "\(($b/100000000|round)/10) GB" else "\($b/1000000000|floor) GB" end) as $gb
-    | (if ($r | any(. == $n)) then "●" else " " end) as $res
-    | (def m($a): $n == $a or ($n | startswith($a + ":"));   # exact or name:tag, not bare prefix
-       if   m($sm) then "small" elif m($bg) then "big" elif m($cd) then "code" elif m($sw) then "sweep" elif m($vi) then "vision" else "" end) as $tier
-    | $res + " " + ($n | (. + "                            ")[0:28]) + " " + ($gb | (. + "         ")[0:9]) + " " + $tier' \
-    | sed 's/^/  /'
-  printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(q --big / q -m code / q -m <name>)%s\n' \
-    "$Y" "$Rs" "$model" "$big" "$code" "$sweep" "$vision" "$Dm" "$Rs"
-  print_cloud_lanes
-  if [ "$image" != '[]' ]; then
-    printf '%simage models%s  (lm studio: download with lm studio download NAME)\n' "$Y" "$Rs"
-    printf '%s' "$image" | jq -r '.[] | "    " + (.id + "        ")[0:8] + " " + (.name + "                    ")[0:20] + " "
-      + (if .ready then "\(.disk_gb) GB, ready" else "not downloaded (\(.have_gb) of \(.disk_gb) GB)" end)
-      + (if .ram_ok then "" else ", needs \(.min_ram_gb) GB of memory" end)'
-  fi
-  printf '%swhat one tool'"'"'s -m takes: lm models --for TOOL (%s)%s\n' "$Dm" "$(models_py tools)" "$Rs"
+  print_models_table "$(models_table_data "$contract" "$tags" "${resident:-[]}" "$image" false)"
+  printf '\n  %sThe names one tool'"'"'s -m takes: lm models --for TOOL (%s)%s\n' "$Dm" "$(models_py tools)" "$Rs"
 }
 
 # jq helpers shared by timeline and find.
@@ -620,8 +575,8 @@ verb_help() {
     last) d='your latest call, in full' ;;
     find) d='search the answers you got before' ;;
     status) d='what is loaded, free memory, when it unloads' ;;
-    models) d='installed models and which tier each is' ;;
-    doctor) d='health check of the whole toolkit' ;;
+    models) d='the models you can use, and which are loaded' ;;
+    doctor) d='a health check of the whole toolkit' ;;
     examples) d='a showcase of everything, grouped by job' ;;
     help) d='the steps for one job' ;;
     cmd) d='one shell command, checked before you run it' ;;
@@ -634,77 +589,176 @@ verb_help() {
     how) d='find the command for what you want, without running it' ;;
     capabilities) d='the full menu of jobs, for a person or an agent' ;;
   esac
-  printf '%s%slm %s%s %s— %s%s\n' "$Bd" "$C" "$v" "$Rs" "$Dm" "$d" "$Rs"
+  _title "lm $v" "$d"
   _sec USAGE
   case "$v" in
     ask)
-      _cmd 'lm ask "question"'      'a quick answer from the small local model (plain lm "question" does the same)'
+      _cmd 'lm ask "question"'          'a quick answer; plain lm "question" does the same'
+      _sec EXAMPLES
+      _ex 'lm ask "what is a mutex"'    '# a short answer'
+      _sec NOTES
       _note 'An image or file path inside the question is routed for you. More options: q -h' ;;
     timeline)
-      _cmd 'lm timeline [N]'        'your last N calls (default 20) across q, see, imagine, fleet, gemini, hear, gpt, agent and opencode'
-      _cmd 'lm timeline --errors'   'only failed calls, each with its reason and what to do'
-      _cmd 'lm timeline --all'      'also agents, hooks and other terminals (dimmed)'
-      _cmd 'lm timeline --tool T'   'one of q, see, imagine, fleet, gemini, hear, gpt, agent, opencode'
-      _cmd 'lm timeline --json'     'rows as JSON (adds mine, answer, code)'
+      _cmd 'lm timeline [N]'            'your last N calls (default 20) across every tool'
+      _cmd 'lm timeline --errors'       'only failed calls, each with its reason and what to do'
+      _cmd 'lm timeline --all'          'also agents, hooks and other terminals (dimmed)'
+      _cmd 'lm timeline --tool T'       'one tool: q see imagine fleet gemini hear gpt agent opencode'
+      _cmd 'lm timeline --json'         'rows as JSON (adds mine, answer, code)'
+      _sec EXAMPLES
+      _ex 'lm timeline 30'              '# your last 30 calls'
+      _ex 'lm timeline --errors --tool see' '# only the failed reads'
+      _sec OPTIONS
+      _opt '--errors'                   'only failed calls'
+      _opt '--all'                      'include agents, hooks and other terminals'
+      _opt '--tool T'                   'one tool (gem and img also work for gemini and imagine)'
+      _opt '--json'                     'rows as JSON'
+      _sec NOTES
       _note 'Each row starts with a handle like q#3689: open it with q show 3689.' ;;
     last)
-      _cmd 'lm last [tool]'         'your newest call, in full (optionally of one tool)'
-      _cmd 'lm last --all'          'the newest call from anyone, including agents and hooks'
-      _cmd 'lm last --json'         'the row as one JSON object' ;;
+      _cmd 'lm last [tool]'             'your newest call, in full (optionally of one tool)'
+      _cmd 'lm last --all'              'the newest call from anyone, including agents and hooks'
+      _cmd 'lm last --json'             'the row as one JSON object'
+      _sec EXAMPLES
+      _ex 'lm last gemini'              '# the newest gemini call, in full'
+      _sec OPTIONS
+      _opt '--all'                      'the newest call from anyone'
+      _opt '--json'                     'the row as one JSON object' ;;
     find)
-      _cmd 'lm find "words"'        'questions and answers containing all the words, yours first'
-      _cmd 'lm find port -n 40'     'show up to 40 matches (default 15)'
-      _note 'It searches what you typed and what came back, not the documents pasted inside a prompt. Rows from other terminals, agents and hooks are dimmed.' ;;
+      _cmd 'lm find "words"'            'questions and answers containing all the words, yours first'
+      _cmd 'lm find port -n 40'         'show up to 40 matches (default 15)'
+      _sec EXAMPLES
+      _ex 'lm find "port 5432"'         '# search your past answers'
+      _sec OPTIONS
+      _opt '-n N'                       'how many matches to show (default 15)'
+      _sec NOTES
+      _note 'It searches what you typed and what came back, not the documents pasted inside a prompt.'
+      _note 'Rows from other terminals, agents and hooks are dimmed.' ;;
     status)
-      _cmd 'lm status'              'server, free memory, loaded models and when they unload, MLX processes'
-      _cmd 'lm status --json'       'the machine-readable status other tools read' ;;
+      _cmd 'lm status'                  'server, free memory, loaded models, MLX processes, models on disk'
+      _cmd 'lm status --json'           'the machine-readable status other tools read'
+      _sec EXAMPLES
+      _ex 'lm status'                   '# what is loaded and when it unloads'
+      _sec OPTIONS
+      _opt '--json'                     'the machine-readable status' ;;
     models)
-      _cmd 'lm models'              'installed models, which are loaded, and which tier each fills'
-      _cmd 'lm models --json'       'the same as JSON'
-      _cmd 'lm models --for TOOL'   "the names TOOL's -m takes, its default marked; TOOL is one of: $(models_py tools)"
-      _cmd 'lm models --for T --names' 'one name per line, for scripts and shell completion (--json for the full rows)'
-      _note 'Every tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol, flux2), a full name, or a piece of a name only one model has. A name that belongs to another tool is refused with the command that runs it. -m with no name lists them.' ;;
+      _cmd 'lm models'                  'one table: every model you can use, where it runs, which tier it fills'
+      _cmd 'lm models --json'           'the same as JSON'
+      _cmd 'lm models --for TOOL'       "the names TOOL's -m takes, its default marked"
+      _sec EXAMPLES
+      _ex 'lm models --for gemini'      '# the names lm gemini -m takes'
+      _ex 'lm models --for q --names'   '# one name per line, for scripts and completion'
+      _sec OPTIONS
+      _opt '--json'                     'the same as JSON'
+      _opt '--for TOOL'                 "the names TOOL's -m takes"
+      _opt '--names'                    'with --for: one name per line'
+      _opt '--describe'                 'with --for: add a description to each name'
+      _sec NOTES
+      _note 'Every tool reads -m the same way: a tier word (small, big, code, sweep), a short name, a full name, or a piece of a name only one model has. -m with no name lists them.'
+      _note "TOOL is one of: $(models_py tools)" ;;
     doctor)
-      _cmd 'lm doctor'              'one pass or fail line per dependency; exits 1 if any fail'
-      _cmd 'lm doctor --json'       'the same as JSON' ;;
+      _cmd 'lm doctor'                  'one pass or fail line per dependency; exits 1 if any fail'
+      _cmd 'lm doctor --json'           'the same as JSON'
+      _sec EXAMPLES
+      _ex 'lm doctor'                   '# is everything installed and healthy'
+      _sec OPTIONS
+      _opt '--json'                     'the same as JSON' ;;
     examples)
-      _cmd 'lm examples'            'real commands you can paste, grouped by job' ;;
+      _cmd 'lm examples'                'real commands you can paste, grouped by job'
+      _sec EXAMPLES
+      _ex 'lm examples'                 '# the showcase' ;;
     help)
-      _cmd 'lm help'                'the list of jobs'
-      _cmd 'lm help <job>'          'the steps for one job: ask, cmd, doc, read, diff, count, again, find, web, fast, status, failed' ;;
+      _cmd 'lm help'                    'the list of jobs'
+      _cmd 'lm help <job>'              'the steps for one job; lm help shows the names'
+      _sec EXAMPLES
+      _ex 'lm help again'               '# the steps for a wrong or thin answer' ;;
     cmd)
-      _cmd 'lm cmd "task"'          'one shell command; it checks the program and each --flag against its own --help'
-      _ex 'lm cmd "list the 5 largest files in ~/Downloads"' '' ;;
+      _cmd 'lm cmd "task"'              'one shell command, checked against each program'"'"'s own --help'
+      _sec EXAMPLES
+      _ex 'lm cmd "list the 5 largest files in ~/Downloads"' ''
+      _sec NOTES
+      _note 'It never runs the command. More options: q -h' ;;
     read)
-      _cmd 'lm read <img> ["q"]'    'text or an answer from an image; text, IDs and counts are read exactly first'
-      _cmd 'lm read paste ["q"]'    'the image on your clipboard'
-      _cmd 'lm read latest ["q"]'   'your newest screenshot'
+      _cmd 'lm read <img> ["q"]'        'text or an answer from an image; exact text is read first'
+      _cmd 'lm read paste ["q"]'        'the image on your clipboard'
+      _cmd 'lm read latest ["q"]'       'your newest screenshot'
+      _sec EXAMPLES
+      _ex 'lm read paste "what does the error say?"' ''
+      _sec NOTES
       _note 'More options (--ui, --crop, --ocr, --json): see -h' ;;
     diff)
-      _cmd 'lm diff A B ["focus"]'  'a plain three-line summary, a heatmap, and a model read if memory allows'
+      _cmd 'lm diff A B ["focus"]'      'a plain summary, a heatmap, and a model read if memory allows'
+      _sec EXAMPLES
+      _ex 'lm diff before.png after.png' '# what changed, and where'
+      _sec NOTES
       _note 'More options (--no-read, --only, --grid, --json): see -h' ;;
     doc)
-      _cmd 'lm doc <file>'          'summarize the file (PDF, Word, HTML, text, spreadsheet)'
-      _cmd 'lm doc <file> "q"'      'answer a question from the file'
+      _cmd 'lm doc <file>'              'summarize the file (PDF, Word, HTML, text, spreadsheet)'
+      _cmd 'lm doc <file> "q"'          'answer a question from the file'
+      _sec EXAMPLES
+      _ex 'lm doc report.pdf "what is the decision?"' ''
+      _sec NOTES
       _note 'It says how much of the file it read. More options: q -h' ;;
     again)
-      _cmd 'lm again'               'your last question, one step stronger (small, then big); the web only when you ask for it'
-      _cmd 'lm again --big|--code|--web' 'pick the lane (--web sends the question off this Mac)' ;;
+      _cmd 'lm again'                   'your last question, one step stronger; the web only when you ask'
+      _cmd 'lm again --big|--code|--web' 'pick the lane (--web sends the question off this Mac)'
+      _sec EXAMPLES
+      _ex 'lm again --web'              '# the last answer was wrong: same question, stronger'
+      _sec OPTIONS
+      _opt '--dry-run'                  'show what it would do and run nothing'
+      _opt '--big'                      'the big local model'
+      _opt '--code'                     'the code model'
+      _opt '--web'                      'search the web first (leaves this Mac)' ;;
     fast)
-      _cmd 'lm fast [1h]'           'keep the small model loaded so q answers instantly (default 1h)'
-      _cmd 'lm fast off'            'unload it now and free the memory' ;;
+      _cmd 'lm fast [1h]'               'keep the small model loaded so q answers at once (default 1h)'
+      _cmd 'lm fast off'                'unload it now and free the memory'
+      _sec EXAMPLES
+      _ex 'lm fast 2h'                  '# instant answers for two hours' ;;
     more)
-      _cmd 'lm more'                'the full command list' ;;
+      _cmd 'lm more'                    'the full command list'
+      _sec EXAMPLES
+      _ex 'lm more'                     '# every command' ;;
     how)
-      _cmd 'lm how "what I want"'   'the command for it, one line on why, up to two alternatives; nothing is run'
-      _cmd 'lm how "..." --go'      'print the command, then run it; only read-only commands run, the rest say what to fill in'
-      _cmd 'lm how "..." --json'    '{command, job, why, alternatives, matched_by, go, fill} (not with --go)'
-      _note 'Matching is by words first and costs nothing. Only when no job matches well does it ask the small model to pick a job by name. A command that leaves this Mac appears only when your words ask for the web or gemini, and not when they say no to it.' ;;
+      _cmd 'lm how "what I want"'       'the command for it and why; nothing is run'
+      _cmd 'lm how "..." --go'          'print the command, then run it if it only reads'
+      _cmd 'lm how "..." --json'        'command, job, why, alternatives, how it matched (not with --go)'
+      _sec EXAMPLES
+      _ex 'lm how "text from my last screenshot"' '# finds lm read latest'
+      _sec OPTIONS
+      _opt '--go'                       'run the command when it is read-only; others say what to fill in'
+      _opt '--json'                     'the answer as one JSON object'
+      _opt '--no-model'                 'match by words only, never ask the small model'
+      _sec NOTES
+      _note 'Matching is by words first and costs nothing. Only when no job matches well does it ask the small model to pick a job by name.'
+      _note 'A command that leaves this Mac appears only when your words ask for the web or gemini.' ;;
     capabilities)
-      _cmd 'lm --capabilities'      'every job with what it takes, what it prints, its cost and side effects'
-      _cmd 'lm --capabilities --json' 'the same for a script or an agent: {version, jobs, conventions}'
-      _cmd 'lm --capabilities <job>' 'one job in full (add --json for the machine form)' ;;
+      _cmd 'lm --capabilities'          'every job with what it takes, prints, costs and changes'
+      _cmd 'lm --capabilities <job>'    'one job in full'
+      _sec EXAMPLES
+      _ex 'lm --capabilities read --json' '# one job in machine form'
+      _sec OPTIONS
+      _opt '--json'                     'the same for a script or an agent: version, jobs, conventions' ;;
   esac
+  _help_end "lm $v -h"
+}
+
+# Help for lm opencode. Its own flags are opencode's: `lm opencode run --help` lists them.
+opencode_help() {
+  _title 'lm opencode' 'the opencode coding harness on a local or cloud model, loaded only for the session'
+  _sec USAGE
+  _cmd 'lm opencode'                   'the full screen on the local code model'
+  _cmd 'lm opencode run "task"'        'one task, then exit'
+  _cmd 'lm opencode -m MODEL'          'another model for the session'
+  _sec EXAMPLES
+  _ex 'lm opencode'                    '# loads the code model, releases it on quit'
+  _ex 'lm opencode -m neon'            '# a cloud model: nothing to load'
+  _ex 'lm opencode run -m big "fix the failing test"' '# one task on the big model'
+  _sec OPTIONS
+  _opt '-m, --model M'                 "$(models_py help opencode)"
+  _opt '--gcc LEVEL'                   'add the owner'"'"'s gcc rules to the session: full, core or off'
+  _sec NOTES
+  _note 'A local model is held for LM_OPENCODE_LEASE (default 4h) and unloaded when opencode exits.'
+  _note 'Any other flag goes to opencode itself: lm opencode run --help lists them. Sessions are logged to logs/opencode-history.jsonl.'
+  _help_end 'lm opencode -h'
 }
 
 # A question typed straight after lm: route it through q (paths, typos and "gemini ..." are handled there).
@@ -761,7 +815,7 @@ case "$verb" in
     # release when opencode exits. NOT exec, the trap must outlive the child.
     shift
     # Only a help flag in front is lm's own help; `lm opencode run --help` is opencode's.
-    case "${1:-}" in -h|--help|help) help_job opencode; exit 0 ;; esac
+    case "${1:-}" in -h|--help|help) opencode_help; exit 0 ;; esac
     command -v opencode >/dev/null 2>&1 || { echo "lm: opencode not installed (brew install opencode)" >&2; exit 12; }
     # Which model to hold: the one named with -m, else the code tier (the config
     # default). -m reads names as every tool does (lib/models.py): a tier word, a Gemini
@@ -810,7 +864,8 @@ case "$verb" in
     # the one tool in the suite whose usage was invisible to the self-audit.
     _oc_t0=$(date +%s)
     if [ -t 2 ]; then
-      if $_oc_local; then _oc_where=warm; _oc_lease="  $(lm_style glyph time) ${LM_OPENCODE_LEASE:-4h} lease"
+      # `|| true`: a header that cannot be drawn must never stop the session (set -e).
+      if $_oc_local; then _oc_where=warm; _oc_lease="  $(lm_style glyph time || true) ${LM_OPENCODE_LEASE:-4h} lease"
       else _oc_where=external; _oc_lease=""; fi
       printf '%s  %s can edit files%s  %s %s\n' "$(lm_style model "${_oc_pick:-$_oc_model}" "$_oc_where")" \
         "$(lm_style glyph edit)" "$_oc_lease" "$(lm_style glyph folder)" "${PWD/#$HOME/~}" >&2
@@ -823,9 +878,9 @@ case "$verb" in
       '{ts:$ts, caller:$caller, model:$model, secs:$secs, rc:$rc} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
     exit "$_oc_rc"
     ;;
-  studio)   shift; if wants_help "$@"; then help_job studio; exit 0; fi
+  studio)   shift; export IMAGINE_KIT_NAME="lm studio"
             exec "$DIR/imagine-kit/imagine" "$@" ;;
-  net)      shift; if wants_help "$@"; then help_job net; exit 0; fi
+  net)      shift
             export LM_NET_HOME LM_NET_PORT LM_NET_LOG LM_NET_NAME LM_NET_SEE LM_NET_IMAGINE
             exec python3 "$DIR/lib/lmnet.py" "$@" ;;
   warm)     shift; exec "$BIN/warm" "$@" ;;

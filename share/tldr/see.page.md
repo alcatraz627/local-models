@@ -19,7 +19,7 @@
 
 `see shot.png --ocr`
 
-- A sectioned inventory of a website or app UI:
+- An inventory of a website or app UI:
 
 `see dashboard.png --ui`
 
@@ -31,7 +31,7 @@
 
 `see diff a.png b.png --no-read --json`
 
-- The bigger Ollama vision model; see -m lists every name:
+- The bigger vision model:
 
 `see shot.png -m big "what state is the toggle in?"`
 

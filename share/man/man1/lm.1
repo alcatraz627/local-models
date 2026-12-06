@@ -159,8 +159,7 @@ Prints the command and nothing else.
 What is in the image.
 .TP
 .B lm diff before.png after.png
-A three\-line summary: where, whether text changed, whether colours
-changed.
+A short summary of where and what changed.
 .TP
 .B lm doc report.pdf
 A summary (PDF, Word, HTML, text, spreadsheets).
@@ -169,8 +168,7 @@ A summary (PDF, Word, HTML, text, spreadsheets).
 Your last question, one step stronger (small, then big).
 .TP
 .B lm find \(dqport 5432\(dq
-Matching questions and answers across q, see, gemini and imagine, yours
-first.
+Matching questions and answers across the tools, yours first.
 .TP
 .B lm review
 Your uncommitted changes (takes a few minutes; loads the 23 GB code
@@ -194,9 +192,8 @@ Prints the command, runs nothing.
 .B lm gemini \-\-file big.md \(dqsummarize the risks\(dq
 A file too big for the local model.
 .TP
-.B lm research \(dqwhat is the rule for pushing to main in my gcc \
-setup\(dq
-Picks gcc from the words, cites the rule file.
+.B lm research \(dqthe rule for pushing to main in gcc\(dq
+Picks gcc from the words.
 .TP
 .B lm gpt \-\-file plan.md \(dqwhat is wrong with this plan\(dq
 A second opinion from a different model.
@@ -208,7 +205,7 @@ Fan out across files.
 Where is X, no model call.
 .TP
 .B lm imagine \(dqa cozy reading nook\(dq
-About 1\-2 minutes with the default model, free, offline.
+10 to 20 seconds, free and offline.
 .TP
 .B lm hear live
 Talk into the microphone, press Enter, get the words.
@@ -223,7 +220,7 @@ Fixed correctness, latency, disk workload.
 Strict pass/fail/unsure gate.
 .TP
 .B lm opencode
-Start opencode with the code model loaded, released when you exit.
+The code model, released when you exit.
 .TP
 .B lm agent run \(dqwhich file sets the port?\(dq
 A read\-only agent on the cloud model.
@@ -232,11 +229,10 @@ A read\-only agent on the cloud model.
 Open the studio in your browser.
 .TP
 .B lm net
-This device, the servers it knows, and the devices that asked to use it.
+This device, the servers it knows, the devices that asked.
 .TP
 .B lm timeline
-Your last 20 calls across q, see, imagine, fleet, gemini, gpt, agent and
-opencode.
+Your last 20 calls across every tool.
 .TP
 .B lm last
 Your newest call, in full.

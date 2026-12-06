@@ -17,67 +17,61 @@ element list under .data.
 .SH OPTIONS
 .TP
 .B \-\-ocr
-EXACT text via Apple Vision (no model, ~instant); composes with \-\-crop
+exact text through Apple Vision, no model; works with \-\-crop
 .TP
 .B \-\-ui
-UI\-inventory read for screenshots/mocks
-(KIND/LAYOUT/HIERARCHY/ELEMENTS/ICONS/PATTERNS/PALETTE)
-.TP
-.B \-\-no\-measure
-skip the exact\-first step: go straight to the model read
-.TP
-.B \-\-menubar
-screencapture the main\-display top strip and \-\-ui it (needs Screen
-Recording perm)
-.TP
-.B \-\-crop WxH+X+Y
-read only this pixel window of the image (crop\-then\-read lifts recall)
-.TP
-.B \-\-region NAME
-named crop: top|bottom (third) \[u00B7] left|right (half) \[u00B7]
-center (middle quarter)
-.TP
-.B \-\-only E5[,E6]
-diff only: re\-run just these extractors (E3/E4/E5/E6), return the
-delta, no model
-.TP
-.B \-\-grid N
-diff only: grid resolution 4\-64 for E5/E6 (default 8 icons / 16 UIs)
-.TP
-.B \-\-no\-read
-diff only: evidence pack and plain summary, no model read
-.TP
-.B \-\-color C
-count only: objects of this colour (red green blue yellow orange purple
-gray black white, or #hex)
-.TP
-.B \-\-filled\-only
-count only: drop hollow outlines, keep solid shapes
-.TP
-.B \-\-min\-area N
-count/odd: ignore blobs smaller than N pixels (default scales with image
-size)
+read it as a UI: kind, layout, hierarchy, elements, icons, palette
 .TP
 .B \-\-json
-one JSON object on stdout, no ANSI; with \-\-ui adds parsed .data
-(schema\-constrained)
-.TP
-.B \-\-glow
-render the read through glow (TTY\-only, no\-op without glow)
+one JSON object, no colour; with \-\-ui adds parsed .data
 .TP
 .B \-m, \-\-model M
-mlx (default, Qwen3\-VL), big, minicpm\-v4.6 or any installed vision
-model; mlx:<repo> for any MLX repo. \-m alone lists them all. With no
-\-m, a read falls back to minicpm\-v4.6 when a big Ollama model is
-loaded or MLX fails
+the model, default mlx (Qwen3\-VL); \-m alone lists every name
+.TP
+.B \-\-no\-measure
+skip the exact\-first step and go straight to the model
+.TP
+.B \-\-menubar
+capture the main\-display top strip and read it as a UI (needs Screen
+Recording)
+.TP
+.B \-\-crop WxH+X+Y
+read only this pixel window
+.TP
+.B \-\-region NAME
+top or bottom third, left or right half, center quarter
+.TP
+.B \-\-only E5[,E6]
+diff: re\-run these extractors (E3 to E6) and return the delta, no model
+.TP
+.B \-\-grid N
+diff: grid size 4 to 64 for E5 and E6 (default 8 icons, 16 UIs)
+.TP
+.B \-\-no\-read
+diff: the evidence and plain summary only, no model read
+.TP
+.B \-\-color C
+count: objects of this colour, a name such as red or a #hex
+.TP
+.B \-\-filled\-only
+count: drop hollow outlines, keep solid shapes
+.TP
+.B \-\-min\-area N
+count and odd: ignore blobs under N pixels (default scales with the
+image)
+.TP
+.B \-\-glow
+render the read through glow (terminal only)
 .TP
 .B \-\-mlx
-route to the mlx\-vlm backend outside ollama (Qwen3\-VL, higher
-UI\-structure accuracy) = $UI_VISION_MLX
+use the MLX vision backend (Qwen3\-VL), outside Ollama
 .TP
 .B \-\-all
-with more, open \-1 or show \-1: include reads from other terminals,
-agents and hooks
+with more, open, note or show: include reads from other terminals and
+agents
+.TP
+.B \-\-
+end of flags: everything after is the question
 .SH EXAMPLES
 .TP
 .B see ~/Desktop/shot.png \(dqwhat is the build id?\(dq
@@ -93,7 +87,7 @@ Your newest screenshot.
 The exact text, no model, about a second.
 .TP
 .B see dashboard.png \-\-ui
-A sectioned inventory of a website or app UI.
+An inventory of a website or app UI.
 .TP
 .B see count squares.png \-\-color red
 Only the red objects.
@@ -102,7 +96,7 @@ Only the red objects.
 The measured evidence only, no model.
 .TP
 .B see shot.png \-m big \(dqwhat state is the toggle in?\(dq
-The bigger Ollama vision model; see \-m lists every name.
+The bigger vision model.
 .SH EXIT STATUS
 .TP
 .B 0
