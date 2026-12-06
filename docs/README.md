@@ -23,6 +23,7 @@ How to do one thing. Kept current.
 | [routing.md](routing.md) | Which lane a job belongs in: local, Gemini, GPT or Claude. |
 | [opencode.md](opencode.md) | Running the opencode coding agent on the local models. |
 | [terminal-style.md](terminal-style.md) | The glyphs and family colours every lm header and footer uses. |
+| [help-guidelines.md](help-guidelines.md) | How every lm tool's -h reads, and what the help contract checks. |
 | [model-refresh-guide.md](model-refresh-guide.md) | The monthly check for a better local model. |
 | [model-notes.md](model-notes.md) | How models outside the usual lane did on real work, one row per run. |
 | [model-runs/README.md](model-runs/README.md) | What counts as such a run, and how to file a long report. |
