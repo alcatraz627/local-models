@@ -3,28 +3,41 @@
 #
 # A command joins only after someone has read its source and found that its help prints
 # before it loads any user config or plugin folder, and before any network call. Each
-# entry names the file and line where help returns, so the claim can be re-checked.
+# entry pins the file that runs (never a PATH lookup, so a same-named file earlier on PATH
+# or in the current folder cannot stand in) and quotes the branch where help returns, so
+# the claim can be re-checked with a search instead of a line number that drifts.
+# {root} is this repo, {gcc} is ~/.claude (or LM_RESEARCH_GCC_ROOT).
 #
 # vg is not here on purpose: it loads its config and runs plugin code from the config
 # folder before it reads --help (~/Code/Versable/vg/vg lines 3014, 3120-3123, 3181-3185).
 # Its docs folder is the static source: lm research --dir ~/Code/Versable/vg.
 
 [tool.lm]
+path = "{root}/bin/lm"
 args = ["-h"]
-help_returns = "bin/lm line 694: -h draws the front screen from lib/verbs.toml"
+help_branch = "-h|--help) front_door ;;"
+help_returns = "bin/lm, the main case: -h draws the front screen from lib/verbs.toml"
 
 [tool.q]
+path = "{root}/bin/q"
 args = ["-h"]
-help_returns = "bin/q line 218: -h prints the help before any model or history call"
+help_branch = "-h|--help|help)        show_help; exit 0 ;;"
+help_returns = "bin/q, the first-word case: -h prints the help before any model or history call"
 
 [tool.see]
+path = "{root}/bin/see"
 args = ["-h"]
-help_returns = "bin/see line 307: -h prints the help before any image or model is touched"
+help_branch = "-h|--help)  show_help; exit 0 ;;"
+help_returns = "bin/see, the flag loop: -h prints the help before any image or model is touched"
 
 [tool.warm]
+path = "{root}/bin/warm"
 args = ["-h"]
-help_returns = "bin/warm line 216: -h prints the help before the server is contacted"
+help_branch = "-h|--help|help)"
+help_returns = "bin/warm, the verb case: -h prints the help before the server is contacted"
 
 [tool.gcc-gh]
+path = "{gcc}/scripts/gcc-gh/gcc-gh"
 args = ["--help", "--plain"]
-help_returns = "~/.claude/scripts/gcc-gh/gcc-gh line 1156: help is handled before any GitHub call"
+help_branch = 'if not argv or argv[0] in ("-h", "--help", "help"):'
+help_returns = "scripts/gcc-gh/gcc-gh in gcc, main(): help is handled before any GitHub call"

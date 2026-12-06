@@ -16,6 +16,7 @@ Design and acceptance tasks: .claude/output/20261206-1441-lm-brittleness-plan/
 research-harness-plan.md, Part 1.
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -37,21 +38,85 @@ MAX_FILES = 4000
 MAX_STAGE = 60 * 1024 * 1024
 
 # ── the file filter ──
-# One function decides, for the planner and for the gate that re-reads the staged copies.
-DENY_EXT = {".jsonl", ".log", ".env", ".pem", ".key", ".p12", ".pfx", ".keystore", ".sqlite", ".sqlite3", ".db"}
-DENY_NAME = ("transcript", "session", "history", "credential", "secret", "token", "id_rsa", "id_ed25519", ".netrc", ".npmrc", ".pypirc")
-DENY_DIR = {"logs", "log", "output", "outputs", ".git", ".claude", "node_modules", "__pycache__", ".venv"}
+# One function decides by name and by content shape, for the planner and for the final scan
+# of the staged copies. It leans towards refusing: a refused file costs the model one source,
+# a leaked one cannot be taken back.
+DENY_EXT = {".jsonl", ".ndjson", ".log", ".out", ".har", ".env", ".envrc", ".pem", ".key", ".p8", ".p12", ".pfx", ".ppk",
+            ".keystore", ".jks", ".kdbx", ".kdb", ".keychain", ".keychain-db", ".gpg", ".pgp", ".asc", ".tfstate", ".tfvars",
+            ".sqlite", ".sqlite3", ".db", ".dump", ".dmp", ".hprof", ".pcap", ".pcapng", ".bak", ".backup"}
+DENY_NAME = ("transcript", "session", "history", "credential", "secret", "token", "passw", "cookie", "keychain", "wallet",
+             "kubeconfig", "tfstate", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "_netrc", ".npmrc", ".pypirc",
+             ".pgpass", ".htpasswd", ".dockercfg", ".git-credentials", ".s3cfg", ".boto", ".my.cnf", ".yarnrc")
+DENY_EXACT = {"auth.json", "known_hosts", "authorized_keys"}
+DENY_DIR = {"logs", "log", "output", "outputs", ".git", ".claude", "node_modules", "__pycache__", ".venv", "venv", "env", ".env",
+            ".ssh", ".gnupg", ".aws", ".azure", ".docker", ".kube", "gcloud", ".password-store", "keychains", ".terraform"}
+# A rotated or suffixed log (server.log.1, access.log-2026, events.jsonl.1), a dump, a core file.
+ROTATED_RX = re.compile(r"\.(?:log|jsonl|ndjson|out|err)(?:[.\-_][\w-]*)+$|^core(?:\.\d+)?$")
+DUMP_RX = re.compile(r"(?:dump|backup)[^/]*\.(?:sql|gz|zip|tar|json|csv|txt)$|\.sql\.\d+$")
+CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rb", ".rs", ".java", ".kt", ".swift", ".c", ".h",
+            ".cc", ".cpp", ".sh", ".bash", ".zsh", ".php", ".cs", ".scala", ".lua", ".pl"}
 KEY_SHAPES = [re.compile(p) for p in (
-    r"AKIA[0-9A-Z]{16}",
+    r"(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}",
     r"AIza[0-9A-Za-z_\-]{35}",
     r"sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}",
+    r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}",
+    r"\bwhsec_[A-Za-z0-9]{20,}",
     r"gh[pousr]_[A-Za-z0-9]{36,}",
     r"github_pat_[A-Za-z0-9_]{40,}",
+    r"\bglpat-[A-Za-z0-9_\-]{20,}",
     r"xox[abposr]-[A-Za-z0-9-]{10,}",
     r"lin_api_[A-Za-z0-9]{30,}",
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    r"(?i)(?:api[_-]?key|secret|token|password|passwd)[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9_\-/+=]{24,}",
+    r"\bhf_[A-Za-z0-9]{30,}",
+    r"\brnd_[A-Za-z0-9]{16,}",
+    r"\bnpm_[A-Za-z0-9]{36}",
+    r"\bya29\.[A-Za-z0-9_\-]{20,}",
+    r"GOCSPX-[A-Za-z0-9_\-]{20,}",
+    r"AGE-SECRET-KEY-1[0-9A-Z]{20,}",
+    r"AccountKey=[A-Za-z0-9+/=]{30,}",
+    r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{4,}\.[A-Za-z0-9_\-]{8,}",
+    r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{20,}",
+    r"\b[a-z][a-z0-9+.\-]{1,20}://[^\s/:@'\"<>]+:[^\s/@'\"<>]+@[\w.\-]+",
+    r"client-(?:key|certificate)-data\s*:",
+    r"\"auth\"\s*:\s*\"[A-Za-z0-9+/=]{12,}\"",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----",
 )]
+# A field whose name says it holds a secret, followed by a value on the same or the next line.
+SECRET_FIELD = re.compile(
+    r"(?i)(?<![\w.\-])([\w.\-]*(?:passw(?:or)?d|passwd|(?<![a-z])pwd(?![a-z])|[_.\-]pass(?![a-z_])|secret|token(?![a-z])"
+    r"|api[_\-]?key|apikey|access[_\-]?key"
+    r"|private[_\-]?key|auth[_\-]?key|client[_\-]?key|credential)[\w.\-]*)[\"']?[ \t]*(?::=|=>|[:=])[ \t]*([^\n]*)(?:\n([^\n]*))?")
+NOT_A_VALUE = re.compile(r"(?i)^(?:null|none|nil|true|false|undefined|string|str|int|bool|number|any|object)$")
+
+
+def secret_field(text, ext):
+    """The name of the first field that seems to hold a literal secret value, or None."""
+    code = ext in CODE_EXT or text.startswith("#!")
+    for m in SECRET_FIELD.finditer(text):
+        name, raw, nxt = m.group(1), m.group(2).strip(), m.group(3)
+        if not raw and nxt and nxt[:1] in " \t":
+            raw = nxt.strip()   # a YAML value on the indented line below its key
+        quoted = raw[:1] in ("\"", "'")
+        if quoted:
+            end = raw.find(raw[0], 1)
+            val = raw[1:end] if end > 0 else raw[1:]
+        else:
+            val = re.split(r"[\s,;#})\]]", raw, maxsplit=1)[0]
+        if not val or NOT_A_VALUE.match(val) or val[0] in "$<{%[(" or "(" in val or "[" in val or "{{" in val:
+            continue
+        # Interpolations, environment lookups, plain URLs (a URL with a password is a key
+        # shape above), file paths, and a value that is itself a key are not literal secrets.
+        if ("${" in val or val.startswith(("process.env", "os.environ", "env.", "ENV[", "getenv"))
+                or re.match(r"[a-z][a-z0-9+.\-]*://", val) or re.fullmatch(r"~?/[\w./\-]*", val) or val.endswith(":")):
+            continue
+        # In code, an unquoted bare word is a variable (password=password), not a value.
+        if not quoted and code and re.fullmatch(r"[A-Za-z_][\w.]*", val):
+            continue
+        if not quoted and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", val):
+            continue
+        short = re.search(r"(?i)pass|pwd", name)
+        if len(val) >= (3 if short else 6):
+            return name
+    return None
 
 
 def deny_reason(rel, data=None):
@@ -64,8 +129,17 @@ def deny_reason(rel, data=None):
         if d in DENY_DIR:
             return f"under a {d} folder"
     ext = os.path.splitext(name)[1]
-    if ext in DENY_EXT or name == ".env" or name.startswith(".env.") or name.endswith(".env"):
-        return f"a {ext or name} file"
+    if ext in DENY_EXT:
+        return f"a {ext} file"
+    if (name.startswith(".env") or name.endswith(".env") or ".env." in name
+            or re.match(r"env\.(?!(?:py|js|ts|mjs|cjs|sh|md|go|rb|rs|toml)$)", name)):
+        return "an env file"
+    if name in DENY_EXACT:
+        return f"a {name} file"
+    if ROTATED_RX.search(name):
+        return "a rotated log or output file"
+    if DUMP_RX.search(name):
+        return "a dump or backup"
     for p in parts:
         for word in DENY_NAME:
             if word in p:
@@ -77,11 +151,34 @@ def deny_reason(rel, data=None):
         for rx in KEY_SHAPES:
             if rx.search(text):
                 return "holds a key-shaped string"
+        field = secret_field(text, ext)
+        if field:
+            return f"sets {field[:40]} to what looks like a secret"
+    return None
+
+
+# ── the second scan ──
+# A different test from the filter's, so it can catch a key whose name and shape the filter
+# does not know: any long run of letters and digits that mixes cases and digits and is as
+# varied as a random string. Hex hashes and ordinary identifiers stay under the bar.
+ENTROPY_RUN = re.compile(r"[A-Za-z0-9+_\-]{32,}")
+
+
+def random_looking(text):
+    """The first random-looking string of 32 or more characters in TEXT, cut short for display, or None."""
+    for m in ENTROPY_RUN.finditer(text):
+        s = m.group(0)
+        if not (re.search(r"[a-z]", s) and re.search(r"[A-Z]", s) and re.search(r"\d", s)):
+            continue
+        n = len(s)
+        bits = -sum(c / n * math.log2(c / n) for c in (s.count(ch) for ch in set(s)))
+        if bits >= 4.5:
+            return s[:6] + "..."
     return None
 
 
 def scan_tree(top):
-    """Re-read every file under TOP from disk and list the ones the filter would refuse."""
+    """Re-read every file under TOP from disk and list the ones the filter or the second scan would refuse."""
     hits, n = [], 0
     for dirpath, dirs, files in os.walk(top):
         dirs.sort()
@@ -97,6 +194,9 @@ def scan_tree(top):
                 continue
             n += 1
             why = deny_reason(inner, data)
+            if not why:
+                rnd = random_looking(data.decode("utf-8", "replace"))
+                why = f"the second scan found a random-looking string ({rnd})" if rnd else None
             if why:
                 hits.append({"file": rel, "why": why})
     return {"files": n, "hits": hits}
@@ -113,7 +213,9 @@ def tidy(path):
 
 
 def words_of(q):
-    return set(re.findall(r"[A-Za-z0-9][A-Za-z0-9._-]*", q.lower()))
+    # A word that ends a sentence ("vg.") is the same word without its period.
+    found = re.findall(r"[A-Za-z0-9][A-Za-z0-9._-]*", q.lower())
+    return set(found) | {w.rstrip("._-") for w in found}
 
 
 def lm_family_named(q):
@@ -125,7 +227,14 @@ def lm_family_named(q):
 
 
 def gcc_named(q):
-    return bool(re.search(r"\bgcc\b|\bmy setup\b|\brules?\b|\bskills?\b", q.lower()))
+    # gcc as its own word (not gcc-gh), or rules and skills only when tied to gcc or claude:
+    # "the rule for operator precedence" is ordinary English.
+    return bool(re.search(r"(?<![\w-])gcc(?![\w-])|\bmy setup\b|\b(?:gcc|claude)(?:'s)?\s+(?:rules?|skills?)\b"
+                          r"|\b(?:rules?|skills?)\s+(?:in|of|for|from)\s+(?:gcc|claude)\b", q.lower()))
+
+
+def gcc_gh_named(q):
+    return bool(re.search(r"(?<![\w-])gcc-gh(?![\w-])", q.lower()))
 
 
 def work_suggestions(q):
@@ -145,10 +254,26 @@ def work_suggestions(q):
     return out
 
 
+# Git reads a repo's own config, and some keys there name a command to run (core.fsmonitor,
+# a signature program, a pager, hooks). Every git call here overrides those keys on the
+# command line, which beats any config file, and drops the user's and the system's config
+# and any GIT_ variables, so reading a folder never runs anything from it.
+GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.pager=cat",
+            "-c", "log.showSignature=false", "-c", "core.untrackedCache=false", "--no-pager"]
+
+
+def git(top, *args, timeout=30):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", GIT_PAGER="cat",
+               PAGER="cat", GIT_OPTIONAL_LOCKS="0")
+    return subprocess.run(["git", *GIT_SAFE, "-C", top, *args], capture_output=True, stdin=subprocess.DEVNULL,
+                          timeout=timeout, env=env)
+
+
 def git_files(top):
     """Tracked files under TOP, relative to TOP, or None when TOP is not in a git repo."""
     try:
-        r = subprocess.run(["git", "-C", top, "ls-files", "-z", "--", "."], capture_output=True, timeout=30)
+        r = git(top, "ls-files", "-z", "--", ".")
     except (OSError, subprocess.TimeoutExpired):
         return None
     if r.returncode != 0:
@@ -156,60 +281,99 @@ def git_files(top):
     return [p for p in r.stdout.decode("utf-8", "replace").split("\0") if p]
 
 
-def walk_files(top, cap):
-    out = []
+def walk_files(top, cap, keep_dir):
+    """Files under a folder that is not a git repo, and the folders left out, each with its reason."""
+    out, skipped = [], []
     for dirpath, dirs, files in os.walk(top):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in DENY_DIR)
+        kept = []
+        for d in sorted(dirs):
+            rel = os.path.relpath(os.path.join(dirpath, d), top) + "/"
+            if d.startswith("."):
+                skipped.append((rel, "a hidden folder, not walked"))
+            elif d.lower() in DENY_DIR:
+                skipped.append((rel, f"a {d.lower()} folder, not walked"))
+            elif not keep_dir(os.path.join(dirpath, d)):
+                skipped.append((rel, f"under the work root {tidy(WORK)}; name its repo with --dir"))
+            else:
+                kept.append(d)
+        dirs[:] = kept
         for f in sorted(files):
             out.append(os.path.relpath(os.path.join(dirpath, f), top))
             if len(out) >= cap:
-                return out
-    return out
+                return out, skipped
+    return out, skipped
 
 
 class Stage:
-    """The private folder the model starts in: one subfolder per source, files copied one by one."""
+    """The private folder the model starts in: one subfolder per source, files copied one by one.
 
-    def __init__(self, run):
+    WORK_OK lists the --dir folders at or inside the work root; a file under the work root is
+    copied only when one of them holds it, however it was reached.
+    """
+
+    def __init__(self, run, work_ok=()):
         self.run = run
         self.dir = os.path.join(run, "stage")
         os.makedirs(self.dir)
         self.files = {}      # staged path (label/rel) -> real path
         self.sources = []
-        self.skipped = 0
+        self.refused = []    # {"file": staged path it would have had, "why": ...}
         self.bytes = 0
+        self.work_ok = [os.path.realpath(d) for d in work_ok]
 
-    def add_file(self, label, rel, real, data=None):
+    def refuse(self, name, why):
+        self.refused.append({"file": name, "why": why})
+        return False
+
+    def work_blocked(self, path):
+        return under(path, WORK) and not any(under(path, d) for d in self.work_ok)
+
+    def keep_dir(self, path):
+        return not self.work_blocked(path)
+
+    def add_file(self, label, rel, real, data=None, root=None):
+        name = f"{label}/{rel}"
         if data is None:
             try:
-                if os.path.islink(real) or not os.path.isfile(real) or os.path.getsize(real) > MAX_FILE:
-                    return False
+                if os.path.islink(real):
+                    return self.refuse(name, "a symlink")
+                if not os.path.isfile(real):
+                    return False   # a tracked file deleted from the folder: nothing to refuse
+                # The real location decides, so a symlinked folder on the way cannot lead out.
+                if root and not under(real, root):
+                    return self.refuse(name, "it really lives outside its source folder (a symlink on the way)")
+                if self.work_blocked(real):
+                    return self.refuse(name, f"it is under the work root {tidy(WORK)}; name its repo with --dir")
+                if os.path.getsize(real) > MAX_FILE:
+                    return self.refuse(name, "over 256 KB")
                 with open(real, "rb") as fh:
                     data = fh.read()
             except OSError:
                 return False
-        if deny_reason(rel, data) or self.bytes + len(data) > MAX_STAGE:
-            self.skipped += 1
-            return False
+        why = deny_reason(rel, data)
+        if why:
+            return self.refuse(name, why)
+        if self.bytes + len(data) > MAX_STAGE:
+            return self.refuse(name, "the staged total would pass 60 MB")
         dest = os.path.join(self.dir, label, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as fh:
             fh.write(data)
-        self.files[f"{label}/{rel}"] = real
+        self.files[name] = real
         self.bytes += len(data)
         return True
 
     def add_tree(self, label, top, rels, what, kind):
         n = 0
         for rel in rels[:MAX_FILES]:
-            if self.add_file(label, rel, os.path.join(top, rel)):
+            if self.add_file(label, rel, os.path.join(top, rel), root=top):
                 n += 1
         self.sources.append({"label": label, "kind": kind, "what": what, "root": top, "files": n})
         return n
 
     def add_git_log(self, label, top):
         try:
-            r = subprocess.run(["git", "-C", top, "log", "--oneline", "-25"], capture_output=True, timeout=20)
+            r = git(top, "log", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--oneline", "-25", timeout=20)
         except (OSError, subprocess.TimeoutExpired):
             return
         if r.returncode == 0 and r.stdout.strip():
@@ -218,15 +382,57 @@ class Stage:
                     if s["label"] == label:
                         s["files"] += 1
 
+    def second_scan(self):
+        """Drop every staged copy the independent scan flags, and name it as refused."""
+        for name in sorted(self.files):
+            p = os.path.join(self.dir, name)
+            try:
+                with open(p, "rb") as fh:
+                    rnd = random_looking(fh.read().decode("utf-8", "replace"))
+            except OSError:
+                continue
+            if not rnd:
+                continue
+            os.remove(p)
+            del self.files[name]
+            self.refuse(name, f"the second scan found a random-looking string ({rnd})")
+            label = name.split("/", 1)[0]
+            for s in self.sources:
+                if s["label"] == label and s["files"]:
+                    s["files"] -= 1
+                    break
 
-def stage_folder(st, label, top, what, kind):
+
+def unsafe_cwd(top, tracked):
+    """Why the folder you run from must not be read as "this folder", or None. --dir is the way to mean it."""
+    home = os.path.realpath(HOME)
+    top = os.path.realpath(top)
+    if top in (home, "/"):
+        return "your home folder is not staged; name a folder with --dir"
+    rel = os.path.relpath(top, home) if under(top, home) else ""
+    first = rel.split(os.sep, 1)[0] if rel and rel != "." else ""
+    if first.startswith(".") and first != ".claude":
+        return f"~/{first} can hold keys and app settings, so it is not read as this folder; name it with --dir if you mean it"
+    if first == "Library":
+        return "~/Library holds app data, keychains and cookies, so it is not read as this folder; name a folder with --dir"
+    if first in ("Downloads", "Desktop", "Documents") and (rel == first or tracked is None):
+        return (f"~/{first} is a catch-all folder, so it is not read as this folder (a git repo inside it is); "
+                f"name a folder with --dir")
+    return None
+
+
+def stage_folder(st, label, top, what, kind, guard=False):
     rels = git_files(top)
+    note = unsafe_cwd(top, rels) if guard else None
+    if not note and rels is None and os.path.realpath(top) in (os.path.realpath(HOME), "/"):
+        note = "your home folder is not staged; name a folder with --dir"
+    if note:
+        st.sources.append({"label": label, "kind": kind, "what": what, "root": top, "files": 0, "note": note})
+        return
     if rels is None:
-        if os.path.realpath(top) in (os.path.realpath(HOME), "/"):
-            st.sources.append({"label": label, "kind": kind, "what": what, "root": top, "files": 0,
-                               "note": "your home folder is not staged; name a folder with --dir"})
-            return
-        rels = walk_files(top, MAX_FILES)
+        rels, skipped = walk_files(top, MAX_FILES, st.keep_dir)
+        for rel, why in skipped:
+            st.refuse(f"{label}/{rel}", why)
         st.add_tree(label, top, rels, what, kind)
         return
     st.add_tree(label, top, rels, what, kind)
@@ -248,14 +454,23 @@ def load_tools():
         return tomllib.load(fh).get("tool", {})
 
 
+def tool_path(spec):
+    """The pinned file an allowed tool runs from, or "" when the list gives no absolute path."""
+    p = str(spec.get("path") or "").replace("{root}", ROOT).replace("{gcc}", GCC)
+    return p if os.path.isabs(p) else ""
+
+
 def run_tool_help(st, name, spec):
-    exe = shutil.which(name)
-    if not exe:
-        return {"tool": name, "ok": False, "why": "not on PATH"}
-    env = dict(os.environ, NO_COLOR="1", TERM="dumb", LM_HINTS="0")
+    exe = tool_path(spec)
+    if not exe or not os.path.isfile(exe) or not os.access(exe, os.X_OK):
+        return {"tool": name, "ok": False, "why": f"not found at its pinned path {tidy(exe) if exe else '(none listed)'}"}
+    # The help runs from the private run folder with only absolute PATH entries, so neither
+    # the current folder nor an empty PATH entry can supply a command it calls.
+    clean_path = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(p))
+    env = dict(os.environ, NO_COLOR="1", TERM="dumb", LM_HINTS="0", PATH=clean_path)
     try:
         r = subprocess.run([exe, *spec.get("args", ["--help"])], capture_output=True, stdin=subprocess.DEVNULL,
-                           timeout=20, env=env)
+                           timeout=20, env=env, cwd=st.run)
     except (OSError, subprocess.TimeoutExpired) as e:
         return {"tool": name, "ok": False, "why": str(e)[:120]}
     text = (r.stdout + r.stderr)[:64 * 1024]
@@ -285,37 +500,73 @@ def build_prompt(q, st, web):
               '"looked_at":["the sources you looked at"]}.',
               "Put commands, flags and file names in a value inside backticks. The quote must contain every "
               "command, flag and number in the value: quote a longer passage, or split the row.",
+              "Copy the quote as one unbroken passage, never joined with '...'. Write the value in the quote's own "
+              "words: a row whose value says more than its quote is not marked checked.",
               "Every value needs a source. Use null for anything you could not find in a source; never guess."]
     return "\n".join(lines)
 
 
 # ── the citation check ──
+TYPOGRAPHIC = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+
+
 def norm(s):
-    s = s.replace("**", "").replace("`", "")
-    return " ".join(s.split()).casefold()
+    """Text with markdown emphasis, backticks, curly quotes and runs of whitespace evened out. Case is kept."""
+    s = str(s).replace("**", "").replace("`", "").translate(TYPOGRAPHIC)
+    return " ".join(s.split())
+
+
+def edge_rx(s):
+    """A pattern for S that may not start or end in the middle of a word."""
+    return ((r"(?<!\w)" if re.match(r"\w", s) else "") + re.escape(s)
+            + (r"(?!\w)" if re.search(r"\w$", s) else ""))
 
 
 def quote_in(quote, text):
-    t = norm(text)
-    pieces = [norm(p) for p in re.split(r"\.\.\.|…", quote)]
-    pieces = [p for p in pieces if p]
-    if not pieces:
-        return False
-    at = 0
-    for p in pieces:
-        i = t.find(p, at)
-        if i < 0:
-            return False
-        at = i + len(p)
-    return True
+    """True when QUOTE is one unbroken passage of TEXT. An ellipsis in the quote is just text to find."""
+    q = norm(quote)
+    return bool(q) and re.search(edge_rx(q), norm(text)) is not None
 
 
 FLAG_RX = re.compile(r"(?<![\w/.-])--?[A-Za-z][\w-]*")
-NUM_RX = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w])")
+UNITS = (r"[kmgtp]i?b|b|bytes?|ms|µs|ns|s|secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?|years?"
+         r"|px|%|x|k")
+NUM_RX = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)*)(?:\s?((?i:" + UNITS + r"))(?![A-Za-z]))?")
+STOP = set("a an the is are was were be been being to of in on at by for from with as and or but if then so that this "
+           "these those it its into onto about up out via can could will would should may might must do does did done "
+           "has have had having which who whom whose what when where why how there here their them they you your we "
+           "our us me my he she his her also just very".split())
+# Commands a value can name without backticks. q, see and warm are also English words, so
+# they count only when a flag or one of their verbs follows.
+PLAIN_COMMANDS = ("lm", "vg", "gcc-gh", "gh", "git", "gemini")
+ENGLISH_COMMANDS = ("q", "see", "warm")
+
+
+def stem(w):
+    w = w.lower().strip("'-")
+    if w.endswith("'s"):
+        w = w[:-2]
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[:-len(suf)]
+    return w
+
+
+def plain_heads(value):
+    """Command heads named outside backticks: the command and its next word, when that word is a verb of it."""
+    bare = re.sub(r"`[^`]*`", " ", value)
+    heads = []
+    for m in re.finditer(r"(?<![\w/.-])(" + "|".join(re.escape(c) for c in PLAIN_COMMANDS + ENGLISH_COMMANDS)
+                         + r")(?![\w-])(?:\s+([a-z][a-z0-9-]*|-{1,2}[a-z][\w-]*))?", bare):
+        name, nxt = m.group(1), m.group(2) or ""
+        if name in ENGLISH_COMMANDS and not (nxt.startswith("-") or nxt in ("on", "off", "status")):
+            continue
+        heads.append(name if not nxt or nxt.startswith("-") or nxt in STOP else f"{name} {nxt}")
+    return heads
 
 
 def value_tokens(value):
-    """The parts of a value a quote must hold: command heads, flags and numbers."""
+    """The parts of a value a quote must hold whole: command heads, flags, and numbers with their units."""
     toks = []
     for span in re.findall(r"`([^`]+)`", value):
         head = []
@@ -326,15 +577,25 @@ def value_tokens(value):
             if "/" in t:
                 break
         if head:
-            toks.append(" ".join(head))
-    toks += FLAG_RX.findall(value)
-    toks += NUM_RX.findall(value)
+            toks.append((" ".join(head), edge_rx(" ".join(head))))
+    toks += [(h, edge_rx(h)) for h in plain_heads(value)]
+    toks += [(f, r"(?<![\w-])" + re.escape(f) + r"(?![\w-])") for f in FLAG_RX.findall(value)]
+    for num, unit in NUM_RX.findall(value):
+        if unit:
+            toks.append((f"{num} {unit}", r"(?<![\w.,])" + re.escape(num) + r"\s?(?i:" + re.escape(unit) + r")(?![A-Za-z])"))
+        else:
+            toks.append((num, r"(?<![\w.,])" + re.escape(num) + r"(?![\w]|[.,]\d)"))
     seen, out = set(), []
     for t in toks:
-        if t and t.casefold() not in seen:
-            seen.add(t.casefold())
+        if t[0] and t[0] not in seen:
+            seen.add(t[0])
             out.append(t)
     return out
+
+
+def claim_words(text):
+    return [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", FLAG_RX.sub(" ", text))
+            if (len(w) >= 3 or w.lower() == "no") and w.lower() not in STOP]
 
 
 def resolve_where(where, man):
@@ -388,30 +649,46 @@ def check_row(row, man):
     parts = [p.lower() for p in rel.split("/")[1:-1]]
     if any(p in ("logs", "log", "history", "histories") for p in parts):
         return "unsure", f"{rel} is under a logs or history folder"
+    if ROTATED_RX.search(rel.rsplit("/", 1)[-1].lower()):
+        return "unsure", f"{rel} is a log file"
     text = staged_text(man, rel)
     if text is None or not quote_in(quote, text):
-        return "unsure", f"the quote is not in {rel}"
-    toks = value_tokens(str(value))
-    if not toks:
-        return "quote_only", "quote found, claim not checked"
+        return "unsure", f"the quote is not in {rel} as one passage"
+    value = str(value)
     nq = norm(quote)
-    missing = [t for t in toks if not re.search(r"(?<!\w)" + re.escape(norm(t)) + r"(?!\w)", nq)]
+    toks = value_tokens(value)
+    missing = [name for name, rx in toks if not re.search(rx, nq)]
     if missing:
         return "unsure", f"the quote does not hold {', '.join(missing[:3])}"
+    # Every word of the value that carries meaning must be in the quote too, or the quote
+    # may be real and still say something else ("keeps it loaded" against "unloads it").
+    said = {stem(w) for w in claim_words(nq)}
+    unsaid = [w for w in claim_words(norm(value)) if stem(w) not in said]
+    if unsaid:
+        return "quote_only", f"the quote is there, but it does not say: {', '.join(unsaid[:4])}"
+    if not toks and not claim_words(norm(value)):
+        return "quote_only", "quote found, claim not checked"
     return "checked", None
 
 
 def parse_reply(text):
-    t = (text or "").strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
-    a, b = t.find("{"), t.rfind("}")
-    if a < 0 or b <= a:
-        return None
-    try:
-        obj = json.loads(t[a:b + 1])
-    except ValueError:
-        return None
-    return obj if isinstance(obj, dict) else None
+    """The answer object in a model reply: the first JSON object holding "answers", else the first object."""
+    t = text or ""
+    dec = json.JSONDecoder()
+    first, i, tries = None, t.find("{"), 0
+    while i >= 0 and tries < 200:
+        tries += 1
+        try:
+            obj, end = dec.raw_decode(t, i)
+        except ValueError:
+            i = t.find("{", i + 1)
+            continue
+        if isinstance(obj, dict):
+            if "answers" in obj:
+                return obj
+            first = first or obj
+        i = t.find("{", end)
+    return first
 
 
 def web_calls(stream):
@@ -430,6 +707,29 @@ def web_calls(stream):
     return n
 
 
+# Model text may carry terminal control bytes (a clipboard write, a title change, a line
+# erase). They are removed before anything is printed or written as the checked result.
+CONTROL_RX = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]")
+
+
+def clean(s, oneline=True):
+    s = "" if s is None else str(s)
+    if oneline:
+        s = s.replace("\n", " ").replace("\t", " ")
+    return CONTROL_RX.sub("", s)
+
+
+def clean_any(v):
+    """CLEAN for strings; other JSON values keep their type, with any strings inside cleaned."""
+    if isinstance(v, str):
+        return clean(v)
+    if isinstance(v, list):
+        return [clean_any(x) for x in v]
+    if isinstance(v, dict):
+        return {clean(k): clean_any(x) for k, x in v.items()}
+    return v
+
+
 def post(run, text, stream):
     """The citation check over a model reply; prints the checked result as JSON. Exit 1 if not JSON."""
     with open(os.path.join(run, "manifest.json"), encoding="utf-8") as fh:
@@ -446,18 +746,21 @@ def post(run, text, stream):
             s = row["source"].strip()
             row = dict(row, source={"kind": "web" if re.match(r"https?://", s) else "file", "where": s, "quote": ""})
         status, reason = check_row(row, man)
-        src = row.get("source") if isinstance(row.get("source"), dict) else None
-        out = {"item": row.get("item"), "value": row.get("value"), "source": src, "check": status}
+        raw = row.get("source") if isinstance(row.get("source"), dict) else None
+        # Only the fields the prompt asked for are kept; "real" is set from the manifest alone.
+        src = {k: clean(raw.get(k)) for k in ("kind", "where", "quote") if raw.get(k) is not None} if raw else None
+        out = {"item": clean_any(row.get("item")), "value": clean_any(row.get("value")), "source": src, "check": status}
         if src and src.get("where"):
-            rel = resolve_where(str(src["where"]), man)
+            rel = resolve_where(str(raw["where"]), man)
             if rel:
-                out["source"] = dict(src, real=tidy(man["files"][rel]))
+                src["real"] = tidy(man["files"][rel])
         if reason:
-            out["reason"] = reason
+            out["reason"] = clean(reason)
         counts[status] += 1
         (unsure if status == "unsure" else answers).append(out)
-    res = {"answers": answers, "unsure": unsure, "note": obj.get("unsure") or None,
-           "looked_at": obj.get("looked_at") or [], "sources": man["sources"], "counts": counts,
+    looked = obj.get("looked_at") if isinstance(obj.get("looked_at"), list) else []
+    res = {"answers": answers, "unsure": unsure, "note": clean_any(obj.get("unsure")) or None,
+           "looked_at": [clean_any(x) for x in looked], "sources": man["sources"], "counts": counts,
            "web": man["web"], "web_calls": web_calls(stream) if stream else 0}
     print(json.dumps(res, ensure_ascii=False))
     return 0
@@ -471,18 +774,19 @@ def render(env):
     if env.get("answers"):
         print(f"{yl}answers{rs}")
         for i, a in enumerate(env["answers"], 1):
-            print(f"  {i}. {bd}{a.get('item') or ''}{rs}: {a.get('value')}")
-            s = a.get("source") or {}
-            where = s.get("real") or s.get("where") or ""
-            print(f"     {dm}{s.get('kind', 'file')} {where} · {label.get(a['check'], a['check'])}{rs}")
+            print(f"  {i}. {bd}{clean(a.get('item'))}{rs}: {clean(a.get('value'))}")
+            s = a.get("source") if isinstance(a.get("source"), dict) else {}
+            where = clean(s.get("real") or s.get("where") or "")
+            check = clean(label.get(a.get("check"), a.get("check"))) + (f" ({clean(a['reason'])})" if a.get("reason") else "")
+            print(f"     {dm}{clean(s.get('kind') or 'file')} {where} · {check}{rs}")
             if s.get("quote"):
-                print(f"     {dm}\"{' '.join(str(s['quote']).split())[:220]}\"{rs}")
+                print(f"     {dm}\"{' '.join(clean(s['quote']).split())[:220]}\"{rs}")
     if env.get("unsure") or env.get("note"):
         print(f"{yl}unsure{rs}")
         for a in env.get("unsure") or []:
-            print(f"  - {a.get('item') or ''}: {a.get('value')}  {dm}({a.get('reason')}){rs}")
+            print(f"  - {clean(a.get('item'))}: {clean(a.get('value'))}  {dm}({clean(a.get('reason'))}){rs}")
         if env.get("note"):
-            print(f"  {dm}the model: {env['note']}{rs}")
+            print(f"  {dm}the model: {clean(env['note'])}{rs}")
     if not env.get("answers") and not env.get("unsure") and not env.get("note"):
         print("no answer rows came back")
     c = env.get("counts") or {}
@@ -490,7 +794,7 @@ def render(env):
         edm, ers = ("\033[2m", "\033[0m") if not os.environ.get("NO_COLOR") else ("", "")
         print(f"{edm}· {c.get('checked', 0)} checked · {c.get('quote_only', 0)} quote only · "
               f"{c.get('not_checked', 0)} web, not checked · {c.get('unsure', 0)} unsure · "
-              f"{env.get('model', '')} · {env.get('ms', 0)}ms · lm gemini show -1{ers}", file=sys.stderr)
+              f"{clean(env.get('model', ''))} · {env.get('ms', 0)}ms · lm gemini show -1{ers}", file=sys.stderr)
 
 
 # ── the command ──
@@ -507,20 +811,29 @@ OPTIONS
   --gcc           also read gcc (~/.claude rules, features, conventions, skills, scripts), filtered
   --tool NAME     run NAME's help and read it; only for commands on lib/research-tools.toml
   --no-web        remove the web tools from the run
-  --only          no automatic pick: only what the flags name
-  --dry-run       print the sources, the staged file count and any help, and send nothing
+  --only          no automatic pick: only what the flags name (name at least one)
+  --dry-run       print the sources, every refused file and any help, and send nothing
   --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
   -m, --model M   Gemini model (lm gemini models lists them)
   --timeout N     wall-clock cap in seconds (default 420, one retry at 1.5x)
   --quiet         no live step lines
+  Value flags also take the --flag=VALUE form.
 
 NOTES
-  Files reach the model as copies, one by one: logs, histories, transcripts, sessions,
-  env files, keys and credentials are dropped, and a scan of the copies must come back
-  clean before anything is sent. No command runs unless you name it with --tool.
-  Repos under ~/Code/Versable are never picked for you; the gray line names the --dir flag.
-  Each answer row is checked against the file it cites; a row that fails is shown under
-  "unsure" with the reason. Web sources are kept and marked "not checked"."""
+  Files reach the model as copies, one by one. A filter drops logs, histories, transcripts,
+  sessions, env files, keys and credentials by name and by content; a second scan with a
+  different test (random-looking strings) drops any copy it flags. Both are best effort,
+  not a guarantee: --dry-run names every file they refused, so check it before a folder
+  you are unsure of. No command runs unless you name it with --tool, and git never runs a
+  command from a repo's own config.
+  Repos under ~/Code/Versable are never read unless a --dir names them, even when a parent
+  folder is read. Your home folder, its hidden folders (but ~/.claude), ~/Library, and
+  ~/Downloads, ~/Desktop and ~/Documents (but a git repo inside them) are not read as
+  this folder; name them with --dir if you mean it.
+  Each answer row is checked against the file it cites: the quote must be one passage of
+  that file, holding the value's commands, flags and numbers whole. A row that fails is
+  shown under "unsure" with the reason; a row whose quote is real but says less than the
+  value is "quote found, claim not checked". Web sources are kept and marked "not checked"."""
 
 
 def fail(code, msg, rc, as_json):
@@ -538,9 +851,11 @@ def fail(code, msg, rc, as_json):
     sys.exit(rc)
 
 
-def gray(line):
-    if sys.stderr.isatty():
-        dm, rs = ("\033[2m", "\033[0m") if not os.environ.get("NO_COLOR") else ("", "")
+def gray(line, always=False):
+    """A note on stderr, dim on a terminal. ALWAYS prints it in scripted runs too (what leaves this Mac)."""
+    tty = sys.stderr.isatty()
+    if tty or always:
+        dm, rs = ("\033[2m", "\033[0m") if tty and not os.environ.get("NO_COLOR") else ("", "")
         print(f"{dm}{line}{rs}", file=sys.stderr)
 
 
@@ -564,32 +879,44 @@ def main(argv):
         print(json.dumps(res))
         return 1 if res["hits"] else 0
 
+    if not argv:
+        print(HELP)
+        return 0
     as_json = "--json" in argv
     dirs, tools, words, passthru = [], [], [], []
     gcc = no_web = only = dry = False
     i = 0
     while i < len(argv):
-        a = argv[i]
-        need = a in ("--dir", "--tool", "-m", "--model", "--timeout")
-        if need and (i + 1 >= len(argv) or not argv[i + 1]):
-            fail("invalid_args", f"{a} needs a value", 2, as_json)
+        a, val = argv[i], None
+        if a.startswith("--") and a.split("=", 1)[0] in ("--dir", "--tool", "--model", "--timeout") and "=" in a:
+            a, val = a.split("=", 1)
+            if not val:
+                fail("invalid_args", f"{a} needs a value", 2, as_json)
+        elif a in ("--dir", "--tool", "-m", "--model", "--timeout"):
+            if i + 1 >= len(argv) or not argv[i + 1]:
+                fail("invalid_args", f"{a} needs a value", 2, as_json)
+            val = argv[i + 1]
+            i += 1
         if a in ("-h", "--help"):
             print(HELP)
             return 0
         elif a == "--json":
             pass
         elif a == "--dir":
-            d = os.path.expanduser(argv[i + 1])
+            d = os.path.expanduser(val)
             if not os.path.isdir(d):
-                fail("invalid_args", f"--dir '{argv[i + 1]}' is not a folder", 2, as_json)
-            dirs.append(os.path.realpath(d))
-            i += 1
+                fail("invalid_args", f"--dir '{val}' is not a folder", 2, as_json)
+            if os.path.realpath(d) not in dirs:
+                dirs.append(os.path.realpath(d))
         elif a == "--tool":
-            tools.append(argv[i + 1])
-            i += 1
+            if val not in tools:
+                tools.append(val)
         elif a in ("-m", "--model", "--timeout"):
-            passthru += [a, argv[i + 1]]
-            i += 1
+            if a == "--timeout" and not re.fullmatch(r"\d+", val):
+                fail("invalid_args", f"--timeout must be whole seconds, got '{val}'", 2, as_json)
+            passthru += [a, val]
+        elif a.startswith("-m="):
+            fail("invalid_args", f"'{a}': write -m VALUE, or --model=VALUE", 2, as_json)
         elif a in ("--quiet", "--no-fallthrough"):
             passthru.append(a)
         elif a == "--gcc":
@@ -611,10 +938,9 @@ def main(argv):
         i += 1
     q = " ".join(words).strip()
     if not q:
-        if as_json:
-            fail("invalid_args", 'give a question: lm research "..."', 2, as_json)
-        print(HELP)
-        return 0
+        fail("invalid_args", 'give a question: lm research "..." (lm research -h lists the flags)', 2, as_json)
+    if only and not (dirs or gcc or tools):
+        fail("invalid_args", "--only reads only what the flags name, and none was named; add --dir, --gcc or --tool", 2, as_json)
 
     allow = load_tools()
     for t in tools:
@@ -626,7 +952,7 @@ def main(argv):
     run = tempfile.mkdtemp(prefix="lm-research-")
     open(os.path.join(run, RUN_MARK), "w").close()
     try:
-        st = Stage(run)
+        st = Stage(run, work_ok=[d for d in dirs if under(d, WORK)])
         here = os.path.realpath(os.getcwd())
         suggestions = [] if only else work_suggestions(q)
         if not only:
@@ -634,14 +960,14 @@ def main(argv):
                 suggestions.append({"name": "this folder", "path": here,
                                     "line": f"this folder is a work repo; add --dir {tidy(here)} to read it"})
             elif not any(under(here, d) for d in dirs):
-                stage_folder(st, "here", here, f"this folder, {tidy(here)}", "folder")
+                stage_folder(st, "here", here, f"this folder, {tidy(here)}", "folder", guard=True)
             if lm_family_named(q) and not under(here, ROOT) and not any(under(ROOT, d) for d in dirs):
                 rels = ["docs/CAPABILITIES.md"] + [f"share/man/man1/{n}.1" for n in ("lm", "q", "see", "warm")]
                 st.add_tree("lm-docs", ROOT, [r for r in rels if os.path.isfile(os.path.join(ROOT, r))],
                             "the lm toolkit's capabilities doc and man pages", "lm-docs")
             if gcc_named(q):
                 gcc = True
-            if re.search(r"\bgcc-gh\b", q) and not gcc:
+            if gcc_gh_named(q) and not gcc:
                 rels = [r for r in gcc_rels(["scripts/gcc-gh"])] + (["features/gcc-gh.md"] if os.path.isfile(os.path.join(GCC, "features/gcc-gh.md")) else [])
                 st.add_tree("gcc-gh", GCC, rels, "gcc-gh's own folder in gcc, and its guide (features/gcc-gh.md)", "gcc")
         if gcc:
@@ -656,6 +982,9 @@ def main(argv):
             used.add(label)
             stage_folder(st, label, d, f"{tidy(d)}, named with --dir", "dir")
         helps = [run_tool_help(st, t, allow[t]) for t in tools]
+        st.second_scan()
+        # The final check re-reads every copy from disk with both tests; anything still
+        # flagged here means staging itself went wrong, so the run stops.
         scan = scan_tree(st.dir)
         web = not no_web
         man = {"stage": st.dir, "files": st.files, "sources": [
@@ -667,29 +996,35 @@ def main(argv):
         line = "sources: " + ", ".join(names + (["web"] if web else ["no web"]))
         if dry:
             out = {"ok": not scan["hits"], "dry_run": True, "question": q, "sources": man["sources"], "web": web,
-                   "staged_files": len(st.files), "skipped_by_filter": st.skipped,
-                   "suggestions": [s["line"] for s in suggestions], "help": helps, "scan": scan, "ran_model": False}
+                   "staged_files": len(st.files), "staged": sorted(st.files), "skipped_by_filter": len(st.refused),
+                   "refused": st.refused, "suggestions": [s["line"] for s in suggestions], "help": helps,
+                   "scan": scan, "ran_model": False}
             if as_json:
                 print(json.dumps(out, ensure_ascii=False))
             else:
                 print(f"lm research, dry run: nothing was sent\nquestion: {q}\n{line}")
                 for s in man["sources"]:
                     print(f"  {s['label']:<12} {s['what']}: {s['files']} files" + (f" ({s['note']})" if s.get("note") else ""))
-                print(f"  filtered out: {st.skipped} files")
+                print(f"refused: {len(st.refused)} files")
+                for r in st.refused[:40]:
+                    print(f"  {r['file']}: {r['why']}")
+                if len(st.refused) > 40:
+                    print(f"  and {len(st.refused) - 40} more (--json lists every one)")
                 for s in suggestions:
                     print(f"suggest: {s['line']}")
                 for h in helps:
                     print(f"help: {h['tool']} " + (f"{h.get('chars', 0)} chars gathered" if h["ok"] else f"not gathered ({h.get('why', 'filtered')})"))
-                print("deny scan: " + ("clean" if not scan["hits"] else f"{len(scan['hits'])} files refused") + f" ({scan['files']} files read)")
+                print("final scan of the copies: " + ("clean" if not scan["hits"] else f"{len(scan['hits'])} files still flagged")
+                      + f" ({scan['files']} files read)")
             return 1 if scan["hits"] else 0
         if scan["hits"]:
             first = scan["hits"][0]
-            fail("research_unsafe", f"the staged copies failed the deny scan ({len(scan['hits'])} files, first {first['file']}: "
+            fail("research_unsafe", f"the final scan still flagged staged copies ({len(scan['hits'])} files, first {first['file']}: "
                                     f"{first['why']}); nothing was sent", 1, as_json)
-        gray(line)
+        gray(line, always=True)
         for s in suggestions:
             gray(s["line"])
-        gray("leaves this Mac: the question and these copies go to Gemini")
+        gray("leaves this Mac: the question and these copies go to Gemini", always=True)
         with open(os.path.join(run, "prompt.txt"), "w", encoding="utf-8") as fh:
             fh.write(build_prompt(q, st, web))
         with open(os.path.join(run, "question.txt"), "w", encoding="utf-8") as fh:

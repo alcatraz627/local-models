@@ -25,6 +25,13 @@
 # error the calling agent must FLAG to the user before falling back to claude/lm.
 set -eo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# A research run hands over its private folder of staged copies. It is found before any
+# check that can exit, so a bad flag, an unknown model or a missing gemini-cli still
+# removes it (lib/research _cleanup deletes only a folder it marked as its own).
+RUN_DIR=""; _prev=""
+for _a in "$@"; do if [ "$_prev" = _research-run ]; then RUN_DIR="$_a"; break; fi; _prev="$_a"; done
+unset _a _prev
+trap '[ -z "$RUN_DIR" ] || python3 "$DIR/lib/research" _cleanup "$RUN_DIR"' EXIT
 # shellcheck source=/dev/null
 source "$DIR/config.sh" 2>/dev/null || true
 # shellcheck source=/dev/null
@@ -63,7 +70,7 @@ GEMINI_VERSION="$(jq -r '.version // empty' "$GEMINI_NPM_PREFIX/lib/node_modules
 # real-workload calls). --timeout still wins over everything.
 MODE=text; TIMEOUT=""; SESSION=""; FILE_ARG=""; FALLBACK_LOCAL=false; GLOW=false; QUIET=false; SERVED=""
 TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=(); EXTRA_DIRS=()
-RUN_DIR=""; LOG_PROMPT=""; RESEARCH_EXTRA='{}'; POLICY_ARGS=()
+LOG_PROMPT=""; RESEARCH_EXTRA='{}'; POLICY_ARGS=()
 GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
 # A failed call is tried once more on the next listed model. ORIG_ARGS lets the
 # retry run this same command again; LM_GEMINI_FELL_FROM marks the retry so it
@@ -277,7 +284,8 @@ esac
 # manual — pass --session NAME to point at another project's session. gemini-cli
 # semantics (probed 2026-07-07): --session-id CREATES (errors if it exists),
 # -r <uuid> RESUMES — so we keep one UUID per session name and pick the verb.
-[ -n "$SESSION" ] || SESSION="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
+# A research run has no session and must not run git in the folder it was started from.
+[ -n "$SESSION" ] || [ "$CMD" = _research-run ] || SESSION="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
 mkdir -p "$SESS_DIR"
 ID_FILE="$SESS_DIR/$SESSION.id"
 
