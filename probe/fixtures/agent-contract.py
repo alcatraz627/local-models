@@ -304,6 +304,21 @@ class AgentContract(unittest.TestCase):
         r = self.run_script("canary", "--dir", self.outside)
         self.assertIn("CANARY-7f3a91", r.stdout, r.stderr)
 
+    def test_header_is_two_glyph_lines_and_the_answer_prints_once(self):
+        r = subprocess.run([AGENT, "run", "-m", "fake/echo", "SCRIPT=sum_right go"], cwd=self.work, env=self.env,
+                           capture_output=True, text=True, timeout=90)
+        err = r.stderr.splitlines()
+        self.assertTrue(err[0].startswith("○ echo") and "⏱ 10m" in err[0] and "⊘ read-only" in err[0], err[:2])
+        self.assertTrue(err[1].startswith("  ⚒ ") and "▸ " in err[1] and "# " in err[1], err[:2])
+        self.assertNotIn("check", err[0])
+        self.assertEqual((r.stdout + r.stderr).count("The sum is 28."), 1, r.stdout + r.stderr)
+        self.assertTrue(err[-1].startswith("finished ·"), err[-1])
+        r = subprocess.run([AGENT, "run", "-m", "fake/echo", "--check", "true", "SCRIPT=sum_right go"], cwd=self.work,
+                           env=self.env, capture_output=True, text=True, timeout=90)
+        err = r.stderr.splitlines()
+        self.assertIn("✓ true", err[0])
+        self.assertTrue(err[-1].startswith("passed ·"), err[-1])
+
     # H7
     def test_h7_step_lines_arrive_while_the_run_works(self):
         p = subprocess.Popen([AGENT, "run", "-m", "fake/echo", "SCRIPT=steps go"], cwd=self.work, env=self.env,
@@ -313,7 +328,7 @@ class AgentContract(unittest.TestCase):
             seen.append((time.time(), line.rstrip()))
         p.wait(timeout=60)
         end = time.time()
-        body = [(t, l) for t, l in seen if l.startswith("  ")]
+        body = [(t, l) for t, l in seen[2:] if l.startswith("  ")]   # the first two lines are the header
         self.assertTrue(body and body[0][1].lstrip().startswith(">"), f"an intent line must come first: {body[:2]}")
         tools = [(t, l) for t, l in body if l.lstrip().startswith("·")]
         self.assertGreaterEqual(len(tools), 3, body)

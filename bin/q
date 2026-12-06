@@ -1065,9 +1065,13 @@ if mode == "text":
     # Gray token-spend line on stderr — like the --think trace, TTY-only, muteable.
     if stats == "true" and sys.stderr.isatty():
         tps = (tok_out / (eval_ns / 1_000_000_000)) if eval_ns else 0
-        cold = " · cold" if keep == "0" else ""
-        sys.stderr.write("%s· %s%s · %s in / %s out · %d tok/s · %.1fs · q show %d%s\n"
-                         % (dim, model, cold, format(tok_in, ","), format(tok_out, ","), tps, ms / 1000, n_entry, rs))
+        sys.path.insert(0, os.path.join(os.environ.get("LM_ROOT_DIR", "."), "lib"))
+        import style
+        # The model loaded for this call (a cold start) or was already warm.
+        sys.stderr.write("%s  %s%s in / %s out · %d tok/s · %s %s · %s q show %d%s\n"
+                         % (style.model(model, "cold" if keep == "0" else "warm"), dim, format(tok_in, ","),
+                            format(tok_out, ","), tps, style.glyph("time", color=False), style.duration(ms / 1000),
+                            style.glyph("run", color=False), n_entry, rs))
     if checked and checked.get("checked"):
         sys.stderr.write("%s%s%s\n" % (dim, cmdcheck.line(checked), rs))
 elif mode == "stream":

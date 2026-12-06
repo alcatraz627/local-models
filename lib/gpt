@@ -224,6 +224,6 @@ if [ "$MODE" = json ]; then
 else
   printf '%s\n' "$TEXT"
   if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
-  [ -t 2 ] && printf '%s· %s%s · %dms · lm gpt show -1%s\n' "$_dm" "$GPT_MODEL" "${EFFORT:+ · effort $EFFORT}" "$MS" "$_rs" >&2
+  [ -t 2 ] && printf '%s  %s%s%s %s · %s lm gpt show -1%s\n' "$(lm_style model "$GPT_MODEL" external)" "$_dm" "${EFFORT:+effort $EFFORT · }" "$(lm_style glyph time --plain)" "$(lm_style duration "$(( MS / 100 ))e-1")" "$(lm_style glyph run --plain)" "$_rs" >&2
 fi
 exit 0

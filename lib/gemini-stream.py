@@ -45,7 +45,11 @@ def short(value, n=90):
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def render(stream, color):
+def render(stream, color, show_answer=True):
+    """Print each step of a call as it happens. show_answer=False leaves the answer out, for a
+    terminal run that prints the finished answer itself straight after."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import style
     c = (lambda code, s: f"{code}{s}{RST}") if color else (lambda code, s: s)
     writing = False
     ticking = False
@@ -69,7 +73,7 @@ def render(stream, color):
         t = ev["type"]
         if t == "init":
             where = "direct API" if ev.get("transport") == "direct" else f"session {str(ev.get('session_id', ''))[:8]}"
-            print(c(DIM, f"▸ {ev.get('model', '?')} · {where}"), flush=True)
+            print(f"{style.model(ev.get('model', '?'), 'external', color=color)}  {c(DIM, where)}", flush=True)
         elif t == "tool_use":
             params = ev.get("parameters") or {}
             arg = next((params[k] for k in ("file_path", "dir_path", "path", "query", "url", "pattern", "command") if k in params), params)
@@ -88,8 +92,10 @@ def render(stream, color):
             mark = c(DIM, "    ✓") if status == "success" else c(RED, f"    ✗ {status} {short(ev.get('error') or '')}")
             print(mark, flush=True)
         elif t == "message" and ev.get("role") == "assistant":
+            if not show_answer:
+                continue
             if not writing:
-                print(c(YEL, "  ✎ answer: "), end="", flush=True)
+                print(c(YEL, "  answer: "), end="", flush=True)
                 writing = True
             print(c(DIM, ev.get("content", "").replace("\n", " ")), end="", flush=True)
         elif t == "result":
@@ -98,7 +104,7 @@ def render(stream, color):
                 writing = False
             st = ev.get("stats") or {}
             served = ", ".join((st.get("models") or {}).keys()) or "?"
-            print(c(DIM, f"■ {ev.get('status', '?')} · {st.get('tool_calls', 0)} tool calls · "
+            print(c(DIM, f"  {ev.get('status', '?')} · {st.get('tool_calls', 0)} tool calls · "
                          f"{st.get('input_tokens', '?')} in / {st.get('output_tokens', '?')} out · served by {served}"), flush=True)
         elif t == "error":
             print(c(RED, f"  ✗ {short(ev.get('message') or ev)}"), flush=True)
@@ -167,8 +173,9 @@ if __name__ == "__main__":
         # follow FILE PID: render a call that is still running elsewhere.
         # Ctrl-C stops watching; the call itself keeps running.
         try:
-            render(follow(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else None),
-                   color=sys.stdout.isatty() and not os.environ.get("NO_COLOR"))
+            render(follow(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else None),
+                   color=sys.stdout.isatty() and not os.environ.get("NO_COLOR"),
+                   show_answer="--no-answer" not in sys.argv)
         except KeyboardInterrupt:
             print("\n  · stopped watching; the call is still running", flush=True)
             sys.exit(130)

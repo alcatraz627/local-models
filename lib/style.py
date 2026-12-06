@@ -30,15 +30,17 @@ GLYPHS = {
 }
 
 # family -> (256-colour code for the family part and its glyph, lighter shade for the variant).
+# Both shades sit in the mid-tones so they read on a dark and a light terminal; the variant is the
+# same hue, less saturated, so the family part stands out first.
 FAMILIES = {
-    "gemini": (69, 111),
-    "gpt": (41, 120),
-    "qwen": (141, 183),
-    "gemma": (37, 80),
-    "llama": (208, 215),
-    "deepseek": (39, 117),
-    "mistral": (202, 209),
-    "other": (250, 246),
+    "gemini": (33, 67),
+    "gpt": (34, 71),
+    "qwen": (135, 97),
+    "gemma": (37, 66),
+    "llama": (208, 137),
+    "deepseek": (39, 68),
+    "mistral": (202, 131),
+    "other": (245, 242),
 }
 FAMILY_RE = re.compile(r"^(" + "|".join(f for f in FAMILIES if f != "other") + r")(.*)$", re.I)
 
@@ -77,6 +79,24 @@ def glyph(name, color=None, stream=None):
     return f"{DIM}{g}{RESET}" if on else g
 
 
+def duration(secs):
+    """A length of time as a person reads it: 45s, 10m, 1h30m, 5.7s under a minute when fractional."""
+    secs = float(secs)
+    if secs < 60:
+        return f"{secs:.1f}s" if secs != int(secs) else f"{int(secs)}s"
+    m, s = divmod(int(round(secs)), 60)
+    h, m = divmod(m, 60)
+    if h:
+        return f"{h}h{m:02d}m" if m else f"{h}h"
+    return f"{m}m{s:02d}s" if s else f"{m}m"
+
+
+def home(path):
+    """A path with the home folder written as ~, shorter to read."""
+    h = os.path.expanduser("~")
+    return "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
+
+
 def split_model(model_id):
     """A model id cut into its family and the variant after it: gemini-4-hydrogen -> gemini, -4-hydrogen."""
     bare = model_id.split("/", 1)[-1]
@@ -89,7 +109,7 @@ def split_model(model_id):
 def model(model_id, where, color=None, stream=None):
     """The model's name led by where it runs (warm, cold or external), coloured by its family.
 
-    The glyph and the family part share the family's colour; the variant takes a lighter shade
+    The glyph and the family part share the family's colour; the variant takes a muted shade
     of the same hue. A cold local model's glyph is dimmed, since it still has to load.
     """
     fam, head, tail = split_model(model_id)
@@ -107,12 +127,15 @@ def main(argv):
     if len(argv) >= 3 and argv[0] == "model":
         print(model(argv[1], argv[2], stream=sys.stdout))
     elif len(argv) >= 2 and argv[0] == "glyph":
-        print(glyph(argv[1], stream=sys.stdout))
+        print(glyph(argv[1], color=False if "--plain" in argv else None, stream=sys.stdout))
+    elif len(argv) >= 2 and argv[0] == "duration":
+        print(duration(argv[1]))
     elif argv and argv[0] == "table":
         for k, (g, a) in GLYPHS.items():
             print(f"{k}\t{g}\t{a}")
     else:
-        print("usage: style.py model ID warm|cold|external · glyph NAME · table", file=sys.stderr)
+        print("usage: style.py model ID warm|cold|external · glyph NAME [--plain] · duration SECS · table",
+              file=sys.stderr)
         return 2
     return 0
 

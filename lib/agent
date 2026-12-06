@@ -34,6 +34,7 @@ import urllib.request
 DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(DIR, "lib"))
 import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
+import style  # noqa: E402  (lib/style.py: the glyphs and family colours every header uses)
 WARM = os.path.join(DIR, "bin", "warm")
 RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
@@ -1313,11 +1314,21 @@ def render(line):
     return f"{color}  {mark} {text}{RST}"
 
 
+def note_text(line):
+    """The text of a step line when it is the model's own note, else None."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None
+    return row.get("text", "") if row.get("kind") == "note" else None
+
+
 def follow(run_dir, as_json, interactive, runner_pid=None):
     """Print the run's step lines as they arrive, until it ends or pauses on a question."""
     steps_path = os.path.join(run_dir, "steps.log")
     pos = 0
     shown_question = None
+    held_note = None
     checked = 0.0
     while True:
         st = read_json(os.path.join(run_dir, "state.json"), {})
@@ -1330,12 +1341,29 @@ def follow(run_dir, as_json, interactive, runner_pid=None):
                 pos += len(chunk[:cut].encode())
                 for line in chunk[:cut].splitlines():
                     out = render(line)
-                    if out and not as_json:
+                    if not out or as_json:
+                        continue
+                    # The model's last note is usually its answer, which prints on stdout at the
+                    # end. Hold each note until a later step shows it was not the last.
+                    if held_note:
+                        print(held_note[0], file=sys.stderr, flush=True)
+                        held_note = None
+                    if note_text(line) is not None:
+                        held_note = (out, note_text(line))
+                    else:
                         print(out, file=sys.stderr, flush=True)
         status = st.get("status")
         if status == "done":
+            if held_note:
+                answer = (read_json(os.path.join(run_dir, "result.json"), {}).get("answer") or "").strip()
+                # A note is the answer's first line, cut at 200 characters.
+                if not held_note[1].strip() or not answer.startswith(held_note[1].strip()):
+                    print(held_note[0], file=sys.stderr, flush=True)
             return finish_output(run_dir, as_json)
         if status == "waiting" and st.get("question") and shown_question != st["question"]["form"]:
+            if held_note:
+                print(held_note[0], file=sys.stderr, flush=True)
+                held_note = None
             shown_question = st["question"]["form"]
             if interactive:
                 answers = []
@@ -1385,10 +1413,14 @@ def finish_output(run_dir, as_json):
     else:
         if res.get("answer"):
             print(res["answer"])
-        summary = f"{res.get('result')} · {res.get('steps', 0)} steps · {len(res.get('children') or [])} children · {res.get('secs')}s"
-        if res.get("check") not in (None, "none", "not_run"):
-            summary += f" · check {res['check']}"
-        print(f"{DIM}{summary} · {name}{RST}", file=sys.stderr)
+        checked = res.get("check") not in (None, "none", "not_run")
+        # "passed" with no check would claim a verdict nobody gave; the run only finished.
+        word = "finished" if res.get("result") == "passed" and not checked else res.get("result")
+        summary = (f"{word} · {res.get('steps', 0)} steps · {len(res.get('children') or [])} children · "
+                   f"{style.glyph('time', color=False)} {style.duration(res.get('secs') or 0)}")
+        if checked:
+            summary += f" · {style.glyph('check', color=False)} check {res['check']}"
+        print(f"{DIM}{summary} · {style.glyph('run', color=False)} {name}{RST}", file=sys.stderr)
         for e in res.get("errors") or []:
             print(f"{YEL}  {e}{RST}", file=sys.stderr)
         if res.get("check") == "fail" and res.get("check_output"):
@@ -1518,14 +1550,8 @@ def cmd_run(argv):
                 spec[key] = float(os.environ[env])
     write_json(os.path.join(run_dir, "spec.json"), spec)
     write_json(os.path.join(run_dir, "state.json"), {"status": "starting", "created": utc()})
-    tools = "read, grep, glob, sub-agents, ask" + (", web" if args["web"] else "")
-    if args["ask"] == "never":
-        tools = tools.replace(", ask", "")
-    folders = ", ".join([cwd] + args["dirs"])
     if not args["json"]:
-        where = "leaves this Mac" if kind == "cloud" else "stays on this Mac"
-        print(f"{DIM}agent {run_id} · {provider}/{mid} ({where}) · read-only · tools: {tools} · folders: {folders} · "
-              f"check: {args['check'] or 'none'} · cap {args['timeout']}s{RST}", file=sys.stderr)
+        print(header(mid, kind, args, cwd, run_id), file=sys.stderr)
     log = open(os.path.join(run_dir, "runner.log"), "w")
     # From here on the runner alone writes state.json, recording its own pid first. A second
     # writer here would race it and could drop the private folder it records, which the
@@ -1533,6 +1559,26 @@ def cmd_run(argv):
     proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_runner", run_dir], stdin=subprocess.DEVNULL,
                             stdout=log, stderr=log, start_new_session=True, close_fds=True)
     return attach(run_dir, args["json"], runner_pid=proc.pid)
+
+
+def header(mid, kind, args, cwd, run_id):
+    """The two lines a run opens with: which model and its limits, then what it may touch.
+
+    The model leads, coloured by family, its glyph saying whether it runs here warm, here
+    cold (it still has to load) or off this Mac. Every other field is a glyph and a value.
+    """
+    where = "external" if kind == "cloud" else ("warm" if ollama_expiry(mid) is not None else "cold")
+    first = [style.model(mid, where), f"{style.glyph('read-only')} read-only",
+             f"{style.glyph('time')} {style.duration(args['timeout'])}"]
+    if args["web"]:
+        first.append(f"{style.glyph('web')} web")
+    if args["check"]:
+        first.append(f"{style.glyph('check')} {args['check']}")
+    tools = ["read", "grep", "glob", "sub-agents"] + ([] if args["ask"] == "never" else ["ask"])
+    folders = " ".join(style.home(d) for d in [cwd] + args["dirs"])
+    second = [f"{style.glyph('tools')} {' '.join(tools)}", f"{style.glyph('folder')} {folders}",
+              f"{style.glyph('run')} {run_id.rsplit('-', 1)[-1]}"]
+    return "  ".join(first) + "\n  " + "  ".join(second)
 
 
 def attach(run_dir, as_json, runner_pid=None):

@@ -474,7 +474,7 @@ run_once() { # one backend attempt with the current SESS_ARGS; sets STREAM, OUT 
   new_stream_file
   set +e
   if $LIVE; then
-    python3 "$STREAM_PY" follow "$STREAM" "$$" >&2 &
+    python3 "$STREAM_PY" follow "$STREAM" "$$" --no-answer >&2 &
     RENDER_PID=$!
   fi
   if [ -n "$CTX" ]; then
@@ -706,6 +706,6 @@ else
   # Stats are TTY-only; the guard must not become the script's exit code — a
   # machine caller in text mode would see exit 1 on every success.
   if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
-  [ -t 2 ] && printf '%s· %s%s%s · %dms · %s · lm gemini show -1%s\n' "$_dm" "$GEMINI_MODEL" "$( [ -n "$SERVED" ] && [ "$SERVED" != "$GEMINI_MODEL" ] && printf ' (served by %s)' "$SERVED")" "${EFFORT:+ · effort $EFFORT}" "$ms" "$( [ "$TRANSPORT" = direct ] && printf 'direct API, no tools' || printf 'gemini-cli')" "$_rs" >&2
+  [ -t 2 ] && printf '%s  %s%s%s%s %s · %s · %s lm gemini show -1%s\n' "$(lm_style model "$GEMINI_MODEL" external)" "$_dm" "$( [ -n "$SERVED" ] && [ "$SERVED" != "$GEMINI_MODEL" ] && printf '(served by %s) · ' "$SERVED")" "${EFFORT:+effort $EFFORT · }" "$(lm_style glyph time --plain)" "$(lm_style duration "$(( ms / 100 ))e-1")" "$( [ "$TRANSPORT" = direct ] && printf 'direct API, no tools' || printf 'gemini-cli')" "$(lm_style glyph run --plain)" "$_rs" >&2
 fi
 exit 0

@@ -9,7 +9,7 @@ table a person reads. `probe/fixtures/style-contract.py` fails when the two disa
 - A glyph replaces the label word. A header says `⏱ 10m`, never `cap 600s` or `timeout: 10m`.
 - A glyph is one step dimmer than the text it labels, so the value reads first.
 - The model name leads the header. Its glyph says where it runs. The glyph and the family part
-  of the name share the family colour, and the variant takes a lighter shade of the same hue,
+  of the name share the family colour, and the variant takes a muted shade of the same hue,
   so `gemini` reads before `-4-hydrogen`.
 - The provider and the word "external" are not printed. The family colour and `☁` say it.
 - Colour only on a terminal: never with `NO_COLOR`, `TERM=dumb`, or a redirected stream.
@@ -34,18 +34,20 @@ table a person reads. `probe/fixtures/style-contract.py` fails when the two disa
 
 ## Family colours
 
-256-colour codes: the first for the glyph and family part, the second for the variant.
+256-colour codes: the first for the glyph and family part (bold), the second for the variant, the
+same hue with less saturation. Both sit in the mid-tones, so they read on a dark and a light
+terminal; a lighter variant shade was tried first and washed out on white.
 
 | Family | Colour | Codes |
 |---|---|---|
-| gemini | blue | 69, 111 |
-| gpt | green | 41, 120 |
-| qwen | violet | 141, 183 |
-| gemma | teal | 37, 80 |
-| llama | orange | 208, 215 |
-| deepseek | cyan | 39, 117 |
-| mistral | red-orange | 202, 209 |
-| other | grey | 250, 246 |
+| gemini | blue | 33, 67 |
+| gpt | green | 34, 71 |
+| qwen | violet | 135, 97 |
+| gemma | teal | 37, 66 |
+| llama | orange | 208, 137 |
+| deepseek | cyan | 39, 68 |
+| mistral | red-orange | 202, 131 |
+| other | grey | 245, 242 |
 
 ## Using it
 

@@ -809,6 +809,12 @@ case "$verb" in
     # Sessions log like everything else here (histories are the API): this was
     # the one tool in the suite whose usage was invisible to the self-audit.
     _oc_t0=$(date +%s)
+    if [ -t 2 ]; then
+      if $_oc_local; then _oc_where=warm; _oc_lease="  $(lm_style glyph time) ${LM_OPENCODE_LEASE:-4h} lease"
+      else _oc_where=external; _oc_lease=""; fi
+      printf '%s  %s can edit files%s  %s %s\n' "$(lm_style model "${_oc_pick:-$_oc_model}" "$_oc_where")" \
+        "$(lm_style glyph edit)" "$_oc_lease" "$(lm_style glyph folder)" "${PWD/#$HOME/~}" >&2
+    fi
     set +e; opencode "$@"; _oc_rc=$?; set -e
     _oc_ran="${_oc_pick:-ollama/$_oc_model}"
     jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg caller "$PWD" --arg model "$_oc_ran" \

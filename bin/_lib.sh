@@ -316,6 +316,14 @@ use_color_fd() { # FD
   [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ] && [ -t "$1" ]
 }
 
+# The terminal look for a status line on stderr (lib/style.py; table in docs/terminal-style.md).
+# lm_style model ID warm|cold|external · lm_style glyph NAME --plain · lm_style duration SECS.
+# style.py's stdout is a capture here, so colour is decided from stderr and passed in.
+lm_style() {
+  if use_color_fd 2; then LM_FORCE_COLOR=1 python3 "$LM_ROOT_DIR/lib/style.py" "$@"
+  else NO_COLOR=1 python3 "$LM_ROOT_DIR/lib/style.py" "$@"; fi
+}
+
 # ── Size-tier aliases → real model names ──
 # `-m small|big|code|sweep` resolves via config.sh; any other value passes
 # through literally, so `-m llama3.2` still works. Those four words are
