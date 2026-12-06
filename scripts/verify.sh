@@ -137,6 +137,10 @@ elif [ "$(printf '%s' "$R" | jq -r .ok 2>/dev/null)" = "true" ]; then
   ok "lm gemini one-shot envelope"
   A=$(./bin/lm gemini --timeout 90 ask "What TOML file was ingested into this session? Filename only." 2>/dev/null || true)
   printf '%s' "$A" | grep -qi "complete" && ok "lm gemini session memory (ask)" || skip "session memory inconclusive (answer: ${A:0:40})"
+  # The system prompt and effort travel over the API directly; the answer obeys the system prompt.
+  S=$(./bin/lm gemini --json --timeout 90 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
+  [ "$(printf '%s' "$S" | jq -r .transport 2>/dev/null)" = direct ] && printf '%s' "$S" | jq -r .text 2>/dev/null | grep -q PONG \
+    && ok "lm gemini --system + --effort (direct API, system prompt obeyed)" || bad "lm gemini --system/--effort: ${S:0:120}"
 else bad "lm gemini: $R"; fi
 
 echo "── see: artifact store (small vision tier) ──"

@@ -40,7 +40,7 @@ SESS_DIR="$DIR/logs/gemini-sessions"
 # and corpus digests run minutes; the old flat 180s killed 8 of the first 13
 # real-workload calls). --timeout still wins over everything.
 MODE=text; TIMEOUT=""; SESSION=""; FILE_ARG=""; FALLBACK_LOCAL=false; GLOW=false; QUIET=false; SERVED=""
-TRANSPORT_PICK=auto; TRANSPORT=cli
+TRANSPORT_PICK=auto; TRANSPORT=cli; EFFORT=""; SYSTEM_ARG=""; DIRECT_ARGS=()
 GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
 
 # The API key lives OUT of the global shell env: ~/.gemini/.env (chmod 600),
@@ -69,6 +69,8 @@ show_help() {
   _sec OPTIONS
   _opt '--file FILE'    'one-shot only: use this file as the context, like cat FILE | lm gemini'
   _opt '-m, --model M'  'gemini model for this call (default: $GEMINI_MODEL; run `lm gemini models` to list, set the default in config.sh)'
+  _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly)'
+  _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; sent over the API directly)'
   _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
   _opt '--session NAME' 'explicit session (default: the project dir name; sessions are per-project)'
   _opt '--timeout N'    'wall-clock cap in seconds (defaults: oneshot/ask 300 · ingest/digest/research 420; one auto-retry at 1.5x on timeout)'
@@ -108,14 +110,17 @@ log_line() { # KIND TEXT_OR_CODE MS
       model:$model, prompt:$prompt, response:$r, ms:$ms, bytes_in:$bin, bytes_out:$bout}
      + (if $served != "" then {served:$served} else {} end)
      + (if $stream != "" then {stream:$stream} else {} end)
-     + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
+     + (if $effort != "" then {effort:$effort} else {} end)
+     + (if $system != "" then {system:true} else {} end)
+     + {transport:$transport} + '"$JQ_WHO" --arg served "${SERVED:-}" --arg stream "${STREAM:-}" --arg transport "${TRANSPORT:-cli}" \
+    --arg effort "${EFFORT:-}" --arg system "${SYSTEM_ARG:-}" 2>/dev/null | jsonl_append "$LOG" 2>/dev/null
 }
 
 # Run the backend with a hard wall-clock cap (kills the whole process group —
 # gemini-cli can hang on interactive prompts it wasn't told to skip).
 run_gemini() { # extra args...; PROMPT in $PROMPT; stdin passes through
   if [ "$TRANSPORT" = direct ]; then
-    timeout -k 5 "$TIMEOUT" python3 "$DIR/lib/gemini-direct.py" "$GEMINI_MODEL" "$PROMPT"
+    timeout -k 5 "$TIMEOUT" python3 "$DIR/lib/gemini-direct.py" ${DIRECT_ARGS[@]+"${DIRECT_ARGS[@]}"} "$GEMINI_MODEL" "$PROMPT"
     return
   fi
   perl -e '
@@ -156,6 +161,10 @@ while [ $# -gt 0 ]; do
     --direct)    TRANSPORT_PICK=direct; shift ;;
     --cli)       TRANSPORT_PICK=cli; shift ;;
     -m|--model)  need_arg "lm gemini" "$1" "${2:-}"; GEMINI_MODEL="$2"; shift 2 ;;
+    --effort)    need_arg "lm gemini" "$1" "${2:-}"
+                 case "$2" in low|medium|high) EFFORT="$2" ;; *) emit_error invalid_args "--effort takes low, medium or high, got '$2'" 2 ;; esac
+                 shift 2 ;;
+    --system)    need_arg "lm gemini" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
     *)           reject_unknown_flag "lm gemini" "$1"; positionals+=("$1"); shift ;;
   esac
 done
@@ -302,6 +311,30 @@ case "$KIND" in
     fi ;;
   *) [ "$TRANSPORT_PICK" = direct ] && emit_error invalid_args "--direct works for one-shot and digest calls only ($KIND needs gemini-cli)" 2 ;;
 esac
+# gemini-cli has no way to take a thinking level or a system prompt for one call
+# (a modelConfigs override in a per-call settings file left thinking unchanged),
+# so both go over the API directly, which has no tools, sessions or @image.
+if [ -n "$EFFORT$SYSTEM_ARG" ]; then
+  case "$KIND" in
+    oneshot|digest)
+      [ "$TRANSPORT_PICK" = cli ] && emit_error invalid_args "--effort and --system go over the API directly, so they cannot be used with --cli" 2
+      read -r -a _ws <<< "$PROMPT"
+      for _w in ${_ws[@]+"${_ws[@]}"}; do
+        case "$_w" in @?*) [ -e "${_w#@}" ] && emit_error invalid_args "--effort and --system go over the API directly, which cannot attach $_w; drop them to send the image" 2 ;; esac
+      done
+      TRANSPORT=direct ;;
+    *) emit_error invalid_args "--effort and --system work with a one-shot prompt or digest; $KIND needs gemini-cli, which cannot take them" 2 ;;
+  esac
+  [ -z "$EFFORT" ] || DIRECT_ARGS+=(--effort "$EFFORT")
+  if [ -n "$SYSTEM_ARG" ]; then
+    if [ -f "$(expand_tilde "$SYSTEM_ARG")" ]; then
+      DIRECT_ARGS+=(--system-file "$(expand_tilde "$SYSTEM_ARG")")
+    else
+      _sysf="$(mktemp -t lm-gemini-system)"; printf '%s' "$SYSTEM_ARG" > "$_sysf"
+      DIRECT_ARGS+=(--system-file "$_sysf")
+    fi
+  fi
+fi
 if [ "$SESSIONLESS" = false ]; then
   if [ -f "$ID_FILE" ]; then
     SESS_ARGS=(-r "$(cat "$ID_FILE")")

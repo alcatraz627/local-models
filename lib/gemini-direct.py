@@ -6,7 +6,8 @@ The gemini lane uses this when the piped context is large: gemini-cli once sat
 same pack in under two minutes. It also names the model that really served the
 call, which gemini-cli sometimes does not honor.
 
-Usage: gemini-direct.py <model> <prompt>   (context, if any, on stdin)
+Usage: gemini-direct.py [--effort low|medium|high] [--system-file F] <model> <prompt>
+       (context, if any, on stdin)
 
 Writes gemini-cli-shaped stream-json events to stdout (init, thought, message,
 result, error), so lib/gemini-stream.py renders, follows and reads it unchanged.
@@ -41,19 +42,32 @@ def api_key():
 
 
 def main():
-    if len(sys.argv) < 3:
-        sys.exit("usage: gemini-direct.py <model> <prompt>  (context on stdin)")
-    model, prompt = sys.argv[1], sys.argv[2]
+    args, effort, system = sys.argv[1:], "", ""
+    while args[:1] and args[0] in ("--effort", "--system-file") and len(args) >= 2:
+        if args[0] == "--effort":
+            effort = args[1]
+        else:
+            with open(args[1]) as f:
+                system = f.read()
+        args = args[2:]
+    if len(args) < 2:
+        sys.exit("usage: gemini-direct.py [--effort L] [--system-file F] <model> <prompt>  (context on stdin)")
+    model, prompt = args[0], args[1]
     context = "" if sys.stdin.isatty() else sys.stdin.read()
     key = api_key()
     if not key:
         emit({"type": "error", "message": "auth: no GEMINI_API_KEY in the environment or ~/.gemini/.env"})
         return 11
     text = f"{context}\n\n{prompt}" if context else prompt
+    thinking = {"includeThoughts": True}
+    if effort:
+        thinking["thinkingLevel"] = effort
     body = {
         "contents": [{"role": "user", "parts": [{"text": text}]}],
-        "generationConfig": {"thinkingConfig": {"includeThoughts": True}, "maxOutputTokens": 32768},
+        "generationConfig": {"thinkingConfig": thinking, "maxOutputTokens": 32768},
     }
+    if system:
+        body["systemInstruction"] = {"parts": [{"text": system}]}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
     req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})

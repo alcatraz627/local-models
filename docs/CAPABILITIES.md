@@ -445,6 +445,8 @@ lm gemini research "official site of X?"         # web-shaped lookup -> JSON, nu
 lm gemini --json "..."                           # {ok, text, model, ms, session, transport, served} for agents
 cat pack.md | lm gemini -m gemini-4-neon "review"   # over 200 KB piped: goes to the API directly (gemini-cli hangs on big stdin)
 lm gemini --direct "..." · --cli "..."           # force the transport; direct has no tools or @image, shows thought summaries live
+lm gemini --effort high "..."                    # how hard it thinks: low | medium | high (one-shot and digest, over the API)
+lm gemini --system rules.md "..."                # a system prompt, as text or a file (one-shot and digest, over the API)
 lm gemini history · show -1                      # every call logged (gem-history.jsonl, incl. bytes_in/bytes_out)
 ```
 
