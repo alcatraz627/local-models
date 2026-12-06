@@ -1,0 +1,25 @@
+# The owner's Claude Code PreToolUse hooks that lm opencode runs on a model's shell, edit and
+# write calls (lib/hookbridge.py). One script path per line, as it appears in a hook command in
+# ~/.claude/settings.json, then a reason. A hook not listed here never runs in opencode.
+# Left out on purpose: hooks that track a Claude Code session (tab title, WAL, subconscious,
+# snapshots, plan gate), nudges that only add advice (they cannot reach the model through a
+# permission reply), and Claude Code allow-list helpers (chaining, quoted text, claude-ipc).
+safe-delete.sh                   rm is refused; trash is the owner's rule
+guard-anthropic-credentials.sh   never set or change an Anthropic key
+guard-owner-keys.sh              never write the owner's keys
+guard-secret-file-read.sh        no reading secret files through the shell
+guard-env-dump.sh                never dump the environment (live tokens)
+block-curl-post-auth.sh          no authenticated POSTs from a model
+guard-system-dir-writes.sh       no writes into system folders
+guard-repo-visibility.sh         repos in the work org stay private
+guard-policy.sh                  the owner's Switchboard policy (push to main, deploys)
+guard-policy-store.sh            the policy store is the owner's
+guard-settings-write.py          Claude Code settings are the owner's
+protect-atone-raw.sh             the mistake log is append-only
+block-nested-claude.sh           no Claude Code inside a model session
+guard-extension-root.sh          the browser extension folder is off limits
+tmp-jail-guard.sh                scratch files stay in the scratch folder
+guard-dev-server-port.sh         dev servers only on ports the ledger allows
+guard-db-target.py               no production database targets
+gate-cli-actions.sh              CLI actions the owner gated
+guard-ai-signature.sh            no AI signatures in commits
