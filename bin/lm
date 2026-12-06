@@ -725,7 +725,7 @@ case "$verb" in
     # Which model to hold: the one named with -m, else the code tier (the config
     # default). A tier word works too: lm opencode -m big. A cloud model
     # (google/..., opencode/...) needs no lease.
-    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=()
+    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""
     while [ $# -gt 0 ]; do
       case "$1" in
         -m|--model)
@@ -737,12 +737,24 @@ case "$verb" in
             */*)             _oc_local=false; _oc_model="$2" ;;
             *)               _oc_model="$2" ;;
           esac
-          if $_oc_local; then _oc_args+=("$1" "ollama/$_oc_model"); else _oc_args+=("$1" "$2"); fi
+          if $_oc_local; then _oc_pick="ollama/$_oc_model"; else _oc_pick="$2"; fi
           shift 2 ;;
         *) _oc_args+=("$1"); shift ;;
       esac
     done
     set -- ${_oc_args[@]+"${_oc_args[@]}"}
+    # opencode 2 takes -m only after `run` or `mini`. The full screen has no model
+    # flag, and its shared background service ignores a model passed in by one
+    # client, so a pick there runs on a private server with the model set inline.
+    if [ -n "$_oc_pick" ]; then
+      case "${1:-}" in
+        run|mini) _oc_sub="$1"; shift; set -- "$_oc_sub" -m "$_oc_pick" "$@" ;;
+        upgrade|update|uninstall|acp|api|debug|auth|mcp|plugin|models|stats|session|service|reload|pair|serve)
+          echo "lm opencode: -m works with run, mini or the full screen, not with '$1'" >&2; exit 2 ;;
+        *) OPENCODE_CONFIG_CONTENT="$(jq -cn --arg m "$_oc_pick" '{model:$m}')"; export OPENCODE_CONFIG_CONTENT
+           set -- --standalone "$@" ;;
+      esac
+    fi
     if $_oc_local; then
       "$BIN/warm" on "$_oc_model" "${LM_OPENCODE_LEASE:-4h}" >&2
       # A model picked later inside opencode loads with no lease. Give every big

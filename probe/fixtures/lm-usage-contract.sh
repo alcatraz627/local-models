@@ -25,6 +25,10 @@ refused "lm last --zz-nope"     last --zz-nope
 refused "lm timeline --zz-nope" timeline --zz-nope
 refused "lm more --zz-nope"     more --zz-nope
 refused "lm examples --zz-nope" examples --zz-nope
+# opencode 2 takes a model only after run or mini; elsewhere lm opencode refuses -m before starting anything.
+if command -v opencode >/dev/null 2>&1; then
+  refused "lm opencode -m with models" opencode -m google/gemini-4-neon models
+fi
 
 # The same verbs still answer when asked properly.
 out="$(NO_COLOR=1 "$LM" more </dev/null 2>&1)"; [ -n "$out" ] && ok "lm more still prints the overview" || bad "lm more"

@@ -23,6 +23,10 @@ Use `lm opencode`, not bare `opencode`. The launcher does three things a bare ru
 
 Everything after `lm opencode` is passed to opencode unchanged, apart from `-m`, where a tier word is turned into the model's name.
 
+opencode 2 accepts a model only after `run` or `mini`, so the launcher moves `-m` there for you. For the full screen it starts a private opencode server with that model set, because the shared background server ignores a model picked by one client. `-m` with any other opencode command is refused.
+
+Cloud models need a working key in opencode's own store. opencode 2 keeps it in its database, and a key in the config file or the environment does not replace it. If a Google model says "API key not valid", put in the key `lm gemini` uses (`~/.gemini/.env`) with `opencode auth logout google`, then `opencode auth login google`.
+
 ## Which model
 
 Each model was given the same task through opencode: read a file, write a second file with the lines reversed.
