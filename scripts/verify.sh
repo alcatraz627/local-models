@@ -32,7 +32,7 @@ for f in bin/lm bin/q bin/see bin/review bin/warm lib/fleet lib/repo-index lib/g
 done
 # bin/probe is Python. Parse it without writing bytecode into the user's cache.
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/probe 2>/dev/null || { bad "syntax: bin/probe (ast.parse)"; SYN_FAIL=1; }
-for f in lib/data-profile.py lib/fleet-review.py scripts/bench.py; do
+for f in lib/data-profile.py lib/fleet-review.py scripts/bench.py lib/agent; do
   python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>/dev/null || { bad "syntax: $f"; SYN_FAIL=1; }
 done
 [ "$SYN_FAIL" -eq 0 ] && ok "syntax on all bin/ lib/ scripts/ entrypoints (bash -n + ast.parse)"
@@ -228,6 +228,15 @@ if [ "$vdrc" -eq 0 ]; then
 else
   bad "verbs registry drift — failing checks (fix, then scripts/gen-verbs.sh):"
   printf '%s\n' "$VD" | awk '/FAIL/ {print "       " $0}'
+fi
+
+echo "── lm agent: limits, stop, pause and the exit decision (stand-in model, no real model) ──"
+AC="$(python3 -W ignore probe/fixtures/agent-contract.py 2>&1)"; acrc=$?
+if [ "$acrc" -eq 0 ]; then
+  ok "$(printf '%s' "$AC" | tail -1)"
+else
+  bad "lm agent contract, failing tests:"
+  printf '%s\n' "$AC" | awk '/^(FAIL|ERROR)/ {print "       " $0}'
 fi
 
 echo "── findings-gate: mechanical review-findings gate ──"

@@ -101,6 +101,33 @@ A granted model can still be shed. The grant lifts the size limit for that one m
 
 The server gives every model a 262k context, and the memory for it is reserved at load. The code model takes 28.0 GB that way and 23.4 GB with a 64k context. Lowering the server default would save that on every load, at the cost of cutting off any request longer than the new limit. It is not changed today.
 
+## lm agent: a read-only agent with limits
+
+`lm agent run "task"` runs a model as an agent through opencode, with limits the model cannot change. It is the first slice of the harness plan: read mode only.
+
+```bash
+lm agent run "which file sets the port?"                 # neon, the default parent
+lm agent run --dir ~/Code/other "compare the two configs" # adds a folder it may read
+lm agent run -m small --check ./check.sh "sum column n"  # a local parent needs a check
+lm agent answer RUN "b.txt"                              # answer a run paused on a question
+lm agent stop RUN                                        # end it and everything it started
+lm agent ps                                              # runs working or waiting
+```
+
+What a run gets:
+
+- Its own opencode server, with private config, data and key folders. None of your opencode plugins, MCP servers, agents or `~/.claude` skills load (`--skills` turns skills on). The Google key is copied in memory from opencode's own store (`opencode auth export google`) into the private server, and the private folder is deleted when the run ends.
+- Tools: read, grep, glob, a short list of read-only shell commands, the `lm-child` sub-agent and a question to you. Writes, edits and every other tool are denied. `--web` adds web search and fetch.
+- Folders: the launch folder (and its git repo) plus each `--dir`. Shell commands may use relative paths only, so other folders are reached through the read tools.
+- Sub-agents: two at once, ten minutes each, read-only, no grandchildren, and they cannot ask you.
+- A ten-minute cap on working time (`--timeout`). Time spent waiting on your answer does not count; a paused run keeps its question open for a day.
+
+The exit code comes from the run, not the model: 0 passed, 1 the check failed or the answer was empty, 4 paused on a question, 10 the backend failed, 11 the model or key is missing, 13 timed out, 130 stopped. A backend failure or an empty answer never reaches the check, so an always-pass check cannot turn it into a pass.
+
+Step lines print on stderr while the run works, one per finished tool call, with a `>` line for each note the model writes before its steps. `--think` adds the model's reasoning, or one line saying the model gave none. Each run leaves `outputs/agent/<run>/` (steps, events, transcript, answer, result) and one row in `logs/agent-history.jsonl`.
+
+The contract is checked without a real model by `probe/fixtures/agent-contract.py`, which drives the real opencode server with a scripted stand-in model.
+
 ## Where the pieces are
 
 | Piece | Path |
@@ -109,6 +136,7 @@ The server gives every model a 262k context, and the memory for it is reserved a
 | The memory grant | `lib/mem-room` |
 | The agent's tool list | `share/opencode/lm-tools.md` |
 | Session records | `logs/opencode-history.jsonl` |
+| The agent layer | `lib/agent`; its runs in `outputs/agent/`, its history in `logs/agent-history.jsonl` |
 | opencode's config | `~/.config/opencode/opencode.jsonc` |
 
 Reviewed 2026-11-20.
