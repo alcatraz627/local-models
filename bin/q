@@ -53,6 +53,7 @@ show_help() {
   _ex 'q cmd "kill everything on port 3001"' '# one macOS command, checked against its --help'
   _ex 'git diff | q commit'                  '# commit message from the diff'
   _ex 'q summarize --file report.pdf'        '# PDF/Word/etc extracted locally'
+  _ex 'q -m big "why does this deadlock?"'   '# another model for one call; q -m alone lists every name'
   _more
   _cmd 'q on | off | status'    'Tier W warm toggle (= warm)'
   _cmd 'q check "<command>"'    'check a shell command'"'"'s programs and --flags against their own help, without running it (q --check always works)'
@@ -64,7 +65,7 @@ show_help() {
   _ex 'q --preflight --file data.xlsx --json' '# extracted size and workbook sheets, no model call'
   _ex 'q --json --ctx - qa "who signs off?" < doc.md'  '# machine mode'
   _ex 'q --think "harder reasoning task"'    '# show the thinking trace'
-  _ex 'q -m granite4:tiny-h cmd "..."'       '# swap model per call'
+  _ex 'q -m qwen cmd "..."'                  '# a piece of a name works when only one model has it'
   _ex 'q show -1'                            '# your latest call, in full'
   _sec OPTIONS
   _opt '--big / --code'  'use the big (reasoning) / code tier for this call'
@@ -73,7 +74,7 @@ show_help() {
   _opt '--route / --no-route' 'force or skip the automatic routing of image paths, file paths and typos'
   _opt '--diy'          'let q route itself with a planner pass: intent, web, file, tier, narrated in gray'
   _opt '-c, --continue [N]' 'continue your last exchange / entry N'
-  _opt '-m, --model M'  "model or tier alias: small | big | code | sweep | <name> (default: small)"
+  _opt '-m, --model M'  "$(models_py help q)"
   _opt '--think'        'show the reasoning trace (dimmed, on stderr; off by default)'
   _opt '--effort L'     'low (thinking off, the default), medium or high (thinking on, trace hidden)'
   _opt '--system S'     'a system prompt, as text or a file; replaces the intent'"'"'s (q intents NAME prints that one)'
@@ -321,7 +322,7 @@ while [ $# -gt 0 ]; do
     -c|--continue)
       CONT=true
       if [[ "${2:-}" =~ ^[0-9]+$ ]]; then CONT_N="$2"; shift 2; else shift; fi ;;
-    -m|--model) need_arg q "$1" "${2:-}"; MODEL="$(resolve_tier "$2")"; USER_MODEL=true; shift 2 ;;
+    -m|--model) model_arg q "$#" "${2:-}"; MODEL="$MODEL_PICK"; USER_MODEL=true; shift 2 ;;
     -h|--help) show_help; exit 0 ;;
     *) reject_unknown_flag q "$1"; positionals+=("$1"); shift ;;
   esac

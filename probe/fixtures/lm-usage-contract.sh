@@ -83,9 +83,9 @@ STUB="$(mktemp -d -t lm-gpt-stub)"
 printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" > "$(dirname "$0")/args"' \
   'while [ $# -gt 0 ]; do [ "$1" = -o ] && { printf stub > "$2"; break; }; shift; done' > "$STUB/codex"
 chmod +x "$STUB/codex"
-PATH="$STUB:$PATH" "$LM" gpt -- --version </dev/null >/dev/null 2>&1
+PATH="$STUB:$PATH" "$LM" gpt -m astra -- --version </dev/null >/dev/null 2>&1
 args="$(tr '\n' ' ' < "$STUB/args" 2>/dev/null)"
-for want in 'default_permissions="lm_gpt_read"' 'approval_policy="never"' "--ignore-user-config" "--ignore-rules" "--disable apps" "--disable hooks" "--disable plugins" "-- --version "; do
+for want in 'default_permissions="lm_gpt_read"' 'approval_policy="never"' "--ignore-user-config" "--ignore-rules" "--disable apps" "--disable hooks" "--disable plugins" "-- --version " "-m gpt-6.2-astra "; do
   case "$args" in *"$want"*) ok "lm gpt passes $want to codex" ;; *) bad "lm gpt codex args lack $want" "$args" ;; esac
 done
 
@@ -120,6 +120,126 @@ rm -rf "$STUB"
 # lm gpt's help says where Codex can read, the same thing the sandbox does.
 out="$(NO_COLOR=1 "$LM" gpt -h </dev/null 2>&1)"
 case "$out" in *"anywhere on this Mac"*"are fenced off"*) ok "lm gpt -h says it reads anywhere but key stores" ;; *) bad "lm gpt -h read scope" "${out:0:200}" ;; esac
+
+# Every tool reads -m the same way (lib/models.py): a short name resolves, a name another tool
+# runs is refused with that tool's command, an unknown name lists the valid ones, and -m with
+# no name lists them and exits 0. A stand-in Ollama folder decides what counts as installed,
+# the model server is unreachable and launchctl cannot start one, so nothing loads, and the
+# stand-in gemini and opencode only record what they were given.
+MV="$(mktemp -d -t lm-models-contract)"
+MAN="$MV/ollama/manifests/registry.ollama.ai/library"
+mkdir -p "$MAN/zz-fixture" "$MAN/zz-eyes" "$MV/bin" "$MV/gemini/bin" "$MV/hf"
+printf '{"layers":[{"mediaType":"application/vnd.ollama.image.model"}]}' > "$MAN/zz-fixture/1b"
+printf '{"layers":[{"mediaType":"application/vnd.ollama.image.projector"}]}' > "$MAN/zz-eyes/1b"
+printf '#!/bin/bash\nexit 1\n' > "$MV/bin/launchctl"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/opencode-args"\n' "$MV" > "$MV/bin/opencode"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/gemini-args"\nexit 1\n' "$MV" > "$MV/gemini/bin/gemini"
+chmod +x "$MV/bin/launchctl" "$MV/bin/opencode" "$MV/gemini/bin/gemini"
+MENV=(env PATH="$MV/bin:$PATH" OLLAMA_MODELS="$MV/ollama" OLLAMA_HOST=http://127.0.0.1:9 NO_COLOR=1
+      HF_HOME="$MV/hf" GEMINI_NPM_PREFIX="$MV/gemini" GEMINI_API_KEY=not-a-real-key LM_GEMINI_LOG="$MV/gem.jsonl")
+AGENT="$ROOT/lib/agent"
+m_run() { OUT="$("${MENV[@]}" "$@" 2>"$ERRF" </dev/null)"; RC=$?; ERR="$(cat "$ERRF")"; }
+m_lists() { # LABEL ARGS...: -m with no name prints the names and exits 0
+  local label="$1"; shift; m_run "$@"
+  case "$RC:$OUT" in "0:"*"takes any of these"*" *"*) ok "$label lists the names and exits 0" ;; *) bad "$label lists the names (rc=$RC)" "${OUT:0:100}${ERR:0:120}" ;; esac
+}
+m_points() { # LABEL RC POINTER ARGS...: a name another tool runs is refused with that tool's command
+  local label="$1" want="$2" ptr="$3"; shift 3; m_run "$@"
+  case "$RC:$ERR" in "$want:"*"$ptr"*"takes:"*) ok "$label points to $ptr" ;; *) bad "$label points to $ptr (rc=$RC)" "${ERR:0:200}" ;; esac
+}
+m_unknown() { # LABEL RC ARGS...: an unknown name lists what the tool takes
+  local label="$1" want="$2"; shift 2; m_run "$@"
+  case "$RC:$ERR" in "$want:"*"no model called"*"takes:"*"*"*) ok "$label lists the valid names" ;; *) bad "$label lists the valid names (rc=$RC)" "${ERR:0:200}" ;; esac
+}
+m_accepts() { # LABEL RC ARGS...: a short name gets past the name check to the step after it
+  local label="$1" want="$2"; shift 2; m_run "$@"
+  [ "$RC" = "$want" ] && ok "$label is accepted (exit $want comes from the next step)" || bad "$label accepted (rc=$RC, want $want)" "${ERR:0:200}"
+}
+CODE_TIER="$(python3 "$ROOT/lib/models.py" resolve q code 2>/dev/null)"; CODE_TIER="${CODE_TIER#* }"
+BIG_TIER="$(python3 "$ROOT/lib/models.py" resolve q big 2>/dev/null)"; BIG_TIER="${BIG_TIER#* }"
+
+m_lists   "q -m"                 "$LM" q -m
+m_points  "q -m neon"   2 "lm gemini -m neon"   "$LM" q -m neon "hi"
+m_unknown "q -m zz-nosuch" 2                    "$LM" q -m zz-nosuch "hi"
+m_accepts "q -m qwen"   10                      "$LM" q --no-route -m qwen "hi"
+m_accepts "q -m zz-fix (an installed name, by a piece)" 10 "$LM" q --no-route -m zz-fix "hi"
+
+m_lists   "review -m"            "$LM" review -m
+m_points  "review -m sol" 2 "lm gpt -m sol"     "$LM" review -m sol
+m_unknown "review -m zz-nosuch" 2               "$LM" review -m zz-nosuch
+err="$(printf 'x = 1\n' | "${MENV[@]}" "$LM" review -m qwen 2>&1)"
+case "$err" in *"model=$CODE_TIER "*) ok "review -m qwen reviews on $CODE_TIER" ;; *) bad "review -m qwen resolves" "${err:0:200}" ;; esac
+
+m_lists   "lm fleet -m"          "$LM" fleet summarize "$ROOT/config.sh" -m
+m_points  "lm fleet -m flux2" 2 "lm imagine -m flux2" "$LM" fleet summarize "$ROOT/config.sh" -m flux2
+m_unknown "lm fleet -m zz-nosuch" 2             "$LM" fleet summarize "$ROOT/config.sh" -m zz-nosuch
+m_accepts "lm fleet -m qwen" 11                 "$LM" fleet summarize "$ROOT/config.sh" -m qwen
+
+m_lists   "warm on ?"            "$LM" warm on "?"
+m_points  "warm on neon" 11 "lm gemini -m neon" "$LM" warm on neon
+m_unknown "warm on zz-nosuch" 11                "$LM" warm on zz-nosuch
+m_accepts "warm on qwen" 10                     "$LM" warm on qwen
+
+m_lists   "see -m"               "$LM" see -m
+m_points  "see -m sol" 2 "lm gpt -m sol"        "$LM" see /nonexistent-zz.png -m sol
+m_points  "see -m sweep (reads no images)" 2 "q -m sweep" "$LM" see /nonexistent-zz.png -m sweep
+m_unknown "see -m zz-nosuch" 2                  "$LM" see /nonexistent-zz.png -m zz-nosuch
+m_accepts "see -m zz-eyes (an installed vision model)" 12 "$LM" see /nonexistent-zz.png -m zz-eyes
+m_accepts "see -m mlx" 12                       "$LM" see /nonexistent-zz.png -m mlx
+
+m_lists   "lm imagine -m"        "$LM" imagine "a cat" -m
+m_points  "lm imagine -m big" 2 "q -m big"      "$LM" imagine -m big "a cat"
+m_unknown "lm imagine -m zz-nosuch" 2           "$LM" imagine -m zz-nosuch "a cat"
+m_run "$LM" imagine -m schn "a cat"
+case "$RC:$ERR" in "12:"*"schnell is not fully downloaded"*) ok "lm imagine -m schn runs schnell (stopped by the download check)" ;; *) bad "lm imagine -m schn resolves (rc=$RC)" "${ERR:0:200}" ;; esac
+imagine_cases="$(sed -n '/^resolve_model()/,/^}/p' "$ROOT/bin/imagine")"
+for n in $(python3 "$ROOT/lib/models.py" list imagine --names); do
+  case "$imagine_cases" in *"$n"*) ok "lm imagine knows the listed image model $n" ;; *) bad "lm imagine has no case for $n" ;; esac
+done
+
+m_lists   "lm gemini -m"         "$LM" gemini -m
+m_points  "lm gemini -m sol" 2 "lm gpt -m sol"  "$LM" gemini -m sol "hi"
+m_unknown "lm gemini -m zz-nosuch" 2            "$LM" gemini -m zz-nosuch "hi"
+: > "$MV/gemini-args"; m_run "$LM" gemini --no-fallthrough -m neon "hi"
+case "$(tr '\n' ' ' < "$MV/gemini-args")" in *"-m gemini-4-neon "*) ok "lm gemini -m neon runs gemini-4-neon" ;; *) bad "lm gemini -m neon resolves" "$(tr '\n' ' ' < "$MV/gemini-args")" ;; esac
+
+m_lists   "lm gpt -m"            "$LM" gpt -m
+m_points  "lm gpt -m neon" 2 "lm gemini -m neon" "$LM" gpt -m neon "hi"
+m_unknown "lm gpt -m zz-nosuch" 2               "$LM" gpt -m zz-nosuch "hi"
+
+m_lists   "lm research -m"       "$LM" research -m
+m_points  "lm research -m sol" 2 "lm gpt -m sol" "$LM" research -m sol "what is x"
+m_unknown "lm research -m zz-nosuch" 2          "$LM" research -m zz-nosuch "what is x"
+m_run "$LM" research --dry-run --only --no-web --dir "$ROOT/intents" -m neon "what is x"
+case "$RC:$OUT" in "0:"*"model: gemini-4-neon"*) ok "lm research -m neon plans on gemini-4-neon" ;; *) bad "lm research -m neon resolves (rc=$RC)" "${OUT:0:100}${ERR:0:160}" ;; esac
+
+m_lists   "lm opencode -m"       "$LM" opencode -m
+m_points  "lm opencode -m sol" 2 "lm gpt -m sol" "$LM" opencode -m sol
+m_unknown "lm opencode -m zz-nosuch" 2          "$LM" opencode -m zz-nosuch
+: > "$MV/opencode-args"; m_run "$LM" opencode -m neon run --help
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "run -m google/gemini-4-neon --help "*) ok "lm opencode -m neon runs google/gemini-4-neon" ;; *) bad "lm opencode -m neon resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+: > "$MV/opencode-args"; m_run "$LM" opencode -m big run --help
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "run -m ollama/$BIG_TIER --help "*) ok "lm opencode -m big runs ollama/$BIG_TIER" ;; *) bad "lm opencode -m big resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+
+m_lists   "lm agent run -m"      "$LM" agent run -m
+m_points  "lm agent run -m sol" 2 "lm gpt -m sol" "$LM" agent run -m sol "x"
+m_unknown "lm agent run -m zz-nosuch" 2         "$LM" agent run -m zz-nosuch "x"
+OUT="$(env PATH=/usr/bin:/bin OLLAMA_MODELS="$MV/ollama" "$AGENT" run --json -m hydro "x" 2>"$ERRF" </dev/null)"; RC=$?
+case "$RC:$OUT" in 11:*unavailable*) ok "lm agent run -m hydro is accepted (exit 11 comes from the missing opencode)" ;; *) bad "lm agent run -m hydro accepted (rc=$RC)" "${OUT:0:100}$(head -c 160 "$ERRF")" ;; esac
+
+# lm models --for TOOL is the same list each tool shows, and --names is what completion offers.
+m_run "$LM" models --for q --names
+case "$RC:$OUT" in 0:*small*zz-fixture*) ok "lm models --for q --names gives tiers and installed names" ;; *) bad "lm models --for q --names (rc=$RC)" "${OUT:0:120}${ERR:0:120}" ;; esac
+want_gdef="$(bash -c "source '$ROOT/config.sh'; echo \"\$GEMINI_MODEL\"")"
+m_run "$LM" models --for gemini --json
+case "$RC:$(printf '%s' "$OUT" | jq -r '[.models[] | select(.default) | .name] | join(" ")' 2>/dev/null)" in "0:$want_gdef") ok "lm models --for gemini --json marks the config default" ;; *) bad "lm models --for gemini --json (rc=$RC)" "${OUT:0:160}" ;; esac
+m_run "$LM" models --for nosuch-tool
+[ "$RC" = 2 ] && case "$ERR" in *"q review fleet"*) true ;; *) false ;; esac && ok "lm models --for an unknown tool names the tools" || bad "lm models --for nosuch-tool (rc=$RC)" "${ERR:0:160}"
+for t in q see gemini gpt imagine fleet warm review opencode agent research; do
+  h="$("${MENV[@]}" python3 "$ROOT/lib/models.py" help "$t" 2>/dev/null)"
+  case "$h" in *"(default"*"lists them all"*) ok "the $t model help names its default and how to list the rest" ;; *) bad "$t model help line" "$h" ;; esac
+done
+rm -rf "$MV"
 
 # The same verbs still answer when asked properly.
 out="$(NO_COLOR=1 "$LM" more </dev/null 2>&1)"; [ -n "$out" ] && ok "lm more still prints the overview" || bad "lm more"

@@ -38,8 +38,8 @@ narrated in gray
 continue your last exchange / entry N
 .TP
 .B \-m, \-\-model M
-model or tier alias: small | big | code | sweep | <name> (default:
-small)
+a tier: small (default = gemma4\-e4b\-warm), big, code, sweep; or any
+installed Ollama model. \-m alone lists them all
 .TP
 .B \-\-think
 show the reasoning trace (dimmed, on stderr; off by default)
@@ -166,6 +166,9 @@ PDF, Word and the like extracted locally.
 .TP
 .B q \-\-big \(dqreason through this tradeoff\(dq
 The heavier model, on demand.
+.TP
+.B q \-m qwen \(dqwrite a bash loop over files\(dq
+Any model by tier, name or a piece of its name; q \-m lists them.
 .TP
 .B q intents
 List the available intents.

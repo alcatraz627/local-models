@@ -122,7 +122,7 @@ load_failed = { remedy = "the model did not load; check what is installed and fr
 worker_died = { remedy = "a worker produced nothing; run again, or check the server", next = "lm doctor" }
 gemini_unavailable = { remedy = "gemini is not available; check the key in ~/.gemini/.env", next = "lm doctor" }
 gemini_error = { remedy = "gemini ended without an answer; lm gemini show -1 has the steps", next = "lm gemini show -1" }
-bad_model = { remedy = "that gemini model is not in the list; lm gemini models shows it", next = "lm gemini models" }
+bad_model = { remedy = "that name is not a model this tool runs; the message lists the ones it does, and names the tool for a model it does not", next = "lm models" }
 research_malformed = { remedy = "the research reply was not JSON, so no citation could be checked; run it again", next = "lm gemini show -1" }
 research_unsafe = { remedy = "a staged copy looked like a log, transcript or key, so nothing was sent; lm research --dry-run --json lists the files", next = "" }
 gpt_unavailable = { remedy = "GPT is not available; check that codex is installed and logged in (codex login)", next = "" }
@@ -376,6 +376,7 @@ next = ""
 examples = [
   { cmd = "lm review", says = "your uncommitted changes (takes a few minutes; loads the 23 GB code model)" },
   { cmd = "review 214", says = "a GitHub PR", keywords = ["pr"], fill = ["214"] },
+  { cmd = "review src/ -m big", says = "the big model instead of the code model; review -m lists every name" },
 ]
 
 # ───────────────────────────── keep it handy ─────────────────────────────
@@ -663,6 +664,7 @@ fill = "your prompt, and the file if there is one"
 examples = [
   { cmd = 'lm gemini --file big.md "summarize the risks"', says = "a file too big for the local model", cloud = true },
   { cmd = "lm gemini ingest-repo .", says = 'load a whole repo, then lm gemini ask "..."', cloud = true, fill = ["."] },
+  { cmd = 'lm gemini -m neon --file spec.md "what is missing?"', says = "the stronger model for one call; lm gemini -m lists the names", cloud = true },
 ]
 
 [[job]]
@@ -690,6 +692,7 @@ examples = [
   { cmd = 'lm research "what is the rule for pushing to main in my gcc setup"', says = "picks gcc from the words, cites the rule file", cloud = true },
   { cmd = 'lm research "how do I list active grants with vg" --dir ~/Code/Versable/vg', says = "a work repo is read only when you name it", cloud = true, fill = ["~/Code/Versable/vg"] },
   { cmd = 'lm research "what does Chrome show in the address bar" --no-web --dry-run', says = "what would be sent, and nothing is", cloud = true },
+  { cmd = 'lm research -m neon "why does the build cache miss"', says = "the stronger Gemini model for a hard question", cloud = true },
 ]
 
 [[job]]
@@ -715,7 +718,8 @@ next = ""
 fill = "your prompt, and the file if there is one"
 examples = [
   { cmd = 'lm gpt --file plan.md "what is wrong with this plan"', says = "a second opinion from a different model", cloud = true },
-  { cmd = 'lm gpt -m gpt-6.2-astra --effort high "..."', says = "pick the model and how hard it thinks", cloud = true },
+  { cmd = 'lm gpt -m astra --effort high "..."', says = "pick the model by its short name, and how hard it thinks", cloud = true },
+  { cmd = "lm gpt -m", says = "every model name -m takes, the default marked", cloud = true },
 ]
 
 [[job]]
@@ -742,6 +746,7 @@ fill = "the intent and the files"
 examples = [
   { cmd = 'lm fleet qa --prompt "who owns this?" docs/*.md', says = "fan out across files" },
   { cmd = "lm fleet sample <run-dir>", says = "look at a sample of what it answered" },
+  { cmd = "lm fleet summarize -m sweep notes/*.md", says = "the fast sweep model for a big batch; lm fleet -m lists every name" },
 ]
 
 [[job]]
@@ -817,6 +822,7 @@ fill = "your prompt"
 examples = [
   { cmd = 'lm imagine "a cozy reading nook"', says = "about 1-2 minutes with the default model, free, offline", keywords = ["generate an image", "draw", "make a picture", "image of"] },
   { cmd = 'lm imagine refine 12 "warmer light"', says = "redo a past generation with one change", keywords = ["refine", "steer", "iterate on"], fill = ["12", '"warmer light"'] },
+  { cmd = 'lm imagine -m qwen "a poster that says OPEN LATE"', says = "the image model that draws text best (needs about 44 GB free); lm imagine -m lists them" },
 ]
 
 [[job]]
@@ -930,14 +936,14 @@ name = "opencode"
 kind = "job"
 aliases = []
 summary = "opencode on a local or cloud model, for work that edits files"
-usage = "lm opencode [-m small|big|code|sweep|neon|hydrogen|provider/model] [args]"
+usage = "lm opencode [-m NAME] [args]"
 more_label = "lm opencode [-m model] [args]"
 more_says = "opencode on a local model (loaded for the session, released on exit) or a cloud one such as neon"
 help_says = "opencode on a local or cloud model"
 note = "A cloud model (-m neon) runs the session on Gemini and sends what it reads off this Mac. For a read-only question across several files, lm agent is the safer tool. A GPT name is refused, because opencode has no OpenAI provider here: use lm gpt."
-inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word, a Gemini name (neon), ollama/<name>, or provider/model; a name it does not know is refused with the valid ones"
+inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word (code is the default), a Gemini name such as neon, provider/model, ollama/NAME or an installed model; lm opencode -m lists them; a GPT name is refused and pointed at lm gpt"
 output = "the opencode session"
-exit_codes = "the exit code of opencode; 2 when -m has no value, is a GPT name or is not a model it knows; 12 when opencode is not installed"
+exit_codes = "the exit code of opencode; 0 for -m with no name (it lists the names); 2 when -m is a GPT name or not a model it knows (the message lists the valid ones); 12 when opencode is not installed"
 cost_tier = "code"
 cost_secs = "30 to load; then interactive"
 leaves_mac = false
@@ -950,6 +956,7 @@ examples = [
   { cmd = "lm opencode -m big", says = "the same on the big model; small and sweep are faster and weaker" },
   { cmd = 'lm opencode run --auto "fix the failing test"', says = "one task with no screen" },
   { cmd = 'lm opencode -m neon run "fix the failing test"', says = "the same on a cloud model, no local model loaded", cloud = true },
+  { cmd = "lm opencode -m", says = "every model name -m takes: tiers, Gemini names, installed models" },
 ]
 
 [[job]]
@@ -957,11 +964,11 @@ name = "agent"
 kind = "job"
 aliases = []
 summary = "a model as a read-only agent, with limits and a check it cannot set"
-usage = 'lm agent run "task" [-m neon|small|sweep] [--dir PATH] [--check CMD] [--timeout 10m]'
+usage = 'lm agent run "task" [-m NAME] [--dir PATH] [--check CMD] [--timeout 10m]'
 more_label = 'lm agent run "task"'
 more_says = "a read-only agent on opencode: private server, two sub-agents at once, and your check decides the exit"
 help_says = "a model as a read-only agent"
-inputs = "a task; -m takes neon (default), another cloud model or a local tier; --dir adds a folder; --check CMD gets the answer on stdin"
+inputs = "a task; -m takes neon (default), hydrogen or another Gemini name, google/MODEL, or a local tier such as small (which needs --check); lm agent run -m lists them; --dir adds a folder; --check CMD gets the answer on stdin"
 output = "step lines on stderr while it runs, then the answer on stdout (--json: one object)"
 exit_codes = "0 passed; 1 the check failed, no answer, or a sub-agent hit its cap; 2 bad usage or a local parent with no --check; 4 paused on a question; 10 backend failed; 11 model or key unavailable, or a model lm agent cannot drive (GPT: use lm gpt); 12 no run or folder by that name; 13 timed out; 130 stopped"
 cost_tier = "cloud"
@@ -977,6 +984,7 @@ examples = [
   { cmd = 'lm agent run -m small --check ./check.sh "sum the n column of data.csv"', says = "a local parent, allowed only with a check", cloud = true },
   { cmd = 'lm agent answer RUN "b.txt"', says = "answer the question a paused run asked", cloud = true },
   { cmd = "lm agent stop RUN", says = "end a run, its sub-agents and every process it started", cloud = true },
+  { cmd = "lm agent run -m", says = "every model name -m takes, the default marked", cloud = true },
 ]
 
 [[job]]
@@ -1090,24 +1098,26 @@ name = "models"
 kind = "job"
 aliases = []
 summary = "installed models and which tier each is"
-usage = "lm models [--json]"
-more_label = "lm models"
-more_says = "list usable models and tiers (● resident; --json)"
+usage = "lm models [--json] | lm models --for TOOL [--names|--json]"
+more_label = "lm models [--for TOOL]"
+more_says = "list usable models and tiers (● resident; --json); --for TOOL: the names that tool's -m takes"
 help_says = "installed models and which tier each is"
-inputs = "none"
-output = "each installed model, whether it is loaded, and the tier it fills; --json adds the gemini list"
+inputs = "nothing, or --for TOOL (q, review, fleet, warm, see, imagine, gemini, research, gpt, opencode, agent)"
+output = "each installed model, whether it is loaded, and the tier it fills; --json adds the gemini list. With --for TOOL: the names that tool's -m takes, the default marked; --names prints one per line for shell completion"
 exit_codes = "0 listed, 10 server down"
 cost_tier = "no model"
 cost_secs = "under 1"
 leaves_mac = false
 side_effects = "none"
-keywords = ["list the models", "which models are installed", "what models do i have", "model tiers"]
+keywords = ["list the models", "which models are installed", "what models do i have", "model tiers", "which models can i pass to -m", "valid model names"]
 see_also = ["status", "doctor"]
 next = ""
 go = "lm models"
 examples = [
   { cmd = "lm models", says = "installed models, which are loaded, and which tier each fills" },
   { cmd = "lm models --json", says = "the same as JSON" },
+  { cmd = "lm models --for gemini", says = "the names lm gemini -m takes, short and full, the default marked", keywords = ["which models can i pass to -m", "valid model names"] },
+  { cmd = "lm models --for q --names", says = "one name per line, the list zsh completion offers" },
 ]
 
 [[job]]
@@ -1186,6 +1196,7 @@ examples = [
   { cmd = "git diff | q commit", says = "commit message from the diff" },
   { cmd = "q summarize --file report.pdf", says = "PDF, Word and the like extracted locally" },
   { cmd = 'q --big "reason through this tradeoff"', says = "the heavier model, on demand" },
+  { cmd = 'q -m qwen "write a bash loop over files"', says = "any model by tier, name or a piece of its name; q -m lists them" },
   { cmd = "q intents", says = "list the available intents" },
   { cmd = "q show -1", says = "your latest call, in full" },
 ]
@@ -1217,6 +1228,7 @@ examples = [
   { cmd = "see dashboard.png --ui", says = "a sectioned inventory of a website or app UI" },
   { cmd = "see count squares.png --color red", says = "only the red objects" },
   { cmd = "see diff a.png b.png --no-read --json", says = "the measured evidence only, no model" },
+  { cmd = 'see shot.png -m big "what state is the toggle in?"', says = "the bigger Ollama vision model; see -m lists every name" },
 ]
 
 [[job]]
@@ -1224,7 +1236,7 @@ name = "warm"
 kind = "tool"
 aliases = []
 summary = "keep a model loaded so q answers instantly, and say when it unloads"
-usage = "warm on|off|status [tier|model] [time]"
+usage = "warm on|off|status [model] [time]"
 more_label = "lm warm on|off"
 more_says = "warm-model toggle (snappy on / zero-idle off)"
 help_says = "the residency tool behind lm fast"
@@ -1241,6 +1253,7 @@ next = ""
 examples = [
   { cmd = "warm on 1h", says = "keep the small model loaded for an hour" },
   { cmd = "warm on code 4h", says = "keep the coding model loaded for a long session" },
+  { cmd = "warm on qwen 30m", says = "a piece of a name works when only one model has it; warm on '?' lists the names" },
   { cmd = "warm status", says = "what is loaded and when it unloads" },
   { cmd = "warm status --json", says = "the machine view: what is loaded and when each model expires" },
   { cmd = "warm off", says = "unload the small model and give the memory back" },

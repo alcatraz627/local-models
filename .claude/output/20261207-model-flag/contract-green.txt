@@ -1,0 +1,113 @@
+  ok   lm --zz-nope: exit 2, a sentence on stderr
+  ok   lm status --zz-nope: exit 2, a sentence on stderr
+  ok   lm models --zz-nope: exit 2, a sentence on stderr
+  ok   lm doctor --zz-nope: exit 2, a sentence on stderr
+  ok   lm last --zz-nope: exit 2, a sentence on stderr
+  ok   lm timeline --zz-nope: exit 2, a sentence on stderr
+  ok   lm more --zz-nope: exit 2, a sentence on stderr
+  ok   lm examples --zz-nope: exit 2, a sentence on stderr
+  ok   lm opencode -m with models: exit 2, a sentence on stderr
+  ok   lm gpt models matches GPT_MODELS in config.sh
+  ok   lm gemini models matches GEMINI_MODELS in config.sh
+  ok   lm models shows both cloud lanes from config.sh
+  ok   lm gpt -m unknown model: exit 2, a sentence on stderr
+  ok   lm gpt --effort not offered: exit 2, a sentence on stderr
+  ok   lm gemini --effort bad value: exit 2, a sentence on stderr
+  ok   lm gemini research --effort: exit 2, a sentence on stderr
+  ok   lm gemini --dir not a folder: exit 2, a sentence on stderr
+  ok   lm gemini --dir with --effort: exit 2, a sentence on stderr
+  ok   lm gemini second --file: exit 2, a sentence on stderr
+  ok   lm gpt missing --system file: exit 2, a sentence on stderr
+  ok   q second --file: exit 2, a sentence on stderr
+  ok   lm gemini --effort with a file in the prompt: exit 2, a sentence on stderr
+  ok   the refusal says to pass the file with --file
+  ok   lm gemini --dir with context that goes over the API: exit 2, a sentence on stderr
+  ok   q --json --research reaches lm research
+  ok   q --effort on a stopped server says the server is down, not that the model cannot think
+  ok   lm gpt passes default_permissions="lm_gpt_read" to codex
+  ok   lm gpt passes approval_policy="never" to codex
+  ok   lm gpt passes --ignore-user-config to codex
+  ok   lm gpt passes --ignore-rules to codex
+  ok   lm gpt passes --disable apps to codex
+  ok   lm gpt passes --disable hooks to codex
+  ok   lm gpt passes --disable plugins to codex
+  ok   lm gpt passes -- --version  to codex
+  ok   lm gpt passes -m gpt-6.2-astra  to codex
+  ok   lm gpt's sandbox refuses a temp .env
+  ok   lm gpt's sandbox refuses a temp server.pem
+  ok   lm gpt's sandbox refuses ~/.gemini/.env
+  ok   lm gpt's sandbox refuses ~/.ssh
+  ok   lm gpt's sandbox still reads an ordinary file
+  ok   lm gpt's sandbox writes nothing
+  ok   lm gpt -h says it reads anywhere but key stores
+  ok   q -m lists the names and exits 0
+  ok   q -m neon points to lm gemini -m neon
+  ok   q -m zz-nosuch lists the valid names
+  ok   q -m qwen is accepted (exit 10 comes from the next step)
+  ok   q -m zz-fix (an installed name, by a piece) is accepted (exit 10 comes from the next step)
+  ok   review -m lists the names and exits 0
+  ok   review -m sol points to lm gpt -m sol
+  ok   review -m zz-nosuch lists the valid names
+  ok   review -m qwen reviews on qwen3.6:35b-a3b
+  ok   lm fleet -m lists the names and exits 0
+  ok   lm fleet -m flux2 points to lm imagine -m flux2
+  ok   lm fleet -m zz-nosuch lists the valid names
+  ok   lm fleet -m qwen is accepted (exit 11 comes from the next step)
+  ok   warm on ? lists the names and exits 0
+  ok   warm on neon points to lm gemini -m neon
+  ok   warm on zz-nosuch lists the valid names
+  ok   warm on qwen is accepted (exit 10 comes from the next step)
+  ok   see -m lists the names and exits 0
+  ok   see -m sol points to lm gpt -m sol
+  ok   see -m sweep (reads no images) points to q -m sweep
+  ok   see -m zz-nosuch lists the valid names
+  ok   see -m zz-eyes (an installed vision model) is accepted (exit 12 comes from the next step)
+  ok   see -m mlx is accepted (exit 12 comes from the next step)
+  ok   lm imagine -m lists the names and exits 0
+  ok   lm imagine -m big points to q -m big
+  ok   lm imagine -m zz-nosuch lists the valid names
+  ok   lm imagine -m schn runs schnell (stopped by the download check)
+  ok   lm imagine knows the listed image model klein
+  ok   lm imagine knows the listed image model flux2-klein
+  ok   lm imagine knows the listed image model flux2
+  ok   lm imagine knows the listed image model schnell
+  ok   lm imagine knows the listed image model qwen
+  ok   lm imagine knows the listed image model dev
+  ok   lm gemini -m lists the names and exits 0
+  ok   lm gemini -m sol points to lm gpt -m sol
+  ok   lm gemini -m zz-nosuch lists the valid names
+  ok   lm gemini -m neon runs gemini-4-neon
+  ok   lm gpt -m lists the names and exits 0
+  ok   lm gpt -m neon points to lm gemini -m neon
+  ok   lm gpt -m zz-nosuch lists the valid names
+  ok   lm research -m lists the names and exits 0
+  ok   lm research -m sol points to lm gpt -m sol
+  ok   lm research -m zz-nosuch lists the valid names
+  ok   lm research -m neon plans on gemini-4-neon
+  ok   lm opencode -m lists the names and exits 0
+  ok   lm opencode -m sol points to lm gpt -m sol
+  ok   lm opencode -m zz-nosuch lists the valid names
+  ok   lm opencode -m neon runs google/gemini-4-neon
+  ok   lm opencode -m big runs ollama/gemma4:26b
+  ok   lm agent run -m lists the names and exits 0
+  ok   lm agent run -m sol points to lm gpt -m sol
+  ok   lm agent run -m zz-nosuch lists the valid names
+  ok   lm agent run -m hydro is accepted (exit 11 comes from the missing opencode)
+  ok   lm models --for q --names gives tiers and installed names
+  ok   lm models --for gemini --json marks the config default
+  ok   lm models --for an unknown tool names the tools
+  ok   the q model help names its default and how to list the rest
+  ok   the see model help names its default and how to list the rest
+  ok   the gemini model help names its default and how to list the rest
+  ok   the gpt model help names its default and how to list the rest
+  ok   the imagine model help names its default and how to list the rest
+  ok   the fleet model help names its default and how to list the rest
+  ok   the warm model help names its default and how to list the rest
+  ok   the review model help names its default and how to list the rest
+  ok   the opencode model help names its default and how to list the rest
+  ok   the agent model help names its default and how to list the rest
+  ok   the research model help names its default and how to list the rest
+  ok   lm more still prints the overview
+  ok   lm examples still prints the showcase
+  ok   lm -V prints the name and a version
+112 ok, 0 failed (lm usage contract)

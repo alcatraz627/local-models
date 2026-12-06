@@ -75,18 +75,18 @@ KEEP IT HANDY
 | `lm probe <model>` | judge whether a local model is trustworthy | big, minutes s | no |
 | `lm bench <set>` | run a fixed behavior and latency fixture set | small, minutes s | no |
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
-| `lm opencode [-m small|big|code|sweep|neon|hydrogen|provider/model] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
-| `lm agent run "task" [-m neon|small|sweep] [--dir PATH] [--check CMD] [--timeout 10m]` | a model as a read-only agent, with limits and a check it cannot set | cloud, 10 to 120 s | yes |
+| `lm opencode [-m NAME] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
+| `lm agent run "task" [-m NAME] [--dir PATH] [--check CMD] [--timeout 10m]` | a model as a read-only agent, with limits and a check it cannot set | cloud, 10 to 120 s | yes |
 | `lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]` | the image kit: make, rework and check images, in your browser or here | image, 10 to 30 per image on this Mac with the default model s | no |
 | `lm net [serve [--port N] [--bind ADDR]|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
 | `lm timeline [N] [--errors] [--tool T] [--all] [--json]` | your recent calls, newest last | no model, under 1 s | no |
 | `lm last [tool] [--all] [--json]` | your latest call, in full | no model, under 1 s | no |
-| `lm models [--json]` | installed models and which tier each is | no model, under 1 s | no |
+| `lm models [--json] | lm models --for TOOL [--names|--json]` | installed models and which tier each is | no model, under 1 s | no |
 | `lm doctor [--json]` | health check of the whole toolkit | no model, 1-3 s | no |
 | `lm examples` | a showcase of everything, grouped by job | no model, under 1 s | no |
 | `q [intent] "<prompt>" [--big|--code|--web] [--ctx FILE] [--json]` | quick local LLM companion: answers, shell commands, commit messages, file Q&A | small, 2-5 small, 10-40 big s | no |
 | `see <image|paste|latest> ["question"] [--ocr|--ui] [--json]` | read an image into text with a local vision model (the image never leaves this Mac) | vision, 1 (--ocr) to 30 s | no |
-| `warm on|off|status [tier|model] [time]` | keep a model loaded so q answers instantly, and say when it unloads | small, 5 (loads the model once) s | no |
+| `warm on|off|status [model] [time]` | keep a model loaded so q answers instantly, and say when it unloads | small, 5 (loads the model once) s | no |
 
 `lm --capabilities --json` is the same table for an agent, and `lm how "what I want"` finds the command for a request.
 <!-- verbs:end -->
@@ -421,6 +421,8 @@ lm status                      # server, free memory, resident (size, time left,
                                #   processes, on-disk with tier labels
 lm status --json               # <150ms machine probe: warm/latency_class/models
 lm models                      # ● resident, tier labels (small big code sweep vision), sizes
+lm models --for gemini         # the names one tool's -m takes, default marked (--names for scripts)
+q -m                           # any tool: -m with no name lists the same names and exits 0
 lm doctor [--json]             # smoke check: deps (jq yq ollama), every tier + vision + embed model on disk,
                                #   the MLX vision cache, mflux venv, PATH wrappers that reach THIS checkout,
                                #   plus optional extras (the gemini line checks the API key too)

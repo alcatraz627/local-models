@@ -31,3 +31,7 @@
 
 `see diff a.png b.png --no-read --json`
 
+- The bigger Ollama vision model; see -m lists every name:
+
+`see shot.png -m big "what state is the toggle in?"`
+

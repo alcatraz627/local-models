@@ -131,6 +131,16 @@ fast_until_line() { # MODEL KEEP_ALIVE LABEL
 # "1h", "30m", "forever": a first slot that is a time, not a model.
 is_duration() { [[ "$1" =~ ^([0-9]+[dhms])+$ ]] || [ "$1" = forever ]; }
 
+# The model a tier word or a name stands for, read into `model` (lib/models.py, as every -m is).
+# "?" lists the names. A name warm cannot load ends the call with exit 11 model_missing, the code
+# lm net reads, and says which tool runs that name.
+pick_target() { # NAME
+  [ "$1" = "?" ] && { models_py list warm; exit 0; }
+  local out
+  out="$(models_py resolve warm "$1" 2>&1)" || fail model_missing 11 "$out"
+  model="${out#* }"
+}
+
 cmd="${1:-status}"
 # bare `warm --json` means the status view, like bare `warm`
 [ "$cmd" = --json ] && set -- status --json && cmd=status
@@ -144,7 +154,7 @@ case "$cmd" in
     elif is_duration "$target"; then :
     elif [[ "$target" =~ ^[0-9] ]]; then
       fail bad_lease 2 "warm: '$target' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'."
-    else require_ttl "${3:-$DEFAULT_LEASE}"; fi
+    else require_ttl "${3:-$DEFAULT_LEASE}"; pick_target "$target"; fi
     if ! ollama_ensure; then
       $JSON_OUT || { server_down_msg; exit 10; }
       fail server_down 10 "the Ollama server at $OLLAMA_HOST did not start"
@@ -162,7 +172,6 @@ case "$cmd" in
       pin "$WARM_MODEL" "$ttl"
       on_done "$WARM_MODEL" "$target" q
     else
-      model="$(resolve_tier "$target")"
       ttl="${3:-$DEFAULT_LEASE}"
       [ "$ttl" = forever ] && ttl=-1
       require_installed "$model"
@@ -182,7 +191,7 @@ case "$cmd" in
         "$DIR/lib/mem-room" --release "$m" || true
       done
     else
-      model="$(resolve_tier "${target:-$WARM_MODEL}")"
+      if [ -n "$target" ]; then pick_target "$target"; else model="$WARM_MODEL"; fi
       echo "shutting down $model ..."
       ollama_cli stop "$model" 2>/dev/null || true
       "$DIR/lib/mem-room" --release "$model" || true
@@ -224,12 +233,14 @@ case "$cmd" in
     _ex 'warm on 1h'             '# q stays fast until the time it prints'
     _ex 'warm on code 4h'        '# keep the big coding model loaded for a long session'
     _more
-    _cmd 'warm on [tier|model] [time]' "load a tier (small, big, code) or any model for a time (default $DEFAULT_LEASE; 'forever' keeps it until warm off)"
+    _cmd 'warm on [model] [time]' "load a model for a time (default $DEFAULT_LEASE; 'forever' keeps it until warm off). The model: $(models_py help warm)"
     _cmd 'warm off [tier|model|all]'   'unload the small model, one tier, or everything loaded'
     _cmd 'warm status --json'    'machine view: what is loaded, when each model expires, and what is installed'
     _cmd 'warm on ... --json'    'one JSON line; a failed load exits 1 load_failed, 2 bad_lease, 10 server_down, 11 model_missing, 13 load_timeout or 14 low_memory'
     _cmd 'warm restart'          'off, then on'
     _ex 'warm off all'           '# back to zero memory'
+    _ex 'warm on qwen 30m'       '# a piece of a name works when only one model has it'
+    _ex "warm on '?'"            '# every name warm on takes'
     _sec NOTES
     _note "Loaded models are your choice: GUI hosts only read the state ('lm status --json') and must not toggle it. The one exception is a device you mark with 'lm net manage NAME': it may load a model for a set time and release it, never pin one forever. 'lm fast 1h' is the same as 'warm on 1h'. A load gives up after WARM_LOAD_TIMEOUT seconds (default 300)."
     _help_end 'warm -h'

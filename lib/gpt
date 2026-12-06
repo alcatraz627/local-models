@@ -38,10 +38,14 @@ show_help() {
   _cmd 'lm gpt --file doc "prompt"'    'same, with a file as the context'
   _cmd 'lm gpt models'                 'the pick-list and which is the default'
   _cmd 'lm gpt history, show N'        'past calls, numbered (-1 = latest)'
+  _sec EXAMPLES
+  _ex 'git diff | lm gpt "what breaks?"'       '# a second opinion on a change'
+  _ex 'lm gpt -m astra --effort high "..."'    '# another model, thinking harder'
+  _ex 'lm gpt -m'                              '# every model name -m takes'
   _more
   _cmd 'lm gpt models --discover'      'what this login offers, against the pick-list'
   _sec OPTIONS
-  _opt '-m, --model M'  "GPT model for this call (default: $GPT_MODEL; list: lm gpt models)"
+  _opt '-m, --model M'  "$(models_py help gpt)"
   _opt '--effort L'     'how hard the model thinks: low, medium or high (xhigh and max where the model offers them)'
   _opt '--system S'     'a system prompt: text, or a file holding it'
   _opt '--file FILE'    'use this file as the context, like cat FILE | lm gpt'
@@ -86,7 +90,7 @@ while [ $# -gt 0 ]; do
     -h|--help|help) show_help; exit 0 ;;
     --json)      MODE=json; shift ;;
     --)          shift; positionals+=("$@"); break ;;
-    -m|--model)  need_arg "lm gpt" "$1" "${2:-}"; GPT_MODEL="$2"; shift 2 ;;
+    -m|--model)  model_arg gpt "$#" "${2:-}" gpt_bad_model; GPT_MODEL="$MODEL_PICK"; shift 2 ;;
     --effort)    need_arg "lm gpt" "$1" "${2:-}"; EFFORT="$2"; shift 2 ;;
     --system)    need_arg "lm gpt" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
     --file)      need_arg "lm gpt" "$1" "${2:-}"

@@ -26,6 +26,8 @@ import tempfile
 import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
 HOME = os.path.expanduser("~")
 GCC = os.environ.get("LM_RESEARCH_GCC_ROOT") or os.path.join(HOME, ".claude")
 WORK = os.environ.get("LM_RESEARCH_WORK_ROOT") or os.path.join(HOME, "Code", "Versable")
@@ -881,6 +883,8 @@ USAGE
   lm research "question"            sources picked from the words of the question
   q --research "question"           the same command
   lm gemini research "question"     the same command
+  lm research -m neon "question"    the stronger Gemini model for a hard question
+  lm research --dry-run "question"  what it would read and which model, nothing sent
 
 OPTIONS
   --dir PATH      also read this folder (its git-tracked files, filtered); repeat for more
@@ -890,7 +894,7 @@ OPTIONS
   --only          no automatic pick: only what the flags name (name at least one)
   --dry-run       print the sources, every refused file and any help, and send nothing
   --json          {ok, answers, unsure, sources, counts, text, ...} on stdout
-  -m, --model M   Gemini model (lm gemini models lists them)
+{model_help}
   --timeout N     wall-clock cap in seconds (default 420, no retry); a run that hits it says
                   "no answer", and --timeout 900 gives a hard question longer
   --quiet         no live step lines
@@ -915,6 +919,14 @@ NOTES
   value is "quote found, claim not checked". Web sources are kept and marked "not checked";
   on a --no-web run, or without a URL, a web row goes to "unsure". The JSON's outcome says
   answered, unsure or no_answer (no rows and no note: nothing came back)."""
+
+
+def help_text():
+    """The help screen, with the -m line drawn from the same model list the flag reads."""
+    import textwrap
+    line = textwrap.wrap("Gemini model: " + models.help_line("research"), 74)
+    rows = [f"  -m, --model M   {line[0]}"] + [f"                  {l}" for l in line[1:]]
+    return HELP.replace("{model_help}", "\n".join(rows))
 
 
 def fail(code, msg, rc, as_json):
@@ -980,10 +992,11 @@ def main(argv):
         return 1 if res["hits"] else 0
 
     if not argv:
-        print(HELP)
+        print(help_text())
         return 0
     as_json = "--json" in argv
     dirs, tools, words, passthru = [], [], [], []
+    model = None
     gcc = no_web = only = dry = False
     i = 0
     while i < len(argv):
@@ -992,13 +1005,16 @@ def main(argv):
             a, val = a.split("=", 1)
             if not val:
                 fail("invalid_args", f"{a} needs a value", 2, as_json)
+        elif a in ("-m", "--model") and (i + 1 >= len(argv) or argv[i + 1] in ("", "?")):
+            models.print_list("research", models.config(), as_json)
+            return 0
         elif a in ("--dir", "--tool", "-m", "--model", "--timeout"):
             if i + 1 >= len(argv) or not argv[i + 1]:
                 fail("invalid_args", f"{a} needs a value", 2, as_json)
             val = argv[i + 1]
             i += 1
         if a in ("-h", "--help"):
-            print(HELP)
+            print(help_text())
             return 0
         elif a == "--json":
             pass
@@ -1011,8 +1027,14 @@ def main(argv):
         elif a == "--tool":
             if val not in tools:
                 tools.append(val)
-        elif a in ("-m", "--model", "--timeout"):
-            if a == "--timeout" and not re.fullmatch(r"\d+", val):
+        elif a in ("-m", "--model"):
+            try:
+                model = models.resolve("research", val)[1]
+            except models.Refusal as e:
+                fail(e.code, e.reason, 2, as_json)
+            passthru += ["-m", model]
+        elif a == "--timeout":
+            if not re.fullmatch(r"\d+", val):
                 fail("invalid_args", f"--timeout must be whole seconds, got '{val}'", 2, as_json)
             passthru += [a, val]
         elif a.startswith("-m="):
@@ -1096,14 +1118,15 @@ def main(argv):
         names = [f"{s['label'] if s['label'] != 'here' else 'this folder'} ({s['files']} files)" for s in st.sources if s["files"]]
         line = "sources: " + ", ".join(names + (["web"] if web else ["no web"]))
         if dry:
-            out = {"ok": not scan["hits"], "dry_run": True, "question": q, "sources": man["sources"], "web": web,
+            model = model or models.resolve("research", "")[1]
+            out = {"ok": not scan["hits"], "dry_run": True, "question": q, "model": model, "sources": man["sources"], "web": web,
                    "staged_files": len(st.files), "staged": sorted(st.files), "skipped_by_filter": len(st.refused),
                    "refused": st.refused, "suggestions": man["suggestions"], "help": helps,
                    "scan": scan, "ran_model": False}
             if as_json:
                 print(json.dumps(out, ensure_ascii=False))
             else:
-                print(f"lm research, dry run: nothing was sent\nquestion: {q}\n{line}")
+                print(f"lm research, dry run: nothing was sent\nquestion: {q}\nmodel: {model}\n{line}")
                 for s in man["sources"]:
                     print(f"  {s['label']:<12} {s['what']}: {s['files']} files" + (f" ({s['note']})" if s.get("note") else ""))
                 print(f"refused: {len(st.refused)} files")

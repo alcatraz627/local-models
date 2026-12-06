@@ -4,7 +4,7 @@ warm \- keep a model loaded so q answers instantly, and say when it
 unloads
 .SH SYNOPSIS
 .B warm
-on|off|status [tier|model] [time]
+on|off|status [model] [time]
 .SH DESCRIPTION
 Keep a model loaded so q answers instantly, and say when it unloads.
 .PP
@@ -20,6 +20,10 @@ Keep the small model loaded for an hour.
 .TP
 .B warm on code 4h
 Keep the coding model loaded for a long session.
+.TP
+.B warm on qwen 30m
+A piece of a name works when only one model has it; warm on '?' lists
+the names.
 .TP
 .B warm status
 What is loaded and when it unloads.

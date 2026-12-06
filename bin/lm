@@ -35,24 +35,6 @@ help_job() {
   lm_verbs screen help "${1:-}" ${VERBS_COLOR[@]+"${VERBS_COLOR[@]}"}
 }
 
-# lm opencode -m: say why a GPT name or an unknown name cannot run, and what to use.
-oc_no_gpt() {
-  local g="${1#openai/}"
-  echo "lm opencode: $g is a GPT model, and opencode has no OpenAI provider configured here." >&2
-  echo "  For a GPT answer use: lm gpt -m $g  (read-only)" >&2
-  echo "  For a cloud model that can edit files use: lm opencode -m neon" >&2
-}
-oc_installed() { # NAME: is it installed in the local model server (false when the server is down)
-  curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null | jq -e --arg m "$1" 'any(.models[]?; .name == $m or (.name | startswith($m + ":")))' >/dev/null 2>&1
-}
-oc_unknown_model() {
-  echo "lm opencode: '$1' is not a model I know." >&2
-  echo "  local tiers: small big code sweep (or a literal tag such as gemma4:e4b-it-qat)" >&2
-  echo "  Gemini:      ${GEMINI_MODELS:-none}  (short names work: neon)" >&2
-  echo "  any other:   provider/model, for example google/gemini-4-neon" >&2
-  echo "  GPT names are not available here; use lm gpt." >&2
-}
-
 # One gray line above the bare screen when the next step is probably obvious: an image on
 # the clipboard, or a screenshot from the last ten minutes. Terminal only, the clipboard probe is cut
 # at 200 ms, and it never fails the screen. LM_HINTS=0 turns it off.
@@ -428,7 +410,7 @@ lm_models() {
        if   m($sm) then "small" elif m($bg) then "big" elif m($cd) then "code" elif m($sw) then "sweep" elif m($vi) then "vision" else "" end) as $tier
     | $res + " " + ($n | (. + "                            ")[0:28]) + " " + ($gb | (. + "         ")[0:9]) + " " + $tier' \
     | sed 's/^/  /'
-  printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(q --big / q -m code / q -m <literal>)%s\n' \
+  printf '%stiers%s   small=%s · big=%s · code=%s · sweep=%s · vision=%s  %s(q --big / q -m code / q -m <name>)%s\n' \
     "$Y" "$Rs" "$model" "$big" "$code" "$sweep" "$vision" "$Dm" "$Rs"
   print_cloud_lanes
   if [ "$image" != '[]' ]; then
@@ -437,6 +419,7 @@ lm_models() {
       + (if .ready then "\(.disk_gb) GB, ready" else "not downloaded (\(.have_gb) of \(.disk_gb) GB)" end)
       + (if .ram_ok then "" else ", needs \(.min_ram_gb) GB of memory" end)'
   fi
+  printf '%swhat one tool'"'"'s -m takes: lm models --for TOOL (%s)%s\n' "$Dm" "$(models_py tools)" "$Rs"
 }
 
 # jq helpers shared by timeline and find.
@@ -677,7 +660,10 @@ verb_help() {
       _cmd 'lm status --json'       'the machine-readable status other tools read' ;;
     models)
       _cmd 'lm models'              'installed models, which are loaded, and which tier each fills'
-      _cmd 'lm models --json'       'the same as JSON' ;;
+      _cmd 'lm models --json'       'the same as JSON'
+      _cmd 'lm models --for TOOL'   "the names TOOL's -m takes, its default marked; TOOL is one of: $(models_py tools)"
+      _cmd 'lm models --for T --names' 'one name per line, for scripts and shell completion (--json for the full rows)'
+      _note 'Every tool reads -m the same way: a tier word (small, big, code, sweep), a short name (neon, sol, flux2), a full name, or a piece of a name only one model has. A name that belongs to another tool is refused with the command that runs it. -m with no name lists them.' ;;
     doctor)
       _cmd 'lm doctor'              'one pass or fail line per dependency; exits 1 if any fail'
       _cmd 'lm doctor --json'       'the same as JSON' ;;
@@ -778,35 +764,18 @@ case "$verb" in
     case "${1:-}" in -h|--help|help) help_job opencode; exit 0 ;; esac
     command -v opencode >/dev/null 2>&1 || { echo "lm: opencode not installed (brew install opencode)" >&2; exit 12; }
     # Which model to hold: the one named with -m, else the code tier (the config
-    # default). A tier word works too: lm opencode -m big. A cloud model
-    # (google/..., opencode/...) needs no lease. A name that is not a tier, a Gemini
-    # model or a literal local model is refused with the valid ones, never loaded.
+    # default). -m reads names as every tool does (lib/models.py): a tier word, a Gemini
+    # name such as neon, provider/model, or an installed local model. A cloud model
+    # needs no lease. Anything else is refused with the valid names, never loaded.
     _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""
     while [ $# -gt 0 ]; do
       case "$1" in
         -m|--model)
-          [ $# -ge 2 ] || { echo "lm opencode: $1 needs a model" >&2; exit 2; }
-          case "$2" in
-            small)           _oc_model="${OPENCODE_SMALL_MODEL:-gemma4:e4b-it-qat}" ;;
-            big|code|sweep)  _oc_model="$(resolve_tier "$2")" ;;
-            ollama/*)        _oc_model="${2#ollama/}"; _oc_model="${_oc_model%%#*}" ;;
-            openai/*)        oc_no_gpt "$2"; exit 2 ;;
-            */*)             _oc_local=false; _oc_model="$2" ;;
-            *)               # A Gemini name, short or full ("neon"), is the Google model of that name.
-                             _oc_g="$(model_from_list "$2" "${GEMINI_MODELS:-}")"
-                             _oc_o="$(model_from_list "$2" "${GPT_MODELS:-}")"
-                             case " ${GEMINI_MODELS:-} " in
-                               *" $_oc_g "*) _oc_local=false; _oc_model="google/$_oc_g" ;;
-                               *) case " ${GPT_MODELS:-} " in
-                                    *" $_oc_o "*) oc_no_gpt "$_oc_o"; exit 2 ;;
-                                  esac
-                                  # Anything else must be a model tag or one installed here.
-                                  case "$2" in
-                                    *:*) _oc_model="$2" ;;
-                                    *) if oc_installed "$2"; then _oc_model="$2"
-                                       else oc_unknown_model "$2"; exit 2; fi ;;
-                                  esac ;;
-                             esac ;;
+          model_arg opencode "$#" "${2:-}"
+          case "$MODEL_KIND" in
+            local)  _oc_local=true;  _oc_model="$MODEL_PICK" ;;
+            gemini) _oc_local=false; _oc_model="google/$MODEL_PICK" ;;
+            *)      _oc_local=false; _oc_model="$MODEL_PICK" ;;
           esac
           if $_oc_local; then _oc_pick="ollama/$_oc_model"; else _oc_pick="$_oc_model"; fi
           shift 2 ;;
@@ -859,6 +828,15 @@ case "$verb" in
             if [ -n "$JSON_ONLY" ]; then lm_status_json; else lm_status; fi ;;
   models|doctor)
             shift; if wants_help "$@"; then verb_help "$verb"; exit 0; fi
+            # lm models --for TOOL: the names that tool's -m takes (lib/models.py), for a person,
+            # a script (--json) or a shell completion (--names, --describe adds a description).
+            if [ "$verb" = models ] && [ "${1:-}" = --for ]; then
+              _mt="${2:-}"; shift; [ $# -eq 0 ] || shift
+              for _a in "$@"; do
+                case "$_a" in --names|--describe|--json) ;; *) usage_fail "lm models" "unexpected '$_a' (--for TOOL takes --names, --describe or --json)" ;; esac
+              done
+              exec python3 "$DIR/lib/models.py" list "$_mt" "$@"
+            fi
             json_only "lm $verb" "$@"
             "lm_$verb" "$JSON_ONLY" ;;
   timeline) shift; lm_timeline "$@" ;;

@@ -66,9 +66,10 @@ one JSON object on stdout, no ANSI; with \-\-ui adds parsed .data
 render the read through glow (TTY\-only, no\-op without glow)
 .TP
 .B \-m, \-\-model M
-vision model (default: Qwen3\-VL on MLX, falling back to $VISION_MODEL =
-minicpm\-v4.6 when a big ollama model is resident or MLX fails); \-m
-mlx:<hf\-repo> uses the mlx\-vlm backend
+mlx (default, Qwen3\-VL), big, minicpm\-v4.6 or any installed vision
+model; mlx:<repo> for any MLX repo. \-m alone lists them all. With no
+\-m, a read falls back to minicpm\-v4.6 when a big Ollama model is
+loaded or MLX fails
 .TP
 .B \-\-mlx
 route to the mlx\-vlm backend outside ollama (Qwen3\-VL, higher
@@ -99,6 +100,9 @@ Only the red objects.
 .TP
 .B see diff a.png b.png \-\-no\-read \-\-json
 The measured evidence only, no model.
+.TP
+.B see shot.png \-m big \(dqwhat state is the toggle in?\(dq
+The bigger Ollama vision model; see \-m lists every name.
 .SH EXIT STATUS
 .TP
 .B 0

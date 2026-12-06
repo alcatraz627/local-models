@@ -1,0 +1,96 @@
+── syntax ──
+  ok   syntax on all bin/ lib/ scripts/ entrypoints (bash -n + ast.parse)
+── deterministic table contract ──
+  ok   table contract: 8 behavior cases passed
+  ok   history rows stay whole under parallel writers: history-append: 200 rows, 0 broken (ok: 200 whole rows needed)
+  ok   benchmark and RAG contract: 4 behavior cases passed
+  ok   lm usage contract: 112 ok, 0 failed (lm usage contract)
+  ok   lm research: sources, filter, citation check, entry points, backend (no model): 99 ok, 0 failed (research contract)
+  ok   quoted lettering read-back: text-check: 10/10 passed
+── toolkit (lm doctor) ──
+  ok   lm doctor (server, models, venv, PATH)
+── docs: the index lists every doc and has no dead link ──
+  ok   lm net: only approved devices get in, every request is logged (Ran 35 tests)
+  ok   docs index: 86/86 checks passed
+── imagine-kit: the standalone image kit (stand-in engine, no model) ──
+  ok   imagine-kit: Ran 144 tests, all passed
+── image eval: its checks can fail, and its harness resumes (stand-in engine, no model) ──
+  ok   image eval selftest: 186/186 passed
+── memory room: a big model gets a zrecover grant before it loads (no model loaded) ──
+  ok   mem-room: qwen3.6:35b-a3b granted 31 GB, then released
+  ok   mem-room: the small model needs no grant
+── q: envelope + constrained decoding (warm/small tier) ──
+  ok   q --json envelope
+  ok   q --format → parsed .data
+── q --diy: planner emits a valid plan (warm tier) ──
+  ok   diy planner → schema-valid plan (.data.intent set)
+── websearch (skips cleanly offline) ──
+  ok   websearch → 2 results
+── fleet: fan-out + envelope gate + lease + run history ──
+  ok   lm fleet 1-item run (envelope passed)
+  ok   fleet-history run line
+── index: symbol lookup + staleness machinery ──
+  ok   lm index find (exact hit)
+── gemini lane (skips cleanly if unavailable) ──
+  ok   lm gemini one-shot envelope
+  ok   lm gemini session memory (ask)
+  ok   lm gemini --system + --effort (direct API, system prompt obeyed)
+  ok   lm gemini falls through to the next model, and records it
+  ok   lm gemini: a timeout is never reported as unavailable
+── gpt lane through Codex (skips cleanly if codex is missing) ──
+  ok   lm gpt one-shot envelope, system prompt obeyed
+── see: artifact store (small vision tier) ──
+  ok   see --json envelope + artifact field
+  ok   artifact folder complete (source + read.md + meta.json)
+  ok   see open -1 → same artifact
+── ui-verify: help + dispatch (full gate not run — see header) ──
+  ok   lm ui-verify dispatch + help
+── see --ocr: Apple Vision exact-text lane (no model) ──
+  ok   see --ocr envelope (apple-vision)
+  ok   see --ocr --json → positioned words (VERIFY FIXTURE @ top-left)
+── vis-compare: evidence battery (fixtures F1-F12, model-free) ──
+  ok   53/53 vis-compare assertions passed
+  ok   vision harness selftest (probe/vision, model-free)
+  ok   image kit's measurer is the same file as lib/measure.py
+  ok   measure lane (see count / see odd): 37/37 passed
+  ok   speech lane audit code (hear: agreement, citations, window join, resume, live cutter, voices, past runs; model-free): hear check: 50/50 passed
+  ok   speech screens (lm hear browse, live screen: rows, panes, keys, questions; no terminal needed): Ran 20 tests in 1.547s
+  ok   cmdcheck and routing words (q check / q cmd / prompt routing): 48/48 passed
+  ok   verbs registry in sync (screens, menu, how, completion, man, tldr, docs): 740/740 checks passed
+── lm agent: limits, stop, pause and the exit decision (stand-in model, no real model) ──
+  ok   lm agent contract: 31 of 31 passed
+── findings-gate: mechanical review-findings gate ──
+  ok   findings-gate self-test: ok (13 cases, kept=2 dropped=11)
+── imagine: preflight refuses a half-downloaded model (fail-fast, no generation) ──
+  ok   imagine preflight (with-partials): refuses + prints a WORKING download command
+  ok   imagine preflight (no-partials): refuses + prints a WORKING download command
+── imagine: model cache complete (liveness, no generation) ──
+  ok   imagine model cached: flux2 (15GB)
+  skip imagine model not pulled: schnell
+  skip imagine model not pulled: qwen
+── ax: accessibility lane present (ui-verify --app dependency) ──
+  ok   ax list (Accessibility perm live)
+── histories + timeline ──
+  ok   parses: logs/q-history.jsonl
+  ok   parses: logs/see-history.jsonl
+  ok   parses: logs/fleet-history.jsonl
+  ok   parses: logs/gem-history.jsonl
+  ok   lm timeline merges streams
+── feedback sink ──
+  ok   self-audit digest
+── gcc hooks (pipe-tests) ──
+  ok   guard-model-tier: fable is allowed, and a fable seat passes
+  ok   guard-model-tier: unpinned → silent (warn retired)
+  ok   guard-model-tier: pinned → silent
+  ok   log-image-reads
+── gcc schedules (labels present) ──
+  ok   scheduled: warm-evening-off
+  ok   scheduled: lm-self-audit
+── loop machinery (reshoot + launchd health) ──
+  ok   see reshoot: static recipe replays
+  ok   see reshoot: missing loop-dir dies structured
+  ok   launchd: com.alcatraz.local-models-ollama healthy
+── residency (informational) ──
+  note: zero-idle
+
+62 checks passed, 0 failed

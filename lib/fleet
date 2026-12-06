@@ -37,7 +37,7 @@ show_help() {
   _cmd 'lm fleet verdict <run-dir> ...'    'record accepted/rejected/unsure for an item'
   _cmd 'lm fleet audit <run-dir>'           'compare gate passes with human reviews'
   _sec OPTIONS
-  _opt '-m, --model TIER'  'small|big|code|<name> (default: small — pick the tier per docs/07 §2.2)'
+  _opt '-m, --model M'     "$(models_py help fleet)"
   _opt '-j N'              'concurrency (default 2, max 4 — RAM caps the fleet, not you)'
   _opt '--prompt "..."'    'extra per-item query text (intents like qa need one)'
   _opt '--judge CMD'       'per-item gate: CMD <result.json>; exit 0 = pass ($FLEET_ITEM = source file)'
@@ -49,6 +49,7 @@ show_help() {
   _ex 'lm fleet review src/*.sh'                       '# audit every script'
   _ex 'lm fleet qa --prompt "who owns this?" docs/*.md' '# same question, N docs'
   _ex 'git diff --name-only | lm fleet review --items-from - -m code' '# review changed files'
+  _ex 'lm fleet summarize -m sweep notes/*.md'    '# the fast sweep model for a big batch; lm fleet -m lists every name'
   printf '\n  %sdefault checks only valid nonempty output; --judge adds your content gate%s\n' "$Dm" "$Rs"
 }
 
@@ -64,7 +65,7 @@ ITEMS_FROM=""; items=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help|help) show_help; exit 0 ;;
-    -m|--model)   TIER="$2"; shift 2 ;;
+    -m|--model)   model_arg fleet "$#" "${2:-}"; TIER="$MODEL_PICK"; shift 2 ;;
     -j)           JOBS="$2"; shift 2 ;;
     --prompt)     PROMPT="$2"; shift 2 ;;
     --judge)      JUDGE="$2"; shift 2 ;;

@@ -356,6 +356,28 @@ system_prompt_arg() { # TOOL VALUE
   SYSTEM_TEXT="$2"
 }
 
+# lib/models.py: the one place a model name typed after -m becomes the model a tool runs,
+# and the source of each tool's list of valid names (lm models --for TOOL).
+models_py() { python3 "$LM_ROOT_DIR/lib/models.py" "$@"; }
+
+# Read the -m value for TOOL into MODEL_PICK (the full model name) and MODEL_KIND (local,
+# mlx, image, gemini, gpt, cloud or embed). -m with no value, or -m ?, lists the names TOOL
+# takes and ends the call with exit 0. A name TOOL cannot run ends it with exit 2, the valid
+# names, and which tool runs that name. Call it directly, never inside $( ), so those exits
+# end the tool. A tool with its own error code for a bad model passes it as CODE.
+model_arg() { # TOOL ARGC [VALUE] [CODE]
+  local tool="$1" out rc
+  if [ "$2" -lt 2 ] || [ -z "${3:-}" ] || [ "$3" = "?" ]; then
+    if [ "${MODE:-}" = json ]; then models_py list "$tool" --json; else models_py list "$tool"; fi
+    exit 0
+  fi
+  out="$(models_py resolve "$tool" "$3" 2>&1)" && rc=0 || rc=$?
+  if [ "$rc" = 0 ]; then MODEL_KIND="${out%% *}"; MODEL_PICK="${out#* }"; return 0; fi
+  printf '%s\n' "$out" >&2
+  [ "${MODE:-}" = json ] && lm_err_json "${4:-bad_model}" "${out%%$'\n'*}"
+  exit 2
+}
+
 # The full model name for a short one: an exact match in the list wins, else the
 # single list entry that contains it ("neon" -> gemini-4-neon). Anything else is
 # returned unchanged, so the caller's own unknown-model error still names the list.

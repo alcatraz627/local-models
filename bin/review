@@ -12,7 +12,7 @@
 #   review src/server/         a folder (code files, walked; respects .gitignore via fd)
 #   cat snippet.ts | review    piped code (stdin)
 #
-#   -m MODEL    reviewer model (default: the `code` tier from config.sh)
+#   -m MODEL    reviewer model (default: the `code` tier; review -m lists the names)
 #   --json      machine-readable review object (for agents / GUIs)
 set -eo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,8 +32,13 @@ show_help() {
   _cmd 'review <file>...'  'specific file(s)'
   _cmd 'review <dir>'      'a folder (code files, walked)'
   _cmd 'cat x | review'    'piped code (stdin)'
+  _sec EXAMPLES
+  _ex 'review 214 --full'          '# a PR with its whole changed files, not just the diff'
+  _ex 'review src/ -m big'         '# the big model instead of the code model'
+  _ex 'review --findings --json'   '# findings as data for a script (runs on the small model)'
+  _ex 'review -m'                  '# every model name -m takes'
   _sec OPTIONS
-  _opt '-m MODEL'  'reviewer model (default: the code tier)'
+  _opt '-m MODEL'  "$(models_py help review)"
   _opt '--full'    'PR: include FULL changed files (fetched via API at the PR head), not just the diff'
   _opt '--repo S'  'owner/repo for a PR in another repo (e.g. versable-git/enhancement-product)'
   _opt '--json'    'machine-readable review object (prose review in .text)'
@@ -46,7 +51,7 @@ show_help() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -m|--model) need_arg review "$1" "${2:-}"; MODEL="$2"; MODEL_SET=1; shift 2 ;;
+    -m|--model) model_arg review "$#" "${2:-}"; MODEL="$MODEL_PICK"; MODEL_SET=1; shift 2 ;;
     --repo)     need_arg review "$1" "${2:-}"; REPO="$2"; shift 2 ;;
     --staged)   args+=("$1"); shift ;;   # a mode word the dispatch below reads from args[0]
     --)         shift; args+=("$@"); break ;;

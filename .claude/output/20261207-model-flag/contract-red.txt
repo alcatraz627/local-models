@@ -1,0 +1,184 @@
+  ok   lm --zz-nope: exit 2, a sentence on stderr
+  ok   lm status --zz-nope: exit 2, a sentence on stderr
+  ok   lm models --zz-nope: exit 2, a sentence on stderr
+  ok   lm doctor --zz-nope: exit 2, a sentence on stderr
+  ok   lm last --zz-nope: exit 2, a sentence on stderr
+  ok   lm timeline --zz-nope: exit 2, a sentence on stderr
+  ok   lm more --zz-nope: exit 2, a sentence on stderr
+  ok   lm examples --zz-nope: exit 2, a sentence on stderr
+  ok   lm opencode -m with models: exit 2, a sentence on stderr
+  ok   lm gpt models matches GPT_MODELS in config.sh
+  ok   lm gemini models matches GEMINI_MODELS in config.sh
+  ok   lm models shows both cloud lanes from config.sh
+  ok   lm gpt -m unknown model: exit 2, a sentence on stderr
+  ok   lm gpt --effort not offered: exit 2, a sentence on stderr
+  ok   lm gemini --effort bad value: exit 2, a sentence on stderr
+  ok   lm gemini research --effort: exit 2, a sentence on stderr
+  ok   lm gemini --dir not a folder: exit 2, a sentence on stderr
+  ok   lm gemini --dir with --effort: exit 2, a sentence on stderr
+  ok   lm gemini second --file: exit 2, a sentence on stderr
+  ok   lm gpt missing --system file: exit 2, a sentence on stderr
+  ok   q second --file: exit 2, a sentence on stderr
+  ok   lm gemini --effort with a file in the prompt: exit 2, a sentence on stderr
+  ok   the refusal says to pass the file with --file
+  ok   lm gemini --dir with context that goes over the API: exit 2, a sentence on stderr
+  ok   q --json --research reaches lm research
+  ok   q --effort on a stopped server says the server is down, not that the model cannot think
+  ok   lm gpt passes default_permissions="lm_gpt_read" to codex
+  ok   lm gpt passes approval_policy="never" to codex
+  ok   lm gpt passes --ignore-user-config to codex
+  ok   lm gpt passes --ignore-rules to codex
+  ok   lm gpt passes --disable apps to codex
+  ok   lm gpt passes --disable hooks to codex
+  ok   lm gpt passes --disable plugins to codex
+  ok   lm gpt passes -- --version  to codex
+  ok   lm gpt passes -m gpt-6.2-astra  to codex
+  ok   lm gpt's sandbox refuses a temp .env
+  ok   lm gpt's sandbox refuses a temp server.pem
+  ok   lm gpt's sandbox refuses ~/.gemini/.env
+  ok   lm gpt's sandbox refuses ~/.ssh
+  ok   lm gpt's sandbox still reads an ordinary file
+  ok   lm gpt's sandbox writes nothing
+  ok   lm gpt -h says it reads anywhere but key stores
+  FAIL q -m lists the names (rc=2)
+       got: q: -m needs a value
+  FAIL q -m neon points to lm gemini -m neon (rc=10)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  FAIL q -m zz-nosuch lists the valid names (rc=10)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  ok   q -m qwen is accepted (exit 10 comes from the next step)
+  ok   q -m zz-fix (an installed name, by a piece) is accepted (exit 10 comes from the next step)
+  FAIL review -m lists the names (rc=2)
+       got: review: -m needs a value
+  FAIL review -m sol points to lm gpt -m sol (rc=2)
+       got: review: nothing to review
+  FAIL review -m zz-nosuch lists the valid names (rc=2)
+       got: review: nothing to review
+  FAIL review -m qwen resolves
+       got: reviewing stdin  (model=qwen · 5 chars)
+ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  FAIL lm fleet -m lists the names (rc=1)
+  FAIL lm fleet -m flux2 points to lm imagine -m flux2 (rc=11)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+fleet: ollama server is down
+  FAIL lm fleet -m zz-nosuch lists the valid names (rc=11)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+fleet: ollama server is down
+  ok   lm fleet -m qwen is accepted (exit 11 comes from the next step)
+  FAIL warm on ? lists the names (rc=10)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  FAIL warm on neon points to lm gemini -m neon (rc=10)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  FAIL warm on zz-nosuch lists the valid names (rc=10)
+       got: ollama server is DOWN (http://127.0.0.1:9)
+  start it: launchctl kickstart gui/501/com.alcatraz.local-models-ollama
+  ok   warm on qwen is accepted (exit 10 comes from the next step)
+  FAIL see -m lists the names (rc=2)
+       got: see: -m needs a value
+  FAIL see -m sol points to lm gpt -m sol (rc=12)
+       got: see: no such file: /nonexistent-zz.png
+  FAIL see -m sweep (reads no images) points to q -m sweep (rc=12)
+       got: see: no such file: /nonexistent-zz.png
+  FAIL see -m zz-nosuch lists the valid names (rc=12)
+       got: see: no such file: /nonexistent-zz.png
+  ok   see -m zz-eyes (an installed vision model) is accepted (exit 12 comes from the next step)
+  ok   see -m mlx is accepted (exit 12 comes from the next step)
+  FAIL lm imagine -m lists the names (rc=2)
+       got: imagine: -m needs a value
+  FAIL lm imagine -m big points to q -m big (rc=1)
+       got: Traceback (most recent call last):
+  File "/Users/alcatraz627/Code/local-models/.venv/bin/mflux-generate", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/alcatraz627/Code
+  FAIL lm imagine -m zz-nosuch lists the valid names (rc=1)
+       got: Traceback (most recent call last):
+  File "/Users/alcatraz627/Code/local-models/.venv/bin/mflux-generate", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/alcatraz627/Code
+  FAIL lm imagine -m schn resolves (rc=1)
+       got: Traceback (most recent call last):
+  File "/Users/alcatraz627/Code/local-models/.venv/bin/mflux-generate", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/alcatraz627/Code
+  ok   lm imagine knows the listed image model klein
+  ok   lm imagine knows the listed image model flux2-klein
+  ok   lm imagine knows the listed image model flux2
+  ok   lm imagine knows the listed image model schnell
+  ok   lm imagine knows the listed image model qwen
+  ok   lm imagine knows the listed image model dev
+  FAIL lm gemini -m lists the names (rc=2)
+       got: lm gemini: -m needs a value
+  FAIL lm gemini -m sol points to lm gpt -m sol (rc=2)
+       got: lm gemini: unknown gemini model 'sol' — pick one of: gemini-4-hydrogen gemini-4-neon gemini-3.8-flash (default: gemini-4-hydrogen). Add it to GEMINI_MODELS in config.sh if your gemini-cli supports it.
+  FAIL lm gemini -m zz-nosuch lists the valid names (rc=2)
+       got: lm gemini: unknown gemini model 'zz-nosuch' — pick one of: gemini-4-hydrogen gemini-4-neon gemini-3.8-flash (default: gemini-4-hydrogen). Add it to GEMINI_MODELS in config.sh if your gemini-cli suppor
+  ok   lm gemini -m neon runs gemini-4-neon
+  FAIL lm gpt -m lists the names (rc=2)
+       got: lm gpt: -m needs a value
+  FAIL lm gpt -m neon points to lm gemini -m neon (rc=2)
+       got: lm gpt: unknown gpt model 'neon'; pick one of: gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna (default: gpt-6.2-sol). See lm gpt models --discover for what this login offers.
+  FAIL lm gpt -m zz-nosuch lists the valid names (rc=2)
+       got: lm gpt: unknown gpt model 'zz-nosuch'; pick one of: gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna (default: gpt-6.2-sol). See lm gpt models --discover for what this login offers.
+  FAIL lm research -m lists the names (rc=2)
+       got: lm research: -m needs a value
+  FAIL lm research -m sol points to lm gpt -m sol (rc=2)
+       got: sources: this folder (301 files), web
+refused 1264 files (1062 under a .claude folder; 114 over 256 KB; 80 binary), first: here/probe/fixtures/research-contract.py; --dry-run or --json lists every one
+  FAIL lm research -m zz-nosuch lists the valid names (rc=2)
+       got: sources: this folder (301 files), web
+refused 1264 files (1062 under a .claude folder; 114 over 256 KB; 80 binary), first: here/probe/fixtures/research-contract.py; --dry-run or --json lists every one
+  FAIL lm research -m neon resolves (rc=0)
+       got: lm research, dry run: nothing was sent
+question: what is x
+sources: dir-intents (21 files), no web
+ 
+  FAIL lm opencode -m lists the names (rc=2)
+       got: lm opencode: -m needs a model
+  FAIL lm opencode -m sol points to lm gpt -m sol (rc=2)
+       got: lm opencode: gpt-6.2-sol is a GPT model, and opencode has no OpenAI provider configured here.
+  For a GPT answer use: lm gpt -m gpt-6.2-sol  (read-only)
+  For a cloud model that can edit files use: lm
+  FAIL lm opencode -m zz-nosuch lists the valid names (rc=2)
+       got: lm opencode: 'zz-nosuch' is not a model I know.
+  local tiers: small big code sweep (or a literal tag such as gemma4:e4b-it-qat)
+  Gemini:      gemini-4-hydrogen gemini-4-neon gemini-3.8-flash  (short
+  ok   lm opencode -m neon runs google/gemini-4-neon
+  ok   lm opencode -m big runs ollama/gemma4:26b
+  FAIL lm agent run -m lists the names (rc=2)
+       got: lm agent: -m needs a value
+  FAIL lm agent run -m sol points to lm gpt -m sol (rc=2)
+       got: lm agent: unknown model 'sol': use neon, hydrogen, a provider/model name, or a local tier (small, sweep)
+  FAIL lm agent run -m zz-nosuch lists the valid names (rc=2)
+       got: lm agent: unknown model 'zz-nosuch': use neon, hydrogen, a provider/model name, or a local tier (small, sweep)
+  ok   lm agent run -m hydro is accepted (exit 11 comes from the missing opencode)
+  FAIL lm models --for q --names (rc=2)
+       got: lm models: unexpected '--for' (the only option is --json)
+  FAIL lm models --for gemini --json (rc=2)
+       got: {"ok":false,"code":"invalid_args","message":"unexpected '--for' (the only option is --json)","remedy":"a flag or argument was wrong; the message says which, and
+  FAIL lm models --for nosuch-tool (rc=2)
+       got: lm models: unexpected '--for' (the only option is --json)
+  ok   the q -m help names its default and says -m alone lists
+  ok   the see -m help names its default and says -m alone lists
+  ok   the gemini -m help names its default and says -m alone lists
+  ok   the gpt -m help names its default and says -m alone lists
+  ok   the imagine -m help names its default and says -m alone lists
+  ok   the fleet -m help names its default and says -m alone lists
+  ok   the warm -m help names its default and says -m alone lists
+  ok   the review -m help names its default and says -m alone lists
+  ok   the opencode -m help names its default and says -m alone lists
+  ok   the agent -m help names its default and says -m alone lists
+  ok   the research -m help names its default and says -m alone lists
+  ok   lm more still prints the overview
+  ok   lm examples still prints the showcase
+  ok   lm -V prints the name and a version
+72 ok, 40 failed (lm usage contract)

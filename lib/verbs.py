@@ -711,6 +711,19 @@ _lm_shots() {
 """
 
 
+# Model names for a -m value, from the same list the tool reads (lm models --for TOOL).
+MODELS_FN = r"""
+_lm_models() {
+  local -a names
+  names=( ${(f)"$(lm models --for $1 --names --describe 2>/dev/null)"} )
+  _describe -t models "model for $1" names
+}
+"""
+
+# The lm verbs whose -m takes a model; each name is also the tool name lm models --for knows.
+MODEL_VERBS = ("gemini", "gpt", "research", "fleet", "imagine", "review", "opencode")
+
+
 def intents(root=ROOT):
     d = os.path.join(root, "intents")
     out = []
@@ -744,14 +757,17 @@ def gen_zsh(reg):
                 if "FILE" in rest:
                     tail = ":file:_files"
                 elif rest.startswith("M") and "model" in label:
-                    tail = ":model:(small big code sweep)" if tool == "q" else ":model:"
+                    tail = f":model:{{_lm_models {tool}}}"
                 elif rest[0].isupper() or rest[0] in "<":
                     tail = ":value:"
             for f, fd in flag_descs(label, fl, d).items():
                 specs.append(f"'{zsh_escape(f)}[{zsh_escape(shorten(fd))}]{tail}'")
         return specs
 
-    lm = [f"#compdef lm\n{header}{SHOT_FN}", "_lm() {", "  local -a verbs", f"  verbs=( {desc} )",
+    import models
+    tools = " ".join(models.TOOLS)
+    lm = [f"#compdef lm review\n{header}{SHOT_FN}{MODELS_FN}", "_lm() {", "  local -a verbs", f"  verbs=( {desc} )",
+          "  # review on PATH is lm review", "  if [[ $service == review ]]; then words=( lm review \"${(@)words[2,-1]}\" ); (( CURRENT += 1 )); fi",
           "  if (( CURRENT == 2 )); then", "    _describe -t verbs 'lm verb' verbs", "    return", "  fi", "  case $words[2] in"]
     lm.append("    read) _lm_shots ;;")
     lm.append("    diff) _arguments '*:image:_files -g \"*.(png|jpg|jpeg|webp|gif|heic)\"' ;;")
@@ -759,7 +775,10 @@ def gen_zsh(reg):
     lm.append(f"    help) local -a topics; topics=( {helptopics} ); _describe -t topics 'lm help topic' topics ;;")
     lm.append("    again) _values 'lane' '--big[the bigger reasoning model]' '--code[the coding model]' '--web[search the web first (leaves this Mac)]' ;;")
     lm.append("    fast) _values 'duration' off 30m 1h 2h 4h ;;")
-    lm.append("    status|models|doctor) _values 'option' '--json[machine-readable]' ;;")
+    lm.append("    status|doctor) _values 'option' '--json[machine-readable]' ;;")
+    lm.append(f"    models) _arguments '--json[machine-readable]' '--for[the names one tool takes after -m]:tool:({tools})' '--names[one name per line]' '--describe[each name with what it is]' ;;")
+    lm.append(f"    {'|'.join(MODEL_VERBS)}) if [[ $words[CURRENT-1] == (-m|--model) ]]; then _lm_models $words[2]; else _files; fi ;;")
+    lm.append("    agent) if [[ $words[CURRENT-1] == (-m|--model|--child-model) ]]; then _lm_models agent; else _files; fi ;;")
     lm.append("    timeline) _arguments '--errors[only failed calls]' '--all[include agents and hooks]' '--json[as JSON]' '--tool[one tool]:tool:(q see imagine fleet gemini)' ;;")
     lm.append("    last) _values 'tool' q see imagine fleet gemini --all ;;")
     lm.append("    q) words=( q \"${(@)words[3,-1]}\" ); (( CURRENT-=1 )); _q ;;")
@@ -773,23 +792,25 @@ def gen_zsh(reg):
     files["share/zsh/_lm"] = "\n".join(lm) + "\n"
 
     ints = " ".join(f"'{zsh_desc(n)}:{zsh_desc(shorten(s))}'" for n, s in intents())
-    q = [f"#compdef q\n{header}", "_q() {", "  local -a intents", f"  intents=( {ints} )", "  local -a opts", "  opts=("]
+    q = [f"#compdef q\n{header}{MODELS_FN}", "_q() {", "  local -a intents", f"  intents=( {ints} )", "  local -a opts", "  opts=("]
     q += ["    " + s for s in tool_flags("q")]
     q += ["  )", "  if (( CURRENT == 2 )) && [[ $PREFIX != -* ]]; then", "    _describe -t intents 'q intent' intents", "    return",
           "  fi", "  _arguments -s $opts '*:prompt or file:_files'", "}", "_q \"$@\""]
     files["share/zsh/_q"] = "\n".join(q) + "\n"
 
-    s = [f"#compdef see\n{header}{SHOT_FN}", "_see() {", "  local -a subs", "  subs=( 'paste:the image on your clipboard' 'latest:your newest screenshot' 'count:count objects by measuring pixels' 'odd:find the one item that differs' 'diff:what changed between two images' 'more:follow up on the last image' 'history:past reads' 'show:one full read' 'open:the artifact folder of a read' 'note:add a note to a read' 'reshoot:replay a loop recipe' )",
+    s = [f"#compdef see\n{header}{SHOT_FN}{MODELS_FN}", "_see() {", "  local -a subs", "  subs=( 'paste:the image on your clipboard' 'latest:your newest screenshot' 'count:count objects by measuring pixels' 'odd:find the one item that differs' 'diff:what changed between two images' 'more:follow up on the last image' 'history:past reads' 'show:one full read' 'open:the artifact folder of a read' 'note:add a note to a read' 'reshoot:replay a loop recipe' )",
          "  local -a opts", "  opts=("]
     s += ["    " + x for x in tool_flags("see")]
     s += ["  )", "  if (( CURRENT == 2 )); then", "    _lm_shots", "    _describe -t subs 'see subcommand' subs", "    return", "  fi",
           "  _arguments -s $opts '*:image:_files -g \"*.(png|jpg|jpeg|webp|gif|heic)\"'", "}", "_see \"$@\""]
     files["share/zsh/_see"] = "\n".join(s) + "\n"
 
-    w = [f"#compdef warm\n{header}", "_warm() {", "  local -a subs tiers", "  subs=( 'on:load a model for a while' 'off:unload and free the memory' 'status:what is loaded' 'restart:off, then on' )",
-         "  tiers=( small big code sweep all forever 30m 1h 2h 4h )",
+    w = [f"#compdef warm\n{header}{MODELS_FN}", "_warm() {", "  local -a subs", "  subs=( 'on:load a model for a while' 'off:unload and free the memory' 'status:what is loaded' 'restart:off, then on' )",
          "  if (( CURRENT == 2 )); then", "    _describe -t subs 'warm subcommand' subs", "    return", "  fi",
-         "  case $words[2] in", "    on|off) _values 'tier or time' $tiers ;;", "    status) _values 'option' '--json[machine view]' ;;", "  esac", "}", "_warm \"$@\""]
+         "  case $words[2] in",
+         "    on) if (( CURRENT == 3 )); then _alternative 'models:model:{_lm_models warm}' 'times:time for the small model:(30m 1h 2h 4h forever)'; else _values 'time' 30m 1h 2h 4h forever; fi ;;",
+         "    off) _alternative 'models:model:{_lm_models warm}' 'all:everything loaded:(all)' ;;",
+         "    status) _values 'option' '--json[machine view]' ;;", "  esac", "}", "_warm \"$@\""]
     files["share/zsh/_warm"] = "\n".join(w) + "\n"
     return files
 

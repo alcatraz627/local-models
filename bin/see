@@ -70,6 +70,7 @@ show_help() {
   _ex 'see ~/Desktop/shot.png "what is the build id?"' '# exact text is read first, then the model'
   _ex 'see paste "what does the error say?"'  '# straight from the clipboard'
   _ex 'see count squares.png --color red'     '# only the red objects'
+  _ex 'see shot.png -m big "what state is the toggle in?"' '# the bigger Ollama vision model; see -m lists every name'
   _more
   _cmd 'see <image> --ui'         'UI mode: enumerated elements, layout, hierarchy, icons, patterns'
   _cmd 'see --menubar ["q"]'      'capture the live macOS menu-bar strip, then read it (implies --ui)'
@@ -107,7 +108,7 @@ show_help() {
   _opt '--min-area N'  'count/odd: ignore blobs smaller than N pixels (default scales with image size)'
   _opt '--json'        'one JSON object on stdout, no ANSI; with --ui adds parsed .data (schema-constrained)'
   _opt '--glow'        'render the read through glow (TTY-only, no-op without glow)'
-  _opt '-m, --model M' "vision model (default: Qwen3-VL on MLX, falling back to \$VISION_MODEL = $MODEL when a big ollama model is resident or MLX fails); -m mlx:<hf-repo> uses the mlx-vlm backend"
+  _opt '-m, --model M' "$(models_py help see). With no -m, a read falls back to $MODEL when a big Ollama model is loaded or MLX fails"
   _opt '--mlx'         "route to the mlx-vlm backend outside ollama (Qwen3-VL, higher UI-structure accuracy) = \$UI_VISION_MLX"
   _opt '--all'         'with more, open -1 or show -1: include reads from other terminals, agents and hooks'
   _sec NOTES
@@ -303,7 +304,7 @@ while [ $# -gt 0 ]; do
     --min-area) need_arg see "$1" "${2:-}"; M_MIN_AREA="$2"; shift 2 ;;
     --filled-only) M_FILLED=true; shift ;;
     --glow)     GLOW=true; shift ;;
-    -m|--model) need_arg see "$1" "${2:-}"; MODEL="$2"; MODEL_SET=true; shift 2 ;;
+    -m|--model) model_arg see "$#" "${2:-}"; MODEL="$MODEL_PICK"; MODEL_SET=true; shift 2 ;;
     -h|--help)  show_help; exit 0 ;;
     --)         shift; positionals+=("$@"); break ;;
     *)          reject_unknown_flag see "$1"; positionals+=("$1"); shift ;;

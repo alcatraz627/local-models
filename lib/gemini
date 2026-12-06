@@ -102,6 +102,10 @@ show_help() {
   _cmd 'lm gemini ingest-repo [dir]' 'pack a whole repo (gitignore-aware) and load it into this project'"'"'s session'
   _cmd 'lm gemini ask "question"'    'ask the loaded session (other projects: --session NAME)'
   _cmd 'lm gemini history, show N'   'past calls, numbered (-1 = latest)'
+  _sec EXAMPLES
+  _ex 'git diff | lm gemini "review this"'        '# piped text becomes the context'
+  _ex 'lm gemini -m neon --file spec.md "gaps?"'  '# the stronger model for one call'
+  _ex 'lm gemini -m'                              '# every model name -m takes'
   _more
   _cmd 'lm gemini "... @img.png"'    'vision: @path attaches an image (relative to CWD)'
   _cmd 'lm gemini ingest <files...>' "feed files into this project's persistent session"
@@ -110,7 +114,7 @@ show_help() {
   _cmd 'lm gemini watch [N]'         'follow a call running in another terminal: tools it uses, the answer as it arrives (N = older calls)'
   _sec OPTIONS
   _opt '--file FILE'    'one-shot only: use this file as the context, like cat FILE | lm gemini'
-  _opt '-m, --model M'  "gemini model for this call (default: $GEMINI_MODEL; run lm gemini models to list, set the default in config.sh)"
+  _opt '-m, --model M'  "$(models_py help gemini). Set the default in config.sh"
   _opt '--effort L'     'how hard the model thinks: low, medium or high (one-shot and digest; sent over the API directly, so no file, folder or web tools: pass files with --file)'
   _opt '--system S'     'a system prompt: text, or a file holding it (one-shot and digest; over the API directly, no tools, like --effort)'
   _opt '--json'         'machine mode: {ok, text, model, ms, session} on stdout'
@@ -225,7 +229,7 @@ while [ $# -gt 0 ]; do
                  [ -d "$_d" ] || usage_fail "lm gemini" "--dir '$2' is not a folder"
                  EXTRA_DIRS+=("$(cd "$_d" && pwd)"); shift 2 ;;
     --cli)       TRANSPORT_PICK=cli; shift ;;
-    -m|--model)  need_arg "lm gemini" "$1" "${2:-}"; GEMINI_MODEL="$2"; shift 2 ;;
+    -m|--model)  model_arg gemini "$#" "${2:-}"; GEMINI_MODEL="$MODEL_PICK"; shift 2 ;;
     --effort)    need_arg "lm gemini" "$1" "${2:-}"
                  case "$2" in low|medium|high) EFFORT="$2" ;; *) emit_error invalid_args "--effort takes low, medium or high, got '$2'" 2 ;; esac
                  shift 2 ;;

@@ -13,6 +13,12 @@ _lm_shots() {
     'files:image file:_files -g "*.(png|jpg|jpeg|webp|gif|heic)"'
 }
 
+_lm_models() {
+  local -a names
+  names=( ${(f)"$(lm models --for $1 --names --describe 2>/dev/null)"} )
+  _describe -t models "model for $1" names
+}
+
 _see() {
   local -a subs
   subs=( 'paste:the image on your clipboard' 'latest:your newest screenshot' 'count:count objects by measuring pixels' 'odd:find the one item that differs' 'diff:what changed between two images' 'more:follow up on the last image' 'history:past reads' 'show:one full read' 'open:the artifact folder of a read' 'note:add a note to a read' 'reshoot:replay a loop recipe' )
@@ -32,8 +38,8 @@ _see() {
     '--min-area[count/odd\: ignore blobs smaller than N pixels (default scales with image size)]:value:'
     '--json[one JSON object on stdout, no ANSI; with --ui adds parsed .data]'
     '--glow[render the read through glow (TTY-only, no-op without glow)]'
-    '-m[vision model]:model:'
-    '--model[vision model]:model:'
+    '-m[mlx (default, Qwen3-VL), big, minicpm-v4.6 or any installed vision model]:model:{_lm_models see}'
+    '--model[mlx (default, Qwen3-VL), big, minicpm-v4.6 or any installed vision model]:model:{_lm_models see}'
     '--mlx[route to the mlx-vlm backend outside ollama]'
     '--all[with more, open -1 or show -1\: include reads from other terminals]'
   )

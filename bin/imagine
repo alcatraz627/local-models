@@ -65,8 +65,9 @@ preflight_cache() {
   [ -d "$dir" ] && gb=$(du -sg "$dir" 2>/dev/null | awk '{print $1}')
   # `ls glob` exits non-zero when nothing matches, and under `set -eo pipefail`
   # that killed this script SILENTLY (rc=1, no output) — the guard only fired when
-  # partials existed, i.e. exactly when it wasn't needed. find never fails on no-match.
-  partials=$(find "$dir/blobs" -maxdepth 1 -name '*.incomplete' 2>/dev/null | wc -l | tr -d ' ')
+  # partials existed, i.e. exactly when it wasn't needed. find never fails on no-match,
+  # but it does fail when the model was never downloaded at all, hence the || true.
+  partials=$( { find "$dir/blobs" -maxdepth 1 -name '*.incomplete' 2>/dev/null || true; } | wc -l | tr -d ' ')
 
   if [ ! -d "$dir" ] || [ "${gb:-0}" -lt "$MIN_GB" ]; then
     printf '%simagine: %s is not fully downloaded%s (%sGB cached, needs ~%sGB%s)\n' \
@@ -141,6 +142,7 @@ show_help() {
   _ex 'lm imagine --enhance "tired developer at 3am"' '# a model writes a richer prompt first'
   _ex 'lm imagine "a sign reading \"OPEN\""' '# one short quoted line is drawn and checked'
   _ex 'lm imagine refine 12 "warmer light"' '# steer entry 12 without losing it'
+  _ex 'lm imagine -m qwen "a poster that says OPEN LATE"' '# the model that draws text best; lm imagine -m lists them'
   _more
   _cmd 'lm imagine redo N'          're-run entry N exactly'
   _cmd 'lm imagine gallery'         'regenerate outputs/index.html from history'
@@ -161,7 +163,7 @@ show_help() {
   _opt '--stepwise'         'save each denoising step to outputs/steps/<ts>/'
   _opt '-q, --quant 3..8'   'weight quantization at load (default 8)'
   _opt '-W / -H N'          'width / height (default 1024x1024)'
-  _opt '-m, --model M'      'model name (see MODELS); default in config.sh IMAGINE_MODEL'
+  _opt '-m, --model M'      "$(models_py help imagine)"
   _opt '-o, --output PATH'  'output path (default outputs/img-<ts>.png)'
   _opt '--open / --no-open' 'force/suppress auto-open (default: open only on a TTY)'
   _sec MODELS
@@ -169,7 +171,7 @@ show_help() {
   _opt "flux2$([ "$d" = flux2 ] && echo '  (default)')"     'FLUX.2 klein 4B · 10-20 s · layout, colour, one-line text, edits'
   _opt "qwen$([ "$d" = qwen ] && echo '  (default)')"       'needs ~44 GB free · refuses to start without it · minutes'
   _opt "dev$([ "$d" = dev ] && echo '  (default)')"         'high quality · gated · non-commercial · slow'
-  _note 'default: config.sh IMAGINE_MODEL · per-call: -m <name> · first use downloads weights'
+  _note 'default: config.sh IMAGINE_MODEL · per call: -m NAME (lm imagine -m lists them) · first use downloads weights'
   _sec NOTES
   _note 'Local; no network after the one-time download. No tokens or billing. Each PNG documents itself and history records the full config, so redo, vary and refine can reproduce any past run.'
   _help_end 'lm imagine -h'
@@ -377,7 +379,7 @@ while [ $# -gt 0 ]; do
     --strength)   need_arg imagine "$1" "${2:-}"; STRENGTH="$2"; shift 2 ;;
     --style)      need_arg imagine "$1" "${2:-}"; STYLE="$2"; shift 2 ;;
     --neg|--negative) need_arg_present imagine "$1" "$#"; NEG="$2"; shift 2 ;;
-    -m|--model)   need_arg imagine "$1" "${2:-}"; MODEL="$2"; shift 2 ;;
+    -m|--model)   model_arg imagine "$#" "${2:-}"; MODEL="$MODEL_PICK"; shift 2 ;;
     -s|--steps)   need_arg imagine "$1" "${2:-}"; STEPS="$2"; shift 2 ;;
     --guidance)   need_arg imagine "$1" "${2:-}"; GUIDANCE="$2"; shift 2 ;;
     -q|--quant)   need_arg imagine "$1" "${2:-}"; QUANT="$2"; shift 2 ;;

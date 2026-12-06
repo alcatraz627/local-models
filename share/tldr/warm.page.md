@@ -11,6 +11,10 @@
 
 `warm on code 4h`
 
+- A piece of a name works when only one model has it; warm on '?' lists the names:
+
+`warm on qwen 30m`
+
 - What is loaded and when it unloads:
 
 `warm status`

@@ -96,12 +96,11 @@ Run a fixed behavior and latency fixture set.
 .B lm ui\-verify <img> \(dqclaim\(dq
 Check claims about a screenshot against a UI inventory.
 .TP
-.B lm opencode [\-m small|big|code|sweep|neon|hydrogen|provider/model] \
-[args]
+.B lm opencode [\-m NAME] [args]
 Opencode on a local or cloud model, for work that edits files.
 .TP
-.B lm agent run \(dqtask\(dq [\-m neon|small|sweep] [\-\-dir PATH] \
-[\-\-check CMD] [\-\-timeout 10m]
+.B lm agent run \(dqtask\(dq [\-m NAME] [\-\-dir PATH] [\-\-check CMD] \
+[\-\-timeout 10m]
 A model as a read\-only agent, with limits and a check it cannot set.
 Leaves this Mac.
 .TP
@@ -118,7 +117,7 @@ Your recent calls, newest last.
 .B lm last [tool] [\-\-all] [\-\-json]
 Your latest call, in full.
 .TP
-.B lm models [\-\-json]
+.B lm models [\-\-json] | lm models \-\-for TOOL [\-\-names|\-\-json]
 Installed models and which tier each is.
 .TP
 .B lm doctor [\-\-json]
@@ -137,7 +136,7 @@ file Q&A.
 Read an image into text with a local vision model (the image never
 leaves this Mac).
 .TP
-.B warm on|off|status [tier|model] [time]
+.B warm on|off|status [model] [time]
 Keep a model loaded so q answers instantly, and say when it unloads.
 .SH AGENT MENU
 .TP

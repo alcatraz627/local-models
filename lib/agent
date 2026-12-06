@@ -32,6 +32,8 @@ import urllib.parse
 import urllib.request
 
 DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(DIR, "lib"))
+import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
 WARM = os.path.join(DIR, "bin", "warm")
 RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
@@ -311,34 +313,25 @@ def parse_secs(text):
     return int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
 
 
-def config_values():
-    """Model names from config.sh, so the tiers here match the rest of the suite."""
-    script = ('source "$1" >/dev/null 2>&1; printf "%s\\n" "${SWEEP_MODEL:-granite4:tiny-h}" '
-              '"${BIG_MODEL:-gemma4:26b}" "${CODE_MODEL:-qwen3.6:35b-a3b}" '
-              '"${OPENCODE_SMALL_MODEL:-gemma4:e4b-it-qat}" "${GEMINI_MODELS:-}"')
-    out = subprocess.run(["bash", "-c", script, "_", os.path.join(DIR, "config.sh")],
-                         capture_output=True, text=True).stdout.split("\n")
-    out += [""] * 5
-    return {"sweep": out[0], "big": out[1], "code": out[2], "small": out[3], "gemini": out[4].split()}
-
-
 def resolve_model(name):
-    """Turn what the user typed into (kind, providerID, modelID): kind is cloud, local or test."""
-    name = (name or "neon").strip()
-    cfg = config_values()
-    if name in ("small", "sweep", "big", "code"):
-        return "local", "ollama", cfg[name]
-    if name.startswith("ollama/"):
-        return "local", "ollama", name.split("/", 1)[1]
+    """Turn what the user typed into (kind, providerID, modelID): kind is cloud, local or test.
+
+    Names are read as every lm tool reads -m (lib/models.py): neon is the default, a local tier
+    such as small is this tool's small model, and provider/model passes through.
+    """
+    name = (name or "").strip()
     if TEST and name.startswith("fake/"):
         return "test", "fake", name.split("/", 1)[1]
-    if "/" in name:
-        return "cloud", name.split("/", 1)[0], name.split("/", 1)[1]
-    hits = [g for g in cfg["gemini"] if g == name] or [g for g in cfg["gemini"] if name in g]
-    if len(hits) == 1:
-        return "cloud", "google", hits[0]
-    raise ValueError(f"unknown model '{name}': use neon, hydrogen, a provider/model name, "
-                     "or a local tier (small, sweep)")
+    try:
+        kind, full = models.resolve("agent", name)
+    except models.Refusal as e:
+        raise ValueError(e.reason)
+    if kind == "local":
+        return "local", "ollama", full
+    if kind == "gemini":
+        return "cloud", "google", full
+    provider, mid = full.split("/", 1)
+    return "cloud", provider, mid
 
 
 def model_spec(kind, provider, mid):
@@ -1220,15 +1213,17 @@ class Runner:
 
 
 def usage():
+    mhelp = models.help_line("agent").replace("; a local", ";\n    a local")
     return f"""{YEL}lm agent{RST} {DIM}a model as a read-only agent, with limits and a check it cannot set{RST}
 
-  lm agent run "task" [-m neon|hydrogen|small|sweep|big|code|google/MODEL|ollama/MODEL]
+  lm agent run "task" [-m NAME]
                 [--dir PATH]... [--check CMD] [--timeout 10m] [--web] [--think]
                 [--ask pause|never] [--child-model M] [--skills] [--json] [--] [task]
   lm agent answer [RUN] "answer" [...]   answer the open question of a paused run
   lm agent stop RUN|all                  end a run, its server, its children and its tools
   lm agent ps [--json]                   runs that are working or waiting
 
+  -m NAME: {mhelp}.
   The default model is neon, a Google cloud model: the task and every file the agent reads
   leave this Mac. Cloud models are Google's only (no GPT; use lm gpt). A local tier stays here
   and needs --check. Everything after -- is the task, even words that start with a dash.
@@ -1447,6 +1442,9 @@ def cmd_run(argv):
             break
         if a in ("-h", "--help"):
             print(usage())
+            return 0
+        if a in ("-m", "--model", "--child-model") and (i + 1 >= len(argv) or argv[i + 1] in ("", "?")):
+            models.print_list("agent", models.config(), args["json"])
             return 0
         if a in ("-m", "--model"):
             args["model"] = val(); i += 2
