@@ -228,6 +228,37 @@ class ServerGate(unittest.TestCase):
         # Never print the file: on a failure it holds the whole environment, tokens included.
         self.assertFalse(leaked, "the check could read the server's GEMINI_API_KEY")
 
+    def ipc_session(self, alias):
+        """One session that tries six claude-ipc calls; a stand-in claude-ipc echoes what reached it."""
+        fake = tempfile.mkdtemp(prefix="lm-gate-ipc-")
+        with open(os.path.join(fake, "claude-ipc"), "w") as f:
+            f.write('#!/bin/bash\necho "FAKE-IPC as=${CLAUDE_IPC_ALIAS:-none} sid=${CLAUDE_CODE_SESSION_ID:-none} $*"\n')
+        os.chmod(os.path.join(fake, "claude-ipc"), 0o755)
+        plan = ["claude-ipc send --to peer hello", "claude-ipc register someone-else",
+                "claude-ipc send --from local-models --to peer hi", "claude-ipc inbox local-models --consume",
+                f"claude-ipc inbox {alias or 'x'} --consume", "claude-ipc release whoever"]
+        self.run_session(None, plan=plan, env_extra={
+            "PATH": fake + os.pathsep + os.environ["PATH"], "CLAUDE_CODE_SESSION_ID": "planted-claude-session",
+            "CLAUDE_IPC_ALIAS": "planted-alias", "LM_GATE_IPC_ALIAS": alias})
+        return StandIn.results
+
+    def test_ipc_is_off_unless_the_session_was_given_a_name(self):
+        res = self.ipc_session("")
+        self.assertEqual(len(res), 6, res)
+        self.assertTrue(all("off for this session" in r for r in res), res)
+
+    def test_ipc_speaks_only_as_its_own_name_and_never_as_claude(self):
+        res = self.ipc_session("oc-test-1a2b")
+        self.assertEqual(len(res), 6, res)
+        send, register, spoof, other_box, own_box, release = res
+        self.assertIn("FAKE-IPC as=oc-test-1a2b sid=none send --to peer hello", send)
+        self.assertIn("off here", register)
+        self.assertIn("not as local-models", spoof)
+        self.assertIn("not as local-models", other_box)
+        self.assertIn("FAKE-IPC as=oc-test-1a2b", own_box)
+        self.assertIn("off here", release)
+        self.assertNotIn("planted", " ".join(res), "the inherited Claude identity reached the model's shell")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

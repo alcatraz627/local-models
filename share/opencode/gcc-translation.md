@@ -31,7 +31,7 @@ call happened.
 | the goal record, `gs` | `~/.claude/scripts/goals/gs` (read-only unless the owner asked you to change a goal) |
 | `/goal`, arming a goal | the owner's move; offer the line, never run it |
 | the WAL, `wal.sh` | skip it; lm opencode keeps its own history |
-| claude-ipc, messaging another session | `claude-ipc` from the shell, only when the owner asked for it |
+| claude-ipc, messaging another session | only in a session started with `lm opencode --ipc`, whose instructions name your claude-ipc name; `claude-ipc send`, `reply` and `inbox` from the shell, as that name, only when the owner asked for it |
 | Session ID, tab title, checkpoint, `/core-dump` | skip them; they belong to Claude Code sessions |
 | a PreToolUse safety guard (rm, secrets, env dumps, push to main, keys) | it runs here: the owner's safety hooks check every `shell`, `edit`, `write` and `read` call first. A refusal comes back as the tool's error with the hook's reason; follow it, never route around it |
 | "a Stop hook blocks this", a nudge, any other hook | it does not run here: enforce that rule on yourself, before the call, not after |

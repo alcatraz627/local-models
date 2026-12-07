@@ -20,6 +20,29 @@ const CHECK = process.env.LM_GATE_CHECK || "";
 const ROUNDS = Number(process.env.LM_GATE_ROUNDS || 3);
 const CHECK_SECS = Number(process.env.LM_GATE_CHECK_SECS || 300);
 const LOG = process.env.LM_GATE_LOG || "";
+const IPC_ALIAS = process.env.LM_GATE_IPC_ALIAS || "";
+// What a model session may do with claude-ipc: talk and read its own mail, never claim, release
+// or manage names, and never speak as anyone else.
+const IPC_VERBS = new Set(["send", "reply", "inbox", "count", "peers", "who", "show", "status", "sent", "owed"]);
+// A session started from inside Claude Code inherits that session's identity; a model never wears it.
+const CLAUDE_IDENTITY = ["CLAUDE_CODE_SESSION_ID", "CLAUDE_IPC_ALIAS", "CLAUDE_CODE_MESSAGING_TOKEN",
+                         "CLAUDE_CODE_MESSAGING_SOCKET", "CODEX_COMPANION_SESSION_ID"];
+
+// Why a shell command's use of claude-ipc is not allowed, or null when it is (or does not use it).
+function ipcRefusal(cmd) {
+  if (!/\bclaude-ipc\b/.test(cmd)) return null;
+  if (!IPC_ALIAS) return "claude-ipc is off for this session (lm opencode --ipc turns it on)";
+  const verbs = [...cmd.matchAll(/\bclaude-ipc\s+([a-z-]+)/g)].map((m) => m[1]);
+  if (!verbs.length) return "write claude-ipc calls as: claude-ipc <verb> ...";
+  const bad = verbs.find((v) => !IPC_VERBS.has(v));
+  if (bad) return `claude-ipc ${bad} is off here; allowed: ${[...IPC_VERBS].join(", ")}`;
+  if (/--(takeover|service|source)\b/.test(cmd)) return "naming flags are off here";
+  const names = [...cmd.matchAll(/--(?:from|as)[= ]+['"]?([^\s'"]+)/g)].map((m) => m[1]);
+  const boxes = [...cmd.matchAll(/\bclaude-ipc\s+(?:inbox|count)\s+['"]?([^\s'"-][^\s'"]*)/g)].map((m) => m[1]);
+  const other = [...names, ...boxes].find((n) => n !== IPC_ALIAS);
+  if (other) return `this session is ${IPC_ALIAS} and acts only as itself, not as ${other}`;
+  return null;
+}
 
 function decide(tool, input, cwd) {
   return new Promise((resolve) => {
@@ -76,8 +99,14 @@ export default {
   id: "lm-gate",
   setup: async (ctx) => {
     const cwd = ctx.location?.directory || process.cwd();
+    await ctx.shell.hook("create.before", (ev) => {
+      for (const k of CLAUDE_IDENTITY) delete ev.env[k];
+      if (IPC_ALIAS) ev.env.CLAUDE_IPC_ALIAS = IPC_ALIAS;
+    });
     await ctx.tool.hook("execute.before", async (ev) => {
       if (!GATED.has(ev.tool)) return;
+      const ipc = ev.tool === "shell" || ev.tool === "bash" ? ipcRefusal(String(ev.input?.command ?? "")) : null;
+      if (ipc) throw new Error(`Refused: ${ipc}`);
       const v = await decide(ev.tool, ev.input, cwd);
       if (v.decision === "allow") return;
       if (v.decision === "ask" && !HEADLESS) {

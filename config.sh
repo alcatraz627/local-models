@@ -132,6 +132,10 @@ LM_GATE_CHECK="${LM_GATE_CHECK:-}"
 LM_GATE_ROUNDS="${LM_GATE_ROUNDS:-3}"
 LM_GATE_CHECK_SECS="${LM_GATE_CHECK_SECS:-300}"
 LM_GATE_LOG="${LM_GATE_LOG:-}"
+# lm opencode --ipc: the claude-ipc name the session holds for its lifetime (set by lm opencode).
+LM_GATE_IPC_ALIAS="${LM_GATE_IPC_ALIAS:-}"
+# Where those leases live (one .pid and one .md per name); the contract test points it at a stand-in.
+LM_IPC_HOME="${LM_IPC_HOME:-}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).

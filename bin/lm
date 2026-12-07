@@ -756,6 +756,7 @@ opencode_help() {
   _opt '-m, --model M'                 "$(models_py help opencode)"
   _opt '--gcc LEVEL'                   'add the owner'"'"'s gcc rules to the session: full, core or off'
   _opt '--check CMD'                   'run CMD after each turn; a failure goes back to the model (3 rounds)'
+  _opt '--ipc'                         'give the session a claude-ipc name to message other sessions'
   _sec NOTES
   _note 'The owner'"'"'s safety hooks check every shell, edit, write and read call before it runs.'
   _note 'A local model is held for LM_OPENCODE_LEASE (default 4h) and unloaded when opencode exits.'
@@ -823,7 +824,7 @@ case "$verb" in
     # default). -m reads names as every tool does (lib/models.py): a tier word, a Gemini
     # name such as neon, provider/model, or an installed local model. A cloud model
     # needs no lease. Anything else is refused with the valid names, never loaded.
-    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""; _oc_gcc=""
+    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""; _oc_gcc=""; _oc_ipc=false
     while [ $# -gt 0 ]; do
       case "$1" in
         --gcc)
@@ -833,6 +834,7 @@ case "$verb" in
         --check)
           [ -n "${2:-}" ] || usage_fail "lm opencode" "--check needs the command to run, such as --check 'npm test'"
           export LM_GATE_CHECK="$2"; shift 2 ;;
+        --ipc) _oc_ipc=true; shift ;;
         -m|--model)
           model_arg opencode "$#" "${2:-}"
           case "$MODEL_KIND" in
@@ -871,12 +873,29 @@ case "$verb" in
       fi
     fi
     _oc_pack="$(python3 "$DIR/lib/gccpack.py" "$_oc_gcc" "$PWD" --json)" || exit 2
+    # --ipc: the session gets its own claude-ipc name for its lifetime, told to the model in
+    # one instruction file. The gate plugin keeps it to that name and to talking (no naming verbs).
+    _oc_ipc_add='[]'
+    if $_oc_ipc; then
+      command -v claude-ipc >/dev/null 2>&1 || { echo "lm opencode: --ipc needs claude-ipc on PATH" >&2; exit 12; }
+      _oc_ipc_home="${LM_IPC_HOME:-$HOME/.config/lm/ipc}"; mkdir -p "$_oc_ipc_home"
+      _oc_short="${_oc_pick:-$_oc_model}"; _oc_short="${_oc_short##*/}"
+      _oc_short="$(printf '%s' "$_oc_short" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-20)"
+      _oc_alias="oc-${_oc_short}-$(openssl rand -hex 2)"
+      printf '%s\n' "# claude-ipc" "" \
+        "You are on claude-ipc, the owner's messaging between sessions, as \`$_oc_alias\`." \
+        "Read your mail with \`claude-ipc inbox $_oc_alias --consume\`, send with \`claude-ipc send --to NAME \"text\"\`," \
+        "answer a message with \`claude-ipc reply ID \"text\"\`, and see who is live with \`claude-ipc peers\`." \
+        "You act only as $_oc_alias. Message another session only when the owner asked you to." > "$_oc_ipc_home/$_oc_alias.md"
+      _oc_ipc_add="$(jq -cn --arg f "$_oc_ipc_home/$_oc_alias.md" '[$f]')"
+      export LM_GATE_IPC_ALIAS="$_oc_alias"
+    fi
     # Every session also carries the hook gate (share/opencode/lm-gate): a server plugin that
     # runs the owner's Claude Code safety hooks before each shell, edit, write and read call.
-    OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --arg gate "$DIR/share/opencode/lm-gate" \
+    OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --argjson ipc "$_oc_ipc_add" --arg gate "$DIR/share/opencode/lm-gate" \
       --arg c "${OPENCODE_CONFIG_CONTENT:-}" \
       '(if $c == "" then {} else ($c | fromjson) end) as $base
-       | $base + {instructions: (($base.instructions // []) + $add), plugin: (($base.plugin // []) + [$gate] | unique)}' 2>/dev/null)" \
+       | $base + {instructions: (($base.instructions // []) + $add + $ipc), plugin: (($base.plugin // []) + [$gate] | unique)}' 2>/dev/null)" \
       || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so the gcc instructions and hook gate cannot be added to it" >&2; exit 2; }
     export OPENCODE_CONFIG_CONTENT
     # opencode's shared background service ignores the config a client passes in, for the
@@ -890,12 +909,35 @@ case "$verb" in
     [ "${2:-}" = run ] && export LM_GATE_HEADLESS=1
     # Asking opencode for its own help needs no model, so it takes no lease and leaves no history row.
     if wants_help "$@"; then exec opencode "$@"; fi
+    # Releases what this session holds, whichever way it ends.
+    _oc_cleanup() {
+      if $_oc_local; then
+        "$BIN/warm" off "$_oc_model" >/dev/null 2>&1
+        for _t in big code; do "$DIR/lib/mem-room" --release "$(resolve_tier "$_t")"; done
+      fi
+      if $_oc_ipc; then
+        env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_IPC_ALIAS claude-ipc release "$_oc_alias" >/dev/null 2>&1 || true
+        trash "$_oc_ipc_home/$_oc_alias.pid" "$_oc_ipc_home/$_oc_alias.md" 2>/dev/null || true
+      fi
+    }
+    if $_oc_ipc; then
+      # A name whose lm process died without cleaning up is released here, by the next session.
+      for _f in "$_oc_ipc_home"/oc-*.pid; do
+        [ -e "$_f" ] || continue
+        kill -0 "$(cat "$_f")" 2>/dev/null && continue
+        env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_IPC_ALIAS claude-ipc release "$(basename "$_f" .pid)" >/dev/null 2>&1 || true
+        trash "$_f" "${_f%.pid}.md" 2>/dev/null || true
+      done
+      env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_IPC_ALIAS claude-ipc register "$_oc_alias" --service >/dev/null \
+        || { echo "lm opencode: claude-ipc would not register $_oc_alias" >&2; trash "$_oc_ipc_home/$_oc_alias.md" 2>/dev/null; exit 1; }
+      echo $$ > "$_oc_ipc_home/$_oc_alias.pid"
+    fi
+    trap _oc_cleanup EXIT INT TERM
     if $_oc_local; then
       "$BIN/warm" on "$_oc_model" "${LM_OPENCODE_LEASE:-4h}" >&2
       # A model picked later inside opencode loads with no lease. Give every big
       # local model room for the session so a switch is slow, never killed.
       for _oc_t in big code; do "$DIR/lib/mem-room" "$(resolve_tier "$_oc_t")" 14400 >/dev/null 2>&1 || true; done
-      trap '"$BIN/warm" off "$_oc_model" >/dev/null 2>&1; for _t in big code; do "$DIR/lib/mem-room" --release "$(resolve_tier "$_t")"; done' EXIT INT TERM
     fi
     # Sessions log like everything else here (histories are the API): this was
     # the one tool in the suite whose usage was invisible to the self-audit.
@@ -904,8 +946,9 @@ case "$verb" in
       # `|| true`: a header that cannot be drawn must never stop the session (set -e).
       if $_oc_local; then _oc_where=warm; _oc_lease="  $(lm_style glyph time || true) ${LM_OPENCODE_LEASE:-4h} lease"
       else _oc_where=external; _oc_lease=""; fi
-      printf '%s  %s can edit files%s  %s %s\n' "$(lm_style model "${_oc_pick:-$_oc_model}" "$_oc_where")" \
-        "$(lm_style glyph edit)" "$_oc_lease" "$(lm_style glyph folder)" "${PWD/#$HOME/~}" >&2
+      _oc_name=""; $_oc_ipc && _oc_name="  ipc $_oc_alias"
+      printf '%s  %s can edit files%s  %s %s%s\n' "$(lm_style model "${_oc_pick:-$_oc_model}" "$_oc_where")" \
+        "$(lm_style glyph edit)" "$_oc_lease" "$(lm_style glyph folder)" "${PWD/#$HOME/~}" "$_oc_name" >&2
     fi
     # The plugin records each check round here; the last round is the session's verdict.
     _oc_check=null
