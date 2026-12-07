@@ -9,6 +9,7 @@ the plan task it covers (H1 to H11). H12 needs the real key and is a live check.
 Run: python3 probe/fixtures/agent-contract.py   (about a minute; opencode must be installed)
 """
 import importlib.machinery
+import types
 import importlib.util
 import json
 import os
@@ -86,6 +87,9 @@ SCRIPTS = {
                      ("tool", "subagent", {"agent": "lm-child-echo2", "description": "on two", "prompt": "CHILD=count_b"}),
                      ("tool", "subagent", {"agent": "lm-child-echo3", "description": "on three", "prompt": "CHILD=count_b"})],
                     [("text", "helpers done")]],
+    "late_child": [[("text", "Handed off; I will report when it is back."),
+                    ("tool", "subagent", {"agent": "lm-child", "description": "late", "prompt": "CHILD=late"})],
+                   [("text", "Final: {last}")]],
     "stray_helper": [[("text", "A helper nobody allowed."),
                       ("tool", "subagent", {"agent": "lm-child-zz", "description": "stray", "prompt": "CHILD=count_b"})],
                      [("text", "Stray: {last}")]],
@@ -98,6 +102,7 @@ CHILD_SCRIPTS = {
                  ("tool", "write", {"path": "child-made.txt", "content": "x"})], [("text", "a has 3 lines")]],
     "count_b": [[("sleep", 2), ("tool", "read", {"path": "b.txt"})], [("text", "b has 2 lines")]],
     "slow": [[("sleep", 30), ("text", "too slow")]],
+    "late": [[("sleep", 3), ("text", "child says 42")]],
 }
 REQUESTS = []
 RESULTS = {}   # tool call id -> (script, text of the tool result the model received)
@@ -797,6 +802,22 @@ class AgentContract(unittest.TestCase):
         self.assertEqual(r.returncode, 0, (r.stdout[-400:], r.stderr[-400:]))
         self.assertEqual(sorted(c["model"] for c in res["children"]), ["fake/echo2", "fake/echo3"], res["children"])
         self.assertEqual(sorted(q["model"] for q in REQUESTS if q["child"]), ["echo2", "echo2", "echo3", "echo3"])
+
+    def test_the_answer_waits_for_a_child_that_finishes_late(self):
+        r = self.run_script("late_child", "--json")
+        res = json.loads(r.stdout)
+        self.assertTrue(res["answer"].startswith("Final:"), res["answer"])
+        # The race the live run hit: the answer came first, the child ended after it.
+        loader = importlib.machinery.SourceFileLoader("lmagent", AGENT)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("lmagent", loader))
+        loader.exec_module(mod)
+        fake = types.SimpleNamespace(spec={}, main_done_at=100.0,
+                                     children={"s1": {"end": 105.0}})
+        final = lambda tick: mod.Runner.answer_is_final(fake, tick)
+        self.assertFalse(final(106.0), "the answer was taken while the child's result was on its way")
+        self.assertTrue(final(105.0 + mod.RESUME_GRACE))
+        fake.children["s1"]["end"] = 99.0
+        self.assertTrue(final(100.5), "a child that ended before the answer must not delay it")
 
     def test_a_helper_nobody_allowed_never_starts(self):
         self.run_script("stray_helper", "--helpers", "fake/echo2")

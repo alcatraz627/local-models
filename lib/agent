@@ -53,6 +53,10 @@ TERMINAL = ("passed", "failed", "backend_failed", "unavailable", "timeout", "exp
 DEFAULT_TIMEOUT = 600          # whole run, while it is working
 CHILD_TIMEOUT = 600            # each sub-agent
 WAIT_MAX = 24 * 3600           # a run paused on a question keeps its server this long
+# opencode 2.4.5 hands a sub-agent off and lets the main model answer at once; the child's result
+# then wakes the main session for another turn. After the last child ends, the run waits this
+# long for that turn before taking the earlier text as the answer.
+RESUME_GRACE = 20
 MAX_CHILDREN = 2               # sub-agents running at once
 CHECK_TIMEOUT = 120
 MAX_RETRIES = 2                # provider retries opencode may schedule before the run gives up
@@ -914,7 +918,16 @@ class Runner:
                 return "timeout"
             self.cap_children(tick)
             if self.main_done and not self.running_children() and not self.held and not self.slots_pending:
-                return self.main_done
+                if self.answer_is_final(tick):
+                    return self.main_done
+
+    def answer_is_final(self, tick):
+        """Whether the main model's last answer is the run's answer. Not while a child that ended
+        after it may still wake the main model for another turn (see RESUME_GRACE)."""
+        ends = [c["end"] for c in self.children.values() if c["end"]]
+        if not ends or max(ends) <= getattr(self, "main_done_at", 0):
+            return True
+        return tick - max(ends) >= float(self.spec.get("resume_grace", RESUME_GRACE))
 
     def snapshot(self, tick):
         """Record the server's process tree, here and in state.json, for the kill at the end."""
@@ -1131,6 +1144,7 @@ class Runner:
                 return None
             if outcome == "succeeded":
                 self.main_done = "answered"
+                self.main_done_at = now()
             else:
                 err = (data.get("error") or {}).get("message") or data.get("reason") or outcome
                 self.errors.append(f"the run {outcome}: {str(err)[:300]}")
