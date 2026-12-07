@@ -10,6 +10,7 @@ Usage: lm opencode serve [--for 8h] [--dir ~/Code] [-m MODEL] [--gcc full|core|o
        lm opencode serve status [--json] · lm opencode serve stop
 """
 import base64
+import contextlib
 import json
 import os
 import pathlib
@@ -48,6 +49,14 @@ def read_lease():
     except (OSError, ValueError):
         return None
     if not alive(st.get("pid")) or st.get("until", 0) < time.time():
+        return None
+    # A reused pid is not our keeper: only then would the password go to whatever holds the port.
+    try:
+        cmd = subprocess.run(["ps", "-p", str(st["pid"]), "-o", "command="], capture_output=True, text=True,
+                             timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if "ocserve.py _keep" not in cmd:
         return None
     st["auth"] = "Basic " + base64.b64encode(f"opencode:{st['password']}".encode()).decode()
     return st
@@ -115,10 +124,28 @@ def start(argv):
         raise SystemExit(f"lm opencode serve: {folder} is not a folder")
     if opts["--gcc"] not in ("full", "core", "off"):
         raise SystemExit(f"lm opencode serve: --gcc takes full, core or off, not '{opts['--gcc']}'")
+    HOME.mkdir(parents=True, exist_ok=True)
+    # One start at a time: two at once would leave a server nobody can see or stop.
+    lock = HOME / "start.lock"
+    with contextlib.suppress(OSError):
+        if time.time() - lock.stat().st_mtime > 60:
+            lock.unlink()
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        print("lm opencode serve: another start is under way", file=sys.stderr)
+        return 1
+    try:
+        return spawn(opts, secs, folder)
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+
+
+def spawn(opts, secs, folder):
     if read_lease():
         print("lm opencode serve: already running (lm opencode serve status)")
         return 0
-    HOME.mkdir(parents=True, exist_ok=True)
     subprocess.Popen([sys.executable, __file__, "_keep", str(secs), folder, opts["-m"], opts["--gcc"]],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(HOME / "keeper.log", "w"),
                      start_new_session=True)

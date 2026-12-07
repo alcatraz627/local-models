@@ -36,8 +36,34 @@ TOOLS = {
     "edit": ("Edit", lambda i: {"file_path": i.get("filePath") or i.get("path", ""),
                                 "old_string": i.get("oldString", ""), "new_string": i.get("newString", "")}),
     "read": ("Read", lambda i: {"file_path": i.get("filePath") or i.get("path", "")}),
+    "grep": ("Grep", lambda i: {"pattern": i.get("pattern", ""), "path": i.get("path", "")}),
+    "glob": ("Glob", lambda i: {"pattern": i.get("pattern", ""), "path": i.get("path", "")}),
+    "webfetch": ("WebFetch", lambda i: {"url": i.get("url", ""), "prompt": i.get("prompt", "")}),
+    "websearch": ("WebSearch", lambda i: {"query": i.get("query", "")}),
 }
 TOOLS["bash"] = TOOLS["shell"]   # opencode runs a call to "bash" as shell
+PATCH_OP = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+?)\s*$", re.M)
+
+
+def patch_calls(tool_input):
+    """The Claude Code calls one opencode patch amounts to: a Write per added file, an Edit per
+    changed file, and a Bash rm per deleted file, so the delete and write guards see each one."""
+    text = tool_input.get("patchText") or tool_input.get("patch") or ""
+    ops = list(PATCH_OP.finditer(text))
+    calls = []
+    for n, m in enumerate(ops):
+        op, path = m.group(1), m.group(2)
+        body = text[m.end():ops[n + 1].start() if n + 1 < len(ops) else len(text)].splitlines()
+        added = "\n".join(l[1:] for l in body if l.startswith("+"))
+        removed = "\n".join(l[1:] for l in body if l.startswith("-"))
+        if op == "Delete":
+            calls.append(("Bash", {"command": "rm " + path}))
+        elif op == "Add":
+            calls.append(("Write", {"file_path": path, "content": added}))
+        else:
+            calls.append(("Edit", {"file_path": path, "old_string": removed, "new_string": added}))
+    # A patch whose files cannot be read is still checked once, as an edit of nothing.
+    return calls or [("Edit", {"file_path": "", "old_string": "", "new_string": text})]
 
 
 def allowlist():
@@ -74,6 +100,11 @@ def verdict(proc):
     err = SGR.sub("", (proc.stderr or "").strip())
     if proc.returncode == 2:
         return "deny", err or text or "a safety hook refused this"
+    # A guard that could not run (missing script 127, not executable 126, killed, crashed) is
+    # not a pass: the gate fails closed. Only 0 and 2 are answers.
+    if proc.returncode != 0:
+        why = (err or text).splitlines()[-1][:160] if (err or text) else ""
+        return "deny", f"a safety hook failed to run (exit {proc.returncode}){': ' + why if why else ''}"
     try:
         data = json.loads(text) if text.startswith("{") else {}
     except ValueError:
@@ -89,12 +120,31 @@ def verdict(proc):
 
 
 def check(tool, tool_input, cwd, settings=None, allowed=None):
-    """Run every matching hook on one call; the first refusal decides. Returns (decision, reason, hook)."""
-    if tool not in TOOLS:
-        return "allow", "", None
-    name, shape = TOOLS[tool]
+    """Run every matching hook on one call; the first refusal decides. Returns (decision, reason, hook).
+
+    A tool with no Claude Code twin is checked under its own name, so a hook whose matcher names
+    it (an MCP tool, say) still runs; one no hook matches is allowed, as in Claude Code."""
+    if tool == "patch":
+        calls = patch_calls(tool_input)
+    elif tool in TOOLS:
+        calls = [(TOOLS[tool][0], TOOLS[tool][1](tool_input))]
+    else:
+        calls = [(tool, tool_input if isinstance(tool_input, dict) else {})]
+    asked = None
+    for name, shaped in calls:
+        decision, reason, hook = check_one(name, shaped, cwd, settings, allowed)
+        if decision == "deny":
+            return decision, reason, hook
+        if decision == "ask" and asked is None:
+            asked = (reason, hook)
+    if asked:
+        return "ask", asked[0], asked[1]
+    return "allow", "", None
+
+
+def check_one(name, shaped, cwd, settings, allowed):
     payload = json.dumps({"session_id": "lm-opencode", "transcript_path": "", "cwd": cwd,
-                          "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": shape(tool_input)})
+                          "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": shaped})
     asked = None
     for cmd in hooks_for(name, settings, allowed):
         try:

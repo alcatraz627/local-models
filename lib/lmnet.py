@@ -623,6 +623,10 @@ def save_picture(b64, name, folder):
     return str(path)
 
 
+OC_ROUTES = re.compile(r"^/api/(session|event|agent|model|provider|command)(/|$)")
+OC_BLOCKED = re.compile(r"/(shell|pty|permission|config|fs|file)(/|$)|\.\.")
+
+
 def make_handler(host):
     class Handler(BaseHTTPRequestHandler):
         server_version = "lm-net/1"
@@ -653,6 +657,7 @@ def make_handler(host):
             password, which never leaves this machine. Only the content headers cross."""
             name, secret, ip = self.who()
             path = self.path[len("/v1/oc"):] or "/"
+            route = path.split("?")[0]
             row = None
             try:
                 size = int(self.headers.get("Content-Length") or 0)
@@ -663,6 +668,10 @@ def make_handler(host):
                 if not row.get("manage"):
                     raise NetError("not_manager", f"This device may use {host.name}'s models but not drive a coding "
                                                   "session. Its owner allows that with: lm net manage NAME", 403)
+                # Sessions, their messages and events only. The server's own shell, terminal, file,
+                # config and permission routes skip the hook gate, so they never cross.
+                if not OC_ROUTES.match(route) or OC_BLOCKED.search(route):
+                    raise NetError("oc_route_closed", "That part of the coding server is not open to other devices.", 403)
                 sys.path.insert(0, str(REPO / "lib"))
                 import ocserve
                 lease = ocserve.read_lease()
@@ -699,6 +708,14 @@ def make_handler(host):
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 pass   # the device went away; its stream ends here
+            except (http.client.HTTPException, OSError):
+                # The server died mid-answer. Say so on an event stream, and log it, so a device
+                # never reads a dead server as a finished stream.
+                log_request(row["name"], "/v1/oc" + route, "failed: oc_upstream_died")
+                if "event-stream" in (resp.getheader("Content-Type") or ""):
+                    with contextlib.suppress(OSError):
+                        self.wfile.write(b'event: error\ndata: {"code": "oc_upstream_died"}\n\n')
+                self.close_connection = True
             finally:
                 conn.close()
 

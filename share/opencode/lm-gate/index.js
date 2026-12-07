@@ -1,6 +1,6 @@
 // The owner's Claude Code safety hooks and the project's check, run inside the opencode server.
 //
-// Before each shell, edit, write or read call it asks lib/hookbridge.py, which runs the
+// Before every tool call but a few harmless ones it asks lib/hookbridge.py, which runs the
 // allowlisted PreToolUse hooks the way Claude Code would; a refusal reaches the model as the
 // tool's error. A hook that wants the owner shows opencode's prompt, or refuses under `run`.
 // When a check command is given, it runs each time the main session finishes a turn, and a
@@ -12,7 +12,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BRIDGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../lib/hookbridge.py");
-const GATED = new Set(["shell", "bash", "write", "edit", "read"]);
+// Gated by exclusion: every tool is checked except these, which neither touch files, run
+// commands nor reach the network themselves (a sub-agent's own calls come through here too).
+const UNGATED = new Set(["question", "skill", "subagent", "todowrite", "todoread"]);
+const IPC_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../ipc-bin");
 const HOOK_TIMEOUT_MS = 120000;
 // Declared in config.sh with the other lm settings; lm opencode sets them from its flags.
 const HEADLESS = process.env.LM_GATE_HEADLESS === "1";
@@ -30,7 +33,9 @@ const CLAUDE_IDENTITY = ["CLAUDE_CODE_SESSION_ID", "CLAUDE_IPC_ALIAS", "CLAUDE_C
 
 // Why a shell command's use of claude-ipc is not allowed, or null when it is (or does not use it).
 function ipcRefusal(cmd) {
+  if (/\b(CLAUDE_IPC_ALIAS|LM_GATE_IPC_ALIAS)\b/.test(cmd)) return "this session's claude-ipc name is fixed";
   if (!/\bclaude-ipc\b/.test(cmd)) return null;
+  if (/[\/]claude-ipc\b/.test(cmd)) return "call claude-ipc by its plain name";
   if (!IPC_ALIAS) return "claude-ipc is off for this session (lm opencode --ipc turns it on)";
   const verbs = [...cmd.matchAll(/\bclaude-ipc\s+([a-z-]+)/g)].map((m) => m[1]);
   if (!verbs.length) return "write claude-ipc calls as: claude-ipc <verb> ...";
@@ -78,15 +83,23 @@ function runCheck(cwd) {
     const take = (b) => { out = (out + b.toString()).slice(-4000); };
     p.stdout.on("data", take);
     p.stderr.on("data", take);
-    let late = false;
-    const timer = setTimeout(() => { late = true; try { process.kill(-p.pid, "SIGKILL"); } catch {} }, CHECK_SECS * 1000);
-    const done = (code) => {
+    // The verdict is the check's own exit; a child it left running holding the output pipe open
+    // does not keep the turn waiting. At the deadline the group is killed and the verdict is given.
+    let settled = false;
+    const done = (code, late) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      // Nothing the check started outlives it (a child that left the group is beyond reach).
+      try { process.kill(-p.pid, late ? "SIGKILL" : "SIGTERM"); } catch {}
+      p.stdout.destroy();
+      p.stderr.destroy();
       const tail = late ? `${out.trim().slice(-1200)}\n[stopped at the ${CHECK_SECS}s limit]` : out.trim().slice(-1200);
       resolve({ ok: !late && code === 0, exit: late ? null : code, secs: (Date.now() - t0) / 1000, tail });
     };
-    p.on("error", () => done(127));
-    p.on("close", done);
+    const timer = setTimeout(() => done(null, true), CHECK_SECS * 1000);
+    p.on("error", () => done(127, false));
+    p.on("exit", (code) => setTimeout(() => done(code, false), 200));   // let the last output arrive
   });
 }
 
@@ -101,10 +114,22 @@ export default {
     const cwd = ctx.location?.directory || process.cwd();
     await ctx.shell.hook("create.before", (ev) => {
       for (const k of CLAUDE_IDENTITY) delete ev.env[k];
-      if (IPC_ALIAS) ev.env.CLAUDE_IPC_ALIAS = IPC_ALIAS;
+      // The wrapper first on PATH holds claude-ipc to this session's name and verbs.
+      ev.env.PATH = IPC_BIN + path.delimiter + (ev.env.PATH || process.env.PATH || "");
+      if (IPC_ALIAS) {
+        ev.env.CLAUDE_IPC_ALIAS = IPC_ALIAS;
+        ev.env.LM_GATE_IPC_ALIAS = IPC_ALIAS;
+      } else {
+        delete ev.env.LM_GATE_IPC_ALIAS;
+      }
     });
     await ctx.tool.hook("execute.before", async (ev) => {
-      if (!GATED.has(ev.tool)) return;
+      if (UNGATED.has(ev.tool)) return;
+      // Code Mode runs a script whose fetch and inner tools no hook can see before they act.
+      if (ev.tool === "execute" && !ev.codemode) {
+        throw new Error("Refused: Code Mode is off in lm opencode, because its network calls skip the owner's "
+                        + "safety hooks. Use shell or the named tools.");
+      }
       const ipc = ev.tool === "shell" || ev.tool === "bash" ? ipcRefusal(String(ev.input?.command ?? "")) : null;
       if (ipc) throw new Error(`Refused: ${ipc}`);
       const v = await decide(ev.tool, ev.input, cwd);
@@ -133,7 +158,7 @@ export default {
       const r = await runCheck(cwd);
       record({ session: ev.sessionID, round: n + 1, ok: r.ok, exit: r.exit, secs: r.secs, tail: r.tail });
       if (r.ok) { rounds.delete(ev.sessionID); return; }
-      if (n + 1 >= ROUNDS) return;   // out of rounds: the failure stands in the log
+      if (n + 1 >= ROUNDS) { rounds.delete(ev.sessionID); return; }   // out of rounds; the next turn starts fresh
       rounds.set(ev.sessionID, n + 1);
       await ctx.session.synthetic({
         sessionID: ev.sessionID, resume: true, description: "project check",

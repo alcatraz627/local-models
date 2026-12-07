@@ -532,7 +532,7 @@ class Contract(unittest.TestCase):
 
     # The coding server: lm net passes a manager device through to lm opencode serve, nobody else.
 
-    def lease(self, up=True):
+    def lease(self, up=True, pid=None):
         home = TMP / "oc-serve"
         home.mkdir(exist_ok=True)
         if not up:
@@ -541,8 +541,11 @@ class Contract(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), StandInOpencode)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.shutdown)
+        # A stand-in keeper: a live process whose command line is the real keeper's.
+        keeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)", "ocserve.py", "_keep"])
+        self.addCleanup(keeper.kill)
         (home / "state.json").write_text(json.dumps({
-            "pid": os.getpid(), "url": f"http://127.0.0.1:{srv.server_address[1]}", "password": "oc-pw",
+            "pid": pid or keeper.pid, "url": f"http://127.0.0.1:{srv.server_address[1]}", "password": "oc-pw",
             "until": time.time() + 600, "dir": str(TMP), "model": "", "gcc": "full"}))
         StandInOpencode.seen = []
 
@@ -583,6 +586,37 @@ class Contract(unittest.TestCase):
         self.assertIn(b'"n": 1', first)
         self.assertLess(time.time() - t0, 1.0, "the first event waited for the second: the stream is buffered")
         conn.close()
+
+    def test_the_servers_own_shell_and_files_stay_closed(self):
+        self.lease()
+        self.as_manager("oc-prober")
+        for path in ("/v1/oc/api/shell", "/v1/oc/api/session/s1/shell", "/v1/oc/api/pty",
+                     "/v1/oc/api/experimental/fs/write", "/v1/oc/api/session/s1/permission/p1/reply",
+                     "/v1/oc/api/session/../shell"):
+            self.assertEqual(self.refused(path, {"command": "id"}).code, "oc_route_closed", path)
+        self.assertEqual(StandInOpencode.seen, [], "a closed route reached opencode")
+
+    def test_a_server_that_dies_mid_stream_is_reported(self):
+        self.lease()
+        self.as_manager("oc-mourner")
+        conn, resp = self.raw("GET", "/v1/oc/api/event/die")
+        body = resp.read()
+        conn.close()
+        self.assertIn(b"oc_upstream_died", body)
+
+    def test_a_reused_pid_is_not_a_lease(self):
+        self.lease(pid=os.getpid())
+        self.as_manager("oc-late")
+        self.assertEqual(self.refused("/v1/oc/api/session", {}).code, "oc_not_serving")
+        self.assertEqual(StandInOpencode.seen, [], "the password went to a server that is not the lease's")
+
+    def test_a_second_start_while_one_is_under_way_is_refused(self):
+        import ocserve
+        (TMP / "oc-serve").mkdir(exist_ok=True)
+        lock = TMP / "oc-serve" / "start.lock"
+        lock.write_text("")
+        self.addCleanup(lock.unlink, missing_ok=True)
+        self.assertEqual(ocserve.start(["--dir", str(TMP)]), 1)
 
     def test_no_lease_says_how_to_start_one(self):
         self.lease(up=False)
@@ -708,6 +742,18 @@ class StandInOpencode(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Basic " + base64.b64encode(b"opencode:oc-pw").decode():
             self.send_response(401)
             self.end_headers()
+            return
+        if self.path == "/api/event/die":
+            # A server that dies mid-stream: one chunk, then the connection drops with no end mark.
+            self.protocol_version = "HTTP/1.1"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            msg = b'data: {"n": 1}\n\n'
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(msg), msg))
+            self.wfile.flush()
+            self.connection.shutdown(2)
             return
         if self.path == "/api/event":
             self.send_response(200)

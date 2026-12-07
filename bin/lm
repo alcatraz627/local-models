@@ -909,8 +909,9 @@ case "$verb" in
       --standalone) ;;
       ''|-*|run|mini) set -- --standalone "$@" ;;
     esac
-    # `run` has no screen, so a hook that wants the owner refuses instead of prompting.
-    [ "${2:-}" = run ] && export LM_GATE_HEADLESS=1
+    # `run` has no screen, and --auto approves every prompt opencode would show, so with either
+    # anywhere in the command a hook that wants the owner refuses instead of prompting.
+    for _oc_a in "$@"; do case "$_oc_a" in run|--auto) export LM_GATE_HEADLESS=1 ;; esac; done
     # Asking opencode for its own help needs no model, so it takes no lease and leaves no history row.
     if wants_help "$@"; then exec opencode "$@"; fi
     # Releases what this session holds, whichever way it ends.

@@ -33,7 +33,7 @@ call happened.
 | the WAL, `wal.sh` | skip it; lm opencode keeps its own history |
 | claude-ipc, messaging another session | only in a session started with `lm opencode --ipc`, whose instructions name your claude-ipc name; `claude-ipc send`, `reply` and `inbox` from the shell, as that name, only when the owner asked for it |
 | Session ID, tab title, checkpoint, `/core-dump` | skip them; they belong to Claude Code sessions |
-| a PreToolUse safety guard (rm, secrets, env dumps, push to main, keys) | it runs here: the owner's safety hooks check every `shell`, `edit`, `write` and `read` call first. A refusal comes back as the tool's error with the hook's reason; follow it, never route around it |
+| a PreToolUse safety guard (rm, secrets, env dumps, push to main, keys) | it runs here: the owner's safety hooks check every tool call first (Code Mode, `execute`, is off). A refusal comes back as the tool's error with the hook's reason; follow it, never route around it |
 | "a Stop hook blocks this", a nudge, any other hook | it does not run here: enforce that rule on yourself, before the call, not after |
 | `/bloop`, `/validate`, `/adversarial-review`, the adversarial gate | hand the review to the `subagent` tool with the diff and the claims to attack; never grade your own work with a checker you wrote |
 | `lm` tools (`lm read`, `lm see`, `lm q`, `lm gemini`) | available from `shell`; `lm read` is how you look at an image or screenshot |

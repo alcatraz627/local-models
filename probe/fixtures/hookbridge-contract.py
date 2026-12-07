@@ -56,6 +56,35 @@ class Bridge(unittest.TestCase):
         missing = [n for n in hookbridge.allowlist() if n not in cmds]
         self.assertEqual(missing, [], "allowlisted hooks no longer in ~/.claude/settings.json")
 
+    def test_a_patch_is_checked_file_by_file(self):
+        patch = ("*** Begin Patch\n*** Add File: a.txt\n+hello\n*** Delete File: notes.txt\n*** End Patch")
+        decision, reason, _ = self.decide("patch", {"patchText": patch})
+        self.assertEqual(decision, "deny", reason)
+        self.assertIn("trash", reason.lower())
+        ok = "*** Begin Patch\n*** Add File: a.txt\n+hello\n*** End Patch"
+        self.assertEqual(self.decide("patch", {"patchText": ok})[0], "allow")
+
+    def test_a_hook_that_cannot_run_refuses(self):
+        allowed = ["safe-delete.sh"]
+        for body, why in (("", "missing"), ("exit 1", "crashed"), ("kill -9 $$", "killed")):
+            hook = os.path.join(self.cwd, "safe-delete.sh")
+            if body:
+                with open(hook, "w") as f:
+                    f.write("#!/bin/bash\n" + body + "\n")
+                os.chmod(hook, 0o755)
+            else:
+                hook = os.path.join(self.cwd, "gone", "safe-delete.sh")
+            settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": hook}]}]}}
+            decision, reason, _ = hookbridge.check("shell", {"command": "ls"}, self.cwd, settings, allowed)
+            self.assertEqual(decision, "deny", (why, reason))
+
+    def test_every_allowlisted_hook_script_exists(self):
+        with open(hookbridge.SETTINGS, encoding="utf-8") as f:
+            cmds = [h.get("command", "") for b in json.load(f)["hooks"]["PreToolUse"] for h in b.get("hooks", [])]
+        for name in hookbridge.allowlist():
+            paths = [w for c in cmds for w in c.split() if w.endswith("/" + name)]
+            self.assertTrue(any(os.path.exists(os.path.expanduser(p)) for p in paths), name)
+
     def test_only_allowlisted_hooks_run(self):
         settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "~/x/not-listed.sh"},
                                                                          {"command": "~/x/safe-delete.sh"}]}]}}
@@ -96,8 +125,9 @@ class StandIn(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + json.dumps(obj).encode() + b"\n\n")
         send({"role": "assistant"})
         if cmd:
+            tool, args = cmd if isinstance(cmd, tuple) else ("shell", {"command": cmd})
             send({"tool_calls": [{"index": 0, "id": f"call_{time.time_ns()}", "type": "function",
-                                  "function": {"name": "shell", "arguments": json.dumps({"command": cmd})}}]})
+                                  "function": {"name": tool, "arguments": json.dumps(args)}}]})
             send({}, "tool_calls")
         else:
             send({"content": "done"})
@@ -110,6 +140,7 @@ HOOKS = {
     "safe-delete.sh": 'grep -q \'"command": "rm \' && { echo "rm is refused here, use trash" >&2; exit 2; }; exit 0',
     "guard-policy.sh": 'grep -q "git push" && echo \'{"hookSpecificOutput":{"permissionDecision":"ask",'
                        '"permissionDecisionReason":"push needs the owner"}}\'; exit 0',
+    "guard-secret-file-read.sh": 'grep -q API_KEY && { echo "secret search refused" >&2; exit 2; }; exit 0',
 }
 
 
@@ -133,7 +164,7 @@ class ServerGate(unittest.TestCase):
         if settings is None:
             settings = os.path.join(tmp, "settings.json")
             with open(settings, "w") as f:
-                json.dump({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}, f)
+                json.dump({"hooks": {"PreToolUse": [{"matcher": "Bash|Grep", "hooks": hooks}]}}, f)
         role = os.path.join(tmp, "role.md")
         with open(role, "w") as f:
             f.write("GATE-ROLE\n")
@@ -228,6 +259,22 @@ class ServerGate(unittest.TestCase):
         # Never print the file: on a failure it holds the whole environment, tokens included.
         self.assertFalse(leaked, "the check could read the server's GEMINI_API_KEY")
 
+    def test_a_tool_beyond_the_five_is_gated_too(self):
+        _, seen = self.run_session(None, plan=[("grep", {"pattern": "API_KEY"}), None])
+        self.assertIn("secret search refused", seen, seen[:300])
+
+    def test_code_mode_is_refused(self):
+        _, seen = self.run_session(None, plan=[("execute", {"code": "return 1"}), None])
+        self.assertIn("Code Mode is off", seen, seen[:300])
+
+    def test_a_check_that_exits_while_its_child_runs_passes_at_once(self):
+        t0 = time.time()
+        self.run_session(None, plan=[None], env_extra={"LM_GATE_CHECK": "sleep 20 & exit 0", "LM_GATE_ROUNDS": "1",
+                                                       "LM_GATE_CHECK_SECS": "10"})
+        rows = self.rounds()
+        self.assertEqual([r["ok"] for r in rows], [True], rows)
+        self.assertLess(time.time() - t0, 15)
+
     def ipc_session(self, alias):
         """One session that tries six claude-ipc calls; a stand-in claude-ipc echoes what reached it."""
         fake = tempfile.mkdtemp(prefix="lm-gate-ipc-")
@@ -236,7 +283,10 @@ class ServerGate(unittest.TestCase):
         os.chmod(os.path.join(fake, "claude-ipc"), 0o755)
         plan = ["claude-ipc send --to peer hello", "claude-ipc register someone-else",
                 "claude-ipc send --from local-models --to peer hi", "claude-ipc inbox local-models --consume",
-                f"claude-ipc inbox {alias or 'x'} --consume", "claude-ipc release whoever"]
+                f"claude-ipc inbox {alias or 'x'} --consume", "claude-ipc release whoever",
+                'cl""aude-ipc register zed', "CLAUDE_IPC_ALIAS=oc-other claude-ipc send --to peer hi",
+                "claude-ipc inbox --consume local-models", "claude-ipc send --from\tlocal-models --to peer hi",
+                'c=claude; ${c}-ipc "release" zed']
         self.run_session(None, plan=plan, env_extra={
             "PATH": fake + os.pathsep + os.environ["PATH"], "CLAUDE_CODE_SESSION_ID": "planted-claude-session",
             "CLAUDE_IPC_ALIAS": "planted-alias", "LM_GATE_IPC_ALIAS": alias})
@@ -244,13 +294,15 @@ class ServerGate(unittest.TestCase):
 
     def test_ipc_is_off_unless_the_session_was_given_a_name(self):
         res = self.ipc_session("")
-        self.assertEqual(len(res), 6, res)
-        self.assertTrue(all("off for this session" in r for r in res), res)
+        self.assertEqual(len(res), 11, res)
+        self.assertFalse(any("FAKE-IPC" in r for r in res), res)
 
     def test_ipc_speaks_only_as_its_own_name_and_never_as_claude(self):
         res = self.ipc_session("oc-test-1a2b")
-        self.assertEqual(len(res), 6, res)
-        send, register, spoof, other_box, own_box, release = res
+        self.assertEqual(len(res), 11, res)
+        send, register, spoof, other_box, own_box, release = res[:6]
+        for r in res[6:]:
+            self.assertNotIn("FAKE-IPC", r, "a rewritten command got past the gate: " + r[:200])
         self.assertIn("FAKE-IPC as=oc-test-1a2b sid=none send --to peer hello", send)
         self.assertIn("off here", register)
         self.assertIn("not as local-models", spoof)
