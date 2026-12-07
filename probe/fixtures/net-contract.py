@@ -285,6 +285,20 @@ class Contract(unittest.TestCase):
         got = self.ask("/v1/status")
         self.assertEqual((got["server"], got["resident"]), ("down", []))
 
+    def test_models_lists_every_chat_model_for_approved_devices_only(self):
+        fake(resident=[{"name": SWEEP, "size": 4 * 2**30, "expires_at": unloads_in(30)}])
+        self.as_device("picker")
+        self.assertEqual(self.refused("/v1/models").code, "waiting")
+        self.host.devices.decide("picker", "approved")
+        got = self.ask("/v1/models")
+        rows = {r["name"]: r for r in got["models"]}
+        self.assertIn(SWEEP, rows)
+        self.assertEqual((rows[SWEEP]["kind"], rows[SWEEP]["leaves_mac"], rows[SWEEP]["loaded"]), ("local", False, True))
+        self.assertIn(rows[SWEEP]["unloads_in_min"], (29, 30))
+        cloud = [r for r in got["models"] if r["leaves_mac"]]
+        self.assertTrue(cloud and all(r["kind"] in ("gemini", "gpt", "cloud") and r["loaded"] is None for r in cloud), cloud)
+        self.assertTrue(any(r["kind"] == "gemini" for r in cloud) and any(r["kind"] == "gpt" for r in cloud))
+
     def test_approval_alone_does_not_let_a_device_wake_or_release_models(self):
         fake(resident=[{"name": SWEEP, "size": 4 * 2**30, "expires_at": unloads_in(5)}])
         self.as_device("borrower")

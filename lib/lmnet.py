@@ -441,6 +441,41 @@ class Host:
                 "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage")),
                 "coding": coding_servers()}
 
+    def models(self):
+        """Every model this Mac can answer a chat with, for a phone's model picker.
+
+        The names are the ones every lm tool's -m takes (lib/models.py): the local models with
+        their tier word, and the Gemini and GPT names, which answer from the cloud. Local rows say
+        their size and whether they are loaded now, so the phone can say "waking" honestly.
+        """
+        sys.path.insert(0, str(REPO / "lib"))
+        import models as catalog_of
+        cfg, rows = catalog_of.config(), {}
+        for tool in ("q", "gemini", "gpt"):
+            for r in catalog_of.catalog(cfg, tool)[0]:
+                if catalog_of.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
+                    rows.setdefault(r["name"], r)
+        state = self.loaded()
+        sizes = {}
+        try:
+            host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+            with urllib.request.urlopen(host + "/api/tags", timeout=3) as r:
+                sizes = {m["name"]: m.get("size", 0) for m in json.loads(r.read().decode()).get("models") or []}
+        except (OSError, ValueError, KeyError):
+            pass
+        out = []
+        for name, r in rows.items():
+            local = r["kind"] == "local"
+            res = resident(state, name) if local else None
+            size = next((s for n, s in sizes.items() if same_model(n, name)), None) if local else None
+            out.append({"name": name, "kind": r["kind"], "tier": r.get("tier"), "aliases": r.get("aliases") or [],
+                        "leaves_mac": not local, "vision": bool(r.get("vision")),
+                        "size_gb": None if size is None else round(size / 2**30, 1),
+                        "loaded": res is not None if local else None,
+                        "unloads_in_min": res.get("unloads_in_min") if res else None,
+                        "pinned": bool(res.get("pinned")) if res else False})
+        return {"host": self.name, "server": state["server"], "models": out}
+
     def need_gb(self, model):
         """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
         try:
@@ -613,6 +648,8 @@ def make_handler(host):
             path = self.path.split("?")[0]
             if path == "/v1/status":
                 return self.status()
+            if path == "/v1/models":
+                return self.models()
             if path != "/v1/hello":
                 return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
             name, secret, ip = self.who()
@@ -638,6 +675,19 @@ def make_handler(host):
             except NetError as err:
                 if err.code not in ("waiting", "switched_off"):
                     log_request(name or "unknown", "/v1/status", "failed: " + err.code)
+                self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+
+        def models(self):
+            """Every model a chat on this Mac can use, for any approved device."""
+            name, secret, ip = self.who()
+            try:
+                row = host.admit(name, secret, ip, "/v1/models")
+                out = host.models()
+                log_request(row["name"], "/v1/models", "ok")
+                self.reply(200, dict(out, ok=True))
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", "/v1/models", "failed: " + err.code)
                 self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
 
         def do_POST(self):
