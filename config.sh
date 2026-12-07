@@ -126,6 +126,12 @@ LM_RC_LAUNCHCTL="${LM_RC_LAUNCHCTL:-}"
 LM_HOOK_SETTINGS="${LM_HOOK_SETTINGS:-}"
 # Set to 1 by lm opencode for `run`, which has no screen: a hook that wants the owner refuses.
 LM_GATE_HEADLESS="${LM_GATE_HEADLESS:-}"
+# lm opencode --check CMD: the command run after each finished turn, its round cap and time
+# limit, and the JSONL file the plugin records each round in (set per session by lm opencode).
+LM_GATE_CHECK="${LM_GATE_CHECK:-}"
+LM_GATE_ROUNDS="${LM_GATE_ROUNDS:-3}"
+LM_GATE_CHECK_SECS="${LM_GATE_CHECK_SECS:-300}"
+LM_GATE_LOG="${LM_GATE_LOG:-}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).

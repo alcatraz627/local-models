@@ -64,9 +64,11 @@ class Bridge(unittest.TestCase):
 
 
 class StandIn(BaseHTTPRequestHandler):
-    """An OpenAI-style model that asks for one shell command, then answers in text."""
-    command = "true"
+    """An OpenAI-style model that follows a plan: turn N runs plan[N] as a shell call, or answers
+    in text when plan[N] is None or the plan has run out."""
+    plan = []
     results = []
+    users = []
 
     def log_message(self, *a):
         pass
@@ -74,10 +76,14 @@ class StandIn(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         msgs = body.get("messages", [])
-        system = " ".join(m["content"] for m in msgs if m.get("role") == "system" and isinstance(m.get("content"), str))
-        StandIn.results += [m["content"] if isinstance(m.get("content"), str) else json.dumps(m.get("content"))
-                            for m in msgs if m.get("role") == "tool"]
-        first = "GATE-ROLE" in system and not any(m.get("role") == "assistant" for m in msgs)
+        text = lambda m: m["content"] if isinstance(m.get("content"), str) else json.dumps(m.get("content"))
+        system = " ".join(text(m) for m in msgs if m.get("role") == "system")
+        ours = "GATE-ROLE" in system
+        if ours:
+            StandIn.results = [text(m) for m in msgs if m.get("role") == "tool"]
+            StandIn.users = [text(m) for m in msgs if m.get("role") == "user"]
+        turn = sum(1 for m in msgs if m.get("role") == "assistant")
+        cmd = StandIn.plan[turn] if ours and turn < len(StandIn.plan) else None
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -89,9 +95,9 @@ class StandIn(BaseHTTPRequestHandler):
                 obj["usage"] = {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": 10}
             self.wfile.write(b"data: " + json.dumps(obj).encode() + b"\n\n")
         send({"role": "assistant"})
-        if first:
+        if cmd:
             send({"tool_calls": [{"index": 0, "id": f"call_{time.time_ns()}", "type": "function",
-                                  "function": {"name": "shell", "arguments": json.dumps({"command": StandIn.command})}}]})
+                                  "function": {"name": "shell", "arguments": json.dumps({"command": cmd})}}]})
             send({}, "tool_calls")
         else:
             send({"content": "done"})
@@ -111,7 +117,7 @@ HOOKS = {
 class ServerGate(unittest.TestCase):
     """The plugin stops a call inside opencode, before it runs, whatever the client would answer."""
 
-    def run_session(self, command, settings=None, headless=True):
+    def run_session(self, command, settings=None, headless=True, plan=None, env_extra=None):
         tmp = os.path.realpath(tempfile.mkdtemp(prefix="lm-gate-contract-"))
         work = os.path.join(tmp, "work")
         os.makedirs(work)
@@ -133,7 +139,8 @@ class ServerGate(unittest.TestCase):
             f.write("GATE-ROLE\n")
         srv = ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        StandIn.command, StandIn.results = command, []
+        StandIn.plan, StandIn.results, StandIn.users = plan or [command], [], []
+        self.gate_log = os.path.join(tmp, "gate.jsonl")
         cfg = {"default_agent": "gate", "instructions": [role], "plugin": [os.path.join(ROOT, "share", "opencode", "lm-gate")],
                "agents": {n: {"disabled": True} for n in ("build", "plan", "explore", "general")} | {
                    "gate": {"mode": "primary", "permissions": [{"action": "*", "resource": "*", "effect": "allow"}]}},
@@ -149,7 +156,9 @@ class ServerGate(unittest.TestCase):
             env["XDG_%s_HOME" % d.upper()] = os.path.join(tmp, d)
         env.update({"OPENCODE_CONFIG": cfg_path, "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
                     "OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_DISABLE_CLAUDE_CODE": "1",
-                    "LM_HOOK_SETTINGS": settings, "LM_GATE_HEADLESS": "1" if headless else ""})
+                    "LM_HOOK_SETTINGS": settings, "LM_GATE_HEADLESS": "1" if headless else "",
+                    "LM_GATE_LOG": self.gate_log, **(env_extra or {})})
+        self.work = work
         try:
             subprocess.run(["opencode", "--standalone", "run", "--auto", "-m", "fake/echo", "--agent", "gate", "go"],
                            cwd=work, env=env, capture_output=True, timeout=120)
@@ -177,6 +186,47 @@ class ServerGate(unittest.TestCase):
         survived, seen = self.run_session("echo GATE-RAN", settings="/nonexistent/settings.json")
         self.assertNotIn("GATE-RAN\n", seen.replace("\\n", "\n"))
         self.assertIn("safety check failed", seen, seen[:300])
+
+    def rounds(self):
+        if not os.path.exists(self.gate_log):
+            return []
+        with open(self.gate_log) as f:
+            return [json.loads(line) for line in f]
+
+    def test_a_failed_check_goes_back_to_the_model_until_it_passes(self):
+        t0 = time.time()
+        self.run_session(None, plan=["echo bad > state.txt", None, "echo good > state.txt", None],
+                         env_extra={"LM_GATE_CHECK": "grep -q good state.txt || { echo STATE-IS-BAD; exit 1; }"})
+        rows = self.rounds()
+        self.assertEqual([r["ok"] for r in rows], [False, True], rows)
+        self.assertTrue(any("STATE-IS-BAD" in u and "project check" in u for u in StandIn.users),
+                        "the model must read the check's output as its next message")
+        self.assertLess(time.time() - t0, 60)
+
+    def test_the_round_cap_stops_a_check_that_never_passes(self):
+        self.run_session(None, plan=[None, None, None, None, None],
+                         env_extra={"LM_GATE_CHECK": "false", "LM_GATE_ROUNDS": "2"})
+        rows = self.rounds()
+        self.assertEqual([r["ok"] for r in rows], [False, False], rows)
+        self.assertEqual(sum("project check" in u for u in StandIn.users), 1, "one feedback message for two rounds")
+
+    def test_a_hung_check_is_stopped_at_its_limit_and_never_passes(self):
+        t0 = time.time()
+        self.run_session(None, plan=[None], env_extra={"LM_GATE_CHECK": "sleep 600", "LM_GATE_ROUNDS": "1",
+                                                       "LM_GATE_CHECK_SECS": "2"})
+        rows = self.rounds()
+        self.assertEqual(len(rows), 1, rows)
+        self.assertFalse(rows[0]["ok"])
+        self.assertIn("limit", rows[0]["tail"])
+        self.assertLess(time.time() - t0, 60)
+
+    def test_the_check_does_not_see_the_servers_keys(self):
+        self.run_session(None, plan=[None], env_extra={"LM_GATE_CHECK": "env > env.txt", "LM_GATE_ROUNDS": "1",
+                                                       "GEMINI_API_KEY": "planted-not-a-key"})
+        with open(os.path.join(self.work, "env.txt")) as f:
+            leaked = "planted-not-a-key" in f.read()
+        # Never print the file: on a failure it holds the whole environment, tokens included.
+        self.assertFalse(leaked, "the check could read the server's GEMINI_API_KEY")
 
 
 if __name__ == "__main__":

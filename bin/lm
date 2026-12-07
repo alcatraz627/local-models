@@ -755,7 +755,9 @@ opencode_help() {
   _sec OPTIONS
   _opt '-m, --model M'                 "$(models_py help opencode)"
   _opt '--gcc LEVEL'                   'add the owner'"'"'s gcc rules to the session: full, core or off'
+  _opt '--check CMD'                   'run CMD after each turn; a failure goes back to the model (3 rounds)'
   _sec NOTES
+  _note 'The owner'"'"'s safety hooks check every shell, edit, write and read call before it runs.'
   _note 'A local model is held for LM_OPENCODE_LEASE (default 4h) and unloaded when opencode exits.'
   _note 'Any other flag goes to opencode itself: lm opencode run --help lists them. Sessions are logged to logs/opencode-history.jsonl.'
   _help_end 'lm opencode -h'
@@ -828,6 +830,9 @@ case "$verb" in
           case "${2:-}" in full|core|off) _oc_gcc="$2" ;;
             *) usage_fail "lm opencode" "--gcc takes full, core or off, not '${2:-}'" ;; esac
           shift 2 ;;
+        --check)
+          [ -n "${2:-}" ] || usage_fail "lm opencode" "--check needs the command to run, such as --check 'npm test'"
+          export LM_GATE_CHECK="$2"; shift 2 ;;
         -m|--model)
           model_arg opencode "$#" "${2:-}"
           case "$MODEL_KIND" in
@@ -902,12 +907,30 @@ case "$verb" in
       printf '%s  %s can edit files%s  %s %s\n' "$(lm_style model "${_oc_pick:-$_oc_model}" "$_oc_where")" \
         "$(lm_style glyph edit)" "$_oc_lease" "$(lm_style glyph folder)" "${PWD/#$HOME/~}" >&2
     fi
+    # The plugin records each check round here; the last round is the session's verdict.
+    _oc_check=null
+    if [ -n "${LM_GATE_CHECK:-}" ]; then
+      LM_GATE_LOG="$(mktemp -t lm-gate)"; export LM_GATE_LOG
+    fi
     set +e; opencode "$@"; _oc_rc=$?; set -e
+    if [ -n "${LM_GATE_CHECK:-}" ]; then
+      _oc_check="$(jq -cs 'if length == 0 then {result: "not_run", rounds: 0}
+        else {result: (if last.ok then "passed" else "failed" end), rounds: length, tail: (last.tail // "")[-400:]} end' \
+        "$LM_GATE_LOG" 2>/dev/null || echo '{"result":"not_run","rounds":0}')"
+      trash "$LM_GATE_LOG" 2>/dev/null || true
+      _oc_word="$(printf '%s' "$_oc_check" | jq -r .result)"
+      _oc_n="$(printf '%s' "$_oc_check" | jq -r .rounds)"
+      _oc_mark=""; [ "$_oc_word" = passed ] && _oc_mark="$(lm_style glyph check || true) "
+      printf '%scheck %s · %s round%s · %s\n' "$_oc_mark" "$_oc_word" "$_oc_n" \
+        "$([ "$_oc_n" = 1 ] || echo s)" "$LM_GATE_CHECK" >&2
+      # A finished session whose check did not pass is not a pass, whatever opencode returned.
+      [ "$_oc_rc" -eq 0 ] && [ "$_oc_word" != passed ] && _oc_rc=1
+    fi
     _oc_ran="${_oc_pick:-ollama/$_oc_model}"
     jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg caller "$PWD" --arg model "$_oc_ran" \
-      --arg tty "$LM_TTY" --arg sess "$LM_SESSION" \
+      --arg tty "$LM_TTY" --arg sess "$LM_SESSION" --argjson check "$_oc_check" \
       --argjson secs "$(( $(date +%s) - _oc_t0 ))" --argjson rc "$_oc_rc" \
-      '{ts:$ts, caller:$caller, model:$model, secs:$secs, rc:$rc} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
+      '{ts:$ts, caller:$caller, model:$model, secs:$secs, rc:$rc, check:$check} + '"$JQ_WHO" 2>/dev/null | jsonl_append "$DIR/logs/opencode-history.jsonl" 2>/dev/null || true
     exit "$_oc_rc"
     ;;
   studio)   shift; export IMAGINE_KIT_NAME="lm studio"
