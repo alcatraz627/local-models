@@ -82,6 +82,13 @@ SCRIPTS = {
                              ("tool", "read", {"path": "missing.env"})], [("text", "helpers done")]],
     "intent_then_empty": [[("text", "I will read the file now."), ("tool", "read", {"path": "a.txt"})], [("text", "")]],
     "slow_main": [[("text", "Thinking for a long time."), ("sleep", 90), ("text", "late")]],
+    "two_helpers": [[("text", "One part each."),
+                     ("tool", "subagent", {"agent": "lm-child-echo2", "description": "on two", "prompt": "CHILD=count_b"}),
+                     ("tool", "subagent", {"agent": "lm-child-echo3", "description": "on three", "prompt": "CHILD=count_b"})],
+                    [("text", "helpers done")]],
+    "stray_helper": [[("text", "A helper nobody allowed."),
+                      ("tool", "subagent", {"agent": "lm-child-zz", "description": "stray", "prompt": "CHILD=count_b"})],
+                     [("text", "Stray: {last}")]],
 }
 CHILD_SCRIPTS = {
     "tick": [[("text", "Starting the tick script."), ("tool", "shell", {"command": "bash tick.sh", "background": True})],
@@ -113,7 +120,7 @@ def script_turn(body):
     else:
         name = first.split("SCRIPT=")[1].split()[0]
         table, key = SCRIPTS, name
-    REQUESTS.append({"script": key, "child": table is CHILD_SCRIPTS, "turn": turn,
+    REQUESTS.append({"script": key, "child": table is CHILD_SCRIPTS, "turn": turn, "model": body.get("model"),
                      "tools": [t["function"]["name"] for t in body.get("tools") or []],
                      "gcc": "You are running gcc inside opencode" in system})
     for m in tools:
@@ -782,6 +789,25 @@ class AgentContract(unittest.TestCase):
             except SystemExit as e:
                 rc = e.code
         return rc, (spawned or [None])[0], seen, late
+
+    def test_each_helper_runs_on_its_own_model(self):
+        del REQUESTS[:]
+        r = self.run_script("two_helpers", "--helpers", "fake/echo2,fake/echo3")
+        res = json.load(open(os.path.join(self.last_run(), "result.json")))
+        self.assertEqual(r.returncode, 0, (r.stdout[-400:], r.stderr[-400:]))
+        self.assertEqual(sorted(c["model"] for c in res["children"]), ["fake/echo2", "fake/echo3"], res["children"])
+        self.assertEqual(sorted(q["model"] for q in REQUESTS if q["child"]), ["echo2", "echo2", "echo3", "echo3"])
+
+    def test_a_helper_nobody_allowed_never_starts(self):
+        self.run_script("stray_helper", "--helpers", "fake/echo2")
+        res = json.load(open(os.path.join(self.last_run(), "result.json")))
+        self.assertEqual(res["children"], [])
+        self.assertFalse([q for q in REQUESTS if q["child"] and q["script"] == "count_b" and q["model"] == "zz"])
+
+    def test_an_unknown_helper_model_is_refused_before_anything_runs(self):
+        r = self.agent("run", "-m", "fake/echo", "--helpers", "zz-no-such-model", "SCRIPT=sum_right go")
+        self.assertEqual(r.returncode, 2, r.stderr[-300:])
+        self.assertIn("zz-no-such-model", r.stderr)
 
     def test_child_model_spec_and_preparation(self):
         """A cloud child gets a full model spec, and the runner prepares every model a run uses:

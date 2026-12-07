@@ -620,9 +620,21 @@ def agent_rules(spec, child=False):
         ask = "deny" if spec["ask"] == "never" else "allow"
         rules.append({"action": "question", "resource": "*", "effect": ask})
         # Every sub-agent start asks; the layer answers, which is how it caps how many run at once.
-        rules.append({"action": "subagent", "resource": "lm-child", "effect": "ask"})
+        rules.append({"action": "subagent", "resource": "lm-child*", "effect": "ask"})
     rules += [{"action": "edit", "resource": "*", "effect": "deny"}]
     return rules
+
+
+def helper_name(m):
+    """The opencode agent name of the helper on model M, as the main model sees it."""
+    return "lm-child-" + re.sub(r"[^a-z0-9]+", "-", m["id"].lower()).strip("-")[:40]
+
+
+def agent_models(spec):
+    """Each sub-agent name a run defines, and the model it runs on."""
+    out = {"lm-child": (spec.get("child_model") or spec["model"])["ref"]}
+    out.update({helper_name(m): m["ref"] for m in spec.get("helpers") or []})
+    return out
 
 
 def build_config(spec, private):
@@ -634,6 +646,12 @@ def build_config(spec, private):
              "Give it the full context it needs; it cannot ask the user.", "permissions": agent_rules(spec, child=True)}
     if spec.get("child_model"):
         child["model"] = spec["child_model"]["ref"]
+    # One more helper per model the owner allowed (--helpers, agent.helpers), so the main model
+    # can hand a part to the model that suits it; each is read-only, like lm-child.
+    helpers = {helper_name(m): {"mode": "subagent", "model": m["ref"], "permissions": agent_rules(spec, child=True),
+                                "description": f"A read-only helper running on {m['ref']}, for a separate part of "
+                                               "the task that suits that model. Give it the full context it needs."}
+               for m in spec.get("helpers") or []}
     # --gcc adds the owner's gcc rules after the harness's own (lib/gccpack.py). The server reads
     # them itself, so they reach the model without opening the read fence to ~/.claude.
     cfg = {
@@ -645,10 +663,12 @@ def build_config(spec, private):
             "explore": {"disabled": True}, "general": {"disabled": True},
             "lm": {"mode": "primary", "description": "lm agent, read-only", "permissions": agent_rules(spec)},
             "lm-child": child,
+            **helpers,
         },
         "providers": {},
     }
-    local = [m for m in (spec["model"], spec.get("child_model")) if m and m["kind"] == "local"]
+    used = [spec["model"], spec.get("child_model"), *(spec.get("helpers") or [])]
+    local = [m for m in used if m and m["kind"] == "local"]
     if local:
         models = {}
         for m in local:
@@ -659,14 +679,15 @@ def build_config(spec, private):
                                                    "apiKey": "ollama"}, "models": models}
     # A fresh private server only has opencode's built-in catalog, which can lag behind
     # Google's newest models, so each cloud model a run uses is named here explicitly.
-    cloud = [m for m in (spec["model"], spec.get("child_model")) if m and m["kind"] == "cloud" and m["provider"] == "google"]
+    cloud = [m for m in used if m and m["kind"] == "cloud" and m["provider"] == "google"]
     if cloud:
         cfg["providers"]["google"] = {"models": {m["id"]: {"name": m["id"], "limit": {"context": 1048576, "output": 65536}}
                                                  for m in cloud}}
     if spec["model"]["kind"] == "test":
         cfg["providers"]["fake"] = {"name": "stand-in model", "package": "aisdk:@ai-sdk/openai-compatible",
                                     "settings": {"baseURL": os.environ["LM_AGENT_TEST_PROVIDER"], "apiKey": "x"},
-                                    "models": {spec["model"]["id"]: {"name": "stand-in", "limit": {"context": 64000, "output": 4000}}}}
+                                    "models": {m["id"]: {"name": "stand-in", "limit": {"context": 64000, "output": 4000}}
+                                               for m in used if m and m["kind"] == "test"}}
     return cfg
 
 
@@ -701,6 +722,7 @@ class Runner:
         self.children = {}          # sessionID -> {n, start, end, timed_out}
         self.not_children = set()
         self.slots_pending = 0      # sub-agent starts approved, child session not seen yet
+        self.pending_agents = []    # which helper each of those starts asked for, in order
         self.held = []              # sub-agent starts waiting for a free slot
         self.max_children = int(self.spec.get("max_children", MAX_CHILDREN))
         self.child_timeout = float(self.spec.get("child_timeout", CHILD_TIMEOUT))
@@ -959,8 +981,10 @@ class Runner:
             return
         self.slots_pending = max(0, self.slots_pending - 1)
         n = len(self.children) + 1
-        self.children[sid] = {"n": n, "start": now(), "end": None, "timed_out": False}
-        self.step("child", f"child {n} started")
+        agent = self.pending_agents.pop(0) if self.pending_agents else "lm-child"
+        model = agent_models(self.spec).get(agent, "")
+        self.children[sid] = {"n": n, "start": now(), "end": None, "timed_out": False, "agent": agent, "model": model}
+        self.step("child", f"child {n} on {model} started" if model else f"child {n} started")
 
     def release_held(self):
         while self.held and len(self.running_children()) + self.slots_pending < self.max_children:
@@ -972,6 +996,8 @@ class Runner:
         # never becomes a child, so it must not hold a slot.
         if 200 <= self.reply(req, {"decision": "once"}) < 300:
             self.slots_pending += 1
+            # Children start in the order they were let in; this names which helper each one is.
+            self.pending_agents.append((req.get("resources") or ["lm-child"])[0])
 
     def cap_children(self, tick):
         for sid, c in self.children.items():
@@ -1196,7 +1222,8 @@ class Runner:
         if self.spec["think"] and not self.reasoning_seen:
             self.step("think", "this model gave no reasoning text; the steps and notes above are all there is")
         self.cleanup()
-        children = [{"n": c["n"], "secs": round((c["end"] or now()) - c["start"], 1), "timed_out": c["timed_out"]}
+        children = [{"n": c["n"], "agent": c.get("agent"), "model": c.get("model"),
+                     "secs": round((c["end"] or now()) - c["start"], 1), "timed_out": c["timed_out"]}
                     for c in self.children.values()]
         res = {"result": result, "exit": EXIT[result], "answer": answer, "check": check, "check_output": check_out,
                "errors": self.errors, "steps": self.tool_count, "denied": self.denied, "children": children,
@@ -1285,6 +1312,7 @@ def usage():
     sc.row("option", "--glow, --raw", "through glow, terminal only; --raw or --no-glow prints it as it is", hidden=True)
     sc.row("option", "--ask MODE", "pause (default) stops at a question; never makes assumptions and lists them", hidden=True)
     sc.row("option", "--child-model M", "the model for sub-agents (a local one needs --check)", hidden=True)
+    sc.row("option", "--helpers A,B", "one more sub-agent per model; the agent picks which to hand off to")
     sc.row("option", "--skills", "allow the agent to use skills; --no-skills turns it off", hidden=True)
     sc.row("option", "--gcc LEVEL", "add the owner's gcc rules to the run: full, core or off (default off)", hidden=True)
     sc.row("option", "--brief", "ps: one line saying how many runs are working or waiting", hidden=True)
@@ -1522,7 +1550,8 @@ def cmd_run(argv):
             "timeout": DEFAULT_TIMEOUT, "web": setting_bool("LM_AGENT_WEB"), "think": setting_bool("LM_AGENT_THINK"),
             "ask": os.environ.get("LM_AGENT_ASK") or "pause", "child_model": os.environ.get("LM_AGENT_CHILD_MODEL") or None,
             "skills": setting_bool("LM_AGENT_SKILLS"), "gcc": os.environ.get("LM_AGENT_GCC") or "off",
-            "glow": os.environ.get("LM_AGENT_RENDER") == "glow", "json": "--json" in flags}
+            "glow": os.environ.get("LM_AGENT_RENDER") == "glow", "json": "--json" in flags,
+            "helpers": os.environ.get("LM_AGENT_HELPERS") or ""}
     if os.environ.get("LM_AGENT_TIMEOUT"):
         try:
             args["timeout"] = parse_secs(os.environ["LM_AGENT_TIMEOUT"])
@@ -1569,6 +1598,8 @@ def cmd_run(argv):
             args["ask"] = argv[i + 1]; i += 2
         elif a == "--child-model":
             args["child_model"] = val(); i += 2
+        elif a == "--helpers":
+            args["helpers"] = val(); i += 2
         elif a == "--gcc":
             if val() not in ("full", "core", "off"):
                 fail_usage("--gcc takes full, core or off", args["json"])
@@ -1593,10 +1624,12 @@ def cmd_run(argv):
     try:
         parent = model_spec(*resolve_model(args["model"]))
         child = model_spec(*resolve_model(args["child_model"])) if args["child_model"] else None
+        names = [h.strip() for h in args["helpers"].split(",") if h.strip() and h.strip() != "none"]
+        helpers = [model_spec(*resolve_model(h)) for h in names]
     except ValueError as e:
         fail_usage(str(e), args["json"])
     kind, provider, mid = parent["kind"], parent["provider"], parent["id"]
-    for m in (parent, child):
+    for m in (parent, child, *helpers):
         why = m and unsupported_cloud(m)
         if why:
             return fail(why, "unavailable", EXIT["unavailable"], args["json"])
@@ -1605,6 +1638,8 @@ def cmd_run(argv):
                    f"unless something checks the answer (lm agent run -m {args['model']} --check 'CMD' \"...\")", args["json"])
     if child and child["kind"] == "local" and not args["check"]:
         fail_usage("a local child model needs --check CMD, so a wrong answer from it cannot pass", args["json"])
+    if any(h["kind"] == "local" for h in helpers) and not args["check"]:
+        fail_usage("a local helper model needs --check CMD, so a wrong answer from it cannot pass", args["json"])
     if not shutil.which("opencode"):
         return fail("opencode is not installed (brew install opencode)", "unavailable", EXIT["unavailable"], args["json"])
     cwd = os.getcwd()
@@ -1616,7 +1651,7 @@ def cmd_run(argv):
     run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + f"{int(t * 1000) % 1000:03d}-" + secrets.token_hex(2)
     run_dir = os.path.join(RUNS, run_id)
     os.makedirs(run_dir)
-    spec = {"prompt": prompt, "model": parent, "child_model": child,
+    spec = {"prompt": prompt, "model": parent, "child_model": child, "helpers": helpers,
             "dirs": args["dirs"], "check": args["check"], "timeout": args["timeout"], "web": args["web"],
             "think": args["think"], "ask": args["ask"], "skills": args["skills"], "gcc": args["gcc"], "glow": args["glow"],
             "cwd": cwd, "started": now(),

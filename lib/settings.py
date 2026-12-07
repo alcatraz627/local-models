@@ -114,6 +114,13 @@ def validate(row, raw):
         return None, f"{row['key']} takes a time like 90m, 2h, 1h30m or 45s, or forever, not '{text}'"
     if kind == "model":
         return validate_model(row, text)
+    if kind == "models":
+        # A comma list of model names, each checked as -m checks one; "none" means no list.
+        for name in [t.strip() for t in text.split(",") if t.strip() and t.strip() != "none"]:
+            _, err = validate_model(row, name)
+            if err:
+                return None, err
+        return text, None
     if TEXT.match(text):
         return text, None
     return None, f"{row['key']} takes a model name such as gemma4:26b, not '{text}'"
@@ -225,7 +232,7 @@ def picks(tool, argv, environ=None):
         fv = flag_value(row, argv)
         if fv is not None:
             value, source = fv, "flag"
-            checked, err = validate(row, fv) if row["type"] not in ("model",) else (fv, None)
+            checked, err = validate(row, fv) if row["type"] not in ("model", "models") else (fv, None)
             value = checked if err is None else fv
         else:
             value, source = resolve(row, data, environ)

@@ -138,7 +138,7 @@ def static_checks():
     check(len(rows) > 20, f"the schema has settings ({len(rows)})")
     keys = [r["key"] for r in rows]
     check(len(keys) == len(set(keys)), "setting keys are unique", str([k for k in keys if keys.count(k) > 1]))
-    types = {"choice", "bool", "text", "number", "duration", "lease", "model"}
+    types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models"}
     for r in rows:
         for need in ("key", "type", "default", "env", "says", "tools"):
             check(need in r, f"{r.get('key', '?')} has {need}")
@@ -471,6 +471,8 @@ def a5(rig):
     check(rc == 2 and "true" in err and "false" in err, "A5 set refuses a bad bool", f"rc={rc} {err[:200]}")
     rc, out, err = r(lm("settings", "set", "q.model", "no-such-model-anywhere"))
     check(rc == 2 and "small" in err, "A5 set refuses a model the tool cannot run and names the valid ones", f"rc={rc} {err[:300]}")
+    rc, out, err = r(lm("settings", "set", "agent.helpers", "neon,no-such-model-anywhere"))
+    check(rc == 2 and "no-such-model-anywhere" in err, "A5 set refuses a model list with one unknown name", f"rc={rc} {err[:300]}")
     rc, out, err = r(lm("settings", "set", "agent.timeout", "soon"))
     check(rc == 2 and "10m" in (err + out), "A5 set refuses a bad duration and shows the shape", f"rc={rc} {err[:200]}")
     rc, out, err = r(lm("settings", "set", "q.effort", "high"))

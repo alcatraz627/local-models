@@ -362,6 +362,15 @@ flags = ["--child-model"]
 says = "the model its sub-agents use; unset means the same as the parent"
 
 [[setting]]
+key = "agent.helpers"
+tools = ["agent"]
+type = "models"
+default = ""
+env = "LM_AGENT_HELPERS"
+flags = ["--helpers"]
+says = "one more sub-agent per model listed, such as neon,hydrogen; the agent picks which gets each part"
+
+[[setting]]
 key = "agent.timeout"
 tools = ["agent"]
 type = "duration"
