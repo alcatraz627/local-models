@@ -821,9 +821,13 @@ case "$verb" in
     # default). -m reads names as every tool does (lib/models.py): a tier word, a Gemini
     # name such as neon, provider/model, or an installed local model. A cloud model
     # needs no lease. Anything else is refused with the valid names, never loaded.
-    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""
+    _oc_model="$(resolve_tier code)"; _oc_local=true; _oc_args=(); _oc_pick=""; _oc_gcc=""
     while [ $# -gt 0 ]; do
       case "$1" in
+        --gcc)
+          case "${2:-}" in full|core|off) _oc_gcc="$2" ;;
+            *) usage_fail "lm opencode" "--gcc takes full, core or off, not '${2:-}'" ;; esac
+          shift 2 ;;
         -m|--model)
           model_arg opencode "$#" "${2:-}"
           case "$MODEL_KIND" in
@@ -849,6 +853,30 @@ case "$verb" in
              || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so -m cannot be added to it" >&2; exit 2; }
            export OPENCODE_CONFIG_CONTENT
            set -- --standalone "$@" ;;
+      esac
+    fi
+    # The owner's gcc goes in as instructions (lib/gccpack.py): the whole always-on set for a
+    # cloud model and the larger local tiers, the core for the small and sweep tiers, whose
+    # context is short. Instructions given inline add to opencode's own list (probe,
+    # .claude/output/20261207-0247-lm-gateway-change/slice0-probe.md).
+    if [ -z "$_oc_gcc" ]; then
+      _oc_gcc=full
+      if $_oc_local; then
+        for _oc_t in small sweep; do [ "$_oc_model" = "$(resolve_tier "$_oc_t")" ] && _oc_gcc=core; done
+      fi
+    fi
+    _oc_pack="$(python3 "$DIR/lib/gccpack.py" "$_oc_gcc" "$PWD" --json)" || exit 2
+    if [ "$_oc_pack" != "[]" ]; then
+      OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --arg c "${OPENCODE_CONFIG_CONTENT:-}" \
+        '(if $c == "" then {} else ($c | fromjson) end) as $base | $base + {instructions: (($base.instructions // []) + $add)}' 2>/dev/null)" \
+        || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so the gcc instructions cannot be added to it" >&2; exit 2; }
+      export OPENCODE_CONFIG_CONTENT
+      # opencode's shared background service ignores the config a client passes in, for the
+      # full screen and for `run` alike (a canary instruction never reached a run on it), so a
+      # session that carries gcc runs on its own server.
+      case "${1:-}" in
+        --standalone) ;;
+        ''|-*|run|mini) set -- --standalone "$@" ;;
       esac
     fi
     # Asking opencode for its own help needs no model, so it takes no lease and leaves no history row.

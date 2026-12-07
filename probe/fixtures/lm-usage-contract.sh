@@ -217,9 +217,9 @@ m_lists   "lm opencode -m"       "$LM" opencode -m
 m_points  "lm opencode -m sol" 2 "lm gpt -m sol" "$LM" opencode -m sol
 m_unknown "lm opencode -m zz-nosuch" 2          "$LM" opencode -m zz-nosuch
 : > "$MV/opencode-args"; m_run "$LM" opencode -m neon run --help
-case "$(tr '\n' ' ' < "$MV/opencode-args")" in "run -m google/gemini-4-neon --help "*) ok "lm opencode -m neon runs google/gemini-4-neon" ;; *) bad "lm opencode -m neon resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m google/gemini-4-neon --help "*) ok "lm opencode -m neon runs google/gemini-4-neon" ;; *) bad "lm opencode -m neon resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
 : > "$MV/opencode-args"; m_run "$LM" opencode -m big run --help
-case "$(tr '\n' ' ' < "$MV/opencode-args")" in "run -m ollama/$BIG_TIER --help "*) ok "lm opencode -m big runs ollama/$BIG_TIER" ;; *) bad "lm opencode -m big resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m ollama/$BIG_TIER --help "*) ok "lm opencode -m big runs ollama/$BIG_TIER" ;; *) bad "lm opencode -m big resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
 
 m_lists   "lm agent run -m"      "$LM" agent run -m
 m_points  "lm agent run -m sol" 2 "lm gpt -m sol" "$LM" agent run -m sol "x"
