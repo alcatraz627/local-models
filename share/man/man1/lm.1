@@ -96,8 +96,18 @@ Run a fixed behavior and latency fixture set.
 .B lm ui\-verify <img> \(dqclaim\(dq
 Check claims about a screenshot against a UI inventory.
 .TP
-.B lm opencode [\-m NAME] [args]
+.B lm opencode [\-m NAME] [\-\-gcc full|core|off] [args]
 Opencode on a local or cloud model, for work that edits files.
+.TP
+.B lm rc [status|start claude|codex|stop claude|codex|all] [\-\-for \
+8h] [\-\-dir PATH] [\-\-json]
+Start or stop the Claude Code and Codex remote servers on this Mac.
+Leaves this Mac.
+.TP
+.B lm propose [\(dqcard text\(dq] [\-m NAME] [\-\-project NAME] \
+[\-\-yes] [\-\-json]
+Draft a gcc proposal from a card with a local model, filed only on your
+yes.
 .TP
 .B lm agent run \(dqtask\(dq [\-m NAME] [\-\-dir PATH] [\-\-check CMD] \
 [\-\-timeout 10m]
@@ -221,6 +231,12 @@ Strict pass/fail/unsure gate.
 .TP
 .B lm opencode
 The code model, released when you exit.
+.TP
+.B lm rc
+Whether each server runs.
+.TP
+.B lm propose \(dqlm q needs settings\(dq
+Draft it, then file, edit or drop.
 .TP
 .B lm agent run \(dqwhich file sets the port?\(dq
 A read\-only agent on the cloud model.

@@ -912,6 +912,8 @@ case "$verb" in
             export LM_NET_HOME LM_NET_PORT LM_NET_LOG LM_NET_NAME LM_NET_SEE LM_NET_IMAGINE
             exec python3 "$DIR/lib/lmnet.py" "$@" ;;
   warm)     shift; exec "$BIN/warm" "$@" ;;
+  rc)       shift; exec python3 "$DIR/lib/rc.py" "$@" ;;
+  propose)  shift; exec python3 "$DIR/lib/propose.py" "$@" ;;
   status)   shift; if wants_help "$@"; then verb_help status; exit 0; fi
             json_only "lm status" "$@"
             if [ -n "$JSON_ONLY" ]; then lm_status_json; else lm_status; fi ;;

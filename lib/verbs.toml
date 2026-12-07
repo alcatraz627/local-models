@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -952,12 +952,12 @@ name = "opencode"
 kind = "job"
 aliases = []
 summary = "opencode on a local or cloud model, for work that edits files"
-usage = "lm opencode [-m NAME] [args]"
+usage = "lm opencode [-m NAME] [--gcc full|core|off] [args]"
 more_label = "lm opencode [-m model] [args]"
 more_says = "opencode on a local or cloud model, loaded for the session"
 help_says = "opencode on a local or cloud model"
 note = "A cloud model (-m neon) sends what it reads off this Mac. For a read-only question across files, lm agent is safer. GPT names are refused here: use lm gpt."
-inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word (code is the default), a Gemini name such as neon, provider/model, ollama/NAME or an installed model; lm opencode -m lists them; a GPT name is refused and pointed at lm gpt"
+inputs = "whatever opencode takes, which `lm opencode run --help` shows; -m takes a tier word (code is the default), a Gemini name such as neon, provider/model, ollama/NAME or an installed model; lm opencode -m lists them; a GPT name is refused and pointed at lm gpt; --gcc picks how much of the owner's gcc the session reads (full for cloud, code and big, core for small and sweep, off for none)"
 output = "the opencode session"
 exit_codes = "the exit code of opencode; 0 for -m with no name (it lists the names); 2 when -m is a GPT name or not a model it knows (the message lists the valid ones); 12 when opencode is not installed"
 cost_tier = "code"
@@ -973,6 +973,59 @@ examples = [
   { cmd = 'lm opencode run --auto "fix the failing test"', says = "one task with no screen" },
   { cmd = 'lm opencode -m neon run "fix the failing test"', says = "a cloud model, nothing loaded here", cloud = true },
   { cmd = "lm opencode -m", says = "every model name -m takes" },
+  { cmd = 'lm opencode --gcc off run "..."', says = "a session without the owner's gcc rules" },
+]
+
+[[job]]
+name = "rc"
+kind = "job"
+aliases = []
+summary = "start or stop the Claude Code and Codex remote servers on this Mac"
+usage = "lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--json]"
+more_label = "lm rc start claude"
+more_says = "reach this Mac from the Claude or ChatGPT app, for a lease"
+help_says = "remote servers for the Claude and ChatGPT apps"
+note = "Each server is an on-demand LaunchAgent, off at login and listed in Switchboard, and ends by itself when its lease runs out. The phone starts them through csync's signed rows."
+inputs = "status, or start or stop with claude or codex (stop also takes all); --for a lease like 8h or 90m (default 8h); --dir the folder sessions open in (default ~/Code)"
+output = "one line per server; --json gives {ok, result}"
+exit_codes = "0 done, 1 launchd refused or the server did not stop, 2 bad usage"
+cost_tier = "none"
+cost_secs = "a few seconds"
+leaves_mac = true
+side_effects = "writes ~/Library/LaunchAgents/com.alcatraz.gcc-claude-rc.plist or gcc-codex-rc.plist once and registers it with the gcc scheduler; writes the lease to ~/.config/lm/rc; a running server lets your Claude or ChatGPT account drive sessions in that folder"
+keywords = ["claude remote control", "codex remote", "work on the mac from my phone", "start the claude server", "stop codex"]
+see_also = ["net", "status"]
+next = ""
+examples = [
+  { cmd = "lm rc", says = "whether each server runs", cloud = true },
+  { cmd = "lm rc start claude", says = "Claude Code Remote Control in ~/Code for 8 hours", cloud = true },
+  { cmd = "lm rc start codex --for 2h", says = "the Codex daemon for two hours", cloud = true },
+  { cmd = "lm rc stop all", says = "stop both now", cloud = true },
+]
+
+[[job]]
+name = "propose"
+kind = "job"
+aliases = []
+summary = "draft a gcc proposal from a card with a local model, filed only on your yes"
+usage = 'lm propose ["card text"] [-m NAME] [--project NAME] [--yes] [--json]'
+more_label = 'lm propose "card"'
+more_says = "turn a card into a gcc proposal you approve"
+help_says = "draft a gcc proposal from a card"
+note = "Without a terminal and without --yes it prints the draft as JSON and files nothing."
+inputs = "the card as text or on stdin; -m a local model (default small); --project the proposal's project (default gcc); --yes files without asking"
+output = "the draft, then the id propose.sh gives it; --json gives {ok, filed, draft}"
+exit_codes = "0 done or dropped, 1 the draft failed or propose.sh refused it, 2 bad usage"
+cost_tier = "small"
+cost_secs = "5 to 20"
+leaves_mac = false
+side_effects = "a filed proposal is appended to ~/.claude/proposals.jsonl"
+keywords = ["file a gcc proposal", "turn this card into a proposal", "propose an improvement"]
+see_also = ["q"]
+next = ""
+examples = [
+  { cmd = 'lm propose "lm q needs settings"', says = "draft it, then file, edit or drop" },
+  { cmd = 'pbpaste | lm propose -m big', says = "a card from the clipboard, on the big model" },
 ]
 
 [[job]]

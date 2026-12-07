@@ -97,14 +97,39 @@ def file_it(d, project, source_tag):
     return p.stdout.strip()
 
 
+def usage():
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py)."""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from helpfmt import Screen, color_on
+    sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm propose -h --all")
+    sc.title("lm propose", "draft a gcc proposal from a card with a local model, filed on your yes")
+    sc.section("USAGE")
+    sc.row("usage", 'lm propose "card text"', "draft it, then file, edit or drop")
+    sc.row("usage", "... | lm propose", "the card on stdin")
+    sc.section("EXAMPLES")
+    sc.row("example", 'lm propose "lm q needs settings"', "a draft on the small model")
+    sc.row("example", "pbpaste | lm propose -m big", "a card from the clipboard, on the big model")
+    sc.section("OPTIONS")
+    sc.row("option", "-m, --model M", "the local model that drafts it (default small)")
+    sc.row("option", "--project NAME", "the proposal's project (default gcc)")
+    sc.row("option", "--yes", "file it without asking")
+    sc.row("option", "--json", "{ok, filed, draft} on stdout")
+    sc.section("NOTES")
+    sc.note("With no terminal and no --yes it prints the draft as JSON and files nothing.")
+    return "\n".join(sc.render())
+
+
 def main(argv):
     model, project, yes, as_json, words = "small", "gcc", False, False, []
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("-h", "--help"):
-            print(__doc__.strip())
+            print(usage())
             return 0
+        if a == "--all":
+            i += 1
+            continue
         if a in ("-m", "--model", "--project") and i + 1 < len(argv):
             if a == "--project":
                 project = argv[i + 1]

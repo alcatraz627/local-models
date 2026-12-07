@@ -124,12 +124,39 @@ def stop(name):
     return {"name": name, "stopped": bool(was), "note": None if was else "was not running"}
 
 
+def usage():
+    """The help screen, in the shape every lm tool uses (lib/helpfmt.py)."""
+    sys.path.insert(0, str(ROOT / "lib"))
+    from helpfmt import Screen, color_on
+    sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm rc -h --all")
+    sc.title("lm rc", "start or stop the Claude Code and Codex remote servers on this Mac")
+    sc.section("USAGE")
+    sc.row("usage", "lm rc status", "whether each server runs (also bare lm rc)")
+    sc.row("usage", "lm rc start claude|codex", "start one for a lease, in a folder")
+    sc.row("usage", "lm rc stop claude|codex|all", "stop now, and wait until it has stopped")
+    sc.section("EXAMPLES")
+    sc.row("example", "lm rc start claude", "reach this Mac from the Claude app for 8 hours")
+    sc.row("example", "lm rc start codex --for 2h", "the Codex daemon for two hours")
+    sc.row("example", "lm rc stop all", "stop both", hidden=True)
+    sc.section("OPTIONS")
+    sc.row("option", "--for T", "how long it runs: 8h, 90m or 1d (default 8h), then it stops")
+    sc.row("option", "--dir PATH", "the folder new sessions open in (default ~/Code)")
+    sc.row("option", "--json", "{ok, result} on stdout, for scripts and the phone")
+    sc.section("NOTES")
+    sc.note("Each server is an on-demand LaunchAgent, off at login and listed in Switchboard. "
+            "The phone starts and stops them through csync's signed rows, which run this command.")
+    sc.note("A running server lets your Claude or ChatGPT account drive sessions in that folder.")
+    return "\n".join(sc.render())
+
+
 def main(argv):
     as_json = "--json" in argv
-    args = [a for a in argv if a != "--json"]
-    if not args or args[0] in ("-h", "--help", "help"):
-        print(__doc__.strip())
+    args = [a for a in argv if a not in ("--json", "--all")]
+    if any(a in ("-h", "--help") for a in args):
+        print(usage())
         return 0
+    if not args:
+        args = ["status"]
     verb, rest = args[0], args[1:]
     opts = {"--for": "8h", "--dir": str(pathlib.Path.home() / "Code")}
     names = []

@@ -139,6 +139,8 @@ SCREENS = [
                "--stdio": "an argument to opencode, not to lm agent",
                "--port": "an argument to opencode, not to lm agent",
                "--standalone": "an argument to opencode, not to lm agent"}),
+    spec("lm rc", [LM, "rc"], ["lib/rc.py"], subs=["status", "start", "stop"]),
+    spec("lm propose", [LM, "propose"], ["lib/propose.py"]),
     spec("lm studio", [LM, "studio"], ["imagine-kit/kit.py"],
          subs="app gen again refine rework check fix workspace improve history judge models download recipe doctor servers server examples".split(),
          extra=["--version", "-V"]),

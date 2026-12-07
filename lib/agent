@@ -1289,7 +1289,7 @@ def usage():
             "Cloud models are Google's only (lm gpt runs GPT). A local model stays here and needs --check.")
     sc.note("It can read, grep, glob and start two sub-agents; it cannot run a shell. It reads only the launch folder "
             "and each --dir, and never files with secret-shaped names.")
-    sc.note("Exit: 0 passed, 1 check failed or no answer, 2 bad usage, 4 paused on a question, 10 backend failed, "
+    sc.note("Exit: 0 finished or passed, 1 check failed or no answer, 2 bad usage, 4 paused on a question, 10 backend failed, "
             "11 model or key unavailable, 12 no such folder or run, 13 timed out, 130 stopped.", hidden=True)
     sc.note("The check gets the answer in $LM_AGENT_ANSWER too. logs/agent-history.jsonl records each run's token counts; "
             "cost stays empty because opencode has no price for these models.", hidden=True)

@@ -82,7 +82,9 @@ NOTES
 | `lm probe <model>` | judge whether a local model is trustworthy | big, minutes s | no |
 | `lm bench <set>` | run a fixed behavior and latency fixture set | small, minutes s | no |
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
-| `lm opencode [-m NAME] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
+| `lm opencode [-m NAME] [--gcc full|core|off] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
+| `lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--json]` | start or stop the Claude Code and Codex remote servers on this Mac | none, a few seconds s | yes |
+| `lm propose ["card text"] [-m NAME] [--project NAME] [--yes] [--json]` | draft a gcc proposal from a card with a local model, filed only on your yes | small, 5 to 20 s | no |
 | `lm agent run "task" [-m NAME] [--dir PATH] [--check CMD] [--timeout 10m]` | a model as a read-only agent, with limits and a check it cannot set | cloud, 10 to 120 s | yes |
 | `lm studio [gen|rework|fix|check|recipe|judge|workspace|doctor] [args]` | the image kit: make, rework and check images, in your browser or here | image, 10 to 30 per image on this Mac with the default model s | no |
 | `lm net [serve [--port N] [--bind ADDR]|devices|approve NAME|off NAME|on NAME|manage NAME|unmanage NAME|add NAME ADDRESS|ping|log]` | let other devices use this machine's models, and use theirs | none, under 1; a request to a server takes as long as its model does s | no |
