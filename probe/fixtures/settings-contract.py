@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""Checks that lm's settings cover every tool flag, resolve in the right order, and print their picks.
+
+The schema is lib/settings.toml. Each model-running tool reads its settings from the environment,
+which lib/settings.py fills from the owner's settings file when nothing else set the variable, so
+the order is: flag, then environment variable, then settings file, then the built-in default.
+
+  A1  every flag a tool parses has a schema row or a named exempt entry with a reason
+  A2  every schema row names a flag (or a positional) its tool really parses
+  A3  one setting per tool: the file value is used, an environment variable beats it, a flag beats both
+  A4  the picks line shows on a terminal run, tags settings and flags, and never reaches stdout or --json
+  A5  `lm settings set` refuses a value outside the schema and names the valid ones
+
+Model-free: stand-ins for the model server, gemini, codex and opencode only record what they were
+asked. The tools run from a temporary tree of symlinks, so no history row lands in the real logs.
+A1 and A2 are also run against a planted flag and a planted row, which must fail.
+
+    python3 probe/fixtures/settings-contract.py
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA = ROOT / "lib" / "settings.toml"
+FAILS, PASSES = [], 0
+
+# The tools whose every flag must be covered (A1), with where their parser lives. The schema may
+# also name tools outside this list (imagine) for A2 only.
+COVERED = ["q", "see", "review", "warm", "gemini", "gpt", "agent", "opencode"]
+SPEC_CMD = {"q": "q", "see": "see", "review": "review", "warm": "warm", "gemini": "lm gemini", "gpt": "lm gpt",
+            "agent": "lm agent", "opencode": "lm opencode", "imagine": "lm imagine"}
+SOURCES = {"q": ["bin/q"], "see": ["bin/see"], "review": ["bin/review"], "warm": ["bin/warm"],
+           "gemini": ["lib/gemini"], "gpt": ["lib/gpt"], "agent": ["lib/agent"], "opencode": ["bin/lm"],
+           "imagine": ["bin/imagine"]}
+# Flags no tool needs a setting for: machine output selectors and the help toggles.
+GLOBAL_EXEMPT = {"--json", "--stream-json"}
+
+
+def ok(label):
+    global PASSES
+    PASSES += 1
+
+
+def bad(label, detail=""):
+    FAILS.append(label + (f"\n       got: {detail}" if detail else ""))
+
+
+def check(cond, label, detail=""):
+    ok(label) if cond else bad(label, detail)
+    return cond
+
+
+# the schema and the parsed flags
+
+def load_schema():
+    data = tomllib.loads(SCHEMA.read_text())
+    return data.get("setting", []), data.get("exempt", [])
+
+
+def load_help_contract():
+    spec = importlib.util.spec_from_file_location("help_contract", ROOT / "probe" / "fixtures" / "help-contract.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def parsed_by_tool(hc):
+    out = {}
+    for tool, cmd in SPEC_CMD.items():
+        sp = next(s for s in hc.SCREENS if s["cmd"] == cmd)
+        out[tool] = hc.parsed_flags(sp)
+    # The help contract lists opencode's flags by hand (most belong to opencode itself); the flags lm
+    # reads in the launcher arm are read from the source here, so a new one needs a row or an exempt entry.
+    arm = re.search(r"^  opencode\)\n(.*?)^  studio\)", (ROOT / "bin" / "lm").read_text(), re.S | re.M).group(1)
+    out["opencode"] |= {f for f in hc.parse_flags_bash(arm) if f not in hc.GLOBAL_SKIP}
+    return out
+
+
+def a1_failures(rows, exempt, parsed, tools):
+    """Flags a tool parses that no row and no exempt entry covers, and exempt entries that have rotted."""
+    fails = []
+    for tool in tools:
+        covered = set(GLOBAL_EXEMPT)
+        for r in rows:
+            if tool in r["tools"]:
+                covered |= set(r.get("flags", []))
+        for e in exempt:
+            if e["tool"] != tool:
+                continue
+            if not e.get("reason", "").strip():
+                fails.append(f"{tool}: exempt entry {e.get('flags')} has no reason")
+            for f in e["flags"]:
+                if f not in parsed[tool]:
+                    fails.append(f"{tool}: {f} is exempt but the tool does not parse it")
+                if any(f in r.get("flags", []) and tool in r["tools"] for r in rows):
+                    fails.append(f"{tool}: {f} is both a setting and exempt")
+            covered |= set(e["flags"])
+        for f in sorted(parsed[tool] - covered):
+            fails.append(f"{tool}: {f} is parsed but has no schema row and no exempt entry")
+    return fails
+
+
+def a2_failures(rows, parsed):
+    """Rows that name a flag or positional their tool does not parse."""
+    fails = []
+    for r in rows:
+        for tool in r["tools"]:
+            if tool not in parsed:
+                fails.append(f"{r['key']}: no parsed flags known for tool {tool}")
+                continue
+            for f in r.get("flags", []):
+                if f not in parsed[tool]:
+                    fails.append(f"{r['key']}: {tool} does not parse {f}")
+            if r.get("arg"):
+                src = "".join((ROOT / p).read_text() for p in SOURCES[tool])
+                if r["arg"] not in src:
+                    fails.append(f"{r['key']}: {tool} has no positional named {r['arg']}")
+            if not r.get("flags") and not r.get("arg"):
+                fails.append(f"{r['key']}: names neither a flag nor a positional")
+    return fails
+
+
+def static_checks():
+    rows, exempt = load_schema()
+    check(len(rows) > 20, f"the schema has settings ({len(rows)})")
+    keys = [r["key"] for r in rows]
+    check(len(keys) == len(set(keys)), "setting keys are unique", str([k for k in keys if keys.count(k) > 1]))
+    types = {"choice", "bool", "text", "number", "duration", "lease", "model"}
+    for r in rows:
+        for need in ("key", "type", "default", "env", "says", "tools"):
+            check(need in r, f"{r.get('key', '?')} has {need}")
+        check(r.get("type") in types, f"{r['key']} has a known type", str(r.get("type")))
+        if r.get("type") == "choice":
+            check(bool(r.get("choices")), f"{r['key']} lists its choices")
+    cfg = (ROOT / "config.sh").read_text()
+    for r in rows:
+        check(re.search(r"(?:^|; )" + re.escape(r["env"]) + r'="\$\{' + re.escape(r["env"]) + r":-", cfg, re.M),
+              f"{r['key']}: {r['env']} is defined in config.sh")
+    for r in rows:
+        m = re.search(r"(?:^|; )" + re.escape(r["env"]) + r'="\$\{' + re.escape(r["env"]) + r":-([^}\"]*)\}\"", cfg, re.M)
+        if m and m.group(1):
+            check(m.group(1) == str(r["default"]), f"{r['key']}: the default matches config.sh", f"{m.group(1)!r} vs {r['default']!r}")
+    hc = load_help_contract()
+    parsed = parsed_by_tool(hc)
+    f1 = a1_failures(rows, exempt, parsed, COVERED)
+    check(not f1, "A1 every parsed flag has a row or a named exempt entry", "; ".join(f1[:6]))
+    f2 = a2_failures(rows, parsed)
+    check(not f2, "A2 every row names a flag its tool parses", "; ".join(f2[:6]))
+    # Planted: the checks must catch what they claim to.
+    planted = {t: set(v) for t, v in parsed.items()}
+    planted["q"].add("--zz-planted")
+    check(any("--zz-planted" in f for f in a1_failures(rows, exempt, planted, COVERED)), "A1 fails on a planted flag")
+    ghost = {"key": "zz.ghost", "type": "bool", "default": False, "env": "LM_ZZ", "says": "x", "tools": ["q"],
+             "flags": ["--zz-not-a-flag"]}
+    check(any("zz.ghost" in f for f in a2_failures(rows + [ghost], parsed)), "A2 fails on a planted row")
+    rot = {"tool": "q", "flags": ["--zz-rotted"], "reason": "gone"}
+    check(any("--zz-rotted" in f for f in a1_failures(rows, exempt + [rot], parsed, COVERED)), "A1 fails on a rotted exempt entry")
+    noreason = {"tool": "q", "flags": ["--file"], "reason": ""}
+    check(any("no reason" in f for f in a1_failures(rows, exempt + [noreason], parsed, COVERED)), "A1 fails on an exempt entry with no reason")
+    return rows
+
+
+# stand-ins and the rig
+
+class Ollama(BaseHTTPRequestHandler):
+    """A stand-in model server: answers every call and writes down the POST bodies it was given."""
+    calls = []
+    installed = []
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body, lines=False):
+        data = ("\n".join(json.dumps(b) for b in body) + "\n" if lines else json.dumps(body)).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/api/version":
+            self._send({"version": "stand-in"})
+        elif self.path == "/api/tags":
+            self._send({"models": [{"name": n + ":latest"} for n in Ollama.installed]})
+        else:
+            self._send({"models": []})
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            body = {}
+        Ollama.calls.append((self.path, body))
+        if self.path == "/api/chat":
+            self._send([{"message": {"content": "stand-in answer"}, "done": False},
+                        {"message": {"content": ""}, "done": True, "prompt_eval_count": 1, "eval_count": 1}], lines=True)
+        else:
+            self._send({})                       # /api/show says nothing, so no memory grant is asked for
+
+
+class Rig:
+    """A temporary world: a symlink tree of the repo with its own logs, a settings file, and the stand-ins."""
+
+    def __init__(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lm-settings-contract-"))
+        self.tree = self.tmp / "tree"
+        self.tree.mkdir()
+        for p in ROOT.iterdir():
+            if p.name in (".git", "logs", "outputs", ".claude", "__pycache__") or p.name.startswith("_2026") or p.name.startswith("_"):
+                continue
+            (self.tree / p.name).symlink_to(p)
+        (self.tree / "logs").mkdir()
+        (self.tree / "outputs").mkdir()
+        self.settings = self.tmp / "settings.toml"
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.recorded = self.tmp / "recorded"
+        self.recorded.mkdir()
+        for name, extra in (("launchctl", "exit 1"), ("opencode", ""), ("codex", "")):
+            body = f'#!/bin/bash\nprintf "%s\\n" "$@" > "{self.recorded}/{name}-args"\n'
+            if name == "codex":   # codex writes its answer to the file after -o
+                body += 'while [ $# -gt 0 ]; do [ "$1" = -o ] && { printf stub > "$2"; break; }; shift; done\n'
+            (self.bin / name).write_text(body + extra + "\n")
+            (self.bin / name).chmod(0o755)
+        (self.bin / "glow").write_text(f'#!/bin/bash\ncat > "{self.recorded}/glow-in"\n')
+        (self.bin / "glow").chmod(0o755)
+        self.gem = self.tmp / "gemini" / "bin"
+        self.gem.mkdir(parents=True)
+        (self.gem / "gemini").write_text(f'#!/bin/bash\nprintf "%s\\n" "$@" >> "{self.recorded}/gemini-args"\nexit 1\n')
+        (self.gem / "gemini").chmod(0o755)
+        man = self.tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library"
+        for n in ("zz-seer", "zz-looker", "zz-viewer"):
+            (man / n).mkdir(parents=True)
+            (man / n / "1b").write_text('{"layers":[{"mediaType":"application/vnd.ollama.image.projector"}]}')
+        Ollama.installed = list(tier_names().values())
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.png = self.tmp / "shot.png"
+        shutil.copy(ROOT / "probe" / "fixtures" / "f2-a.png", self.png)
+        (self.tmp / "sample.py").write_text("def add(a, b):\n    return a + b\n")
+
+    def close(self):
+        self.server.shutdown()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lm(self, *a):
+        return [str(self.tree / "bin" / "lm"), *a]
+
+    def env(self, extra=None, strip=()):
+        env = {k: v for k, v in os.environ.items() if k not in STRIP and k not in strip}
+        env.update({
+            "NO_COLOR": "1", "LM_HINTS": "0", "LANG": "en_US.UTF-8", "TERM": "xterm-256color",
+            "LM_SETTINGS_FILE": str(self.settings), "OLLAMA_HOST": self.url, "OLLAMA_MODELS": str(self.tmp / "ollama"),
+            "PATH": f"{self.bin}:{env_path()}", "GEMINI_NPM_PREFIX": str(self.tmp / "gemini"), "GEMINI_API_KEY": "not-a-real-key",
+            "LM_GEMINI_LOG": str(self.tmp / "gem.jsonl"), "LM_AGENT_RUNS": str(self.tmp / "runs"),
+            "LM_AGENT_HISTORY": str(self.tmp / "agent-history.jsonl"), "WARM_FREE_GB": "64", "HF_HOME": str(self.tmp / "hf"),
+            "CODEX_HOME": str(self.tmp / "codex"), "WARM_LOAD_TIMEOUT": "5",
+        })
+        env.update(extra or {})
+        return env
+
+    def write_settings(self, tables):
+        lines = []
+        for table, kv in tables.items():
+            lines.append(f"[{table}]")
+            for k, v in kv.items():
+                lines.append(f"{k} = " + (("true" if v else "false") if isinstance(v, bool) else json.dumps(v)))
+            lines.append("")
+        self.settings.write_text("\n".join(lines))
+
+    def run(self, argv, env=None, tables=None, tty=False, timeout=60, stdin=subprocess.DEVNULL, keep=False):
+        """Run a command and return (exit code, stdout, stderr); tty=True gives it a terminal for all three streams.
+
+        The settings file is rewritten from TABLES, or removed when TABLES is None, unless keep is set.
+        """
+        if keep:
+            pass
+        elif tables is not None:
+            self.write_settings(tables)
+        elif self.settings.exists():
+            self.settings.unlink()
+        Ollama.calls.clear()
+        for f in self.recorded.iterdir():
+            f.unlink()
+        cmd = ["script", "-q", "/dev/null", *argv] if tty else argv
+        p = subprocess.Popen(cmd, env=env or self.env(), stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, start_new_session=True, cwd=str(self.tmp))
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            out, err = p.communicate()
+            err += "\n[contract: killed after timeout]"
+        return p.returncode, out, err
+
+    def args_of(self, name):
+        f = self.recorded / f"{name}-args"
+        return f.read_text().splitlines() if f.exists() else []
+
+
+STRIP = set()
+
+
+def env_path():
+    return os.environ.get("PATH", "/usr/bin:/bin")
+
+
+def after(args, flag):
+    """The word after the first FLAG in a recorded argument list."""
+    return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
+
+
+def tier_names():
+    out = subprocess.run(["bash", "-c", 'source ./config.sh; echo "$WARM_MODEL $BIG_MODEL $CODE_MODEL $SWEEP_MODEL"'],
+                         cwd=ROOT, capture_output=True, text=True, env={"PATH": env_path(), "HOME": os.environ["HOME"]})
+    return dict(zip(("small", "big", "code", "sweep"), out.stdout.split()))
+
+
+# A3: file, then env, then flag
+
+def chat_model(rig):
+    chats = [b for p, b in Ollama.calls if p == "/api/chat"]
+    return chats[-1].get("model") if chats else None
+
+
+def keep_alive(rig):
+    gens = [b for p, b in Ollama.calls if p == "/api/generate" and "keep_alive" in b]
+    return gens[-1]["keep_alive"] if gens else None
+
+
+def agent_timeout(rig):
+    specs = sorted((rig.tmp / "runs").glob("*/spec.json")) if (rig.tmp / "runs").exists() else []
+    return json.loads(specs[-1].read_text())["timeout"] if specs else None
+
+
+def a3_cases(rig):
+    """One setting per tool: (name, key, env var, file value, env value, flag words, argv, what the tool did)."""
+    t = tier_names()
+    return [
+        ("q", "q.model", "LM_Q_MODEL", "big", "code", ["-m", "sweep"], ["bin/q", "hi"],
+         lambda: chat_model(rig), (t["big"], t["code"], t["sweep"])),
+        ("review", "review.model", "LM_REVIEW_MODEL", "big", "small", ["-m", "sweep"], ["bin/review", str(rig.tmp / "sample.py")],
+         lambda: chat_model(rig), (t["big"], t["small"], t["sweep"])),
+        ("see", "see.model", "LM_SEE_MODEL", "zz-seer", "zz-looker", ["-m", "zz-viewer"], ["bin/see", str(rig.png), "what is this"],
+         lambda: chat_model(rig), ("zz-seer:1b", "zz-looker:1b", "zz-viewer:1b")),
+        ("warm", "warm.lease", "WARM_KEEP_ALIVE", "3h", "4h", ["1h"], ["bin/warm", "on"],
+         lambda: keep_alive(rig), (10800, 14400, 3600)),
+        ("gemini", "gemini.model", "GEMINI_MODEL", "gemini-4-neon", "gemini-3.8-flash", ["-m", "gemini-4-hydrogen"],
+         ["bin/lm", "gemini", "--no-fallthrough", "hi"],
+         lambda: after(rig.args_of("gemini"), "-m"), ("gemini-4-neon", "gemini-3.8-flash", "gemini-4-hydrogen")),
+        ("gpt", "gpt.model", "GPT_MODEL", "gpt-6.2-astra", "gpt-6.1-terra", ["-m", "gpt-6-luna"], ["bin/lm", "gpt", "hi"],
+         lambda: after(rig.args_of("codex"), "-m"), ("gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna")),
+        ("agent", "agent.timeout", "LM_AGENT_TIMEOUT", "30m", "20m", ["--timeout", "5m"],
+         ["bin/lm", "agent", "run", "--json", "-m", "neon", "hi"],
+         lambda: agent_timeout(rig), (1800, 1200, 300)),
+        ("opencode", "opencode.model", "LM_OPENCODE_MODEL", "neon", "hydrogen", ["-m", "flash"],
+         ["bin/lm", "opencode", "--gcc", "off", "run", "hi"],
+         lambda: after(rig.args_of("opencode"), "-m"),
+         ("google/gemini-4-neon", "google/gemini-4-hydrogen", "google/gemini-3.8-flash")),
+    ]
+
+
+def run_tool(rig, argv, tables=None, env=None, flag=(), tty=False):
+    full = [str(rig.tree / argv[0]), *argv[1:]]
+    if flag:                                        # flag words go right after the verb, before the prompt
+        at = 1
+        if argv[0] == "bin/lm":
+            at = 3 if argv[1:3] == ["agent", "run"] else 2
+        elif argv[0] == "bin/warm":
+            at = 2                                  # warm on TIME
+        full = full[:at] + list(flag) + full[at:]
+    rc, out, err = rig.run(full, env=env, tables=tables, tty=tty, timeout=90)
+    return rc, out, err
+
+
+def a3(rig, rows):
+    keys = {r["key"]: r for r in rows}
+    for name, key, envvar, fval, evval, flag, argv, seen, want in a3_cases(rig):
+        if key not in keys:
+            bad(f"A3 {name}: the schema has no {key}")
+            continue
+        table, field = key.split(".", 1)
+        tables = {table: {field: fval}}
+        run_tool(rig, argv, tables=tables)
+        check(seen() == want[0], f"A3 {name}: the file value of {key} is used", f"{seen()!r} want {want[0]!r}")
+        run_tool(rig, argv, tables=tables, env=rig.env({envvar: evval}))
+        check(seen() == want[1], f"A3 {name}: {envvar} beats the file", f"{seen()!r} want {want[1]!r}")
+        run_tool(rig, argv, tables=tables, env=rig.env({envvar: evval}), flag=flag)
+        check(seen() == want[2], f"A3 {name}: the flag beats both", f"{seen()!r} want {want[2]!r}")
+        run_tool(rig, argv, tables=None)
+        check(seen() != want[0], f"A3 {name}: with no file the built-in default is used", f"{seen()!r}")
+
+
+# A4: the picks line
+
+PICK = re.compile(r"effort high \(settings\)")
+
+
+def a4(rig):
+    q = ["bin/q", "hi"]
+    # A terminal run: the line is dim, tags the settings value and the flag value.
+    rc, out, err = run_tool(rig, q, tables={"q": {"effort": "high"}}, flag=["--timeout", "30"], tty=True,
+                            env=rig.env({"NO_COLOR": ""}, strip=("NO_COLOR",)))
+    line = next((ln for ln in out.splitlines() if "(settings)" in ln), "")
+    check(bool(PICK.search(out)), "A4 a terminal run prints the settings pick", out[:300])
+    plain = re.sub(r"\033\[[0-9;]*m", "", out)
+    check(re.search(r"(⏱|T) 30s \(flag\)", plain) is not None, "A4 a terminal run tags the flag pick", plain[:300])
+    dim_line = line[line.find("\033[2m"):] if "\033[2m" in line else ""
+    check(dim_line.count("\033[0m") == 1 and dim_line.rstrip().endswith("\033[0m"), "A4 the whole picks line is dim on a terminal", repr(line[:160]))
+    # A captured run with LM_PROGRESS: stderr only, never stdout.
+    rc, out, err = run_tool(rig, q, tables={"q": {"effort": "high"}}, env=rig.env({"LM_PROGRESS": "1"}))
+    check(bool(PICK.search(err)), "A4 LM_PROGRESS puts the picks line on stderr", err[:300])
+    check("(settings)" not in out and "stand-in answer" in out, "A4 the picks line is never on stdout", out[:200])
+    # Machine mode and no terminal: silent.
+    rc, out, err = run_tool(rig, ["bin/q", "--json", "hi"], tables={"q": {"effort": "high"}}, env=rig.env({"LM_PROGRESS": "1"}))
+    check("(settings)" not in err and "(settings)" not in out, "A4 --json prints no picks line", err[:200] + out[:100])
+    check(rc == 0 and json.loads(out).get("ok") is True, "A4 --json still answers", out[:200])
+    rc, out, err = run_tool(rig, q, tables={"q": {"effort": "high"}})
+    check("(settings)" not in err and "(settings)" not in out, "A4 no terminal and no LM_PROGRESS prints no picks line", err[:200])
+    rc, out, err = run_tool(rig, q, tables={}, env=rig.env({"LM_PROGRESS": "1"}))
+    check("(settings)" not in err and "(flag)" not in err, "A4 nothing differing from the defaults prints no picks line", err[:200])
+    rc, out, err = run_tool(rig, q, tables={"q": {"effort": "high"}}, env=rig.env({"LM_PROGRESS": "1", "LM_QUIET": "1"}))
+    check("(settings)" not in err, "A4 LM_QUIET silences the picks line", err[:200])
+    # Every other model-running tool prints it too, once.
+    prog = {"LM_PROGRESS": "1"}
+    cases = [
+        ("review", ["bin/review", str(rig.tmp / "sample.py")], {"review": {"model": "big"}}, "model big (settings)"),
+        ("see", ["bin/see", str(rig.png), "what is this"], {"see": {"model": "zz-seer"}}, "model zz-seer (settings)"),
+        ("gemini", ["bin/lm", "gemini", "--no-fallthrough", "hi"], {"gemini": {"effort": "high", "transport": "cli"}}, "effort high (settings)"),
+        ("gpt", ["bin/lm", "gpt", "hi"], {"gpt": {"effort": "high"}}, "effort high (settings)"),
+        ("opencode", ["bin/lm", "opencode", "--gcc", "off", "run", "hi"], {"opencode": {"model": "neon"}}, "model neon (settings)"),
+    ]
+    for name, argv, tables, want in cases:
+        rc, out, err = run_tool(rig, argv, tables=tables, env=rig.env(prog))
+        check(err.count(want) == 1, f"A4 {name} prints its picks line once", err[:300])
+        check("(settings)" not in out, f"A4 {name} keeps the picks line off stdout", out[:200])
+    rc, out, err = rig.run([str(rig.tree / "bin" / "lm"), "agent", "run", "-m", "neon", "hi"], tables={"agent": {"web": True}},
+                           env=rig.env(prog), timeout=25)
+    check(err.count("web on (settings)") == 1, "A4 agent prints its picks line once", err[:300])
+    check("(settings)" not in out, "A4 agent keeps the picks line off stdout", out[:200])
+
+
+# A5: lm settings set, get, reset, list, path, export
+
+def a5(rig):
+    lm = rig.lm
+    r = lambda *a, **k: rig.run(*a, keep=True, **k)   # the file must survive from one command to the next
+    rig.settings.unlink() if rig.settings.exists() else None
+    rc, out, err = r(lm("settings", "set", "q.effort", "extreme"), tables=None)
+    check(rc == 2 and all(w in err for w in ("low", "medium", "high")), "A5 set refuses a value outside the choices and names them", f"rc={rc} {err[:200]}")
+    check(not rig.settings.exists() or "extreme" not in rig.settings.read_text(), "A5 a refused value is not written")
+    rc, out, err = r(lm("settings", "set", "q.nosuch", "x"))
+    check(rc == 2 and "q.effort" in err, "A5 set refuses an unknown key and names real ones", f"rc={rc} {err[:200]}")
+    rc, out, err = r(lm("settings", "set", "q.think", "maybe"))
+    check(rc == 2 and "true" in err and "false" in err, "A5 set refuses a bad bool", f"rc={rc} {err[:200]}")
+    rc, out, err = r(lm("settings", "set", "q.model", "no-such-model-anywhere"))
+    check(rc == 2 and "small" in err, "A5 set refuses a model the tool cannot run and names the valid ones", f"rc={rc} {err[:300]}")
+    rc, out, err = r(lm("settings", "set", "agent.timeout", "soon"))
+    check(rc == 2 and "10m" in (err + out), "A5 set refuses a bad duration and shows the shape", f"rc={rc} {err[:200]}")
+    rc, out, err = r(lm("settings", "set", "q.effort", "high"))
+    check(rc == 0 and tomllib.loads(rig.settings.read_text()).get("q", {}).get("effort") == "high", "A5 set writes a valid value", f"rc={rc} {err[:200]}")
+    rc, out, err = r(lm("settings", "get", "q.effort"))
+    check(rc == 0 and out.strip() == "high", "A5 get prints the value", out)
+    rc, out, err = r(lm("settings", "list", "--json"))
+    rows = json.loads(out) if out.strip().startswith("[") else []
+    row = next((r for r in rows if r.get("key") == "q.effort"), {})
+    check(row.get("value") == "high" and row.get("source") == "settings", "A5 list --json names the value and where it came from", out[:200])
+    rc, out, err = r(lm("settings", "list", "--json"), env=rig.env({"LM_Q_EFFORT": "medium"}))
+    row = next((r for r in json.loads(out) if r.get("key") == "q.effort"), {})
+    check(row.get("value") == "medium" and row.get("source") == "env", "A5 list shows an environment variable beating the file", out[:200])
+    rc, out, err = r(lm("settings", "path"))
+    check(out.strip() == str(rig.settings), "A5 path prints the settings file", out)
+    rc, out, err = r(lm("settings", "export", "q"))
+    check("LM_Q_EFFORT=high" in out.replace("'", ""), "A5 export prints assignments for a tool", out[:200])
+    rc, out, err = r(lm("settings", "export", "q"), env=rig.env({"LM_Q_EFFORT": "low"}))
+    check("LM_Q_EFFORT=" not in out, "A5 export skips a variable that is already set", out[:200])
+    rc, out, err = r(lm("settings", "reset", "q.effort"))
+    check(rc == 0 and "effort" not in tomllib.loads(rig.settings.read_text()).get("q", {}), "A5 reset removes one key", err[:200])
+    r(lm("settings", "set", "q.effort", "high"))
+    rc, out, err = r(lm("settings", "reset", "all"))
+    check(rc == 0 and tomllib.loads(rig.settings.read_text()) == {}, "A5 reset all empties the file", err[:200])
+    rc, out, err = r(lm("settings", "set", "q.effort", "high"))
+    rc, out, err = r(lm("settings"), tty=True)
+    check(rc == 0 and "q.effort" in out, "A5 bare lm settings on a terminal lists the settings", out[:200])
+    rc, out, err = r(lm("settings", "-h"))
+    check(rc == 0 and out.startswith("lm settings"), "lm settings -h prints the shared help screen", out[:100])
+
+
+def render(rig):
+    """render = glow sends the answer through glow on a terminal; --no-glow and the default print it as it is."""
+    cases = [("q", ["bin/q", "hi"], "q"), ("gpt", ["bin/lm", "gpt", "hi"], "gpt"),
+             ("review", ["bin/review", str(rig.tmp / "sample.py")], "review")]
+    for name, argv, table in cases:
+        glowed = lambda: (rig.recorded / "glow-in").exists()
+        run_tool(rig, argv, tables={table: {"render": "glow"}}, tty=True)
+        check(glowed(), f"render {name}: the setting sends the answer through glow")
+        run_tool(rig, argv, tables={table: {"render": "glow"}}, tty=True, flag=["--no-glow"])
+        check(not glowed(), f"render {name}: --no-glow beats the setting")
+        run_tool(rig, argv, tables=None, tty=True)
+        check(not glowed(), f"render {name}: the default prints the answer as it is")
+        run_tool(rig, argv, tables=None, tty=True, flag=["--glow"])
+        check(glowed(), f"render {name}: --glow beats the default")
+    loader = importlib.machinery.SourceFileLoader("lm_agent_under_test", str(ROOT / "lib" / "agent"))
+    agent = importlib.util.module_from_spec(importlib.util.spec_from_loader("lm_agent_under_test", loader))
+    loader.exec_module(agent)
+    calls = []
+    class Tty:
+        def isatty(self): return True
+        def write(self, t): calls.append(("stdout", t))
+        def flush(self): pass
+    real = (sys.stdout, agent.shutil.which, agent.subprocess.run)
+    sys.stdout, agent.shutil.which, agent.subprocess.run = Tty(), lambda n: "/x/glow", lambda cmd, **k: calls.append(("glow", k["input"]))
+    try:
+        agent.print_answer("# hi", True)
+        agent.print_answer("# hi", False)
+    finally:
+        sys.stdout, agent.shutil.which, agent.subprocess.run = real
+    check(calls[:1] == [("glow", b"# hi\n")] and any(c[0] == "stdout" for c in calls[1:]), "render agent: glow on sends the answer through glow, off prints it as it is", str(calls))
+
+
+def main():
+    global STRIP
+    if not SCHEMA.exists():
+        bad(f"lib/settings.toml does not exist ({SCHEMA})")
+        return finish()
+    rows = static_checks()
+    STRIP = {r["env"] for r in rows} | {"LM_SETTINGS_LOADED", "LM_SETTINGS_APPLIED", "LM_PICKS_SHOWN", "LM_PROGRESS", "LM_QUIET",
+                                         "LM_FORCE_COLOR", "OPENCODE_CONFIG_CONTENT", "LM_SETTINGS_FILE", "GEMINI_MODELS", "GPT_MODELS"}
+    rig = Rig()
+    try:
+        a5(rig)
+        a3(rig, rows)
+        a4(rig)
+        render(rig)
+    finally:
+        rig.close()
+    return finish()
+
+
+def finish():
+    if FAILS:
+        for f in FAILS:
+            print("FAIL " + f)
+        print(f"\nsettings-contract: {len(FAILS)} failure(s), {PASSES} checks passed")
+        return 1
+    print(f"settings-contract: {PASSES} checks, every one held")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

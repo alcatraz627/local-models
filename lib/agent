@@ -36,6 +36,10 @@ sys.path.insert(0, os.path.join(DIR, "lib"))
 import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
 import style  # noqa: E402  (lib/style.py: the glyphs and family colours every header uses)
 import gccpack  # noqa: E402  (lib/gccpack.py: the owner's gcc files a run reads with --gcc)
+try:
+    import settings  # noqa: E402  (lib/settings.py: the picks line a run opens with)
+except ImportError:   # a Python older than 3.11 has no tomllib; the run goes on without a picks line
+    settings = None
 WARM = os.path.join(DIR, "bin", "warm")
 RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
@@ -1276,11 +1280,12 @@ def usage():
     sc.row("option", "--check CMD", "a command that decides pass or fail; it gets the answer on stdin")
     sc.row("option", "--timeout T", "stop the run after this long, 90 or 10m (default 10m)")
     sc.row("option", "--json", "one JSON line on stdout, for scripts")
-    sc.row("option", "--web", "let the agent search and fetch from the web", hidden=True)
-    sc.row("option", "--think", "show the model's reasoning text in the steps", hidden=True)
+    sc.row("option", "--web", "let the agent search and fetch from the web; --no-web turns it off", hidden=True)
+    sc.row("option", "--think", "show the model's reasoning text in the steps; --no-think turns it off", hidden=True)
+    sc.row("option", "--glow, --raw", "through glow, terminal only; --raw or --no-glow prints it as it is", hidden=True)
     sc.row("option", "--ask MODE", "pause (default) stops at a question; never makes assumptions and lists them", hidden=True)
     sc.row("option", "--child-model M", "the model for sub-agents (a local one needs --check)", hidden=True)
-    sc.row("option", "--skills", "allow the agent to use skills", hidden=True)
+    sc.row("option", "--skills", "allow the agent to use skills; --no-skills turns it off", hidden=True)
     sc.row("option", "--gcc LEVEL", "add the owner's gcc rules to the run: full, core or off (default off)", hidden=True)
     sc.row("option", "--brief", "ps: one line saying how many runs are working or waiting", hidden=True)
     sc.row("option", "--", "end of flags: everything after is the task", hidden=True)
@@ -1438,6 +1443,18 @@ def follow(run_dir, as_json, interactive, runner_pid=None):
         time.sleep(0.1)
 
 
+def print_answer(text, glow):
+    """Print the answer on stdout: as markdown through glow when asked and stdout is a terminal, else as it is."""
+    if glow and sys.stdout.isatty() and shutil.which("glow"):
+        sys.stdout.flush()
+        try:
+            subprocess.run(["glow", "-"], input=(text + "\n").encode(), check=False)
+            return
+        except OSError:
+            pass
+    print(text)
+
+
 def finish_output(run_dir, as_json):
     res = read_json(os.path.join(run_dir, "result.json"), {})
     spec = read_json(os.path.join(run_dir, "spec.json"), {})
@@ -1447,7 +1464,7 @@ def finish_output(run_dir, as_json):
                           "model": f"{spec['model']['provider']}/{spec['model']['id']}"}))
     else:
         if res.get("answer"):
-            print(res["answer"])
+            print_answer(res["answer"], spec.get("glow"))
         checked = res.get("check") not in (None, "none", "not_run")
         # "passed" with no check would claim a verdict nobody gave; the run only finished.
         word = "finished" if res.get("result") == "passed" and not checked else res.get("result")
@@ -1493,10 +1510,28 @@ def mark_dead(run_dir, st):
     write_json(os.path.join(run_dir, "state.json"), st)
 
 
+def setting_bool(name):
+    """A true/false setting from the environment: true, on, yes or 1 is true; anything else is false."""
+    return os.environ.get(name, "").strip().lower() in ("true", "on", "yes", "1")
+
+
 def cmd_run(argv):
     flags = argv[:argv.index("--")] if "--" in argv else argv
-    args = {"prompt": [], "model": None, "dirs": [], "check": None, "timeout": DEFAULT_TIMEOUT, "web": False,
-            "think": False, "ask": "pause", "child_model": None, "skills": False, "gcc": "off", "json": "--json" in flags}
+    # The owner's settings (lm settings) are the starting values; a flag below wins for one call.
+    args = {"prompt": [], "model": os.environ.get("LM_AGENT_MODEL") or None, "dirs": [], "check": None,
+            "timeout": DEFAULT_TIMEOUT, "web": setting_bool("LM_AGENT_WEB"), "think": setting_bool("LM_AGENT_THINK"),
+            "ask": os.environ.get("LM_AGENT_ASK") or "pause", "child_model": os.environ.get("LM_AGENT_CHILD_MODEL") or None,
+            "skills": setting_bool("LM_AGENT_SKILLS"), "gcc": os.environ.get("LM_AGENT_GCC") or "off",
+            "glow": os.environ.get("LM_AGENT_RENDER") == "glow", "json": "--json" in flags}
+    if os.environ.get("LM_AGENT_TIMEOUT"):
+        try:
+            args["timeout"] = parse_secs(os.environ["LM_AGENT_TIMEOUT"])
+        except ValueError:
+            fail_usage(f"LM_AGENT_TIMEOUT (the agent.timeout setting) takes seconds or 10m, got '{os.environ['LM_AGENT_TIMEOUT']}'", args["json"])
+    if args["ask"] not in ("pause", "never"):
+        fail_usage(f"LM_AGENT_ASK (the agent.ask setting) takes pause or never, got '{args['ask']}'", args["json"])
+    if args["gcc"] not in ("full", "core", "off"):
+        fail_usage(f"LM_AGENT_GCC (the agent.gcc setting) takes full, core or off, got '{args['gcc']}'", args["json"])
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -1540,6 +1575,10 @@ def cmd_run(argv):
             args["gcc"] = argv[i + 1]; i += 2
         elif a in ("--web", "--think", "--skills", "--json"):
             args[a[2:]] = True; i += 1
+        elif a in ("--no-web", "--no-think", "--no-skills"):
+            args[a[5:]] = False; i += 1
+        elif a in ("--glow", "--no-glow", "--raw"):
+            args["glow"] = a == "--glow"; i += 1
         elif a == "--write":
             fail_usage("write mode is not built yet; this slice is read-only", args["json"])
         elif a.startswith("-") and a != "-":
@@ -1579,7 +1618,7 @@ def cmd_run(argv):
     os.makedirs(run_dir)
     spec = {"prompt": prompt, "model": parent, "child_model": child,
             "dirs": args["dirs"], "check": args["check"], "timeout": args["timeout"], "web": args["web"],
-            "think": args["think"], "ask": args["ask"], "skills": args["skills"], "gcc": args["gcc"],
+            "think": args["think"], "ask": args["ask"], "skills": args["skills"], "gcc": args["gcc"], "glow": args["glow"],
             "cwd": cwd, "started": now(),
             "tty": os.environ.get("LM_TTY") or None, "term_session": os.environ.get("LM_SESSION") or None}
     if TEST:
@@ -1591,6 +1630,8 @@ def cmd_run(argv):
     write_json(os.path.join(run_dir, "spec.json"), spec)
     write_json(os.path.join(run_dir, "state.json"), {"status": "starting", "created": utc()})
     if not args["json"]:
+        if settings:
+            settings.show_picks("agent", flags)
         print(header(mid, kind, args, cwd, run_id), file=sys.stderr)
     log = open(os.path.join(run_dir, "runner.log"), "w")
     # From here on the runner alone writes state.json, recording its own pid first. A second

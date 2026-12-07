@@ -24,7 +24,7 @@ source "$DIR/config.sh"
 source "$DIR/bin/_lib.sh"   # resolve_tier, OLLAMA_HOST
 wants_all "$@" && HELP_ALL=true
 
-DEFAULT_LEASE="60m"
+DEFAULT_LEASE="${WARM_LEASE_DEFAULT:-60m}"   # the warm.lease_named setting; a TIME typed on the call wins
 JSON_OUT=false
 if [ "${1:-}" = on ]; then
   kept=()

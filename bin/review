@@ -22,7 +22,12 @@ source "$DIR/config.sh"
 source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 
-MODEL=code; MODEL_SET=0; JSON=(); GLOW=(); CAP=240000; args=(); REPO=""; FULL=""; FINDINGS=0
+MODEL=code; MODEL_SET=0; JSON=(); GLOW=(--no-glow); CAP=240000; args=(); REPO=""; FULL=""; FINDINGS=0
+REVIEW_ARGV=("$@")
+# The owner's settings (lm settings) are the starting values; a flag below wins for one call.
+if [ -n "${LM_REVIEW_MODEL:-}" ]; then model_arg review 2 "$LM_REVIEW_MODEL"; MODEL="$MODEL_PICK"; MODEL_SET=1; fi
+[ "$(lm_bool "${LM_REVIEW_FULL:-}" false)" != true ] || FULL=1
+[ "${LM_REVIEW_RENDER:-}" != glow ] || GLOW=(--glow)
 
 show_help() {
   _title review 'hand code, PRs and folders to the local reviewer'
@@ -42,11 +47,11 @@ show_help() {
   _ex 'review -m'                  '# every model name -m takes'
   _sec OPTIONS
   _opt '-m, --model M'  "$(models_py help review)"
-  _opt '--full'         'PR: include the whole changed files, fetched at the PR head, not only the diff'
+  _opt '--full, --no-full'  'PR: the whole changed files at the PR head, not only the diff'
   _opt '--repo S'       'owner/repo for a PR in another repo'
   _opt '--json'         'one machine-readable review object, the prose in .text'
   _opt '--findings'     'schema-constrained findings: file, line, severity, finding, suggestion'
-  _opt '--glow'         'render the review through glow (terminal only)'
+  _opt '--glow, --raw'  'through glow, terminal only; --raw or --no-glow prints it as it is'
   _opt '--'             'end of flags: everything after is a file or folder'
   _sec NOTES
   _note 'This runs the review intent (intents/review.toml) through q on the code model, and logs to q-history.'
@@ -64,6 +69,8 @@ while [ $# -gt 0 ]; do
     --json)     [ ${#JSON[@]} -eq 0 ] && JSON=(--json); shift ;;   # never clobber --findings' schema
     --findings) JSON=(--json --format "$DIR/intents/review-findings.schema.json"); FINDINGS=1; shift ;;
     --glow)     GLOW=(--glow); shift ;;
+    --no-glow|--raw) GLOW=(--no-glow); shift ;;
+    --no-full)  FULL=""; shift ;;
     -h|--help)  show_help; exit 0 ;;
     *)          reject_unknown_flag review "$1"; args+=("$1"); shift ;;
   esac
@@ -101,6 +108,9 @@ if [ "${args[0]:-}" = "show" ]; then
   fi
   exec "$DIR/bin/q" show "$want"
 fi
+
+# One gray line naming the settings and flags that differ from the defaults, before the model runs.
+[ ${#JSON[@]} -gt 0 ] || lm_picks review "${REVIEW_ARGV[@]}"
 
 content=""; src=""
 collect_file() { content+=$'\n'"=== $1 ==="$'\n'"$(cat "$1")"; }

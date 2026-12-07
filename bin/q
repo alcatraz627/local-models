@@ -75,21 +75,21 @@ show_help() {
   _opt '--big'                   'use the big model for this call'
   _opt '--code'                  'use the code model for this call'
   _opt '-c, --continue [N]'      'continue your last exchange, or entry N'
-  _opt '--web'                   'search the web first and answer from the results, cited'
+  _opt '--web, --no-web'         'search the web first and answer from the results, cited'
   _opt '--ctx, --file FILE'      'a document to read, from a file or - for stdin'
   _opt '--json'                  'machine mode: one JSON object on stdout, no colour'
   _more
   _opt '--research'              'hand the question to lm research (leaves this Mac)'
   _opt '--route, --no-route'     'force or skip routing of image paths, file paths and typos'
-  _opt '--diy'                   'let q plan the call: intent, web, file and model'
-  _opt '--think'                 'show the reasoning trace, dimmed, on stderr'
+  _opt '--diy, --no-diy'         'let q plan the call: intent, web, file and model'
+  _opt '--think, --no-think'     'show the reasoning trace, dimmed, on stderr'
   _opt '--effort L'              'low (thinking off, the default), medium or high (on, trace hidden)'
   _opt '--system S'              "a system prompt as text or a file, in place of the intent's"
-  _opt '--no-stats'              'hide the gray token line (machine modes always carry counts)'
+  _opt '--stats, --no-stats'     'show or hide the gray token line (machine modes always carry counts)'
   _opt '--raw'                   'no system prompt: the bare model'
   _opt '--stream-json'           'machine mode: one JSON line per chunk'
   _opt '--format FILE'           'constrain the output to a JSON schema (with --json: adds .data)'
-  _opt '--glow'                  'render the reply through glow (terminal only)'
+  _opt '--glow, --no-glow'       'render the reply through glow (terminal only), or print it as it is'
   _opt '--ctx-name S'            "the document's display name"
   _opt '--sheet NAME|N'          'the xlsx sheet to read, by name or number (needed for several sheets)'
   _opt '--preflight'             'inspect the input, size and sheets without a model call'
@@ -110,7 +110,7 @@ show_help() {
   _note 'macOS and Apple Silicon are assumed. Thinking is off, answers are deterministic, and every call is logged to logs/q-history.jsonl.' 
   _more
   _note '--ctx and --file read text locally: PDF, Word, RTF, HTML, xlsx (as csv), text and code. Binaries are refused and large tables fail rather than cut.'
-  _note "$DIR/config.sh sets the model tiers and the keep-alive."
+  _note "$DIR/config.sh sets the model tiers and the keep-alive. Standing choices for any flag here: lm settings list q."
   _less
   _help_end 'q -h'
 }
@@ -300,6 +300,16 @@ WEB=false          # --web: search + feed results as context (conductor fetches)
 WEB_QUERY=""       # focused query (set by --diy's plan; --web defaults to the prompt)
 DIY=false          # --diy: a planner pass picks intent/web/file/tier from the prompt
 
+# The owner's settings (lm settings) are the starting values; a flag below wins for one call.
+# They arrive as environment variables (config.sh), so a setting never turns routing off.
+Q_ARGV=("$@")
+THINK="$(lm_bool "${LM_Q_THINK:-}" false)"; WEB="$(lm_bool "${LM_Q_WEB:-}" false)"; DIY="$(lm_bool "${LM_Q_DIY:-}" false)"
+STATS="$(lm_bool "${LM_Q_STATS:-}" true)"; EFFORT="${LM_Q_EFFORT:-}"
+MAX_CTX="${LM_Q_MAX_CTX:-16000}"; TIMEOUT="${LM_Q_TIMEOUT:-0}"
+[ "${LM_Q_RENDER:-}" != glow ] || GLOW=true
+case "$EFFORT" in ''|low|medium|high) ;; *) usage_fail q "LM_Q_EFFORT (the q.effort setting) takes low, medium or high, got '$EFFORT'" ;; esac
+if [ -n "${LM_Q_MODEL:-}" ]; then model_arg q 2 "$LM_Q_MODEL"; MODEL="$MODEL_PICK"; USER_MODEL=true; fi
+
 # Pull leading flags; everything else is positional.
 positionals=()
 FLAGGED=false      # any flag beyond display ones turns routing off: flags keep their exact meaning
@@ -307,7 +317,7 @@ ROUTE_FORCE=false; NO_ROUTE=false
 while [ $# -gt 0 ]; do
   # Picking a model, its effort or its system prompt keeps routing on; flags that
   # supply their own context or a machine mode turn it off.
-  case "$1" in --no-stats|--glow|--think|--all|--route|--no-route|--|-h|--help|-m|--model|--big|--code|--effort|--system) ;; -*) FLAGGED=true ;; esac
+  case "$1" in --no-stats|--stats|--glow|--no-glow|--think|--no-think|--all|--route|--no-route|--|-h|--help|-m|--model|--big|--code|--effort|--system) ;; -*) FLAGGED=true ;; esac
   case "$1" in
     --effort) need_arg q "$1" "${2:-}"
               case "$2" in low|medium|high) EFFORT="$2" ;; *) usage_fail q "--effort takes low, medium or high, got '$2'" ;; esac
@@ -317,10 +327,14 @@ while [ $# -gt 0 ]; do
     --no-route) NO_ROUTE=true; shift ;;
     --) shift; positionals+=("$@"); SAW_DD=true; break ;;
     --think) THINK=true; shift ;;
+    --no-think) THINK=false; shift ;;
     --raw)   RAW=true; shift ;;
     --web)   WEB=true; shift ;;
+    --no-web) WEB=false; shift ;;
     --diy)   DIY=true; shift ;;
+    --no-diy) DIY=false; shift ;;
     --no-stats) STATS=false; shift ;;
+    --stats) STATS=true; shift ;;
     --all)   LM_ENTRY_SCOPE=all; shift ;;
     --json)        MODE=json; shift ;;
     --stream-json) MODE=stream; shift ;;
@@ -328,6 +342,7 @@ while [ $# -gt 0 ]; do
     --code)  MODEL="$(resolve_tier code)"; USER_MODEL=true; shift ;;
     --format)   need_arg q "$1" "${2:-}"; FORMAT_FILE="$2"; shift 2 ;;
     --glow)     GLOW=true; shift ;;
+    --no-glow)  GLOW=false; shift ;;
     --ctx|--file) need_arg q "$1" "${2:-}"
                   [ -z "$CTX_FILE" ] || usage_fail q "one --file per call; got '$CTX_FILE' and '$2' (join them first: cat a b | q ...)"
                   CTX_FILE="$2"; shift 2 ;;
@@ -443,6 +458,9 @@ trap 'emit_error cancelled "cancelled by client" 130' TERM INT
 # error, not a bash arithmetic stderr leak or an uncaught python ValueError.
 [[ "$MAX_CTX" =~ ^[0-9]+$ ]] || emit_error invalid_args "--max-ctx must be a non-negative integer, got '$MAX_CTX'" 2
 [[ "$TIMEOUT" =~ ^[0-9]+([.][0-9]+)?$ ]] || emit_error invalid_args "--timeout must be seconds (number), got '$TIMEOUT'" 2
+
+# One gray line naming the settings and flags that differ from the defaults, before any model runs.
+if [ "$MODE" = text ] && ! $PREFLIGHT; then lm_picks q "${Q_ARGV[@]}"; fi
 
 # ── --diy: plan, then execute ──
 # The warm model reads the prompt and emits a PLAN as schema-constrained data

@@ -29,7 +29,7 @@ use the code model for this call
 .B \-c, \-\-continue [N]
 continue your last exchange, or entry N
 .TP
-.B \-\-web
+.B \-\-web, \-\-no\-web
 search the web first and answer from the results, cited
 .TP
 .B \-\-ctx, \-\-file FILE
@@ -44,10 +44,10 @@ hand the question to lm research (leaves this Mac)
 .B \-\-route, \-\-no\-route
 force or skip routing of image paths, file paths and typos
 .TP
-.B \-\-diy
+.B \-\-diy, \-\-no\-diy
 let q plan the call: intent, web, file and model
 .TP
-.B \-\-think
+.B \-\-think, \-\-no\-think
 show the reasoning trace, dimmed, on stderr
 .TP
 .B \-\-effort L
@@ -56,8 +56,8 @@ low (thinking off, the default), medium or high (on, trace hidden)
 .B \-\-system S
 a system prompt as text or a file, in place of the intent's
 .TP
-.B \-\-no\-stats
-hide the gray token line (machine modes always carry counts)
+.B \-\-stats, \-\-no\-stats
+show or hide the gray token line (machine modes always carry counts)
 .TP
 .B \-\-raw
 no system prompt: the bare model
@@ -68,8 +68,8 @@ machine mode: one JSON line per chunk
 .B \-\-format FILE
 constrain the output to a JSON schema (with \-\-json: adds .data)
 .TP
-.B \-\-glow
-render the reply through glow (terminal only)
+.B \-\-glow, \-\-no\-glow
+render the reply through glow (terminal only), or print it as it is
 .TP
 .B \-\-ctx\-name S
 the document's display name

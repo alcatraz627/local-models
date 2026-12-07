@@ -54,6 +54,7 @@ show_help() {
   _opt '--system S'     'a system prompt as text or a file'
   _opt '--timeout N'    'stop after N seconds (default 300)'
   _opt '--discover'     'models: what this login offers, as models --discover does'
+  _opt '--glow, --raw'  'through glow, terminal only; --raw or --no-glow prints it as it is'
   _opt '--all'          'history and show: include other terminals, agents and hooks'
   _opt '--'             'end of flags: everything after is the prompt'
   _less
@@ -92,6 +93,11 @@ model_efforts() {
   jq -r --arg m "$1" '(.models // [])[] | select(.slug == $m) | [.supported_reasoning_levels[]?.effort] | join(" ")' "$CACHE" 2>/dev/null
 }
 
+# The owner's settings (lm settings) are the starting values; a flag below wins for one call.
+GPT_ARGV=("$@")
+TIMEOUT="${LM_GPT_TIMEOUT:-300}"; EFFORT="${LM_GPT_EFFORT:-}"; GLOW=false
+[ "${LM_GPT_RENDER:-}" != glow ] || GLOW=true
+
 # ── Parse ──
 positionals=()
 while [ $# -gt 0 ]; do
@@ -108,6 +114,8 @@ while [ $# -gt 0 ]; do
     --timeout)   need_arg "lm gpt" "$1" "${2:-}"; TIMEOUT="$2"; shift 2 ;;
     --all)       LM_ENTRY_SCOPE=all; shift ;;
     --discover)  DISCOVER=true; shift ;;
+    --glow)      GLOW=true; shift ;;
+    --no-glow|--raw) GLOW=false; shift ;;
     *)           reject_unknown_flag "lm gpt" "$1"; positionals+=("$1"); shift ;;
   esac
 done
@@ -156,6 +164,8 @@ if [ -n "$EFFORT" ]; then
   esac
 fi
 command -v codex >/dev/null 2>&1 || emit_error gpt_unavailable "the Codex CLI is not installed (npm i -g @openai/codex)" 11
+# One gray line naming the settings and flags that differ from the defaults, before the call.
+[ "$MODE" != text ] || lm_picks gpt "${GPT_ARGV[@]}"
 
 if [ -n "$FILE_ARG" ]; then
   [ -f "$FILE_ARG" ] || emit_error item_missing "no such file: $FILE_ARG" 12
@@ -231,7 +241,7 @@ if [ "$MODE" = json ]; then
   jq -cn --arg t "$TEXT" --arg m "$GPT_MODEL" --arg e "$EFFORT" --argjson ms "$MS" \
     '{ok:true, text:$t, model:$m, effort:(if $e == "" then null else $e end), ms:$ms, transport:"codex"}'
 else
-  printf '%s\n' "$TEXT"
+  if $GLOW && [ -t 1 ] && command -v glow >/dev/null 2>&1; then printf '%s\n' "$TEXT" | glow -; else printf '%s\n' "$TEXT"; fi
   if use_color_fd 2; then _dm=$'\033[2m'; _rs=$'\033[0m'; else _dm=""; _rs=""; fi
   [ -t 2 ] && printf '%s  %s%s%s %s · %s lm gpt show -1%s\n' "$(lm_style model "$GPT_MODEL" external)" "$_dm" "${EFFORT:+effort $EFFORT · }" "$(lm_style glyph time --plain)" "$(lm_style duration "$(( MS / 100 ))e-1")" "$(lm_style glyph run --plain)" "$_rs" >&2
 fi

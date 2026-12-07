@@ -125,10 +125,10 @@ show_help() {
   _opt '--system S'       'a system prompt as text or a file (one-shot and digest, API only)'
   _opt '--timeout N'      'stop after N seconds (default 300 for one-shot and ask, 420 for the rest)'
   _opt '--dir DIR'        'let gemini read this folder too, read-only (repeat for more)'
-  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model'
-  _opt '--fallback-local' 'if gemini is unavailable, answer with the local big model, marked local'
-  _opt '--glow'           'render the answer as markdown through glow (also works on show)'
-  _opt '--quiet'          'hide the live step lines a terminal shows on stderr'
+  _opt '--no-fallthrough' 'do not retry a failed call on the next listed model; --fallthrough does'
+  _opt '--fallback-local' 'if gemini is down, answer locally; --no-fallback-local turns it off'
+  _opt '--glow, --raw'    'through glow, also on show; --raw or --no-glow prints it as it is'
+  _opt '--quiet'          'hide the live step lines a terminal shows on stderr; --no-quiet shows them'
   _opt '--direct, --cli'  'force the transport: the API directly, or gemini-cli'
   _opt '--discover'       'models: look up what your key can use, as models discover does'
   _opt '--all'            'history and show: include other terminals, agents and hooks'
@@ -217,6 +217,15 @@ new_stream_file() {
   ls -t "$STREAM_DIR"/*.jsonl 2>/dev/null | tail -n +31 | while IFS= read -r old; do rm -f "$old"; done
 }
 
+# The owner's settings (lm settings) are the starting values; a flag below wins for one call.
+# A settings effort applies where effort works (one-shot and digest over the API) and is dropped elsewhere.
+TIMEOUT="${LM_GEMINI_TIMEOUT:-}"; [ "$TIMEOUT" != 0 ] || TIMEOUT=""   # 0 means the job decides
+EFFORT="${LM_GEMINI_EFFORT:-}"; EFFORT_FLAG=false
+case "$EFFORT" in ''|low|medium|high) ;; *) emit_error invalid_args "LM_GEMINI_EFFORT (the gemini.effort setting) takes low, medium or high, got '$EFFORT'" 2 ;; esac
+QUIET="$(lm_bool "${LM_GEMINI_QUIET:-}" false)"; FALLTHROUGH="$(lm_bool "${LM_GEMINI_FALLTHROUGH:-}" true)"
+FALLBACK_LOCAL="$(lm_bool "${LM_GEMINI_FALLBACK_LOCAL:-}" false)"
+[ "${LM_GEMINI_RENDER:-}" != glow ] || GLOW=true
+
 # ── Parse ──
 positionals=()
 while [ $# -gt 0 ]; do
@@ -231,11 +240,15 @@ while [ $# -gt 0 ]; do
                  FILE_ARG="$(expand_tilde "$2")"; shift 2 ;;
     --all)       LM_ENTRY_SCOPE=all; shift ;;
     --fallback-local) FALLBACK_LOCAL=true; shift ;;
+    --no-fallback-local) FALLBACK_LOCAL=false; shift ;;
     --glow)      GLOW=true; shift ;;
+    --no-glow|--raw) GLOW=false; shift ;;
     --quiet)     QUIET=true; shift ;;
+    --no-quiet)  QUIET=false; shift ;;
     --direct)    TRANSPORT_PICK=direct; shift ;;
     --discover)  DISCOVER=true; shift ;;
     --no-fallthrough) FALLTHROUGH=false; shift ;;
+    --fallthrough) FALLTHROUGH=true; shift ;;
     --dir)       need_arg "lm gemini" "$1" "${2:-}"
                  _d="$(expand_tilde "$2")"
                  [ -d "$_d" ] || usage_fail "lm gemini" "--dir '$2' is not a folder"
@@ -243,7 +256,7 @@ while [ $# -gt 0 ]; do
     --cli)       TRANSPORT_PICK=cli; shift ;;
     -m|--model)  model_arg gemini "$#" "${2:-}"; GEMINI_MODEL="$MODEL_PICK"; shift 2 ;;
     --effort)    need_arg "lm gemini" "$1" "${2:-}"
-                 case "$2" in low|medium|high) EFFORT="$2" ;; *) emit_error invalid_args "--effort takes low, medium or high, got '$2'" 2 ;; esac
+                 case "$2" in low|medium|high) EFFORT="$2"; EFFORT_FLAG=true ;; *) emit_error invalid_args "--effort takes low, medium or high, got '$2'" 2 ;; esac
                  shift 2 ;;
     --system)    need_arg "lm gemini" "$1" "${2:-}"; SYSTEM_ARG="$2"; shift 2 ;;
     *)           reject_unknown_flag "lm gemini" "$1"; positionals+=("$1"); shift ;;
@@ -299,6 +312,9 @@ case " $GEMINI_MODELS " in
   *" $GEMINI_MODEL "*) : ;;
   *) emit_error bad_model "unknown gemini model '$GEMINI_MODEL' — pick one of: $GEMINI_MODELS (default: $GEMINI_DEFAULT). Add it to GEMINI_MODELS in config.sh if your gemini-cli supports it." 2 ;;
 esac
+
+# One gray line naming the settings and flags that differ from the defaults, before the call.
+lm_picks gemini "${ORIG_ARGS[@]}"
 
 # Calls that go over the API directly do not need gemini-cli.
 [ "$TRANSPORT_PICK" = direct ] || [ -n "$EFFORT$SYSTEM_ARG" ] || [ -x "$GEMINI_BIN" ] \
@@ -407,6 +423,11 @@ case "$KIND" in
     fi ;;
   *) [ "$TRANSPORT_PICK" = direct ] && emit_error invalid_args "--direct works for one-shot and digest calls only ($KIND needs gemini-cli)" 2 ;;
 esac
+# An effort that came from the settings and not from a flag applies only where effort works.
+if ! $EFFORT_FLAG; then
+  case "$KIND" in oneshot|digest) ;; *) EFFORT="" ;; esac
+  [ "${#EXTRA_DIRS[@]}" -eq 0 ] || EFFORT=""
+fi
 # --dir folders reach gemini-cli as one comma-joined list, so a path with spaces stays whole.
 INCLUDE_ARGS=()
 [ "${#EXTRA_DIRS[@]}" -eq 0 ] || INCLUDE_ARGS=(--include-directories "$(IFS=,; printf '%s' "${EXTRA_DIRS[*]}")")

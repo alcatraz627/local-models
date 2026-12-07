@@ -34,6 +34,7 @@ MENUBAR=false
 MLX=false          # backend switch: mlx-vlm (outside ollama) instead of the ollama API
 MLX_MODEL=""       # the HF repo id when MLX is on (e.g. mlx-community/Qwen3-VL-8B-Instruct-4bit)
 GLOW=false
+[ "${LM_SEE_RENDER:-}" != glow ] || GLOW=true   # the see.render setting; --glow and --no-glow win for one call
 CROP=""
 REGION=""
 EVIDENCE=""        # diff mode: the vis-compare evidence pack JSON (empty otherwise)
@@ -108,7 +109,7 @@ show_help() {
   _opt '--color C'        'count: objects of this colour, a name such as red or a #hex'
   _opt '--filled-only'    'count: drop hollow outlines, keep solid shapes'
   _opt '--min-area N'     'count and odd: ignore blobs under N pixels (default scales with the image)'
-  _opt '--glow'           'render the read through glow (terminal only)'
+  _opt '--glow, --raw'    'through glow, terminal only; --raw or --no-glow prints it as it is'
   _opt '--mlx'            'use the MLX vision backend (Qwen3-VL), outside Ollama'
   _opt '--all'            'with more, open, note or show: include reads from other terminals and agents'
   _opt '--'               'end of flags: everything after is the question'
@@ -293,6 +294,7 @@ case "${1:-}" in
            exit 0 ;;
 esac
 
+SEE_ARGV=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --json)     MODE=json; shift ;;
@@ -310,12 +312,20 @@ while [ $# -gt 0 ]; do
     --min-area) need_arg see "$1" "${2:-}"; M_MIN_AREA="$2"; shift 2 ;;
     --filled-only) M_FILLED=true; shift ;;
     --glow)     GLOW=true; shift ;;
+    --no-glow|--raw) GLOW=false; shift ;;
     -m|--model) model_arg see "$#" "${2:-}"; MODEL="$MODEL_PICK"; MODEL_SET=true; shift 2 ;;
     -h|--help)  show_help; exit 0 ;;
     --)         shift; positionals+=("$@"); break ;;
     *)          reject_unknown_flag see "$1"; positionals+=("$1"); shift ;;
   esac
 done
+
+# The see.model setting stands in for -m when none was typed (auto means the routing below).
+if ! $MODEL_SET && [ -n "${LM_SEE_MODEL:-}" ] && [ "$LM_SEE_MODEL" != auto ]; then
+  model_arg see 2 "$LM_SEE_MODEL"; MODEL="$MODEL_PICK"; MODEL_SET=true
+fi
+# One gray line naming the settings and flags that differ from the defaults, before any model runs.
+if [ "$MODE" = text ] && ! $OCR && ! $NO_READ; then lm_picks see "${SEE_ARGV[@]}"; fi
 
 # `see --ui` with no explicit -m routes to the MLX Qwen3-VL model by default, so the
 # routine UI-read path does not load the 17GB gemma4:26b tier (memory reclaim). Runs

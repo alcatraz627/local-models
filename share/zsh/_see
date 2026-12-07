@@ -39,7 +39,8 @@ _see() {
     '--color[count\: objects of this colour, a name such as red or a #hex]:value:'
     '--filled-only[count\: drop hollow outlines, keep solid shapes]'
     '--min-area[count and odd\: ignore blobs under N pixels (default scales with the image)]:value:'
-    '--glow[render the read through glow (terminal only)]'
+    '--glow[through glow, terminal only; --raw or --no-glow prints]'
+    '--raw[through glow, terminal only; --raw or --no-glow prints]'
     '--mlx[use the MLX vision backend (Qwen3-VL), outside Ollama]'
     '--all[with more, open, note or show\: include reads from other terminals and agents]'
   )

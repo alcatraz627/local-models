@@ -64,6 +64,7 @@ if pack_out="$(python3 probe/fixtures/gccpack-contract.py 2>&1)"; then ok "gcc p
 if gate_out="$(python3 -W ignore probe/fixtures/hookbridge-contract.py 2>&1)"; then ok "hook gate in opencode: the owner's safety hooks refuse a call inside the server, even under run --auto ($(printf '%s' "$gate_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "hook gate: $(printf '%s' "$gate_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 if style_out="$(python3 probe/fixtures/style-contract.py 2>&1)"; then ok "terminal style: glyphs, family colours and the doc table agree ($(printf '%s' "$style_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "terminal style: $(printf '%s' "$style_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 if help_out="$(python3 probe/fixtures/help-contract.py 2>&1)"; then ok "help screens: every tool's -h and -h --all follow docs/help-guidelines.md ($(printf '%s' "$help_out" | tail -n 1))"; else bad "help contract: $(printf '%s' "$help_out" | rg -m 3 '^FAIL' | tr '\n' ' ')"; fi
+if set_out="$(python3 probe/fixtures/settings-contract.py 2>&1)"; then ok "settings: every flag has a setting or a reason, flag beats env beats file, the picks line ($(printf '%s' "$set_out" | tail -n 1))"; else bad "settings contract: $(printf '%s' "$set_out" | rg -m 3 '^FAIL' | tr '\n' ' ')"; fi
 if docs_out="$(python3 probe/fixtures/docs-index.py 2>&1)"; then ok "$(printf '%s' "$docs_out" | tail -n 1)"; else bad "docs index: $(printf '%s' "$docs_out" | head -n 3 | tr '\n' ' ')"; fi
 
 echo "── imagine-kit: the standalone image kit (stand-in engine, no model) ──"
