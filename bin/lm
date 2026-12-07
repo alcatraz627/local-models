@@ -769,6 +769,25 @@ opencode_help() {
 ask_q() { exec "$BIN/q" --route "$@"; }
 
 verb="${1:-}"
+# The owner's settings for lm opencode (lm settings): a -m or --gcc typed on the call wins; otherwise
+# the setting stands in for it, for the sessions that take them (the full screen, run and mini).
+# This runs before the opencode arm below, which reads the flags exactly as if they were typed.
+if [ "$verb" = opencode ]; then
+  case "${2:-}" in
+    ''|run|mini|-*)
+      _oc_has_m=false; _oc_has_gcc=false; _oc_skip=false
+      for _a in "${@:2}"; do
+        case "$_a" in -m|--model) _oc_has_m=true ;; --gcc) _oc_has_gcc=true ;; -h|--help|help) _oc_skip=true ;; esac
+      done
+      if ! $_oc_skip && command -v opencode >/dev/null 2>&1; then
+        [ "$MODE" != text ] || lm_picks opencode "${@:2}"
+        _oc_pre=()
+        [ -z "${LM_OPENCODE_MODEL:-}" ] || $_oc_has_m || _oc_pre+=(-m "$LM_OPENCODE_MODEL")
+        [ -z "${LM_OPENCODE_GCC:-}" ] || $_oc_has_gcc || _oc_pre+=(--gcc "$LM_OPENCODE_GCC")
+        [ "${#_oc_pre[@]}" -eq 0 ] || set -- opencode "${_oc_pre[@]}" "${@:2}"
+      fi ;;
+  esac
+fi
 case "$verb" in
   '')        front_door ;;
   -h|--help) front_door ;;
@@ -989,6 +1008,7 @@ case "$verb" in
   warm)     shift; exec "$BIN/warm" "$@" ;;
   rc)       shift; exec python3 "$DIR/lib/rc.py" "$@" ;;
   propose)  shift; exec python3 "$DIR/lib/propose.py" "$@" ;;
+  settings) shift; exec python3 "$DIR/lib/settings.py" "$@" ;;
   status)   shift; if wants_help "$@"; then verb_help status; exit 0; fi
             json_only "lm status" "$@"
             if [ -n "$JSON_ONLY" ]; then lm_status_json; else lm_status; fi ;;
@@ -1013,6 +1033,6 @@ case "$verb" in
   --version|-V|version) echo "lm ${LM_VERSION:-unknown}" ;;
   *) # Several words, or one with spaces, is a question typed straight after lm.
      if [ $# -gt 1 ] || [[ "$verb" == *" "* ]]; then ask_q "$@"; fi
-      g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini research gpt ui-verify rag bench opencode agent studio net warm status models doctor timeline last examples version)"
+      g="$(did_you_mean "$verb" more how help ask cmd read diff doc again find fast q imagine hear see review probe fleet index gemini research gpt ui-verify rag bench opencode agent studio net warm settings status models doctor timeline last examples version)"
      echo "lm: unknown verb '$verb'${g:+ (did you mean '$g'?)}; run lm for the jobs, or lm \"your question\" to ask" >&2; exit 2 ;;
 esac

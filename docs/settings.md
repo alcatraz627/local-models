@@ -1,0 +1,63 @@
+---
+reader: the owner changing a default, or someone adding a flag to an lm tool
+---
+
+# Settings: a flag made permanent
+
+Every flag that expresses a preference has a setting, and every setting has a flag that wins for one call.
+`lm settings` lists them, shows where each value comes from, and changes them.
+
+## Which value wins
+
+1. The flag typed on the call.
+2. An environment variable (`LM_Q_EFFORT`, `GEMINI_MODEL`, and so on), so a script can still force a value.
+3. The owner's file, `~/.config/lm/settings.toml` (`LM_SETTINGS_FILE` in `config.sh` moves it).
+4. The default in `lib/settings.toml`, which is what the tool did before settings existed.
+
+`config.sh` applies the file first, as environment variables, and only for variables nothing set. That is how
+a tool sees the owner's value without any settings code of its own: it reads its variable, then parses its flags.
+
+## Using it
+
+```
+lm settings                       every setting, its value and its source
+lm settings list agent            one tool
+lm settings set q.render glow     q prints its answers through glow
+lm settings set agent.web on      lm agent may search the web on every run
+lm settings reset q.render        back to the default
+```
+
+`set` checks the value against the schema and refuses one the setting does not take, naming the ones it does.
+Model settings are checked the way `-m` checks them, so a typo lists the models that exist.
+
+## The picks line
+
+Before a model runs, a tool prints one dim line on stderr naming each value that differs from the default and
+where it came from: `effort high (settings) · ⏱ 30s (flag)`. It shows on a terminal, or when a caller sets
+`LM_PROGRESS`; never on stdout and never under `--json`. A tool that starts another says it once
+(`LM_PICKS_SHOWN`). The settings that redefine a tier word (`models.big`) are not shown, because the header of the run
+already names the model that runs.
+
+## What is not a setting
+
+A flag is exempt when it is input for one call (a file, a folder, a region, prompt text), a mode that picks the
+job (`--ui`, `--ocr`, `--findings`), or a machine output selector. Each exempt flag sits in an `[[exempt]]` entry in
+`lib/settings.toml` with its reason. A choice that has no flag for its automatic state (`q --route`, `--direct`)
+is exempt too, because a standing choice could not be undone for one call.
+
+Two limits worth knowing:
+
+- `--raw` already means "no system prompt" in q, so q prints as it is with `--no-glow`. Every other tool takes
+  `--no-glow` and `--raw`.
+- A boolean setting can be turned off for one call only where the flag has a negation (`--no-web`,
+  `--no-think`, `--stats`).
+
+## Adding a flag
+
+1. Add the row to `lib/settings.toml` (or an `[[exempt]]` entry with a reason).
+2. Define its variable in `config.sh`, empty unless the tool already had a default there.
+3. Read the variable in the tool as the starting value, before its flags are parsed.
+4. Add the flag, and a negation if it is a boolean, to the tool's help.
+
+`probe/fixtures/settings-contract.py` fails on a flag with no row, a row with no flag, a variable missing from
+`config.sh`, a default that disagrees with `config.sh`, and a tool that ignores its variable.

@@ -379,6 +379,28 @@ lm_step() {
   printf '%s[%s %s]%s %s\n' "$dm" "$(date +%H:%M:%S)" "$1" "$rs" "$2" >&2
 }
 
+# ── Settings (lib/settings.py; the owner's values reach a tool as environment variables) ──
+# A true/false setting as a tool reads it: true, on, yes or 1 is true; false, off, no or 0 is false;
+# anything else, including empty, is the default.
+lm_bool() { # VALUE DEFAULT
+  case "$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')" in
+    1|true|yes|on) echo true ;; 0|false|no|off) echo false ;; *) echo "${2:-false}" ;;
+  esac
+}
+
+# One gray line on stderr before a model runs: each setting and flag whose value differs from the
+# default, tagged with where it came from. A person on a terminal sees it, or a caller that set
+# LM_PROGRESS; never stdout, never a machine mode. Printed once per process tree, so a tool that
+# calls another does not say it twice. Pass the tool's own name and its original arguments.
+lm_picks() { # TOOL ARGV...
+  [ -z "${LM_PICKS_SHOWN:-}" ] || return 0
+  { [ -t 2 ] || [ -n "${LM_PROGRESS:-}" ]; } || return 0
+  [ -z "${LM_QUIET:-}" ] || return 0
+  local tool="$1"; shift
+  python3 "$LM_ROOT_DIR/lib/settings.py" picks "$tool" -- "$@" || true
+  LM_PICKS_SHOWN=1; export LM_PICKS_SHOWN
+}
+
 # ── Ollama server + residency ──
 ollama_up() { curl -s -m 3 "$OLLAMA_HOST/api/version" >/dev/null 2>&1; }
 

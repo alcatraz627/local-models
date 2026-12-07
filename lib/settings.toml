@@ -1,0 +1,576 @@
+# Every setting lm has, declared once. lib/settings.py reads this file; the owner's values live in
+# ~/.config/lm/settings.toml (LM_SETTINGS_FILE in config.sh moves it).
+#
+# A value is picked in this order: the flag typed on the call, then the environment variable,
+# then the owner's settings file, then the default written here. Each row names:
+#   key      tool.name, the same words `lm settings set` takes
+#   tools    the tools that parse the flag (docs/settings.md lists them)
+#   type     choice, bool, text, number, duration (10m), lease (2h, 1h30m, forever), or model
+#   default  what the tool does with nothing set; it mirrors config.sh or the tool's own default
+#   env      the variable the tool reads; config.sh defines it
+#   flags    the flags that override it for one call; arg names a positional that does (warm on 2h)
+#   says     what it does, in one line
+#
+# Flags with no row are listed in the [[exempt]] entries at the end, each with its reason: a flag is
+# exempt when it is input for one call (a file, a folder, a region), a mode that picks the job, or
+# an output format, because none of those is a standing preference.
+
+# Model classes: the model behind each tier word, the vision model and the image model.
+
+[[setting]]
+key = "models.small"
+tools = ["q"]
+type = "text"
+default = "gemma4-e4b-warm"
+env = "WARM_MODEL"
+flags = ["-m", "--model"]
+says = "the model behind small: q's default, the one warm keeps loaded"
+
+[[setting]]
+key = "models.big"
+tools = ["q"]
+type = "text"
+default = "gemma4:26b"
+env = "BIG_MODEL"
+flags = ["--big"]
+says = "the model behind big, for reasoning and long context"
+
+[[setting]]
+key = "models.code"
+tools = ["q"]
+type = "text"
+default = "qwen3.6:35b-a3b"
+env = "CODE_MODEL"
+flags = ["--code"]
+says = "the model behind code, for programming and tool use"
+
+[[setting]]
+key = "models.sweep"
+tools = ["q"]
+type = "text"
+default = "granite4:tiny-h"
+env = "SWEEP_MODEL"
+flags = ["-m"]
+says = "the model behind sweep, the fast one for batch work"
+
+[[setting]]
+key = "models.vision"
+tools = ["see"]
+type = "text"
+default = "minicpm-v4.6"
+env = "VISION_MODEL"
+flags = ["-m"]
+says = "the local model see reads images with when it is not MLX"
+
+[[setting]]
+key = "models.image"
+tools = ["imagine"]
+type = "text"
+default = "flux2"
+env = "IMAGINE_MODEL"
+flags = ["-m"]
+says = "the image model lm imagine draws with"
+
+# q
+
+[[setting]]
+key = "q.model"
+tools = ["q"]
+type = "model"
+default = "small"
+env = "LM_Q_MODEL"
+flags = ["-m", "--model"]
+says = "the model q answers with"
+
+[[setting]]
+key = "q.effort"
+tools = ["q"]
+type = "choice"
+choices = ["low", "medium", "high"]
+default = "low"
+env = "LM_Q_EFFORT"
+flags = ["--effort"]
+says = "how hard q thinks: low is off, medium and high turn thinking on"
+
+[[setting]]
+key = "q.think"
+tools = ["q"]
+type = "bool"
+default = false
+env = "LM_Q_THINK"
+flags = ["--think", "--no-think"]
+says = "show the reasoning trace, dimmed, on stderr"
+
+[[setting]]
+key = "q.web"
+tools = ["q"]
+type = "bool"
+default = false
+env = "LM_Q_WEB"
+flags = ["--web", "--no-web"]
+says = "search the web first and answer from the results"
+
+[[setting]]
+key = "q.diy"
+tools = ["q"]
+type = "bool"
+default = false
+env = "LM_Q_DIY"
+flags = ["--diy", "--no-diy"]
+says = "let q plan the call: intent, web, file and model"
+
+[[setting]]
+key = "q.stats"
+tools = ["q"]
+type = "bool"
+default = true
+env = "LM_Q_STATS"
+flags = ["--stats", "--no-stats"]
+says = "the gray token line after an answer"
+
+[[setting]]
+key = "q.max_ctx"
+tools = ["q"]
+type = "number"
+default = 16000
+min = 0
+env = "LM_Q_MAX_CTX"
+flags = ["--max-ctx"]
+says = "how many characters of a document q reads"
+
+[[setting]]
+key = "q.timeout"
+tools = ["q"]
+type = "number"
+default = 0
+min = 0
+unit = "s"
+env = "LM_Q_TIMEOUT"
+flags = ["--timeout"]
+says = "stop after this many seconds; 0 means no limit"
+
+[[setting]]
+key = "q.render"
+tools = ["q"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_Q_RENDER"
+flags = ["--glow", "--no-glow"]
+says = "print the answer as it is, or render it as markdown with glow"
+
+# see
+
+[[setting]]
+key = "see.model"
+tools = ["see"]
+type = "model"
+default = "auto"
+env = "LM_SEE_MODEL"
+flags = ["-m", "--model"]
+says = "the model see reads with; auto picks the MLX model"
+
+[[setting]]
+key = "see.render"
+tools = ["see"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_SEE_RENDER"
+flags = ["--glow", "--no-glow", "--raw"]
+says = "print the reading as it is, or render it as markdown with glow"
+
+# review
+
+[[setting]]
+key = "review.model"
+tools = ["review"]
+type = "model"
+default = "code"
+env = "LM_REVIEW_MODEL"
+flags = ["-m", "--model"]
+says = "the model that reviews; naming one here also applies to --findings"
+
+[[setting]]
+key = "review.full"
+tools = ["review"]
+type = "bool"
+default = false
+env = "LM_REVIEW_FULL"
+flags = ["--full", "--no-full"]
+says = "a PR review includes the whole changed files, not only the diff"
+
+[[setting]]
+key = "review.render"
+tools = ["review"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_REVIEW_RENDER"
+flags = ["--glow", "--no-glow", "--raw"]
+says = "print the review as it is, or render it as markdown with glow"
+
+# warm
+
+[[setting]]
+key = "warm.lease"
+tools = ["warm"]
+type = "lease"
+default = "2h"
+env = "WARM_KEEP_ALIVE"
+arg = "TIME"
+says = "how long a bare warm on keeps the small model loaded"
+
+[[setting]]
+key = "warm.lease_named"
+tools = ["warm"]
+type = "lease"
+default = "60m"
+env = "WARM_LEASE_DEFAULT"
+arg = "TIME"
+says = "how long warm on keeps any other model loaded"
+
+# lm gemini
+
+[[setting]]
+key = "gemini.model"
+tools = ["gemini"]
+type = "model"
+default = "gemini-4-hydrogen"
+env = "GEMINI_MODEL"
+flags = ["-m", "--model"]
+says = "the Gemini model lm gemini asks"
+
+[[setting]]
+key = "gemini.effort"
+tools = ["gemini"]
+type = "choice"
+choices = ["low", "medium", "high"]
+default = ""
+env = "LM_GEMINI_EFFORT"
+flags = ["--effort"]
+says = "how hard Gemini thinks; unset leaves it to Gemini (API only)"
+
+[[setting]]
+key = "gemini.timeout"
+tools = ["gemini"]
+type = "number"
+default = 0
+min = 0
+unit = "s"
+env = "LM_GEMINI_TIMEOUT"
+flags = ["--timeout"]
+says = "stop after this many seconds; 0 picks 300 or 420 by the job"
+
+[[setting]]
+key = "gemini.render"
+tools = ["gemini"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_GEMINI_RENDER"
+flags = ["--glow", "--no-glow", "--raw"]
+says = "print the answer as it is, or render it as markdown with glow"
+
+[[setting]]
+key = "gemini.quiet"
+tools = ["gemini"]
+type = "bool"
+default = false
+env = "LM_GEMINI_QUIET"
+flags = ["--quiet", "--no-quiet"]
+says = "hide the live step lines a terminal shows"
+
+[[setting]]
+key = "gemini.fallthrough"
+tools = ["gemini"]
+type = "bool"
+default = true
+env = "LM_GEMINI_FALLTHROUGH"
+flags = ["--fallthrough", "--no-fallthrough"]
+says = "retry a failed call once on the next listed model"
+
+[[setting]]
+key = "gemini.fallback_local"
+tools = ["gemini"]
+type = "bool"
+default = false
+env = "LM_GEMINI_FALLBACK_LOCAL"
+flags = ["--fallback-local", "--no-fallback-local"]
+says = "when Gemini is unavailable, answer with the local big model"
+
+# lm gpt
+
+[[setting]]
+key = "gpt.model"
+tools = ["gpt"]
+type = "model"
+default = "gpt-6.2-sol"
+env = "GPT_MODEL"
+flags = ["-m", "--model"]
+says = "the GPT model lm gpt asks"
+
+[[setting]]
+key = "gpt.effort"
+tools = ["gpt"]
+type = "choice"
+choices = ["low", "medium", "high", "xhigh", "max"]
+default = ""
+env = "LM_GPT_EFFORT"
+flags = ["--effort"]
+says = "how hard GPT thinks; unset leaves it to Codex (levels vary by model)"
+
+[[setting]]
+key = "gpt.timeout"
+tools = ["gpt"]
+type = "number"
+default = 300
+min = 1
+unit = "s"
+env = "LM_GPT_TIMEOUT"
+flags = ["--timeout"]
+says = "stop after this many seconds"
+
+[[setting]]
+key = "gpt.render"
+tools = ["gpt"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_GPT_RENDER"
+flags = ["--glow", "--no-glow", "--raw"]
+says = "print the answer as it is, or render it as markdown with glow"
+
+# lm agent
+
+[[setting]]
+key = "agent.model"
+tools = ["agent"]
+type = "model"
+default = "neon"
+env = "LM_AGENT_MODEL"
+flags = ["-m", "--model"]
+says = "the model that runs the agent"
+
+[[setting]]
+key = "agent.child_model"
+tools = ["agent"]
+type = "model"
+default = ""
+env = "LM_AGENT_CHILD_MODEL"
+flags = ["--child-model"]
+says = "the model its sub-agents use; unset means the same as the parent"
+
+[[setting]]
+key = "agent.timeout"
+tools = ["agent"]
+type = "duration"
+default = "10m"
+env = "LM_AGENT_TIMEOUT"
+flags = ["--timeout"]
+says = "stop a run after this long, like 90s, 10m or 1h"
+
+[[setting]]
+key = "agent.web"
+tools = ["agent"]
+type = "bool"
+default = false
+env = "LM_AGENT_WEB"
+flags = ["--web", "--no-web"]
+says = "the agent may search and fetch from the web"
+
+[[setting]]
+key = "agent.skills"
+tools = ["agent"]
+type = "bool"
+default = false
+env = "LM_AGENT_SKILLS"
+flags = ["--skills", "--no-skills"]
+says = "the agent may use the owner's skills"
+
+[[setting]]
+key = "agent.think"
+tools = ["agent"]
+type = "bool"
+default = false
+env = "LM_AGENT_THINK"
+flags = ["--think", "--no-think"]
+says = "the model thinks before it answers"
+
+[[setting]]
+key = "agent.ask"
+tools = ["agent"]
+type = "choice"
+choices = ["pause", "never"]
+default = "pause"
+env = "LM_AGENT_ASK"
+flags = ["--ask"]
+says = "pause the run when the agent has a question, or never let it ask"
+
+[[setting]]
+key = "agent.gcc"
+tools = ["agent"]
+type = "choice"
+choices = ["full", "core", "off"]
+default = "off"
+env = "LM_AGENT_GCC"
+flags = ["--gcc"]
+says = "how much of the owner's gcc the agent reads"
+
+[[setting]]
+key = "agent.render"
+tools = ["agent"]
+type = "choice"
+choices = ["raw", "glow"]
+default = "raw"
+env = "LM_AGENT_RENDER"
+flags = ["--glow", "--no-glow", "--raw"]
+says = "print the answer as it is, or render it as markdown with glow"
+
+# lm opencode
+
+[[setting]]
+key = "opencode.model"
+tools = ["opencode"]
+type = "model"
+default = "code"
+env = "LM_OPENCODE_MODEL"
+flags = ["-m", "--model"]
+says = "the model opencode runs on"
+
+[[setting]]
+key = "opencode.gcc"
+tools = ["opencode"]
+type = "choice"
+choices = ["full", "core", "off"]
+default = ""
+env = "LM_OPENCODE_GCC"
+flags = ["--gcc"]
+says = "how much of the owner's gcc the session reads; unset picks by model"
+
+# Flags that are not settings, and why.
+
+[[exempt]]
+tool = "q"
+flags = ["--again", "--check"]
+reason = "the forms of q again and q check that work inside a pipe; they run a job, they are not a preference"
+
+[[exempt]]
+tool = "q"
+flags = ["-c", "--continue"]
+reason = "which earlier exchange to continue is a choice for one call"
+
+[[exempt]]
+tool = "q"
+flags = ["--ctx", "--file", "--ctx-name", "--sheet"]
+reason = "the document for one call and how to read it"
+
+[[exempt]]
+tool = "q"
+flags = ["--dry-run"]
+reason = "belongs to q again: show the plan and run nothing"
+
+[[exempt]]
+tool = "q"
+flags = ["--format", "--system", "--intent"]
+reason = "the output schema, prompt text or job for one call"
+
+[[exempt]]
+tool = "q"
+flags = ["--preflight", "--prose", "--raw"]
+reason = "modes that change what one call is: inspect only, add a reading, send no system prompt"
+
+[[exempt]]
+tool = "q"
+flags = ["--research"]
+reason = "hands the question to lm research, which sends it off this Mac; never a standing default"
+
+[[exempt]]
+tool = "q"
+flags = ["--route", "--no-route"]
+reason = "forces or skips routing for one call; no flag means automatic, so a standing choice could not be undone"
+
+[[exempt]]
+tool = "see"
+flags = ["--color", "--crop", "--filled-only", "--grid", "--min-area", "--only", "--region"]
+reason = "which part of the picture to measure, for one call"
+
+[[exempt]]
+tool = "see"
+flags = ["--menubar", "--no-measure", "--no-read", "--ocr", "--ui"]
+reason = "modes that pick the job: UI inventory, text only, no model"
+
+[[exempt]]
+tool = "see"
+flags = ["--mlx"]
+reason = "shorthand for -m mlx:MODEL, which see.model covers"
+
+[[exempt]]
+tool = "review"
+flags = ["--findings"]
+reason = "an output mode: schema-checked findings instead of prose"
+
+[[exempt]]
+tool = "review"
+flags = ["--repo", "--staged"]
+reason = "what to review, for one call"
+
+[[exempt]]
+tool = "warm"
+flags = ["--all-matches"]
+reason = "which models one call loads"
+
+[[exempt]]
+tool = "gemini"
+flags = ["--dir", "--file", "--session", "--system"]
+reason = "the folders, document, session and prompt text of one call"
+
+[[exempt]]
+tool = "gemini"
+flags = ["--discover"]
+reason = "a mode of lm gemini models: look up what the key offers"
+
+[[exempt]]
+tool = "gemini"
+flags = ["--direct", "--cli"]
+reason = "force one transport for a call; no flag means automatic, so a standing choice could not be undone"
+
+[[exempt]]
+tool = "gpt"
+flags = ["--file", "--system"]
+reason = "the document and prompt text of one call"
+
+[[exempt]]
+tool = "gpt"
+flags = ["--discover"]
+reason = "a mode of lm gpt models: look up what the login offers"
+
+[[exempt]]
+tool = "agent"
+flags = ["--brief"]
+reason = "the one-line form of lm agent ps"
+
+[[exempt]]
+tool = "agent"
+flags = ["--check", "--dir"]
+reason = "the check command and extra folders of one run"
+
+[[exempt]]
+tool = "opencode"
+flags = ["--check"]
+reason = "the check command that gates one session, a different command for each project"
+
+[[exempt]]
+tool = "opencode"
+flags = ["--ipc"]
+reason = "gives one session its own claude-ipc name"
+
+[[exempt]]
+tool = "opencode"
+flags = ["--standalone"]
+reason = "opencode's own flag, passed on by lm opencode; not for a person to type"
+
+[[exempt]]
+tool = "opencode"
+flags = ["--auto"]
+reason = "opencode's own flag that approves every prompt; lm only notices it, and it is chosen per run"

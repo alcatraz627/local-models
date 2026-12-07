@@ -141,6 +141,9 @@ SCREENS = [
                "--standalone": "an argument to opencode, not to lm agent"}),
     spec("lm rc", [LM, "rc"], ["lib/rc.py"], subs=["status", "start", "stop"]),
     spec("lm propose", [LM, "propose"], ["lib/propose.py"]),
+    spec("lm settings", [LM, "settings"], ["lib/settings.py"], subs=["list", "get", "set", "reset", "path", "export", "picks"],
+         skip={f: "a flag of the tool whose picks line lm settings works out, not of lm settings itself"
+               for f in ("--glow", "--no-", "--quiet", "--stream-json")}),
     spec("lm studio", [LM, "studio"], ["imagine-kit/kit.py"],
          subs="app gen again refine rework check fix workspace improve history judge models download recipe doctor servers server examples".split(),
          extra=["--version", "-V"]),

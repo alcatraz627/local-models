@@ -1,6 +1,19 @@
 # Local-models V1 config — sourced by bin/* scripts.
 # One place to change which model is the warm companion and how it behaves.
 
+# The owner's settings (lib/settings.py, `lm settings`). The file's values are applied first, as
+# environment variables, and only for variables nothing has set; so every default below that reads
+# "${VAR:-default}" sees the owner's value, and a variable set by hand or a flag still wins.
+# Empty means the file is the owner's alone (default ~/.config/lm/settings.toml); the settings
+# contract test points it at a temporary file.
+LM_SETTINGS_FILE="${LM_SETTINGS_FILE:-$HOME/.config/lm/settings.toml}"; export LM_SETTINGS_FILE
+if [ -z "${LM_SETTINGS_LOADED:-}" ]; then
+  LM_SETTINGS_LOADED=1; export LM_SETTINGS_LOADED
+  if [ -f "$LM_SETTINGS_FILE" ]; then
+    eval "$(PATH="/opt/homebrew/bin:$PATH" python3 "${BASH_SOURCE[0]%/*}/lib/settings.py" export)" || true
+  fi
+fi
+
 # Model size tiers — `q -m <alias>` / `q --big` resolve these; any other -m
 # value is passed through literally. All on-demand-loaded except the warm small.
 #   small = the warm companion (snappy, default)   big = heavier MoE for reasoning
@@ -144,3 +157,21 @@ LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).
 LM_ASCII="${LM_ASCII:-}"
 LM_FORCE_COLOR="${LM_FORCE_COLOR:-}"
+
+# One variable per setting in lib/settings.toml (see `lm settings list`). Empty means "the tool's
+# own default"; a value here, in the environment, or in the owner's settings file is what the
+# tool starts from, and its flag wins for one call. Booleans read true/false, on/off, 1/0.
+WARM_LEASE_DEFAULT="${WARM_LEASE_DEFAULT:-}"   # warm on NAME: the lease with no time given (empty: 60m)
+LM_Q_MODEL="${LM_Q_MODEL:-}"; LM_Q_EFFORT="${LM_Q_EFFORT:-}"; LM_Q_THINK="${LM_Q_THINK:-}"
+LM_Q_WEB="${LM_Q_WEB:-}"; LM_Q_DIY="${LM_Q_DIY:-}"; LM_Q_STATS="${LM_Q_STATS:-}"
+LM_Q_MAX_CTX="${LM_Q_MAX_CTX:-}"; LM_Q_TIMEOUT="${LM_Q_TIMEOUT:-}"; LM_Q_RENDER="${LM_Q_RENDER:-}"
+LM_SEE_MODEL="${LM_SEE_MODEL:-}"; LM_SEE_RENDER="${LM_SEE_RENDER:-}"
+LM_REVIEW_MODEL="${LM_REVIEW_MODEL:-}"; LM_REVIEW_FULL="${LM_REVIEW_FULL:-}"; LM_REVIEW_RENDER="${LM_REVIEW_RENDER:-}"
+LM_GEMINI_EFFORT="${LM_GEMINI_EFFORT:-}"; LM_GEMINI_TIMEOUT="${LM_GEMINI_TIMEOUT:-}"; LM_GEMINI_RENDER="${LM_GEMINI_RENDER:-}"
+LM_GEMINI_QUIET="${LM_GEMINI_QUIET:-}"; LM_GEMINI_FALLTHROUGH="${LM_GEMINI_FALLTHROUGH:-}"
+LM_GEMINI_FALLBACK_LOCAL="${LM_GEMINI_FALLBACK_LOCAL:-}"
+LM_GPT_EFFORT="${LM_GPT_EFFORT:-}"; LM_GPT_TIMEOUT="${LM_GPT_TIMEOUT:-}"; LM_GPT_RENDER="${LM_GPT_RENDER:-}"
+LM_AGENT_MODEL="${LM_AGENT_MODEL:-}"; LM_AGENT_CHILD_MODEL="${LM_AGENT_CHILD_MODEL:-}"; LM_AGENT_TIMEOUT="${LM_AGENT_TIMEOUT:-}"
+LM_AGENT_WEB="${LM_AGENT_WEB:-}"; LM_AGENT_SKILLS="${LM_AGENT_SKILLS:-}"; LM_AGENT_THINK="${LM_AGENT_THINK:-}"
+LM_AGENT_ASK="${LM_AGENT_ASK:-}"; LM_AGENT_GCC="${LM_AGENT_GCC:-}"; LM_AGENT_RENDER="${LM_AGENT_RENDER:-}"
+LM_OPENCODE_MODEL="${LM_OPENCODE_MODEL:-}"; LM_OPENCODE_GCC="${LM_OPENCODE_GCC:-}"

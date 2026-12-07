@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -1026,6 +1026,34 @@ next = ""
 examples = [
   { cmd = 'lm propose "lm q needs settings"', says = "draft it, then file, edit or drop" },
   { cmd = 'pbpaste | lm propose -m big', says = "a card from the clipboard, on the big model" },
+]
+
+[[job]]
+name = "settings"
+kind = "job"
+aliases = []
+summary = "your standing choices for every lm tool: models, effort, limits and rendering"
+usage = "lm settings [list [TOOL]|get KEY|set KEY VALUE|reset KEY|all|path] [--json]"
+more_label = "lm settings"
+more_says = "your standing choices: default models, effort, limits, glow"
+help_says = "your standing choices, one flag each"
+note = "A setting is a flag made permanent: the flag on a call wins, then an environment variable, then your settings file, then the default."
+inputs = "list, get KEY, set KEY VALUE, reset KEY or all, path; a key is tool.name such as q.effort or agent.timeout; a value the setting does not take is refused with the ones it does"
+output = "list prints every setting with its value and where it came from; --json gives an array of {key, value, default, source, flags, env}"
+exit_codes = "0 done, 2 an unknown key or a value outside what the setting takes (the message names what it takes)"
+cost_tier = "none"
+cost_secs = "under a second"
+leaves_mac = false
+side_effects = "set, reset and reset all rewrite ~/.config/lm/settings.toml, the file that holds your values"
+keywords = ["change the default model", "make glow the default", "set lm agent to use the web", "every flag as a setting", "what are my lm settings"]
+see_also = ["q", "agent", "gemini", "gpt", "warm"]
+next = ""
+examples = [
+  { cmd = "lm settings", says = "every setting with its value and where it came from" },
+  { cmd = "lm settings set q.render glow", says = "q prints its answers through glow" },
+  { cmd = "lm settings set agent.web on", says = "lm agent may search the web on every run" },
+  { cmd = "lm settings list agent", says = "what lm agent will do, and why" },
+  { cmd = "lm settings reset all", says = "forget every choice" },
 ]
 
 [[job]]
