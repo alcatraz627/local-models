@@ -72,6 +72,7 @@ show_help() {
   _less
   _sec OPTIONS
   _opt '-m, --model M'           "$(models_py help q)"
+  _opt '-i'                      'change this call'"'"'s settings in a form, then run it (terminal only)'
   _opt '--big'                   'use the big model for this call'
   _opt '--code'                  'use the code model for this call'
   _opt '-c, --continue [N]'      'continue your last exchange, or entry N'
@@ -274,6 +275,9 @@ case "${1:-}" in
   models)                exec "$DIR/bin/lm" models "${@:2}" ;;
   on|off|status|restart) exec "$DIR/bin/warm" "$@" ;;
 esac
+
+# q -i opens the settings form over this call and runs it with the edits as flags.
+if lm_wants_form "$@"; then lm_form q "$@"; set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
 
 # resolve_tier (small/big/code → real names) lives in _lib.sh — shared with lib/fleet.
 

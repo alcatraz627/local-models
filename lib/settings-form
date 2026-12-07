@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# The -i form of an lm tool, and the screen `lm settings` opens on a terminal: every setting with the
+# value it has now and where that came from, changed with arrow keys and enter, then run, saved or left.
+#
+#   settings-form TOOL [--out FILE] -- ARGV...    TOOL is q, see, review, gemini, gpt, agent, opencode or @all
+#
+# On "run" it writes the call's new arguments to FILE (NUL-separated) and exits 0; leaving exits 1; no
+# terminal exits 2 with one line saying why. The logic is lib/settings_form.py, one word per step; this
+# file only draws and asks. Shell tools reach it through lm_form (bin/_lib.sh).
+set -u
+set -o pipefail
+# settings.py reads TOML with tomllib (Python 3.11), which the system python3 lacks; config.sh puts Homebrew first the same way.
+PATH="/opt/homebrew/bin:$PATH"; export PATH
+
+case "$0" in
+  */*) SELF="${SETTINGS_FORM_SELF:-$0}" ;;
+  *)   SELF="${SETTINGS_FORM_SELF:-$(command -v settings-form || printf '%s' "$0")}" ;;
+esac
+
+# The folder a file really lives in, following any links to it, so the helper is found when the tool is a link.
+real_dir() {
+  local file="$1" dir target
+  while [ -L "$file" ]; do
+    dir=$(cd -P "$(dirname "$file")" && pwd)
+    target=$(readlink "$file")
+    case "$target" in /*) file="$target" ;; *) file="$dir/$target" ;; esac
+  done
+  (cd -P "$(dirname "$file")" && pwd)
+}
+HELPER="$(real_dir "$SELF")/settings_form.py"
+hp() { python3 "$HELPER" "$@"; }
+
+# shellcheck source=/dev/null
+source "$HOME/.claude/scripts/tui/tty.sh"
+
+# Run the command that fills the screen once before it opens, and say so when it fails (an empty frame says nothing).
+screen_ready() {
+  local out
+  if out=$("$@" 2>&1) && [ -n "$out" ]; then return 0; fi
+  printf 'settings form could not start.\n%s\n' "$out" >&2
+  return 1
+}
+
+# Choose a value for one setting from a list. Enter keeps the pick; escape changes nothing.
+pick_value() {
+  local key="$1" q start sel val
+  q=$(printf '%q' "$SELF")
+  start=$(hp values "$key" | awk '/●/ {print NR; exit}')
+  sel=$(hp values "$key" | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
+      --delimiter=$'\t' --with-nth=2 --sync \
+      --header "$key"$'\n'"enter picks, esc leaves it as it is" --footer "$(hp picker-keys)" \
+      --preview "$q --__detail $key" --preview-window "right,50%,border-left" \
+      --bind "start:pos(${start:-1})" --bind "j:down,k:up") || return 0
+  val=$(printf '%s' "$sel" | cut -f1)
+  if [ "$val" = "@type" ]; then ask_text "$key"; else hp try "$key" "$val" >/dev/null 2>&1; fi
+}
+
+# Choose several values for one setting (a list of models). Tab marks one, enter keeps the marked ones.
+pick_many() {
+  local key="$1" q sel vals
+  q=$(printf '%q' "$SELF")
+  sel=$(hp values "$key" | fzf --multi --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
+      --delimiter=$'\t' --with-nth=2 --sync \
+      --header "$key"$'\n'"tab marks several, enter keeps them, esc leaves it" --footer "$(hp picker-keys)" \
+      --preview "$q --__detail $key" --preview-window "right,50%,border-left" \
+      --bind "j:down,k:up") || return 0
+  vals=$(printf '%s\n' "$sel" | cut -f1)
+  case "$vals" in
+    *@type*) ask_text "$key"; return 0 ;;
+    *none*)  hp try "$key" none >/dev/null 2>&1; return 0 ;;
+  esac
+  hp try "$key" "$(printf '%s\n' "$vals" | paste -sd, -)" >/dev/null 2>&1
+}
+
+# Type a value for one setting. A value the setting does not take is said plainly and asked for again; blank keeps it.
+ask_text() {
+  local key="$1" v err
+  while :; do
+    tui_read_tty -p "$(hp prompt "$key"): " v || return 0
+    [ -n "$v" ] || return 0
+    if err=$(hp try "$key" "$v" 2>&1); then return 0; fi
+    printf '  %s\n' "$err" >/dev/tty
+  done
+}
+
+edit_one() {
+  local key="$1"
+  case "$(hp kind "$key")" in
+    pick)  pick_value "$key" ;;
+    multi) pick_many "$key" ;;
+    *)     ask_text "$key" ;;
+  esac
+  printf '%s' "$key" >"$LM_FORM_STATE/at"
+  : >"$LM_FORM_STATE/again"
+}
+
+screen() {
+  local at="$1" q start
+  q=$(printf '%q' "$SELF")
+  start=$(hp rows | cut -f1 | awk -v k="$at" 'k != "" && $0 == k {print NR; exit}')
+  [ -n "$start" ] || start=$(hp rows | cut -f1 | awk '!/^group:/ {print NR; exit}')
+  hp rows | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
+    --delimiter=$'\t' --with-nth=2 --sync \
+    --header "$(hp header)" --footer "$(hp keys)" \
+    --preview "$q --__detail {1}" --preview-window "right,50%,border-left" \
+    --bind "start:pos(${start:-1})" \
+    --bind "j:down,k:up" \
+    --bind "u:execute-silent($q --__undo {1})+reload($q --__rows)+transform-header($q --__header)+refresh-preview" \
+    --bind "enter:transform($q --__flow enter {1})" \
+    --bind "r:transform($q --__flow run)" \
+    --bind "s:transform($q --__flow save)" \
+    --bind "x:transform($q --__flow discard)" \
+    --bind "q:transform($q --__flow quit),esc:transform($q --__flow quit)" >/dev/null
+  return 0
+}
+
+case "${1:-}" in
+  --__rows)   hp rows ;;
+  --__header) hp header ;;
+  --__detail) hp detail "$2" ;;
+  --__undo)   hp undo "$2" >/dev/null 2>&1 ;;
+  --__flow)
+    q=$(printf '%q' "$SELF")
+    word=$(hp flow "${2:-}" "${3:-}")
+    case "$word" in
+      refresh) printf 'clear-screen+reload(%s --__rows)+transform-header(%s --__header)+refresh-preview' "$q" "$q" ;;
+      redraw)  printf 'clear-screen' ;;
+      abort)   printf 'abort' ;;
+      edit\ *) printf 'become(%s --__edit %s)' "$q" "${word#edit }" ;;
+    esac
+    ;;
+  --__edit)   edit_one "$2" ;;
+  *)
+    TOOL="${1:-}"; shift || true
+    OUT=""
+    if [ "${1:-}" = --out ]; then OUT="${2:-}"; shift 2; fi
+    [ "${1:-}" != -- ] || shift
+    case "$TOOL" in
+      '')     echo "usage: settings-form TOOL [--out FILE] -- ARGV..." >&2; exit 2 ;;
+      @all)   NAME="lm settings" ;;
+      agent)  NAME="lm agent run -i" ;;
+      *)      NAME="lm $TOOL -i" ;;
+    esac
+    if ! tui_have_tty || ! command -v fzf >/dev/null 2>&1; then
+      if [ "$TOOL" = @all ]; then echo "lm settings needs a terminal and fzf; lm settings list prints the same list" >&2
+      else echo "$NAME needs a terminal and fzf; give the flags on the command line, or save them with lm settings set" >&2; fi
+      exit 2
+    fi
+    LM_FORM_STATE="$(mktemp -d "${TMPDIR:-/tmp}/lm-form.XXXXXX")"; export LM_FORM_STATE
+    trap 'rm -rf "$LM_FORM_STATE"' EXIT
+    hp init "$TOOL" -- "$@" || exit 2
+    screen_ready "$SELF" --__rows || exit 2
+    while :; do
+      rm -f "$LM_FORM_STATE/again"
+      screen "$(cat "$LM_FORM_STATE/at" 2>/dev/null)"
+      [ -e "$LM_FORM_STATE/again" ] || break
+    done
+    [ "$TOOL" != @all ] || exit 0
+    [ -n "$OUT" ] || exit 1
+    hp finish "$OUT"
+    ;;
+esac

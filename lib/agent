@@ -1317,6 +1317,7 @@ def usage():
     sc.row("example", "lm agent stop all", "end everything that is running", hidden=True)
     sc.section("OPTIONS")
     sc.row("option", "-m, --model M", models.help_line("agent"))
+    sc.row("option", "-i", "change this run's settings in a form, then start it (terminal only)")
     sc.row("option", "--dir PATH", "also let the agent read this folder (repeat for more)")
     sc.row("option", "--check CMD", "a command that decides pass or fail; it gets the answer on stdin")
     sc.row("option", "--timeout T", "stop the run after this long, 90 or 10m (default 10m)")
@@ -1559,6 +1560,13 @@ def setting_bool(name):
 
 def cmd_run(argv):
     flags = argv[:argv.index("--")] if "--" in argv else argv
+    if "-i" in flags:   # the settings form: edit this run's options, then go on with the edited call
+        try:
+            import settings_form
+        except ImportError:   # no tomllib before Python 3.11
+            fail_usage("-i needs Python 3.11 or newer for the settings it reads", "--json" in flags)
+        argv = settings_form.run_form("agent", argv)
+        flags = argv[:argv.index("--")] if "--" in argv else argv
     # The owner's settings (lm settings) are the starting values; a flag below wins for one call.
     args = {"prompt": [], "model": os.environ.get("LM_AGENT_MODEL") or None, "dirs": [], "check": None,
             "timeout": DEFAULT_TIMEOUT, "web": setting_bool("LM_AGENT_WEB"), "think": setting_bool("LM_AGENT_THINK"),

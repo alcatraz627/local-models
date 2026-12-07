@@ -461,8 +461,8 @@ def usage():
     sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm settings -h --all")
     sc.title("lm settings", "your standing choices for every lm tool: models, effort, limits, rendering")
     sc.section("USAGE")
-    sc.row("usage", "lm settings", "every setting with its value and where the value came from")
-    sc.row("usage", "lm settings list [TOOL]", "the same, for one tool such as q, agent or gemini")
+    sc.row("usage", "lm settings", "a screen to change any setting (the list, when piped)")
+    sc.row("usage", "lm settings list [TOOL]", "every setting and its source, or one tool's: q, agent")
     sc.row("usage", "lm settings get KEY", "one value")
     sc.row("usage", "lm settings set KEY VALUE", "change one; a value the setting does not take is refused")
     sc.row("usage", "lm settings reset KEY|all", "back to the built-in default")
@@ -494,6 +494,9 @@ def main(argv):
         return 0
     argv = [a for a in argv if a != "--all"]
     if not argv:
+        if sys.stdin.isatty() and sys.stdout.isatty():   # a person at a terminal gets the screen; a pipe gets the list
+            screen = os.path.join(ROOT, "lib", "settings-form")
+            os.execv(screen, [screen, "@all"])
         return cmd_list([])
     cmd, rest = argv[0], argv[1:]
     if cmd not in COMMANDS:

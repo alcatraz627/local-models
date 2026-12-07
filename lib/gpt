@@ -47,6 +47,7 @@ show_help() {
   _ex 'lm gpt -m'                           '# every model name -m takes'
   _sec OPTIONS
   _opt '-m, --model M'  "$(models_py help gpt)"
+  _opt '-i'             'change this call'"'"'s settings in a form, then run it (terminal only)'
   _opt '--effort L'     'how hard it thinks: low, medium or high (xhigh and max where offered)'
   _opt '--file FILE'    'use this file as the context, like cat FILE | lm gpt'
   _opt '--json'         'machine mode: {ok, text, model, effort, ms} on stdout'
@@ -93,6 +94,8 @@ model_efforts() {
   jq -r --arg m "$1" '(.models // [])[] | select(.slug == $m) | [.supported_reasoning_levels[]?.effort] | join(" ")' "$CACHE" 2>/dev/null
 }
 
+# gpt -i opens the settings form over this call and runs it with the edits as flags.
+if lm_wants_form "$@"; then lm_form gpt "$@"; set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
 # The owner's settings (lm settings) are the starting values; a flag below wins for one call.
 GPT_ARGV=("$@")
 TIMEOUT="${LM_GPT_TIMEOUT:-300}"; EFFORT="${LM_GPT_EFFORT:-}"; GLOW=false

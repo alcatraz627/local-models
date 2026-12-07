@@ -29,6 +29,7 @@ _see() {
     '--json[one JSON object, no colour; with --ui adds parsed .data]'
     '-m[the model, default mlx (Qwen3-VL); -m alone lists every name]:model:{_lm_models see}'
     '--model[the model, default mlx (Qwen3-VL); -m alone lists every name]:model:{_lm_models see}'
+    '-i[change this call'\''s settings in a form, then run it (terminal only)]'
     '--no-measure[skip the exact-first step and go straight to the model]'
     '--menubar[capture the main-display top strip and read it as a UI]'
     '--crop[read only this pixel window]:value:'

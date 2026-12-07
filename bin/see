@@ -98,6 +98,7 @@ show_help() {
   _opt '--ui'             'read it as a UI: kind, layout, hierarchy, elements, icons, palette'
   _opt '--json'           'one JSON object, no colour; with --ui adds parsed .data'
   _opt '-m, --model M'    "$(models_py help see)"
+  _opt '-i'               'change this call'"'"'s settings in a form, then run it (terminal only)'
   _more
   _opt '--no-measure'     'skip the exact-first step and go straight to the model'
   _opt '--menubar'        'capture the main-display top strip and read it as a UI (needs Screen Recording)'
@@ -294,6 +295,8 @@ case "${1:-}" in
            exit 0 ;;
 esac
 
+# see -i opens the settings form over this call and runs it with the edits as flags.
+if lm_wants_form "$@"; then lm_form see "$@"; set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
 SEE_ARGV=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in

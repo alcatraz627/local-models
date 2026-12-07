@@ -30,6 +30,41 @@ lm settings reset q.render        back to the default
 `set` checks the value against the schema and refuses one the setting does not take, naming the ones it does.
 Model settings are checked the way `-m` checks them, so a typo lists the models that exist.
 
+## The -i form and the settings screen
+
+`-i` on q, see, review, lm gemini, lm gpt, lm agent run and lm opencode opens a screen over that call:
+
+```
+lm q -i "hi"        q's settings, then run the call with the edits as flags
+lm settings         every setting, grouped by tool, to change and save (a pipe still gets the list)
+```
+
+Each row shows the value the call would use and where it came from. Enter changes a row by its type:
+
+| Row type | What enter does |
+|---|---|
+| choice, model | opens a picker |
+| yes or no | flips it in place |
+| list of models (`agent.helpers`) | opens a picker where tab marks several |
+| number, length, name | asks for the text |
+
+The keys on the screen:
+
+| Key | Does |
+|---|---|
+| `r` | runs the call with each edited setting passed as its flag, so the picks line shows it as `(flag)` |
+| `s` | saves the edits to the settings file, after a yes |
+| `u`, `x` | put one row back, or drop every edit |
+| escape | leaves without running; with edits showing it asks first |
+
+With no terminal, `-i` says so in one line and exits 2.
+
+How it is built:
+
+1. `lib/settings-form` is the screen (fzf).
+2. Each step the screen asks is one word of `lib/settings_form.py`, so the logic runs without a terminal.
+3. A tool starts the form with `lm_form` in `bin/_lib.sh` and needs no other change.
+
 ## The picks line
 
 Before a model runs, a tool prints one dim line on stderr naming each value that differs from the default and

@@ -39,6 +39,9 @@ source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 lm_identify
 
+# gemini -i opens the settings form over this call and runs it with the edits as flags.
+if lm_wants_form "$@"; then lm_form gemini "$@"; set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
+
 # `lm gemini research` is `lm research`, pinned to Gemini: the first word that is not a
 # flag (or a flag's value) decides, so `lm gemini --json research "q"` lands there too.
 _ri=0; _rargs=("$@")
@@ -117,6 +120,7 @@ show_help() {
   _ex 'lm gemini -m'                             '# every model name -m takes'
   _sec OPTIONS
   _opt '-m, --model M'    "$(models_py help gemini)"
+  _opt '-i'               'change this call'"'"'s settings in a form, then run it (terminal only)'
   _opt '--file FILE'      'one-shot: use this file as the context'
   _opt '--json'           'machine mode: {ok, text, model, ms, session} on stdout'
   _opt '--session NAME'   'a named session (default: the project folder name)'

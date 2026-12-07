@@ -14,6 +14,7 @@ _q() {
   opts=(
     '-m[the model, default small (gemma4-e4b-warm); -m alone lists every name]:model:{_lm_models q}'
     '--model[the model, default small (gemma4-e4b-warm); -m alone lists every name]:model:{_lm_models q}'
+    '-i[change this call'\''s settings in a form, then run it (terminal only)]'
     '--big[use the big model for this call]'
     '--code[use the code model for this call]'
     '-c[continue your last exchange, or entry N]'

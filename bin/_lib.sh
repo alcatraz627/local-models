@@ -401,6 +401,37 @@ lm_picks() { # TOOL ARGV...
   LM_PICKS_SHOWN=1; export LM_PICKS_SHOWN
 }
 
+# The -i form (lib/settings-form): a screen that edits a tool's settings before the call runs.
+# lm_wants_form is true when -i is among the arguments before any --. lm_form TOOL ARGV... opens the
+# form and leaves the edited call in LM_FORM_ARGV; the caller then does
+#   set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}
+# It exits the tool itself when the person leaves without running (0) or there is no terminal (2).
+lm_wants_form() {
+  local a
+  for a in "$@"; do
+    case "$a" in --) return 1 ;; -i) return 0 ;; esac
+  done
+  return 1
+}
+
+lm_form() { # TOOL ARGV...
+  local tool="$1" out rc item
+  shift
+  LM_FORM_ARGV=()
+  out="$(mktemp "${TMPDIR:-/tmp}/lm-form-out.XXXXXX")"
+  rc=0
+  "$LM_ROOT_DIR/lib/settings-form" "$tool" --out "$out" -- "$@" || rc=$?   # a tool running under set -e must not die on 1
+  if [ "$rc" -eq 0 ]; then
+    while IFS= read -r -d '' item; do LM_FORM_ARGV+=("$item"); done <"$out"
+  fi
+  rm -f "$out"
+  if [ "$rc" -eq 1 ]; then
+    if [ -t 2 ]; then printf '\033[2m(left without running)\033[0m\n' >&2; else echo "(left without running)" >&2; fi
+    exit 0
+  fi
+  [ "$rc" -eq 0 ] || exit "$rc"
+}
+
 # ── Ollama server + residency ──
 ollama_up() { curl -s -m 3 "$OLLAMA_HOST/api/version" >/dev/null 2>&1; }
 

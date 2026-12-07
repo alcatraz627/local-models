@@ -23,6 +23,8 @@ source "$DIR/bin/_lib.sh"
 wants_all "$@" && HELP_ALL=true
 
 MODEL=code; MODEL_SET=0; JSON=(); GLOW=(--no-glow); CAP=240000; args=(); REPO=""; FULL=""; FINDINGS=0
+# review -i opens the settings form over this call and runs it with the edits as flags.
+if lm_wants_form "$@"; then lm_form review "$@"; set -- ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
 REVIEW_ARGV=("$@")
 # The owner's settings (lm settings) are the starting values; a flag below wins for one call.
 if [ -n "${LM_REVIEW_MODEL:-}" ]; then model_arg review 2 "$LM_REVIEW_MODEL"; MODEL="$MODEL_PICK"; MODEL_SET=1; fi
@@ -47,6 +49,7 @@ show_help() {
   _ex 'review -m'                  '# every model name -m takes'
   _sec OPTIONS
   _opt '-m, --model M'  "$(models_py help review)"
+  _opt '-i'             'change this call'"'"'s settings in a form, then run it (terminal only)'
   _opt '--full, --no-full'  'PR: the whole changed files at the PR head, not only the diff'
   _opt '--repo S'       'owner/repo for a PR in another repo'
   _opt '--json'         'one machine-readable review object, the prose in .text'

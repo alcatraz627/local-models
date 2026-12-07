@@ -10,6 +10,8 @@ the order is: flag, then environment variable, then settings file, then the buil
   A3  one setting per tool: the file value is used, an environment variable beats it, a flag beats both
   A4  the picks line shows on a terminal run, tags settings and flags, and never reaches stdout or --json
   A5  `lm settings set` refuses a value outside the schema and names the valid ones
+  B   the -i form: edits become flags, nothing is saved without a yes, no terminal means a one-line refusal,
+      and each screen is driven in a real terminal (tmux) and its rendered frame read back
 
 Model-free: stand-ins for the model server, gemini, codex and opencode only record what they were
 asked. The tools run from a temporary tree of symlinks, so no history row lands in the real logs.
@@ -22,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -45,8 +48,9 @@ SPEC_CMD = {"q": "q", "see": "see", "review": "review", "warm": "warm", "gemini"
 SOURCES = {"q": ["bin/q"], "see": ["bin/see"], "review": ["bin/review"], "warm": ["bin/warm"],
            "gemini": ["lib/gemini"], "gpt": ["lib/gpt"], "agent": ["lib/agent"], "opencode": ["bin/lm"],
            "imagine": ["bin/imagine"]}
-# Flags no tool needs a setting for: machine output selectors and the help toggles.
-GLOBAL_EXEMPT = {"--json", "--stream-json"}
+# Flags no tool needs a setting for: machine output selectors, and -i, the form that edits settings
+# before a call (a mode of the call, not a preference).
+GLOBAL_EXEMPT = {"--json", "--stream-json", "-i"}
 
 
 def ok(label):
@@ -498,8 +502,10 @@ def a5(rig):
     rc, out, err = r(lm("settings", "reset", "all"))
     check(rc == 0 and tomllib.loads(rig.settings.read_text()) == {}, "A5 reset all empties the file", err[:200])
     rc, out, err = r(lm("settings", "set", "q.effort", "high"))
-    rc, out, err = r(lm("settings"), tty=True)
-    check(rc == 0 and "q.effort" in out, "A5 bare lm settings on a terminal lists the settings", out[:200])
+    rc, out, err = r(lm("settings", "list"), tty=True)
+    check(rc == 0 and "q.effort" in out, "A5 lm settings list on a terminal lists the settings", out[:200])
+    rc, out, err = r(lm("settings"))
+    check(rc == 0 and "q.effort" in out, "A5 bare lm settings in a pipe still prints the list", out[:200])
     rc, out, err = r(lm("settings", "-h"))
     check(rc == 0 and out.startswith("lm settings"), "lm settings -h prints the shared help screen", out[:100])
 
@@ -536,6 +542,206 @@ def render(rig):
     check(calls[:1] == [("glow", b"# hi\n")] and any(c[0] == "stdout" for c in calls[1:]), "render agent: glow on sends the answer through glow, off prints it as it is", str(calls))
 
 
+# B: the -i form (lib/settings_form.py holds its steps; lib/settings-form draws them)
+
+FORM = ROOT / "lib" / "settings_form.py"
+
+
+class Form:
+    """One form session driven a step at a time, with no terminal: the same words the screen asks the helper."""
+    n = 0
+
+    def __init__(self, rig, tool, argv, tables=None):
+        Form.n += 1
+        self.rig = rig
+        self.state = rig.tmp / f"form-{Form.n}"
+        self.state.mkdir()
+        if tables is not None:
+            rig.write_settings(tables)
+        elif rig.settings.exists():
+            rig.settings.unlink()
+        self.env = rig.env({"LM_FORM_STATE": str(self.state)})
+        self.init = self.do("init", tool, "--", *argv)
+
+    def do(self, *args):
+        p = subprocess.run([sys.executable, str(FORM), *args], env=self.env, capture_output=True, text=True, timeout=60)
+        return p.returncode, p.stdout, p.stderr
+
+    def argv(self):
+        return self.do("argv")[1].split("\n")[:-1]
+
+    def say(self, key, value):
+        return self.do("try", key, value)
+
+
+def drive(rig, argv, steps, tables=None, size="100x30", settle=2.0, env=None):
+    """Run ARGV in a real terminal (tmux), press each group of keys in STEPS, and return the screen after each one.
+
+    The command's exit status is on the last screen as [status N]. Returns [] when tmux is not installed.
+    """
+    if not shutil.which("tmux"):
+        return []
+    if tables is not None:
+        rig.write_settings(tables)
+    elif rig.settings.exists():
+        rig.settings.unlink()
+    Ollama.calls.clear()
+    sock = f"lm-form-contract-{os.getpid()}"
+    script = rig.tmp / "drive.sh"
+    exports = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in (env or rig.env()).items() if k.replace("_", "").isalnum())
+    script.write_text("#!/bin/bash\n" + exports + "cd " + shlex.quote(str(rig.tmp)) + "\n" + shlex.join(argv) + "\necho \"[status $?]\"\nsleep 6\n")
+    cols, rows = size.split("x")
+    subprocess.run(["tmux", "-L", sock, "new-session", "-d", "-x", cols, "-y", rows, "bash " + shlex.quote(str(script))], check=True)
+    screens = []
+    try:
+        time.sleep(settle + 1)
+        for keys in steps:
+            if keys:
+                subprocess.run(["tmux", "-L", sock, "send-keys", *keys.split()], check=True)
+            time.sleep(settle)
+            screens.append(subprocess.run(["tmux", "-L", sock, "capture-pane", "-p"], capture_output=True, text=True).stdout)
+    finally:
+        subprocess.run(["tmux", "-L", sock, "kill-server"], capture_output=True)
+    return screens
+
+
+def b_steps(rig):
+    """The form's logic: what is edited becomes flags, nothing is saved without a yes, every row type takes its value."""
+    f = Form(rig, "q", ["-m", "big", "hi"])
+    check(f.init[0] == 0 and "q.model\t" in f.do("rows")[1] and "flag" in f.do("rows")[1], "B1 the call's own flags are the starting values and say so", f.do("rows")[1][:200])
+    f.say("q.model", "code")
+    check(f.argv() == ["--model", "code", "hi"], "B1 an edited model replaces the one typed, with the prompt left alone", str(f.argv()))
+    f.say("q.model", "big")
+    check(f.argv() == ["-m", "big", "hi"], "B1 putting a value back to what was typed leaves the call as typed", str(f.argv()))
+    f = Form(rig, "q", ["--big", "hi"])
+    f.say("q.model", "code")
+    check(f.argv() == ["--model", "code", "hi"], "B1 --big is a model flag too: an edit replaces it", str(f.argv()))
+    f = Form(rig, "q", ["--effort=low", "--", "-m", "hi"])
+    f.say("q.effort", "high")
+    f.say("q.model", "code")
+    check(f.argv() == ["--effort", "high", "--model", "code", "--", "-m", "hi"] or f.argv() == ["--model", "code", "--effort", "high", "--", "-m", "hi"],
+          "B1 an =form flag is replaced and words after -- are never touched", str(f.argv()))
+
+    f = Form(rig, "q", ["hi"])
+    check(f.do("flow", "enter", "q.think")[1].strip() == "refresh" and f.argv() == ["--think", "hi"], "B2 a bool toggles in place and becomes its flag", str(f.argv()))
+    f.do("flow", "enter", "q.think")
+    check(f.argv() == ["hi"], "B2 toggling it back leaves the call alone", str(f.argv()))
+    f = Form(rig, "q", ["hi"], tables={"q": {"think": True, "render": "glow"}})
+    f.do("flow", "enter", "q.think")
+    f.say("q.render", "raw")
+    check(f.argv() == ["--no-think", "--no-glow", "hi"], "B2 turning a standing setting off passes its negation", str(f.argv()))
+
+    f = Form(rig, "q", ["hi"])
+    rc, out, err = f.say("q.effort", "extreme")
+    check(rc == 1 and all(w in err for w in ("low", "medium", "high")) and f.argv() == ["hi"], "B3 a choice outside the list is refused, naming the ones that work", err)
+    rc, out, err = f.say("q.max_ctx", "lots")
+    check(rc == 1 and "number" in err, "B3 a number row refuses text", err)
+    rc, out, err = f.say("q.model", "no-such-model-anywhere")
+    check(rc == 1 and "small" in err, "B3 a model row refuses a model the tool cannot run", err[:200])
+    f.say("q.max_ctx", "8000")
+    f.say("q.effort", "high")
+    check(f.argv() == ["--effort", "high", "--max-ctx", "8000", "hi"] or f.argv() == ["--max-ctx", "8000", "--effort", "high", "hi"], "B3 number and choice edits become flags", str(f.argv()))
+    check(f.do("values", "q.effort")[1].count("\n") == 3 and "high" in f.do("values", "q.effort")[1], "B3 a choice row lists exactly its choices")
+    check("small" in f.do("values", "q.model")[1] and "big" in f.do("values", "q.model")[1], "B3 a model row lists the models its tool runs")
+
+    f = Form(rig, "agent", ["a task"])
+    f.say("agent.helpers", "neon")
+    f.say("agent.timeout", "30m")
+    check(f.do("kind", "agent.helpers")[1].strip() == "multi" and f.argv() == ["--helpers", "neon", "--timeout", "30m", "a task"], "B4 a list row (several models) is edited as a list", str(f.argv()))
+    f = Form(rig, "gemini", ["ask", "why"])
+    f.say("gemini.effort", "high")
+    check(f.argv() == ["ask", "--effort", "high", "why"], "B4 flags go after a subcommand word, before the prompt", str(f.argv()))
+    f = Form(rig, "opencode", ["run", "fix it"])
+    f.say("opencode.gcc", "core")
+    check(f.argv() == ["run", "--gcc", "core", "fix it"], "B4 opencode: flags go after run", str(f.argv()))
+    check(Form(rig, "q", ["history"]).init[0] == 2 and Form(rig, "review", ["show"]).init[0] == 2, "B4 a subcommand that runs no model has no form")
+
+    # nothing lasting without a yes
+    f = Form(rig, "q", ["hi"])
+    f.say("q.effort", "high")
+    check(not rig.settings.exists() and f.do("save")[0] == 3 and not rig.settings.exists(), "B5 save refuses without a confirmed yes and writes nothing")
+    check(f.do("flow", "save")[1].strip() == "refresh" and not rig.settings.exists(), "B5 the save question with no terminal to ask on is a no")
+    check(f.do("flow", "quit")[1].strip() == "redraw", "B5 leaving with edits, with no terminal to ask on, does not leave")
+    check(f.do("flow", "run")[1].strip() == "abort" and f.do("finish", str(f.state / "out"))[0] == 0
+          and (f.state / "out").read_bytes() == b"--effort\0high\0hi\0", "B5 run writes the call's arguments NUL-separated and finishes 0")
+    f2 = Form(rig, "q", ["hi"])
+    check(f2.do("finish", str(f2.state / "out"))[0] == 1 and not (f2.state / "out").exists(), "B5 leaving without running writes nothing and finishes 1")
+    rc = f.do("save", "--confirmed")[0]
+    check(rc == 0 and tomllib.loads(rig.settings.read_text()).get("q", {}).get("effort") == "high", "B5 a confirmed save writes the setting")
+    check("all saved" in f.do("header")[1] and "saved" in f.do("rows")[1], "B5 after a save the header and the row say so")
+    # a saved value put back to its default removes the key
+    g = Form(rig, "q", ["hi"], tables={"q": {"effort": "high"}})
+    g.say("q.effort", "low")
+    g.do("save", "--confirmed")
+    check("effort" not in tomllib.loads(rig.settings.read_text()).get("q", {}), "B5 saving the default removes the key from the file")
+    # every bool and choice row of every tool edits to a flag its tool parses
+    schema_rows, _ = load_schema()
+    bad_rows = []
+    for tool in ("q", "see", "review", "gemini", "gpt", "agent", "opencode"):
+        for r in schema_rows:
+            if tool not in r["tools"] or r.get("arg") or r["key"].startswith("models.") or r["type"] not in ("bool", "choice"):
+                continue
+            h = Form(rig, tool, [])
+            if r["type"] == "bool":
+                h.do("flow", "enter", r["key"])
+            else:
+                h.say(r["key"], next(c for c in r["choices"] if c != str(r["default"])))
+            flagged = h.argv()
+            if not flagged or flagged[0] not in r["flags"]:
+                bad_rows.append(f"{tool} {r['key']} -> {flagged}")
+    check(not bad_rows, "B6 every bool and choice row of every tool edits to a flag its tool parses", "; ".join(bad_rows[:5]))
+
+
+def b_refusal(rig):
+    """No terminal: every tool's -i says why in one line and exits 2, and never waits."""
+    for name, argv in (("q", ["q", "-i", "hi"]), ("see", ["see", "-i"]), ("review", ["review", "-i"]), ("gemini", ["gemini", "-i", "hi"]),
+                       ("gpt", ["gpt", "-i", "hi"]), ("agent", ["agent", "run", "-i", "hi"]), ("opencode", ["opencode", "-i"])):
+        t0 = time.time()
+        rc, out, err = rig.run(rig.lm(*argv), timeout=20)
+        check(rc == 2 and len(err.strip().splitlines()) == 1 and "needs a terminal" in err and not out and time.time() - t0 < 15,
+              f"B7 {name} -i with no terminal refuses in one line and exits 2", f"rc={rc} out={out[:80]!r} err={err[:200]!r}")
+    rc, out, err = rig.run(rig.lm("settings"), timeout=20)
+    check(rc == 0 and "q.effort" in out, "B7 bare lm settings with no terminal prints the list, never a screen", err[:200])
+
+
+def b_screens(rig):
+    """The screens in a real terminal: choose, toggle, type, run, save and leave, each read from the rendered frame."""
+    q = rig.lm("q", "-i", "hi")
+    big = tier_names()["big"]
+    s = drive(rig, q, ["", "Enter", "j Enter", "r", ""])
+    if not s:
+        bad("B8 tmux is not installed, so the screens were not driven")
+        return
+    check("lm q: no changes" in s[0] and "effort" in s[0] and "default" in s[0], "B8 q -i opens q's settings with their sources", s[0][:300])
+    check("small" in s[1] and "big" in s[1], "B8 enter on a model row opens a picker of models", s[1][:300])
+    check("model" in s[2] and "big" in s[2] and "edited" in s[2] and "--model big" in s[2], "B8 the pick shows as edited, with the command it makes", s[2][:400])
+    chat = [b for path, b in Ollama.calls if path == "/api/chat"]
+    check(chat and chat[0].get("model") == big, "B8 run starts q with the edited model", f"{[b.get('model') for b in chat]}")
+    check("model big (flag)" in s[4], "B8 the picks line names the edit as a flag pick", s[4][-300:])
+
+    s = drive(rig, q, ["", "j Enter", "j j Enter", "j Enter", "j j j j Enter", "8 0 0 0 Enter", "Escape", "y"])
+    check("high" in s[2] and "edited" in s[2] and "1 change" in s[2], "B9 a choice row takes the picked value", s[2][:300])
+    check(re.search(r"think\s+on\s+edited", s[3]) and "2 changes" in s[3], "B9 enter on a bool toggles it in place", s[3][:300])
+    check("max ctx        8000" in s[5] and "3 changes" in s[5], "B9 a number row takes typed text", s[5][:300])
+    check("Leave without running?" in s[6], "B9 escape with edits asks before leaving", s[6][:400])
+    check("[status 0]" in s[7] and "left without running" in s[7] and not any(p == "/api/chat" for p, _ in Ollama.calls), "B9 leaving runs nothing and exits 0", s[7][-300:])
+
+    s = drive(rig, q, ["", "j Enter", "j Enter", "s", "y", "Escape"])
+    saved = tomllib.loads(rig.settings.read_text()) if rig.settings.exists() else {}
+    check("Save these settings?" in s[3], "B10 s asks before saving, listing what changes", s[3][:400])
+    check(saved.get("q", {}).get("effort") == "medium" and "saved" in s[4], "B10 y writes the setting and the row says saved", f"{saved} {s[4][:200]}")
+    check("[status 0]" in s[5] and not any(p == "/api/chat" for p, _ in Ollama.calls), "B10 after a save, leaving asks nothing and runs nothing", s[5][-200:])
+
+    s = drive(rig, rig.lm("agent", "run", "-i", "a task"), ["", "j j Enter", "Tab Tab Enter"])
+    check("helpers" in s[1] and "tab marks several" in s[1], "B8 a list row opens a picker that marks several models", s[1][:300])
+    check(re.search(r"helpers\s+\S+,\S+\s+edited", s[2]) and "--helpers" in s[2], "B8 the marked models become one comma list and its flag", s[2][:400])
+
+    s = drive(rig, rig.lm("settings"), ["", "j j j j j j j j Enter", "j Enter", "Escape"])
+    check("NOTHING" not in s[0] and "Nothing to save" in s[0] and "MODEL CLASSES" in s[0] and "q.effort" not in s[0], "B11 lm settings opens a grouped screen over every setting", s[0][:400])
+    check("effort" in s[1] and "q.effort" in s[1], "B11 enter on a setting there opens its picker", s[1][:300])
+    check("[status 0]" in s[3] or "Leave with changes" in s[3], "B11 escape leaves the settings screen", s[3][-300:])
+
+
 def main():
     global STRIP
     if not SCHEMA.exists():
@@ -550,6 +756,9 @@ def main():
         a3(rig, rows)
         a4(rig)
         render(rig)
+        b_steps(rig)
+        b_refusal(rig)
+        b_screens(rig)
     finally:
         rig.close()
     return finish()

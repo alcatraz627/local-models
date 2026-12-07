@@ -755,6 +755,7 @@ opencode_help() {
   _ex 'lm opencode run -m big "fix the failing test"' '# one task on the big model'
   _sec OPTIONS
   _opt '-m, --model M'                 "$(models_py help opencode)"
+  _opt '-i'                            'change this session'"'"'s settings in a form, then start it (terminal only)'
   _opt '--gcc LEVEL'                   'add the owner'"'"'s gcc rules to the session: full, core or off'
   _opt '--check CMD'                   'run CMD after each turn; a failure goes back to the model (3 rounds)'
   _opt '--ipc'                         'give the session a claude-ipc name to message other sessions'
@@ -775,6 +776,8 @@ verb="${1:-}"
 if [ "$verb" = opencode ]; then
   case "${2:-}" in
     ''|run|mini|-*)
+      # lm opencode -i opens the settings form over this call and goes on with the edited one.
+      if lm_wants_form "${@:2}"; then lm_form opencode "${@:2}"; set -- opencode ${LM_FORM_ARGV[@]+"${LM_FORM_ARGV[@]}"}; fi
       _oc_has_m=false; _oc_has_gcc=false; _oc_skip=false
       for _a in "${@:2}"; do
         case "$_a" in -m|--model) _oc_has_m=true ;; --gcc) _oc_has_gcc=true ;; -h|--help|help) _oc_skip=true ;; esac
