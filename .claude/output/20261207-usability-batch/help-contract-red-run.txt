@@ -1,0 +1,2133 @@
+FAIL lm opencode: the contract lists --gcc as parsed, but it is gone from ['bin/lm']
+FAIL lm -h: an em-dash (use a comma, a period or a dot)
+FAIL lm -h: line 10 is a wrapped or stacked row at 100 columns: Mac ☁)
+FAIL lm -h: line 13 is a wrapped or stacked row at 100 columns: model)
+FAIL lm -h: line 20 is a wrapped or stacked row at 100 columns: find, web, fast, failed
+FAIL lm -h: line 22 is a wrapped or stacked row at 100 columns: net, fleet, rag, imagine, probe, ui-verify
+FAIL lm -h: title is 'lm — local models on this Mac (nothing leaves the machine unless marked ☁)'; want 'lm · what it does'
+FAIL lm -h: first section is JOBS, not USAGE
+FAIL lm -h: no USAGE section
+FAIL lm -h: no EXAMPLES section
+FAIL lm -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm -h --all: line 10 is a wrapped or stacked row at 100 columns: Mac ☁)
+FAIL lm -h --all: line 13 is a wrapped or stacked row at 100 columns: model)
+FAIL lm -h --all: line 20 is a wrapped or stacked row at 100 columns: find, web, fast, failed
+FAIL lm -h --all: line 22 is a wrapped or stacked row at 100 columns: net, fleet, rag, imagine, probe, ui-verify
+FAIL lm -h --all: title is 'lm — local models on this Mac (nothing leaves the machine unless marked ☁)'; want 'lm · what it does'
+FAIL lm -h --all: first section is JOBS, not USAGE
+FAIL lm -h --all: no USAGE section
+FAIL lm -h --all: no EXAMPLES section
+FAIL lm: the parser accepts --capabilities but neither -h nor -h --all names it
+FAIL lm: the parser accepts --json but neither -h nor -h --all names it
+FAIL lm: the parser accepts --version but neither -h nor -h --all names it
+FAIL lm: the parser accepts -V but neither -h nor -h --all names it
+FAIL lm (colour): title colour is not bold cyan name + dim summary: 'lm — local models on this Mac (nothing leaves the machine unless marked ☁)'
+FAIL lm (colour): heading 'JOBS' is not one bold-yellow run
+FAIL lm at 80 columns: line 4 is 100 columns
+FAIL lm at 80 columns: line 5 is 91 columns
+FAIL lm at 80 columns: line 6 is 93 columns
+FAIL lm at 80 columns: line 8 is 95 columns
+FAIL lm at 80 columns: line 9 is 97 columns
+FAIL lm at 80 columns: line 12 is 94 columns
+FAIL lm at 80 columns: line 17 is 100 columns
+FAIL lm at 80 columns: line 18 is 98 columns
+FAIL lm at 80 columns: line 19 is 98 columns
+FAIL lm at 80 columns: line 21 is 99 columns
+FAIL lm more -h: an em-dash (use a comma, a period or a dot)
+FAIL lm more -h: title is 'lm more — every command, including the rarely used ones'; want 'lm more · what it does'
+FAIL lm more -h: no EXAMPLES section
+FAIL lm more -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm more -h --all: title is 'lm more — every command, including the rarely used ones'; want 'lm more · what it does'
+FAIL lm more -h --all: no EXAMPLES section
+FAIL lm more (colour): title colour is not bold cyan name + dim summary: 'lm more — every command, including the rarely used ones'
+FAIL lm more (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm more (colour): USAGE label is not cyan: 'lm more                          the ful'
+FAIL lm how -h: an em-dash (use a comma, a period or a dot)
+FAIL lm how -h: line 5 is a wrapped or stacked row at 100 columns: nothing is run
+FAIL lm how -h: line 7 is a wrapped or stacked row at 100 columns: rest say what to fill in
+FAIL lm how -h: line 9 is a wrapped or stacked row at 100 columns: --go)
+FAIL lm how -h: title is 'lm how — find the command for what you want, without running it'; want 'lm how · what it does'
+FAIL lm how -h: no EXAMPLES section
+FAIL lm how -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm how -h --all: line 5 is a wrapped or stacked row at 100 columns: nothing is run
+FAIL lm how -h --all: line 7 is a wrapped or stacked row at 100 columns: rest say what to fill in
+FAIL lm how -h --all: line 9 is a wrapped or stacked row at 100 columns: --go)
+FAIL lm how -h --all: title is 'lm how — find the command for what you want, without running it'; want 'lm how · what it does'
+FAIL lm how -h --all: no EXAMPLES section
+FAIL lm how: the parser accepts --no-model but neither -h nor -h --all names it
+FAIL lm how (colour): title colour is not bold cyan name + dim summary: 'lm how — find the command for what you want, without running it'
+FAIL lm how (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm how (colour): USAGE label is not cyan: 'lm how "what I want"             the com'
+FAIL lm how (colour): USAGE label is not cyan: 'lm how "..." --go                print t'
+FAIL lm how (colour): USAGE label is not cyan: 'lm how "..." --json              {comman'
+FAIL lm how (colour): USAGE label is not cyan: 'Matching is by words first and costs not'
+FAIL lm how (colour): USAGE label is not cyan: 'model to pick a job by name. A command t'
+FAIL lm how (colour): USAGE label is not cyan: 'the web or gemini, and not when they say'
+FAIL lm how at 80 columns: line 4 is 95 columns
+FAIL lm how at 80 columns: line 6 is 99 columns
+FAIL lm how at 80 columns: line 8 is 100 columns
+FAIL lm how at 80 columns: line 10 is 99 columns
+FAIL lm how at 80 columns: line 11 is 98 columns
+FAIL lm help -h: an em-dash (use a comma, a period or a dot)
+FAIL lm help -h: line 6 is a wrapped or stacked row at 100 columns: find, web, fast, status, failed
+FAIL lm help -h: title is 'lm help — the steps for one job'; want 'lm help · what it does'
+FAIL lm help -h: no EXAMPLES section
+FAIL lm help -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm help -h --all: line 6 is a wrapped or stacked row at 100 columns: find, web, fast, status, failed
+FAIL lm help -h --all: title is 'lm help — the steps for one job'; want 'lm help · what it does'
+FAIL lm help -h --all: no EXAMPLES section
+FAIL lm help (colour): title colour is not bold cyan name + dim summary: 'lm help — the steps for one job'
+FAIL lm help (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help (colour): USAGE label is not cyan: 'lm help                          the lis'
+FAIL lm help (colour): USAGE label is not cyan: 'lm help <job>                    the ste'
+FAIL lm help at 80 columns: line 5 is 98 columns
+FAIL lm ask -h: an em-dash (use a comma, a period or a dot)
+FAIL lm ask -h: line 5 is a wrapped or stacked row at 100 columns: does the same)
+FAIL lm ask -h: title is 'lm ask — a quick answer from the small local model'; want 'lm ask · what it does'
+FAIL lm ask -h: no EXAMPLES section
+FAIL lm ask -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm ask -h --all: line 5 is a wrapped or stacked row at 100 columns: does the same)
+FAIL lm ask -h --all: title is 'lm ask — a quick answer from the small local model'; want 'lm ask · what it does'
+FAIL lm ask -h --all: no EXAMPLES section
+FAIL lm ask (colour): title colour is not bold cyan name + dim summary: 'lm ask — a quick answer from the small local model'
+FAIL lm ask (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm ask (colour): USAGE label is not cyan: 'lm ask "question"                a quick'
+FAIL lm ask (colour): USAGE label is not cyan: 'An image or file path inside the questio'
+FAIL lm ask at 80 columns: line 4 is 97 columns
+FAIL lm ask at 80 columns: line 6 is 81 columns
+FAIL lm cmd -h: an em-dash (use a comma, a period or a dot)
+FAIL lm cmd -h: line 5 is a wrapped or stacked row at 100 columns: its own --help
+FAIL lm cmd -h: line 7 has trailing spaces
+FAIL lm cmd -h: line 7 is a wrapped or stacked row at 100 columns: 
+FAIL lm cmd -h: title is 'lm cmd — one shell command, checked before you run it'; want 'lm cmd · what it does'
+FAIL lm cmd -h: no EXAMPLES section
+FAIL lm cmd -h: example '$ lm cmd "list the 5 largest files in ~/Downloads"' under USAGE
+FAIL lm cmd -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm cmd -h --all: line 5 is a wrapped or stacked row at 100 columns: its own --help
+FAIL lm cmd -h --all: line 7 has trailing spaces
+FAIL lm cmd -h --all: line 7 is a wrapped or stacked row at 100 columns: 
+FAIL lm cmd -h --all: title is 'lm cmd — one shell command, checked before you run it'; want 'lm cmd · what it does'
+FAIL lm cmd -h --all: no EXAMPLES section
+FAIL lm cmd -h --all: example '$ lm cmd "list the 5 largest files in ~/Downloads"' under USAGE
+FAIL lm cmd (colour): title colour is not bold cyan name + dim summary: 'lm cmd — one shell command, checked before you run it'
+FAIL lm cmd (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm cmd (colour): USAGE label is not cyan: 'lm cmd "task"                    one she'
+FAIL lm cmd (colour): USAGE label is not cyan: '$ lm cmd "list the 5 largest files in ~/'
+FAIL lm cmd at 80 columns: line 4 is 99 columns
+FAIL lm read -h: an em-dash (use a comma, a period or a dot)
+FAIL lm read -h: line 5 is a wrapped or stacked row at 100 columns: exactly first
+FAIL lm read -h: title is 'lm read — text or an answer out of an image'; want 'lm read · what it does'
+FAIL lm read -h: no EXAMPLES section
+FAIL lm read -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm read -h --all: line 5 is a wrapped or stacked row at 100 columns: exactly first
+FAIL lm read -h --all: title is 'lm read — text or an answer out of an image'; want 'lm read · what it does'
+FAIL lm read -h --all: no EXAMPLES section
+FAIL lm read (colour): title colour is not bold cyan name + dim summary: 'lm read — text or an answer out of an image'
+FAIL lm read (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm read (colour): USAGE label is not cyan: 'lm read <img> ["q"]              text or'
+FAIL lm read (colour): USAGE label is not cyan: 'lm read paste ["q"]              the ima'
+FAIL lm read (colour): USAGE label is not cyan: 'lm read latest ["q"]             your ne'
+FAIL lm read (colour): USAGE label is not cyan: 'More options (--ui, --crop, --ocr, --jso'
+FAIL lm read at 80 columns: line 4 is 97 columns
+FAIL lm diff -h: an em-dash (use a comma, a period or a dot)
+FAIL lm diff -h: line 5 is a wrapped or stacked row at 100 columns: allows
+FAIL lm diff -h: title is 'lm diff — what changed between two images'; want 'lm diff · what it does'
+FAIL lm diff -h: no EXAMPLES section
+FAIL lm diff -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm diff -h --all: line 5 is a wrapped or stacked row at 100 columns: allows
+FAIL lm diff -h --all: title is 'lm diff — what changed between two images'; want 'lm diff · what it does'
+FAIL lm diff -h --all: no EXAMPLES section
+FAIL lm diff (colour): title colour is not bold cyan name + dim summary: 'lm diff — what changed between two images'
+FAIL lm diff (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm diff (colour): USAGE label is not cyan: 'lm diff A B ["focus"]            a plain'
+FAIL lm diff (colour): USAGE label is not cyan: 'More options (--no-read, --only, --grid,'
+FAIL lm diff at 80 columns: line 4 is 100 columns
+FAIL lm doc -h: an em-dash (use a comma, a period or a dot)
+FAIL lm doc -h: title is 'lm doc — ask about, or summarize, a file'; want 'lm doc · what it does'
+FAIL lm doc -h: no EXAMPLES section
+FAIL lm doc -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm doc -h --all: title is 'lm doc — ask about, or summarize, a file'; want 'lm doc · what it does'
+FAIL lm doc -h --all: no EXAMPLES section
+FAIL lm doc (colour): title colour is not bold cyan name + dim summary: 'lm doc — ask about, or summarize, a file'
+FAIL lm doc (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm doc (colour): USAGE label is not cyan: 'lm doc <file>                    summari'
+FAIL lm doc (colour): USAGE label is not cyan: 'lm doc <file> "q"                answer '
+FAIL lm doc (colour): USAGE label is not cyan: 'It says how much of the file it read. Mo'
+FAIL lm doc at 80 columns: line 4 is 90 columns
+FAIL lm again -h: an em-dash (use a comma, a period or a dot)
+FAIL lm again -h: line 5 is a wrapped or stacked row at 100 columns: only when you ask for it
+FAIL lm again -h: title is 'lm again — redo your last question on a stronger model'; want 'lm again · what it does'
+FAIL lm again -h: no EXAMPLES section
+FAIL lm again -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm again -h --all: line 5 is a wrapped or stacked row at 100 columns: only when you ask for it
+FAIL lm again -h --all: title is 'lm again — redo your last question on a stronger model'; want 'lm again · what it does'
+FAIL lm again -h --all: no EXAMPLES section
+FAIL lm again: the parser accepts --dry-run but neither -h nor -h --all names it
+FAIL lm again (colour): title colour is not bold cyan name + dim summary: 'lm again — redo your last question on a stronger model'
+FAIL lm again (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm again (colour): USAGE label is not cyan: 'lm again                         your la'
+FAIL lm again (colour): USAGE label is not cyan: 'lm again --big|--code|--web      pick th'
+FAIL lm again at 80 columns: line 4 is 99 columns
+FAIL lm again at 80 columns: line 6 is 88 columns
+FAIL lm find -h: an em-dash (use a comma, a period or a dot)
+FAIL lm find -h: title is 'lm find — search the answers you got before'; want 'lm find · what it does'
+FAIL lm find -h: no EXAMPLES section
+FAIL lm find -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm find -h --all: title is 'lm find — search the answers you got before'; want 'lm find · what it does'
+FAIL lm find -h --all: no EXAMPLES section
+FAIL lm find (colour): title colour is not bold cyan name + dim summary: 'lm find — search the answers you got before'
+FAIL lm find (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm find (colour): USAGE label is not cyan: 'lm find "words"                  questio'
+FAIL lm find (colour): USAGE label is not cyan: 'lm find port -n 40               show up'
+FAIL lm find (colour): USAGE label is not cyan: 'It searches what you typed and what came'
+FAIL lm find (colour): USAGE label is not cyan: 'other terminals, agents and hooks are di'
+FAIL lm find at 80 columns: line 4 is 94 columns
+FAIL lm find at 80 columns: line 6 is 100 columns
+FAIL lm fast -h: an em-dash (use a comma, a period or a dot)
+FAIL lm fast -h: title is 'lm fast — keep answers instant for a while'; want 'lm fast · what it does'
+FAIL lm fast -h: no EXAMPLES section
+FAIL lm fast -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm fast -h --all: title is 'lm fast — keep answers instant for a while'; want 'lm fast · what it does'
+FAIL lm fast -h --all: no EXAMPLES section
+FAIL lm fast (colour): title colour is not bold cyan name + dim summary: 'lm fast — keep answers instant for a while'
+FAIL lm fast (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm fast (colour): USAGE label is not cyan: 'lm fast [1h]                     keep th'
+FAIL lm fast (colour): USAGE label is not cyan: 'lm fast off                      unload '
+FAIL lm fast at 80 columns: line 4 is 98 columns
+FAIL lm status -h: an em-dash (use a comma, a period or a dot)
+FAIL lm status -h: line 5 is a wrapped or stacked row at 100 columns: processes
+FAIL lm status -h: title is 'lm status — what is loaded, free memory, when it unloads'; want 'lm status · what it does'
+FAIL lm status -h: no EXAMPLES section
+FAIL lm status -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm status -h --all: line 5 is a wrapped or stacked row at 100 columns: processes
+FAIL lm status -h --all: title is 'lm status — what is loaded, free memory, when it unloads'; want 'lm status · what it does'
+FAIL lm status -h --all: no EXAMPLES section
+FAIL lm status (colour): title colour is not bold cyan name + dim summary: 'lm status — what is loaded, free memory, when it unloads'
+FAIL lm status (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm status (colour): USAGE label is not cyan: 'lm status                        server,'
+FAIL lm status (colour): USAGE label is not cyan: 'lm status --json                 the mac'
+FAIL lm status at 80 columns: line 4 is 95 columns
+FAIL lm models -h: an em-dash (use a comma, a period or a dot)
+FAIL lm models -h: line 7 is a wrapped or stacked row at 100 columns: review fleet warm see imagine gemini research gpt opencode a
+FAIL lm models -h: line 9 is a wrapped or stacked row at 100 columns: the full rows)
+FAIL lm models -h: title is 'lm models — installed models and which tier each is'; want 'lm models · what it does'
+FAIL lm models -h: no EXAMPLES section
+FAIL lm models -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm models -h --all: line 7 is a wrapped or stacked row at 100 columns: review fleet warm see imagine gemini research gpt opencode a
+FAIL lm models -h --all: line 9 is a wrapped or stacked row at 100 columns: the full rows)
+FAIL lm models -h --all: title is 'lm models — installed models and which tier each is'; want 'lm models · what it does'
+FAIL lm models -h --all: no EXAMPLES section
+FAIL lm models: the parser accepts --describe but neither -h nor -h --all names it
+FAIL lm models (colour): title colour is not bold cyan name + dim summary: 'lm models — installed models and which tier each is'
+FAIL lm models (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm models (colour): USAGE label is not cyan: 'lm models                        install'
+FAIL lm models (colour): USAGE label is not cyan: 'lm models --json                 the sam'
+FAIL lm models (colour): USAGE label is not cyan: 'lm models --for TOOL             the nam'
+FAIL lm models (colour): USAGE label is not cyan: 'lm models --for T --names        one nam'
+FAIL lm models (colour): USAGE label is not cyan: 'Every tool reads -m the same way: a tier'
+FAIL lm models (colour): USAGE label is not cyan: 'flux2), a full name, or a piece of a nam'
+FAIL lm models (colour): USAGE label is not cyan: 'is refused with the command that runs it'
+FAIL lm models at 80 columns: line 4 is 96 columns
+FAIL lm models at 80 columns: line 6 is 99 columns
+FAIL lm models at 80 columns: line 7 is 99 columns
+FAIL lm models at 80 columns: line 8 is 98 columns
+FAIL lm models at 80 columns: line 10 is 99 columns
+FAIL lm models at 80 columns: line 11 is 99 columns
+FAIL lm doctor -h: an em-dash (use a comma, a period or a dot)
+FAIL lm doctor -h: title is 'lm doctor — health check of the whole toolkit'; want 'lm doctor · what it does'
+FAIL lm doctor -h: no EXAMPLES section
+FAIL lm doctor -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm doctor -h --all: title is 'lm doctor — health check of the whole toolkit'; want 'lm doctor · what it does'
+FAIL lm doctor -h --all: no EXAMPLES section
+FAIL lm doctor (colour): title colour is not bold cyan name + dim summary: 'lm doctor — health check of the whole toolkit'
+FAIL lm doctor (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm doctor (colour): USAGE label is not cyan: 'lm doctor                        one pas'
+FAIL lm doctor (colour): USAGE label is not cyan: 'lm doctor --json                 the sam'
+FAIL lm doctor at 80 columns: line 4 is 92 columns
+FAIL lm timeline -h: an em-dash (use a comma, a period or a dot)
+FAIL lm timeline -h: line 5 is a wrapped or stacked row at 100 columns: gemini, hear, gpt, agent and opencode
+FAIL lm timeline -h: title is 'lm timeline — your recent calls, newest last'; want 'lm timeline · what it does'
+FAIL lm timeline -h: no EXAMPLES section
+FAIL lm timeline -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm timeline -h --all: line 5 is a wrapped or stacked row at 100 columns: gemini, hear, gpt, agent and opencode
+FAIL lm timeline -h --all: title is 'lm timeline — your recent calls, newest last'; want 'lm timeline · what it does'
+FAIL lm timeline -h --all: no EXAMPLES section
+FAIL lm timeline (colour): title colour is not bold cyan name + dim summary: 'lm timeline — your recent calls, newest last'
+FAIL lm timeline (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm timeline (colour): USAGE label is not cyan: 'lm timeline [N]                  your la'
+FAIL lm timeline (colour): USAGE label is not cyan: 'lm timeline --errors             only fa'
+FAIL lm timeline (colour): USAGE label is not cyan: 'lm timeline --all                also ag'
+FAIL lm timeline (colour): USAGE label is not cyan: 'lm timeline --tool T             one of '
+FAIL lm timeline (colour): USAGE label is not cyan: 'lm timeline --json               rows as'
+FAIL lm timeline (colour): USAGE label is not cyan: 'Each row starts with a handle like q#368'
+FAIL lm timeline at 80 columns: line 4 is 96 columns
+FAIL lm timeline at 80 columns: line 6 is 89 columns
+FAIL lm timeline at 80 columns: line 7 is 82 columns
+FAIL lm timeline at 80 columns: line 8 is 100 columns
+FAIL lm last -h: an em-dash (use a comma, a period or a dot)
+FAIL lm last -h: title is 'lm last — your latest call, in full'; want 'lm last · what it does'
+FAIL lm last -h: no EXAMPLES section
+FAIL lm last -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm last -h --all: title is 'lm last — your latest call, in full'; want 'lm last · what it does'
+FAIL lm last -h --all: no EXAMPLES section
+FAIL lm last (colour): title colour is not bold cyan name + dim summary: 'lm last — your latest call, in full'
+FAIL lm last (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm last (colour): USAGE label is not cyan: 'lm last [tool]                   your ne'
+FAIL lm last (colour): USAGE label is not cyan: 'lm last --all                    the new'
+FAIL lm last (colour): USAGE label is not cyan: 'lm last --json                   the row'
+FAIL lm last at 80 columns: line 4 is 85 columns
+FAIL lm last at 80 columns: line 5 is 90 columns
+FAIL lm examples -h: an em-dash (use a comma, a period or a dot)
+FAIL lm examples -h: title is 'lm examples — a showcase of everything, grouped by job'; want 'lm examples · what it does'
+FAIL lm examples -h: no EXAMPLES section
+FAIL lm examples -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm examples -h --all: title is 'lm examples — a showcase of everything, grouped by job'; want 'lm examples · what it does'
+FAIL lm examples -h --all: no EXAMPLES section
+FAIL lm examples (colour): title colour is not bold cyan name + dim summary: 'lm examples — a showcase of everything, grouped by job'
+FAIL lm examples (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm examples (colour): USAGE label is not cyan: 'lm examples                      real co'
+FAIL lm capabilities -h: an em-dash (use a comma, a period or a dot)
+FAIL lm capabilities -h: line 5 is a wrapped or stacked row at 100 columns: effects
+FAIL lm capabilities -h: title is 'lm capabilities — the full menu of jobs, for a person or an agent'; want 'lm capabilities · what it does'
+FAIL lm capabilities -h: no EXAMPLES section
+FAIL lm capabilities -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm capabilities -h --all: line 5 is a wrapped or stacked row at 100 columns: effects
+FAIL lm capabilities -h --all: title is 'lm capabilities — the full menu of jobs, for a person or an agent'; want 'lm capabilities · what it does'
+FAIL lm capabilities -h --all: no EXAMPLES section
+FAIL lm capabilities (colour): title colour is not bold cyan name + dim summary: 'lm capabilities — the full menu of jobs, for a person or an agent'
+FAIL lm capabilities (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm capabilities (colour): USAGE label is not cyan: 'lm --capabilities                every j'
+FAIL lm capabilities (colour): USAGE label is not cyan: 'lm --capabilities --json         the sam'
+FAIL lm capabilities (colour): USAGE label is not cyan: 'lm --capabilities <job>          one job'
+FAIL lm capabilities at 80 columns: line 4 is 98 columns
+FAIL lm capabilities at 80 columns: line 6 is 98 columns
+FAIL lm capabilities at 80 columns: line 7 is 84 columns
+FAIL q via q -h: an em-dash (use a comma, a period or a dot)
+FAIL q via q -h: line 6 is a wrapped or stacked row at 100 columns: intents lists them all)
+FAIL q via q -h: line 8 is a wrapped or stacked row at 100 columns: flag: one step up; --dry-run shows the plan). q --again alwa
+FAIL q via q -h: line 9 is a wrapped or stacked row at 100 columns: works, even in a pipe
+FAIL q via q -h: line 12 is a wrapped or stacked row at 100 columns: (--all: anyone, not just you)
+FAIL q via q -h: line 20 is a wrapped or stacked row at 100 columns: every name
+FAIL q via q -h: title is 'q — quick local LLM companion (macOS / Apple Silicon)'; want 'q · what it does'
+FAIL q via q -h --all: an em-dash (use a comma, a period or a dot)
+FAIL q via q -h --all: jargon or a banned word: 'Tier W'
+FAIL q via q -h --all: line 6 is a wrapped or stacked row at 100 columns: intents lists them all)
+FAIL q via q -h --all: line 8 is a wrapped or stacked row at 100 columns: flag: one step up; --dry-run shows the plan). q --again alwa
+FAIL q via q -h --all: line 9 is a wrapped or stacked row at 100 columns: works, even in a pipe
+FAIL q via q -h --all: line 12 is a wrapped or stacked row at 100 columns: (--all: anyone, not just you)
+FAIL q via q -h --all: line 20 is a wrapped or stacked row at 100 columns: every name
+FAIL q via q -h --all: line 23 is a wrapped or stacked row at 100 columns: help, without running it (q --check always works)
+FAIL q via q -h --all: line 31 is a wrapped or stacked row at 100 columns: # machine mode
+FAIL q via q -h --all: line 34 is a wrapped or stacked row at 100 columns: it
+FAIL q via q -h --all: line 40 is a wrapped or stacked row at 100 columns: cited
+FAIL q via q -h --all: line 42 is a wrapped or stacked row at 100 columns: every citation checked (leaves this Mac)
+FAIL q via q -h --all: line 44 is a wrapped or stacked row at 100 columns: and typos
+FAIL q via q -h --all: line 46 is a wrapped or stacked row at 100 columns: narrated in gray
+FAIL q via q -h --all: line 49 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL q via q -h --all: line 52 is a wrapped or stacked row at 100 columns: trace hidden)
+FAIL q via q -h --all: line 54 is a wrapped or stacked row at 100 columns: intents NAME prints that one)
+FAIL q via q -h --all: line 56 is a wrapped or stacked row at 100 columns: the counts)
+FAIL q via q -h --all: line 61 is a wrapped or stacked row at 100 columns: .data)
+FAIL q via q -h --all: line 63 is a wrapped or stacked row at 100 columns: without glow)
+FAIL q via q -h --all: line 67 is a wrapped or stacked row at 100 columns: multi-sheet describe-data)
+FAIL q via q -h --all: line 69 is a wrapped or stacked row at 100 columns: without a model call
+FAIL q via q -h --all: line 71 is a wrapped or stacked row at 100 columns: profile
+FAIL q via q -h --all: line 73 is a wrapped or stacked row at 100 columns: printed)
+FAIL q via q -h --all: line 77 is a wrapped or stacked row at 100 columns: agents and hooks
+FAIL q via q -h --all: line 82 is a wrapped or stacked row at 100 columns: questions, each tied to a transcript time
+FAIL q via q -h --all: line 85 is a wrapped or stacked row at 100 columns: a worker, never an architect
+FAIL q via q -h --all: line 88 is a wrapped or stacked row at 100 columns: the whole file
+FAIL q via q -h --all: line 90 is a wrapped or stacked row at 100 columns: profile
+FAIL q via q -h --all: line 92 is a wrapped or stacked row at 100 columns: probe} for --diy
+FAIL q via q -h --all: line 99 is a wrapped or stacked row at 100 columns: app action, a question, a reminder, or nothing
+FAIL q via q -h --all: title is 'q — quick local LLM companion (macOS / Apple Silicon)'; want 'q · what it does'
+FAIL q via q -h --all: more than one custom section: ['INTENTS', 'DEFAULTS', 'CONFIGURATION']
+FAIL q via q -h: closing line says nothing hidden but --all adds {'EXAMPLES': 11, 'OPTIONS': 25, 'INTENTS': 15, 'DEFAULTS': 4, 'CONFIGURATION': 1}
+FAIL q via q -h --all: row 'q -h --all' of EXAMPLES is not kept in place under --all
+FAIL q via q -h --all: row 'q on | off | status' in EXAMPLES is not an example
+FAIL q via q -h --all: row 'q check "<command>"' in EXAMPLES is not an example
+FAIL q via q -h --all: row 'q intents' in EXAMPLES is not an example
+FAIL q via q -h --all: row 'q models' in EXAMPLES is not an example
+FAIL q via q: the parser accepts 'restart' but neither -h nor -h --all names it
+FAIL q via q (colour): title colour is not bold cyan name + dim summary: 'q — quick local LLM companion (macOS / Apple Silicon)'
+FAIL q via q (colour): heading 'USAGE' is not one bold-yellow run
+FAIL q via q (colour): USAGE label is not cyan: 'q "<prompt>"                     ask a q'
+FAIL q via q (colour): USAGE label is not cyan: 'q <intent> "<prompt>"            ask | c'
+FAIL q via q (colour): USAGE label is not cyan: 'q again [--big|--code|--web]     the las'
+FAIL q via q (colour): USAGE label is not cyan: 'q -c [N] "<prompt>"              follow '
+FAIL q via q (colour): USAGE label is not cyan: 'q history, show N                your re'
+FAIL q via q (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL q via q (colour): example prompt is not a dim $: '$ q "how do I check disk usage"         '
+FAIL q via q (colour): example prompt is not a dim $: '$ q cmd "kill everything on port 3001"  '
+FAIL q via q (colour): example prompt is not a dim $: '$ git diff | q commit                   '
+FAIL q via q (colour): example prompt is not a dim $: '$ q summarize --file report.pdf         '
+FAIL q via q (colour): example prompt is not a dim $: '$ q -m big "why does this deadlock?"    '
+FAIL q via q (colour): example prompt is not a dim $: '$ q -c "and sorted by size?"            '
+FAIL q via q (colour): example prompt is not a dim $: '$ q title "<conversation text>"         '
+FAIL q via q (colour): example prompt is not a dim $: '$ q describe-data --file data.csv       '
+FAIL q via q (colour): example prompt is not a dim $: '$ q --preflight --file data.xlsx --json '
+FAIL q via q (colour): example prompt is not a dim $: '$ q --json --ctx - qa "who signs off?" <'
+FAIL q via q (colour): example prompt is not a dim $: '$ q --think "harder reasoning task"     '
+FAIL q via q (colour): example prompt is not a dim $: '$ q -m qwen cmd "..."                   '
+FAIL q via q (colour): example prompt is not a dim $: '$ q show -1                             '
+FAIL q via q (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL q via q (colour): OPTIONS label is not green: '--big / --code                   use the'
+FAIL q via q (colour): OPTIONS label is not green: '--web                            search '
+FAIL q via q (colour): OPTIONS label is not green: '--research                       hand th'
+FAIL q via q (colour): OPTIONS label is not green: '--route / --no-route             force o'
+FAIL q via q (colour): OPTIONS label is not green: '--diy                            let q r'
+FAIL q via q (colour): OPTIONS label is not green: '-c, --continue [N]               continu'
+FAIL q via q (colour): OPTIONS label is not green: '-m, --model M                    a tier:'
+FAIL q via q (colour): OPTIONS label is not green: '--think                          show th'
+FAIL q via q (colour): OPTIONS label is not green: '--effort L                       low (th'
+FAIL q via q (colour): OPTIONS label is not green: '--system S                       a syste'
+FAIL q via q (colour): OPTIONS label is not green: '--no-stats                       hide th'
+FAIL q via q (colour): OPTIONS label is not green: '--raw                            no syst'
+FAIL q via q (colour): OPTIONS label is not green: '--json                           machine'
+FAIL q via q (colour): OPTIONS label is not green: '--stream-json                    machine'
+FAIL q via q (colour): OPTIONS label is not green: '--format FILE                    constra'
+FAIL q via q (colour): OPTIONS label is not green: '--glow                           render '
+FAIL q via q (colour): OPTIONS label is not green: '--ctx, --file FILE | -           context'
+FAIL q via q (colour): OPTIONS label is not green: '--ctx-name S                     the doc'
+FAIL q via q (colour): OPTIONS label is not green: '--sheet NAME|N                   XLSX sh'
+FAIL q via q (colour): OPTIONS label is not green: '--preflight                      inspect'
+FAIL q via q (colour): OPTIONS label is not green: '--prose                          describ'
+FAIL q via q (colour): OPTIONS label is not green: '--max-ctx N                      read at'
+FAIL q via q (colour): OPTIONS label is not green: '--timeout S                      wall-cl'
+FAIL q via q (colour): OPTIONS label is not green: '--intent X                       intent '
+FAIL q via q (colour): OPTIONS label is not green: '--all                            with sh'
+FAIL q via q (colour): heading 'INTENTS' is not one bold-yellow run
+FAIL q via q (colour): heading 'DEFAULTS' is not one bold-yellow run
+FAIL q via q (colour): heading 'CONFIGURATION' is not one bold-yellow run
+FAIL q via q at 80 columns: line 4 is 100 columns
+FAIL q via q at 80 columns: line 5 is 94 columns
+FAIL q via q at 80 columns: line 7 is 97 columns
+FAIL q via q at 80 columns: line 8 is 97 columns
+FAIL q via q at 80 columns: line 11 is 93 columns
+FAIL q via q at 80 columns: line 16 is 96 columns
+FAIL q via q at 80 columns: line 18 is 81 columns
+FAIL q via q at 80 columns: line 19 is 95 columns
+FAIL lm q -h: an em-dash (use a comma, a period or a dot)
+FAIL lm q -h: line 6 is a wrapped or stacked row at 100 columns: intents lists them all)
+FAIL lm q -h: line 8 is a wrapped or stacked row at 100 columns: flag: one step up; --dry-run shows the plan). q --again alwa
+FAIL lm q -h: line 9 is a wrapped or stacked row at 100 columns: works, even in a pipe
+FAIL lm q -h: line 12 is a wrapped or stacked row at 100 columns: (--all: anyone, not just you)
+FAIL lm q -h: line 20 is a wrapped or stacked row at 100 columns: every name
+FAIL lm q -h: title is 'q — quick local LLM companion (macOS / Apple Silicon)'; want 'q · what it does'
+FAIL lm q -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm q -h --all: jargon or a banned word: 'Tier W'
+FAIL lm q -h --all: line 6 is a wrapped or stacked row at 100 columns: intents lists them all)
+FAIL lm q -h --all: line 8 is a wrapped or stacked row at 100 columns: flag: one step up; --dry-run shows the plan). q --again alwa
+FAIL lm q -h --all: line 9 is a wrapped or stacked row at 100 columns: works, even in a pipe
+FAIL lm q -h --all: line 12 is a wrapped or stacked row at 100 columns: (--all: anyone, not just you)
+FAIL lm q -h --all: line 20 is a wrapped or stacked row at 100 columns: every name
+FAIL lm q -h --all: line 23 is a wrapped or stacked row at 100 columns: help, without running it (q --check always works)
+FAIL lm q -h --all: line 31 is a wrapped or stacked row at 100 columns: # machine mode
+FAIL lm q -h --all: line 34 is a wrapped or stacked row at 100 columns: it
+FAIL lm q -h --all: line 40 is a wrapped or stacked row at 100 columns: cited
+FAIL lm q -h --all: line 42 is a wrapped or stacked row at 100 columns: every citation checked (leaves this Mac)
+FAIL lm q -h --all: line 44 is a wrapped or stacked row at 100 columns: and typos
+FAIL lm q -h --all: line 46 is a wrapped or stacked row at 100 columns: narrated in gray
+FAIL lm q -h --all: line 49 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL lm q -h --all: line 52 is a wrapped or stacked row at 100 columns: trace hidden)
+FAIL lm q -h --all: line 54 is a wrapped or stacked row at 100 columns: intents NAME prints that one)
+FAIL lm q -h --all: line 56 is a wrapped or stacked row at 100 columns: the counts)
+FAIL lm q -h --all: line 61 is a wrapped or stacked row at 100 columns: .data)
+FAIL lm q -h --all: line 63 is a wrapped or stacked row at 100 columns: without glow)
+FAIL lm q -h --all: line 67 is a wrapped or stacked row at 100 columns: multi-sheet describe-data)
+FAIL lm q -h --all: line 69 is a wrapped or stacked row at 100 columns: without a model call
+FAIL lm q -h --all: line 71 is a wrapped or stacked row at 100 columns: profile
+FAIL lm q -h --all: line 73 is a wrapped or stacked row at 100 columns: printed)
+FAIL lm q -h --all: line 77 is a wrapped or stacked row at 100 columns: agents and hooks
+FAIL lm q -h --all: line 82 is a wrapped or stacked row at 100 columns: questions, each tied to a transcript time
+FAIL lm q -h --all: line 85 is a wrapped or stacked row at 100 columns: a worker, never an architect
+FAIL lm q -h --all: line 88 is a wrapped or stacked row at 100 columns: the whole file
+FAIL lm q -h --all: line 90 is a wrapped or stacked row at 100 columns: profile
+FAIL lm q -h --all: line 92 is a wrapped or stacked row at 100 columns: probe} for --diy
+FAIL lm q -h --all: line 99 is a wrapped or stacked row at 100 columns: app action, a question, a reminder, or nothing
+FAIL lm q -h --all: title is 'q — quick local LLM companion (macOS / Apple Silicon)'; want 'q · what it does'
+FAIL lm q -h --all: more than one custom section: ['INTENTS', 'DEFAULTS', 'CONFIGURATION']
+FAIL lm q -h: closing line says nothing hidden but --all adds {'EXAMPLES': 11, 'OPTIONS': 25, 'INTENTS': 15, 'DEFAULTS': 4, 'CONFIGURATION': 1}
+FAIL lm q -h --all: row 'q -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm q -h --all: row 'q on | off | status' in EXAMPLES is not an example
+FAIL lm q -h --all: row 'q check "<command>"' in EXAMPLES is not an example
+FAIL lm q -h --all: row 'q intents' in EXAMPLES is not an example
+FAIL lm q -h --all: row 'q models' in EXAMPLES is not an example
+FAIL lm q (colour): title colour is not bold cyan name + dim summary: 'q — quick local LLM companion (macOS / Apple Silicon)'
+FAIL lm q (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm q (colour): USAGE label is not cyan: 'q "<prompt>"                     ask a q'
+FAIL lm q (colour): USAGE label is not cyan: 'q <intent> "<prompt>"            ask | c'
+FAIL lm q (colour): USAGE label is not cyan: 'q again [--big|--code|--web]     the las'
+FAIL lm q (colour): USAGE label is not cyan: 'q -c [N] "<prompt>"              follow '
+FAIL lm q (colour): USAGE label is not cyan: 'q history, show N                your re'
+FAIL lm q (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm q (colour): example prompt is not a dim $: '$ q "how do I check disk usage"         '
+FAIL lm q (colour): example prompt is not a dim $: '$ q cmd "kill everything on port 3001"  '
+FAIL lm q (colour): example prompt is not a dim $: '$ git diff | q commit                   '
+FAIL lm q (colour): example prompt is not a dim $: '$ q summarize --file report.pdf         '
+FAIL lm q (colour): example prompt is not a dim $: '$ q -m big "why does this deadlock?"    '
+FAIL lm q (colour): example prompt is not a dim $: '$ q -c "and sorted by size?"            '
+FAIL lm q (colour): example prompt is not a dim $: '$ q title "<conversation text>"         '
+FAIL lm q (colour): example prompt is not a dim $: '$ q describe-data --file data.csv       '
+FAIL lm q (colour): example prompt is not a dim $: '$ q --preflight --file data.xlsx --json '
+FAIL lm q (colour): example prompt is not a dim $: '$ q --json --ctx - qa "who signs off?" <'
+FAIL lm q (colour): example prompt is not a dim $: '$ q --think "harder reasoning task"     '
+FAIL lm q (colour): example prompt is not a dim $: '$ q -m qwen cmd "..."                   '
+FAIL lm q (colour): example prompt is not a dim $: '$ q show -1                             '
+FAIL lm q (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm q (colour): OPTIONS label is not green: '--big / --code                   use the'
+FAIL lm q (colour): OPTIONS label is not green: '--web                            search '
+FAIL lm q (colour): OPTIONS label is not green: '--research                       hand th'
+FAIL lm q (colour): OPTIONS label is not green: '--route / --no-route             force o'
+FAIL lm q (colour): OPTIONS label is not green: '--diy                            let q r'
+FAIL lm q (colour): OPTIONS label is not green: '-c, --continue [N]               continu'
+FAIL lm q (colour): OPTIONS label is not green: '-m, --model M                    a tier:'
+FAIL lm q (colour): OPTIONS label is not green: '--think                          show th'
+FAIL lm q (colour): OPTIONS label is not green: '--effort L                       low (th'
+FAIL lm q (colour): OPTIONS label is not green: '--system S                       a syste'
+FAIL lm q (colour): OPTIONS label is not green: '--no-stats                       hide th'
+FAIL lm q (colour): OPTIONS label is not green: '--raw                            no syst'
+FAIL lm q (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm q (colour): OPTIONS label is not green: '--stream-json                    machine'
+FAIL lm q (colour): OPTIONS label is not green: '--format FILE                    constra'
+FAIL lm q (colour): OPTIONS label is not green: '--glow                           render '
+FAIL lm q (colour): OPTIONS label is not green: '--ctx, --file FILE | -           context'
+FAIL lm q (colour): OPTIONS label is not green: '--ctx-name S                     the doc'
+FAIL lm q (colour): OPTIONS label is not green: '--sheet NAME|N                   XLSX sh'
+FAIL lm q (colour): OPTIONS label is not green: '--preflight                      inspect'
+FAIL lm q (colour): OPTIONS label is not green: '--prose                          describ'
+FAIL lm q (colour): OPTIONS label is not green: '--max-ctx N                      read at'
+FAIL lm q (colour): OPTIONS label is not green: '--timeout S                      wall-cl'
+FAIL lm q (colour): OPTIONS label is not green: '--intent X                       intent '
+FAIL lm q (colour): OPTIONS label is not green: '--all                            with sh'
+FAIL lm q (colour): heading 'INTENTS' is not one bold-yellow run
+FAIL lm q (colour): heading 'DEFAULTS' is not one bold-yellow run
+FAIL lm q (colour): heading 'CONFIGURATION' is not one bold-yellow run
+FAIL lm q at 80 columns: line 4 is 100 columns
+FAIL lm q at 80 columns: line 5 is 94 columns
+FAIL lm q at 80 columns: line 7 is 97 columns
+FAIL lm q at 80 columns: line 8 is 97 columns
+FAIL lm q at 80 columns: line 11 is 93 columns
+FAIL lm q at 80 columns: line 16 is 96 columns
+FAIL lm q at 80 columns: line 18 is 81 columns
+FAIL lm q at 80 columns: line 19 is 95 columns
+FAIL see via see -h: an em-dash (use a comma, a period or a dot)
+FAIL see via see -h: line 5 is a wrapped or stacked row at 100 columns: measured first
+FAIL see via see -h: line 7 is a wrapped or stacked row at 100 columns: screenshot there)
+FAIL see via see -h: line 16 is a wrapped or stacked row at 100 columns: # exact text is read first, then the model
+FAIL see via see -h: line 20 is a wrapped or stacked row at 100 columns: # the bigger Ollama vision model; see -m lists
+FAIL see via see -h: line 21 is a wrapped or stacked row at 100 columns: every name
+FAIL see via see -h: title is 'see — read an image into text with a local vision model (the image never leaves this Mac)'; want 'see · what it does'
+FAIL see via see -h --all: an em-dash (use a comma, a period or a dot)
+FAIL see via see -h --all: line 5 is a wrapped or stacked row at 100 columns: measured first
+FAIL see via see -h --all: line 7 is a wrapped or stacked row at 100 columns: screenshot there)
+FAIL see via see -h --all: line 16 is a wrapped or stacked row at 100 columns: # exact text is read first, then the model
+FAIL see via see -h --all: line 20 is a wrapped or stacked row at 100 columns: # the bigger Ollama vision model; see -m lists
+FAIL see via see -h --all: line 21 is a wrapped or stacked row at 100 columns: every name
+FAIL see via see -h --all: line 24 is a wrapped or stacked row at 100 columns: --ui)
+FAIL see via see -h --all: line 26 is a wrapped or stacked row at 100 columns: (regions/elements/...)
+FAIL see via see -h --all: line 30 is a wrapped or stacked row at 100 columns: measurement; says ambiguous rather than guess
+FAIL see via see -h --all: line 32 is a wrapped or stacked row at 100 columns: latest; --all: anyone's)
+FAIL see via see -h --all: line 34 is a wrapped or stacked row at 100 columns: -1)
+FAIL see via see -h --all: line 37 is a wrapped or stacked row at 100 columns: candidate file) into a new round image
+FAIL see via see -h --all: line 40 is a wrapped or stacked row at 100 columns: near-perfectly
+FAIL see via see -h --all: line 49 is a wrapped or stacked row at 100 columns: full-screen)
+FAIL see via see -h --all: line 54 is a wrapped or stacked row at 100 columns: --crop
+FAIL see via see -h --all: line 56 is a wrapped or stacked row at 100 columns: (KIND/LAYOUT/HIERARCHY/ELEMENTS/ICONS/PATTERNS/PALETTE)
+FAIL see via see -h --all: line 59 is a wrapped or stacked row at 100 columns: Screen Recording perm)
+FAIL see via see -h --all: line 61 is a wrapped or stacked row at 100 columns: recall)
+FAIL see via see -h --all: line 63 is a wrapped or stacked row at 100 columns: (middle quarter)
+FAIL see via see -h --all: line 65 is a wrapped or stacked row at 100 columns: delta, no model
+FAIL see via see -h --all: line 67 is a wrapped or stacked row at 100 columns: UIs)
+FAIL see via see -h --all: line 70 is a wrapped or stacked row at 100 columns: purple gray black white, or #hex)
+FAIL see via see -h --all: line 73 is a wrapped or stacked row at 100 columns: with image size)
+FAIL see via see -h --all: line 75 is a wrapped or stacked row at 100 columns: (schema-constrained)
+FAIL see via see -h --all: line 78 is a wrapped or stacked row at 100 columns: vision model; mlx:<repo> for any MLX repo. -m alone lists th
+FAIL see via see -h --all: line 79 is a wrapped or stacked row at 100 columns: all. With no -m, a read falls back to minicpm-v4.6 when a bi
+FAIL see via see -h --all: line 80 is a wrapped or stacked row at 100 columns: Ollama model is loaded or MLX fails
+FAIL see via see -h --all: line 82 is a wrapped or stacked row at 100 columns: UI-structure accuracy) = $UI_VISION_MLX
+FAIL see via see -h --all: line 84 is a wrapped or stacked row at 100 columns: terminals, agents and hooks
+FAIL see via see -h --all: title is 'see — read an image into text with a local vision model (the image never leaves this Mac)'; want 'see · what it does'
+FAIL see via see -h --all: a note is 3 lines (two at most): Local only: the image is never uploaded, and the m
+FAIL see via see -h: closing line says nothing hidden but --all adds {'EXAMPLES': 20, 'OPTIONS': 17, 'NOTES': 1}
+FAIL see via see -h --all: row 'see -h --all' of EXAMPLES is not kept in place under --all
+FAIL see via see -h --all: row 'see <image> --ui' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see --menubar ["q"]' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see <image> --ui --json' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see <image> --json' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see diff <A> <B> --only E5' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see odd <img>' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see history [N], show N' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see open [N]' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see note [N] "text"' in EXAMPLES is not an example
+FAIL see via see -h --all: row 'see reshoot <loop-dir>' in EXAMPLES is not an example
+FAIL see via see (colour): title colour is not bold cyan name + dim summary: 'see — read an image into text with a local vision model (the image never leaves this Mac)'
+FAIL see via see (colour): heading 'USAGE' is not one bold-yellow run
+FAIL see via see (colour): USAGE label is not cyan: 'see <image> ["question"]         describ'
+FAIL see via see (colour): USAGE label is not cyan: 'see paste ["q"]                  read th'
+FAIL see via see (colour): USAGE label is not cyan: 'see latest ["q"]                 read yo'
+FAIL see via see (colour): USAGE label is not cyan: 'see <image> --ocr                the exa'
+FAIL see via see (colour): USAGE label is not cyan: 'see count <img> [--color C]      count o'
+FAIL see via see (colour): USAGE label is not cyan: 'see diff <A> <B>                 what ch'
+FAIL see via see (colour): USAGE label is not cyan: 'see more ["q"]                   follow '
+FAIL see via see (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL see via see (colour): example prompt is not a dim $: '$ see ~/Desktop/shot.png "what is the bu'
+FAIL see via see (colour): example prompt is not a dim $: '$ see paste "what does the error say?"  '
+FAIL see via see (colour): example prompt is not a dim $: '$ see count squares.png --color red     '
+FAIL see via see (colour): example prompt is not a dim $: '$ see shot.png -m big "what state is the'
+FAIL see via see (colour): example prompt is not a dim $: '$ see dashboard.png --ui                '
+FAIL see via see (colour): example prompt is not a dim $: '$ see shot.png --region left --ui       '
+FAIL see via see (colour): example prompt is not a dim $: '$ see shot.png --crop 800x600+0+120 "?" '
+FAIL see via see (colour): example prompt is not a dim $: '$ see more "what does the badge say?"   '
+FAIL see via see (colour): example prompt is not a dim $: '$ see diff logo-a.png logo-b.png --json '
+FAIL see via see (colour): example prompt is not a dim $: '$ see diff a.png b.png --only E5 --grid '
+FAIL see via see (colour): example prompt is not a dim $: '$ see diff a.png b.png --no-read --json '
+FAIL see via see (colour): example prompt is not a dim $: '$ see count dots.png --filled-only --jso'
+FAIL see via see (colour): example prompt is not a dim $: '$ see odd grid.png --json               '
+FAIL see via see (colour): example prompt is not a dim $: '$ see --menubar "which app is focused?" '
+FAIL see via see (colour): example prompt is not a dim $: '$ see panel.png --ui --json | jq .data  '
+FAIL see via see (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL see via see (colour): OPTIONS label is not green: '--ocr                            EXACT t'
+FAIL see via see (colour): OPTIONS label is not green: '--ui                             UI-inve'
+FAIL see via see (colour): OPTIONS label is not green: '--no-measure                     skip th'
+FAIL see via see (colour): OPTIONS label is not green: '--menubar                        screenc'
+FAIL see via see (colour): OPTIONS label is not green: '--crop WxH+X+Y                   read on'
+FAIL see via see (colour): OPTIONS label is not green: '--region NAME                    named c'
+FAIL see via see (colour): OPTIONS label is not green: '--only E5[,E6]                   diff on'
+FAIL see via see (colour): OPTIONS label is not green: '--grid N                         diff on'
+FAIL see via see (colour): OPTIONS label is not green: '--no-read                        diff on'
+FAIL see via see (colour): OPTIONS label is not green: '--color C                        count o'
+FAIL see via see (colour): OPTIONS label is not green: '--filled-only                    count o'
+FAIL see via see (colour): OPTIONS label is not green: '--min-area N                     count/o'
+FAIL see via see (colour): OPTIONS label is not green: '--json                           one JSO'
+FAIL see via see (colour): OPTIONS label is not green: '--glow                           render '
+FAIL see via see (colour): OPTIONS label is not green: '-m, --model M                    mlx (de'
+FAIL see via see (colour): OPTIONS label is not green: '--mlx                            route t'
+FAIL see via see (colour): OPTIONS label is not green: '--all                            with mo'
+FAIL see via see (colour): heading 'NOTES' is not one bold-yellow run
+FAIL see via see at 80 columns: line 1 is 89 columns
+FAIL see via see at 80 columns: line 4 is 99 columns
+FAIL see via see at 80 columns: line 6 is 92 columns
+FAIL see via see at 80 columns: line 10 is 94 columns
+FAIL see via see at 80 columns: line 11 is 99 columns
+FAIL lm see -h: an em-dash (use a comma, a period or a dot)
+FAIL lm see -h: line 5 is a wrapped or stacked row at 100 columns: measured first
+FAIL lm see -h: line 7 is a wrapped or stacked row at 100 columns: screenshot there)
+FAIL lm see -h: line 16 is a wrapped or stacked row at 100 columns: # exact text is read first, then the model
+FAIL lm see -h: line 20 is a wrapped or stacked row at 100 columns: # the bigger Ollama vision model; see -m lists
+FAIL lm see -h: line 21 is a wrapped or stacked row at 100 columns: every name
+FAIL lm see -h: title is 'see — read an image into text with a local vision model (the image never leaves this Mac)'; want 'see · what it does'
+FAIL lm see -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm see -h --all: line 5 is a wrapped or stacked row at 100 columns: measured first
+FAIL lm see -h --all: line 7 is a wrapped or stacked row at 100 columns: screenshot there)
+FAIL lm see -h --all: line 16 is a wrapped or stacked row at 100 columns: # exact text is read first, then the model
+FAIL lm see -h --all: line 20 is a wrapped or stacked row at 100 columns: # the bigger Ollama vision model; see -m lists
+FAIL lm see -h --all: line 21 is a wrapped or stacked row at 100 columns: every name
+FAIL lm see -h --all: line 24 is a wrapped or stacked row at 100 columns: --ui)
+FAIL lm see -h --all: line 26 is a wrapped or stacked row at 100 columns: (regions/elements/...)
+FAIL lm see -h --all: line 30 is a wrapped or stacked row at 100 columns: measurement; says ambiguous rather than guess
+FAIL lm see -h --all: line 32 is a wrapped or stacked row at 100 columns: latest; --all: anyone's)
+FAIL lm see -h --all: line 34 is a wrapped or stacked row at 100 columns: -1)
+FAIL lm see -h --all: line 37 is a wrapped or stacked row at 100 columns: candidate file) into a new round image
+FAIL lm see -h --all: line 40 is a wrapped or stacked row at 100 columns: near-perfectly
+FAIL lm see -h --all: line 49 is a wrapped or stacked row at 100 columns: full-screen)
+FAIL lm see -h --all: line 54 is a wrapped or stacked row at 100 columns: --crop
+FAIL lm see -h --all: line 56 is a wrapped or stacked row at 100 columns: (KIND/LAYOUT/HIERARCHY/ELEMENTS/ICONS/PATTERNS/PALETTE)
+FAIL lm see -h --all: line 59 is a wrapped or stacked row at 100 columns: Screen Recording perm)
+FAIL lm see -h --all: line 61 is a wrapped or stacked row at 100 columns: recall)
+FAIL lm see -h --all: line 63 is a wrapped or stacked row at 100 columns: (middle quarter)
+FAIL lm see -h --all: line 65 is a wrapped or stacked row at 100 columns: delta, no model
+FAIL lm see -h --all: line 67 is a wrapped or stacked row at 100 columns: UIs)
+FAIL lm see -h --all: line 70 is a wrapped or stacked row at 100 columns: purple gray black white, or #hex)
+FAIL lm see -h --all: line 73 is a wrapped or stacked row at 100 columns: with image size)
+FAIL lm see -h --all: line 75 is a wrapped or stacked row at 100 columns: (schema-constrained)
+FAIL lm see -h --all: line 78 is a wrapped or stacked row at 100 columns: vision model; mlx:<repo> for any MLX repo. -m alone lists th
+FAIL lm see -h --all: line 79 is a wrapped or stacked row at 100 columns: all. With no -m, a read falls back to minicpm-v4.6 when a bi
+FAIL lm see -h --all: line 80 is a wrapped or stacked row at 100 columns: Ollama model is loaded or MLX fails
+FAIL lm see -h --all: line 82 is a wrapped or stacked row at 100 columns: UI-structure accuracy) = $UI_VISION_MLX
+FAIL lm see -h --all: line 84 is a wrapped or stacked row at 100 columns: terminals, agents and hooks
+FAIL lm see -h --all: title is 'see — read an image into text with a local vision model (the image never leaves this Mac)'; want 'see · what it does'
+FAIL lm see -h --all: a note is 3 lines (two at most): Local only: the image is never uploaded, and the m
+FAIL lm see -h: closing line says nothing hidden but --all adds {'EXAMPLES': 20, 'OPTIONS': 17, 'NOTES': 1}
+FAIL lm see -h --all: row 'see -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm see -h --all: row 'see <image> --ui' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see --menubar ["q"]' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see <image> --ui --json' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see <image> --json' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see diff <A> <B> --only E5' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see odd <img>' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see history [N], show N' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see open [N]' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see note [N] "text"' in EXAMPLES is not an example
+FAIL lm see -h --all: row 'see reshoot <loop-dir>' in EXAMPLES is not an example
+FAIL lm see (colour): title colour is not bold cyan name + dim summary: 'see — read an image into text with a local vision model (the image never leaves this Mac)'
+FAIL lm see (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm see (colour): USAGE label is not cyan: 'see <image> ["question"]         describ'
+FAIL lm see (colour): USAGE label is not cyan: 'see paste ["q"]                  read th'
+FAIL lm see (colour): USAGE label is not cyan: 'see latest ["q"]                 read yo'
+FAIL lm see (colour): USAGE label is not cyan: 'see <image> --ocr                the exa'
+FAIL lm see (colour): USAGE label is not cyan: 'see count <img> [--color C]      count o'
+FAIL lm see (colour): USAGE label is not cyan: 'see diff <A> <B>                 what ch'
+FAIL lm see (colour): USAGE label is not cyan: 'see more ["q"]                   follow '
+FAIL lm see (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm see (colour): example prompt is not a dim $: '$ see ~/Desktop/shot.png "what is the bu'
+FAIL lm see (colour): example prompt is not a dim $: '$ see paste "what does the error say?"  '
+FAIL lm see (colour): example prompt is not a dim $: '$ see count squares.png --color red     '
+FAIL lm see (colour): example prompt is not a dim $: '$ see shot.png -m big "what state is the'
+FAIL lm see (colour): example prompt is not a dim $: '$ see dashboard.png --ui                '
+FAIL lm see (colour): example prompt is not a dim $: '$ see shot.png --region left --ui       '
+FAIL lm see (colour): example prompt is not a dim $: '$ see shot.png --crop 800x600+0+120 "?" '
+FAIL lm see (colour): example prompt is not a dim $: '$ see more "what does the badge say?"   '
+FAIL lm see (colour): example prompt is not a dim $: '$ see diff logo-a.png logo-b.png --json '
+FAIL lm see (colour): example prompt is not a dim $: '$ see diff a.png b.png --only E5 --grid '
+FAIL lm see (colour): example prompt is not a dim $: '$ see diff a.png b.png --no-read --json '
+FAIL lm see (colour): example prompt is not a dim $: '$ see count dots.png --filled-only --jso'
+FAIL lm see (colour): example prompt is not a dim $: '$ see odd grid.png --json               '
+FAIL lm see (colour): example prompt is not a dim $: '$ see --menubar "which app is focused?" '
+FAIL lm see (colour): example prompt is not a dim $: '$ see panel.png --ui --json | jq .data  '
+FAIL lm see (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm see (colour): OPTIONS label is not green: '--ocr                            EXACT t'
+FAIL lm see (colour): OPTIONS label is not green: '--ui                             UI-inve'
+FAIL lm see (colour): OPTIONS label is not green: '--no-measure                     skip th'
+FAIL lm see (colour): OPTIONS label is not green: '--menubar                        screenc'
+FAIL lm see (colour): OPTIONS label is not green: '--crop WxH+X+Y                   read on'
+FAIL lm see (colour): OPTIONS label is not green: '--region NAME                    named c'
+FAIL lm see (colour): OPTIONS label is not green: '--only E5[,E6]                   diff on'
+FAIL lm see (colour): OPTIONS label is not green: '--grid N                         diff on'
+FAIL lm see (colour): OPTIONS label is not green: '--no-read                        diff on'
+FAIL lm see (colour): OPTIONS label is not green: '--color C                        count o'
+FAIL lm see (colour): OPTIONS label is not green: '--filled-only                    count o'
+FAIL lm see (colour): OPTIONS label is not green: '--min-area N                     count/o'
+FAIL lm see (colour): OPTIONS label is not green: '--json                           one JSO'
+FAIL lm see (colour): OPTIONS label is not green: '--glow                           render '
+FAIL lm see (colour): OPTIONS label is not green: '-m, --model M                    mlx (de'
+FAIL lm see (colour): OPTIONS label is not green: '--mlx                            route t'
+FAIL lm see (colour): OPTIONS label is not green: '--all                            with mo'
+FAIL lm see (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm see at 80 columns: line 1 is 89 columns
+FAIL lm see at 80 columns: line 4 is 99 columns
+FAIL lm see at 80 columns: line 6 is 92 columns
+FAIL lm see at 80 columns: line 10 is 94 columns
+FAIL lm see at 80 columns: line 11 is 99 columns
+FAIL warm via warm -h: an em-dash (use a comma, a period or a dot)
+FAIL warm via warm -h: line 5 is a wrapped or stacked row at 100 columns: 2h
+FAIL warm via warm -h: line 12 is a wrapped or stacked row at 100 columns: session
+FAIL warm via warm -h: title is 'warm — keep a model loaded so q answers instantly, and say when it unloads'; want 'warm · what it does'
+FAIL warm via warm -h --all: an em-dash (use a comma, a period or a dot)
+FAIL warm via warm -h --all: jargon or a banned word: 'pin'
+FAIL warm via warm -h --all: line 5 is a wrapped or stacked row at 100 columns: 2h
+FAIL warm via warm -h --all: line 12 is a wrapped or stacked row at 100 columns: session
+FAIL warm via warm -h --all: line 14 is a wrapped or stacked row at 100 columns: warm off). The model: a tier: small (default = gemma4-e4b-wa
+FAIL warm via warm -h --all: line 15 is a wrapped or stacked row at 100 columns: big, code, sweep; or any installed Ollama model. warm on ? l
+FAIL warm via warm -h --all: line 16 is a wrapped or stacked row at 100 columns: them all
+FAIL warm via warm -h --all: line 19 is a wrapped or stacked row at 100 columns: is installed
+FAIL warm via warm -h --all: line 21 is a wrapped or stacked row at 100 columns: server_down, 11 model_missing, 13 load_timeout or 14 low_mem
+FAIL warm via warm -h --all: line 25 is a wrapped or stacked row at 100 columns: it
+FAIL warm via warm -h --all: title is 'warm — keep a model loaded so q answers instantly, and say when it unloads'; want 'warm · what it does'
+FAIL warm via warm -h --all: a note is 4 lines (two at most): Loaded models are your choice: GUI hosts only read
+FAIL warm via warm -h: closing line says nothing hidden but --all adds {'EXAMPLES': 7, 'NOTES': 1}
+FAIL warm via warm -h --all: row 'warm -h --all' of EXAMPLES is not kept in place under --all
+FAIL warm via warm -h --all: row 'warm on [model] [time]' in EXAMPLES is not an example
+FAIL warm via warm -h --all: row 'warm off [tier|model|all]' in EXAMPLES is not an example
+FAIL warm via warm -h --all: row 'warm status --json' in EXAMPLES is not an example
+FAIL warm via warm -h --all: row 'warm on ... --json' in EXAMPLES is not an example
+FAIL warm via warm -h --all: row 'warm restart' in EXAMPLES is not an example
+FAIL warm via warm: the parser accepts --all-matches but neither -h nor -h --all names it
+FAIL warm via warm (colour): title colour is not bold cyan name + dim summary: 'warm — keep a model loaded so q answers instantly, and say when it unloads'
+FAIL warm via warm (colour): heading 'USAGE' is not one bold-yellow run
+FAIL warm via warm (colour): USAGE label is not cyan: 'warm on 1h                       keep th'
+FAIL warm via warm (colour): USAGE label is not cyan: 'warm off                         unload '
+FAIL warm via warm (colour): USAGE label is not cyan: 'warm status                      what is'
+FAIL warm via warm (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL warm via warm (colour): example prompt is not a dim $: '$ warm on 1h                            '
+FAIL warm via warm (colour): example prompt is not a dim $: '$ warm on code 4h                       '
+FAIL warm via warm (colour): example prompt is not a dim $: '$ warm off all                          '
+FAIL warm via warm (colour): example prompt is not a dim $: '$ warm on qwen 30m                      '
+FAIL warm via warm (colour): example prompt is not a dim $: "$ warm on '?'                           "
+FAIL warm via warm (colour): heading 'NOTES' is not one bold-yellow run
+FAIL warm via warm at 80 columns: line 4 is 100 columns
+FAIL warm via warm at 80 columns: line 7 is 92 columns
+FAIL warm via warm at 80 columns: line 10 is 88 columns
+FAIL warm via warm at 80 columns: line 11 is 94 columns
+FAIL lm warm -h: an em-dash (use a comma, a period or a dot)
+FAIL lm warm -h: line 5 is a wrapped or stacked row at 100 columns: 2h
+FAIL lm warm -h: line 12 is a wrapped or stacked row at 100 columns: session
+FAIL lm warm -h: title is 'warm — keep a model loaded so q answers instantly, and say when it unloads'; want 'warm · what it does'
+FAIL lm warm -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm warm -h --all: jargon or a banned word: 'pin'
+FAIL lm warm -h --all: line 5 is a wrapped or stacked row at 100 columns: 2h
+FAIL lm warm -h --all: line 12 is a wrapped or stacked row at 100 columns: session
+FAIL lm warm -h --all: line 14 is a wrapped or stacked row at 100 columns: warm off). The model: a tier: small (default = gemma4-e4b-wa
+FAIL lm warm -h --all: line 15 is a wrapped or stacked row at 100 columns: big, code, sweep; or any installed Ollama model. warm on ? l
+FAIL lm warm -h --all: line 16 is a wrapped or stacked row at 100 columns: them all
+FAIL lm warm -h --all: line 19 is a wrapped or stacked row at 100 columns: is installed
+FAIL lm warm -h --all: line 21 is a wrapped or stacked row at 100 columns: server_down, 11 model_missing, 13 load_timeout or 14 low_mem
+FAIL lm warm -h --all: line 25 is a wrapped or stacked row at 100 columns: it
+FAIL lm warm -h --all: title is 'warm — keep a model loaded so q answers instantly, and say when it unloads'; want 'warm · what it does'
+FAIL lm warm -h --all: a note is 4 lines (two at most): Loaded models are your choice: GUI hosts only read
+FAIL lm warm -h: closing line says nothing hidden but --all adds {'EXAMPLES': 7, 'NOTES': 1}
+FAIL lm warm -h --all: row 'warm -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm warm -h --all: row 'warm on [model] [time]' in EXAMPLES is not an example
+FAIL lm warm -h --all: row 'warm off [tier|model|all]' in EXAMPLES is not an example
+FAIL lm warm -h --all: row 'warm status --json' in EXAMPLES is not an example
+FAIL lm warm -h --all: row 'warm on ... --json' in EXAMPLES is not an example
+FAIL lm warm -h --all: row 'warm restart' in EXAMPLES is not an example
+FAIL lm warm: the parser accepts --all-matches but neither -h nor -h --all names it
+FAIL lm warm (colour): title colour is not bold cyan name + dim summary: 'warm — keep a model loaded so q answers instantly, and say when it unloads'
+FAIL lm warm (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm warm (colour): USAGE label is not cyan: 'warm on 1h                       keep th'
+FAIL lm warm (colour): USAGE label is not cyan: 'warm off                         unload '
+FAIL lm warm (colour): USAGE label is not cyan: 'warm status                      what is'
+FAIL lm warm (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm warm (colour): example prompt is not a dim $: '$ warm on 1h                            '
+FAIL lm warm (colour): example prompt is not a dim $: '$ warm on code 4h                       '
+FAIL lm warm (colour): example prompt is not a dim $: '$ warm off all                          '
+FAIL lm warm (colour): example prompt is not a dim $: '$ warm on qwen 30m                      '
+FAIL lm warm (colour): example prompt is not a dim $: "$ warm on '?'                           "
+FAIL lm warm (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm warm at 80 columns: line 4 is 100 columns
+FAIL lm warm at 80 columns: line 7 is 92 columns
+FAIL lm warm at 80 columns: line 10 is 88 columns
+FAIL lm warm at 80 columns: line 11 is 94 columns
+FAIL review via review -h: an em-dash (use a comma, a period or a dot)
+FAIL review via review -h: line 13 is a wrapped or stacked row at 100 columns: diff
+FAIL review via review -h: line 16 is a wrapped or stacked row at 100 columns: model)
+FAIL review via review -h: line 21 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL review via review -h: line 23 is a wrapped or stacked row at 100 columns: not just the diff
+FAIL review via review -h: line 25 is a wrapped or stacked row at 100 columns: versable-git/enhancement-product)
+FAIL review via review -h: line 28 is a wrapped or stacked row at 100 columns: severity, finding, suggestion}], summary}
+FAIL review via review -h: title is 'review — hand code / PRs / folders to the local reviewer'; want 'review · what it does'
+FAIL review via review -h --all: an em-dash (use a comma, a period or a dot)
+FAIL review via review -h --all: line 13 is a wrapped or stacked row at 100 columns: diff
+FAIL review via review -h --all: line 16 is a wrapped or stacked row at 100 columns: model)
+FAIL review via review -h --all: line 21 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL review via review -h --all: line 23 is a wrapped or stacked row at 100 columns: not just the diff
+FAIL review via review -h --all: line 25 is a wrapped or stacked row at 100 columns: versable-git/enhancement-product)
+FAIL review via review -h --all: line 28 is a wrapped or stacked row at 100 columns: severity, finding, suggestion}], summary}
+FAIL review via review -h --all: title is 'review — hand code / PRs / folders to the local reviewer'; want 'review · what it does'
+FAIL review via review: the parser accepts --model but neither -h nor -h --all names it
+FAIL review via review: the parser accepts 'history' but neither -h nor -h --all names it
+FAIL review via review (colour): title colour is not bold cyan name + dim summary: 'review — hand code / PRs / folders to the local reviewer'
+FAIL review via review (colour): heading 'USAGE' is not one bold-yellow run
+FAIL review via review (colour): USAGE label is not cyan: 'review                           uncommi'
+FAIL review via review (colour): USAGE label is not cyan: 'review --staged                  staged '
+FAIL review via review (colour): USAGE label is not cyan: 'review <pr#|url>                 a GitHu'
+FAIL review via review (colour): USAGE label is not cyan: 'review <file>...                 specifi'
+FAIL review via review (colour): USAGE label is not cyan: 'review <dir>                     a folde'
+FAIL review via review (colour): USAGE label is not cyan: 'cat x | review                   piped c'
+FAIL review via review (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL review via review (colour): example prompt is not a dim $: '$ review 214 --full                     '
+FAIL review via review (colour): example prompt is not a dim $: '$ review src/ -m big                    '
+FAIL review via review (colour): example prompt is not a dim $: '$ review --findings --json              '
+FAIL review via review (colour): example prompt is not a dim $: '$ review -m                             '
+FAIL review via review (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL review via review (colour): OPTIONS label is not green: '-m MODEL                         a tier:'
+FAIL review via review (colour): OPTIONS label is not green: '--full                           PR: inc'
+FAIL review via review (colour): OPTIONS label is not green: '--repo S                         owner/r'
+FAIL review via review (colour): OPTIONS label is not green: '--json                           machine'
+FAIL review via review (colour): OPTIONS label is not green: '--findings                       schema-'
+FAIL review via review (colour): OPTIONS label is not green: '--glow                           render '
+FAIL review via review (colour): heading 'NOTES' is not one bold-yellow run
+FAIL review via review at 80 columns: line 12 is 98 columns
+FAIL review via review at 80 columns: line 14 is 90 columns
+FAIL review via review at 80 columns: line 15 is 99 columns
+FAIL review via review at 80 columns: line 20 is 98 columns
+FAIL review via review at 80 columns: line 21 is 86 columns
+FAIL review via review at 80 columns: line 22 is 99 columns
+FAIL review via review at 80 columns: line 26 is 89 columns
+FAIL review via review at 80 columns: line 27 is 96 columns
+FAIL review via review at 80 columns: line 29 is 96 columns
+FAIL lm review -h: an em-dash (use a comma, a period or a dot)
+FAIL lm review -h: line 13 is a wrapped or stacked row at 100 columns: diff
+FAIL lm review -h: line 16 is a wrapped or stacked row at 100 columns: model)
+FAIL lm review -h: line 21 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL lm review -h: line 23 is a wrapped or stacked row at 100 columns: not just the diff
+FAIL lm review -h: line 25 is a wrapped or stacked row at 100 columns: versable-git/enhancement-product)
+FAIL lm review -h: line 28 is a wrapped or stacked row at 100 columns: severity, finding, suggestion}], summary}
+FAIL lm review -h: title is 'review — hand code / PRs / folders to the local reviewer'; want 'review · what it does'
+FAIL lm review -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm review -h --all: line 13 is a wrapped or stacked row at 100 columns: diff
+FAIL lm review -h --all: line 16 is a wrapped or stacked row at 100 columns: model)
+FAIL lm review -h --all: line 21 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL lm review -h --all: line 23 is a wrapped or stacked row at 100 columns: not just the diff
+FAIL lm review -h --all: line 25 is a wrapped or stacked row at 100 columns: versable-git/enhancement-product)
+FAIL lm review -h --all: line 28 is a wrapped or stacked row at 100 columns: severity, finding, suggestion}], summary}
+FAIL lm review -h --all: title is 'review — hand code / PRs / folders to the local reviewer'; want 'review · what it does'
+FAIL lm review: the parser accepts --model but neither -h nor -h --all names it
+FAIL lm review (colour): title colour is not bold cyan name + dim summary: 'review — hand code / PRs / folders to the local reviewer'
+FAIL lm review (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm review (colour): USAGE label is not cyan: 'review                           uncommi'
+FAIL lm review (colour): USAGE label is not cyan: 'review --staged                  staged '
+FAIL lm review (colour): USAGE label is not cyan: 'review <pr#|url>                 a GitHu'
+FAIL lm review (colour): USAGE label is not cyan: 'review <file>...                 specifi'
+FAIL lm review (colour): USAGE label is not cyan: 'review <dir>                     a folde'
+FAIL lm review (colour): USAGE label is not cyan: 'cat x | review                   piped c'
+FAIL lm review (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm review (colour): example prompt is not a dim $: '$ review 214 --full                     '
+FAIL lm review (colour): example prompt is not a dim $: '$ review src/ -m big                    '
+FAIL lm review (colour): example prompt is not a dim $: '$ review --findings --json              '
+FAIL lm review (colour): example prompt is not a dim $: '$ review -m                             '
+FAIL lm review (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm review (colour): OPTIONS label is not green: '-m MODEL                         a tier:'
+FAIL lm review (colour): OPTIONS label is not green: '--full                           PR: inc'
+FAIL lm review (colour): OPTIONS label is not green: '--repo S                         owner/r'
+FAIL lm review (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm review (colour): OPTIONS label is not green: '--findings                       schema-'
+FAIL lm review (colour): OPTIONS label is not green: '--glow                           render '
+FAIL lm review (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm review at 80 columns: line 12 is 98 columns
+FAIL lm review at 80 columns: line 14 is 90 columns
+FAIL lm review at 80 columns: line 15 is 99 columns
+FAIL lm review at 80 columns: line 20 is 98 columns
+FAIL lm review at 80 columns: line 21 is 86 columns
+FAIL lm review at 80 columns: line 22 is 99 columns
+FAIL lm review at 80 columns: line 26 is 89 columns
+FAIL lm review at 80 columns: line 27 is 96 columns
+FAIL lm review at 80 columns: line 29 is 96 columns
+FAIL lm imagine -h: an em-dash (use a comma, a period or a dot)
+FAIL lm imagine -h: line 11 has trailing spaces
+FAIL lm imagine -h: line 13 is a wrapped or stacked row at 100 columns: # a model writes a richer prompt first
+FAIL lm imagine -h: line 17 is a wrapped or stacked row at 100 columns: # the model that draws text best; lm imagine -m
+FAIL lm imagine -h: line 18 is a wrapped or stacked row at 100 columns: lists them
+FAIL lm imagine -h: title is "imagine — draw an image on this Mac's GPU, offline and free (default model: flux2)"; want 'lm imagine · what it does'
+FAIL lm imagine -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm imagine -h --all: line 11 has trailing spaces
+FAIL lm imagine -h --all: line 13 is a wrapped or stacked row at 100 columns: # a model writes a richer prompt first
+FAIL lm imagine -h --all: line 17 is a wrapped or stacked row at 100 columns: # the model that draws text best; lm imagine -m
+FAIL lm imagine -h --all: line 18 is a wrapped or stacked row at 100 columns: lists them
+FAIL lm imagine -h --all: line 24 is a wrapped or stacked row at 100 columns: # start from an input image
+FAIL lm imagine -h --all: line 26 has trailing spaces
+FAIL lm imagine -h --all: line 26 is a wrapped or stacked row at 100 columns: 
+FAIL lm imagine -h --all: line 35 is a wrapped or stacked row at 100 columns: 20)
+FAIL lm imagine -h --all: line 43 is a wrapped or stacked row at 100 columns: (org/name). -m alone lists them all
+FAIL lm imagine -h --all: title is "imagine — draw an image on this Mac's GPU, offline and free (default model: flux2)"; want 'lm imagine · what it does'
+FAIL lm imagine -h: closing line says nothing hidden but --all adds {'EXAMPLES': 7, 'OPTIONS': 13, 'MODELS': 6, 'NOTES': 1}
+FAIL lm imagine -h --all: row 'lm imagine -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm imagine -h --all: row 'lm imagine redo N' in EXAMPLES is not an example
+FAIL lm imagine -h --all: row 'lm imagine gallery' in EXAMPLES is not an example
+FAIL lm imagine -h --all: row 'lm imagine critique IMG ["goal"] local vision-model critique of an image' in EXAMPLES is not an example
+FAIL lm imagine: the parser accepts --height but neither -h nor -h --all names it
+FAIL lm imagine: the parser accepts --json but neither -h nor -h --all names it
+FAIL lm imagine: the parser accepts --negative but neither -h nor -h --all names it
+FAIL lm imagine: the parser accepts --width but neither -h nor -h --all names it
+FAIL lm imagine: example uses -y, which imagine does not parse: lm imagine star 12 && imagine prune -y
+FAIL lm imagine (colour): title colour is not bold cyan name + dim summary: "imagine — draw an image on this Mac's GPU, offline and free (default model: flux2)"
+FAIL lm imagine (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm imagine (colour): USAGE label is not cyan: 'lm imagine "<prompt>"            generat'
+FAIL lm imagine (colour): USAGE label is not cyan: 'lm imagine refine N "delta"      keep th'
+FAIL lm imagine (colour): USAGE label is not cyan: 'lm imagine vary N                same pr'
+FAIL lm imagine (colour): USAGE label is not cyan: 'lm imagine history, show N       recent '
+FAIL lm imagine (colour): USAGE label is not cyan: 'lm imagine star N, prune         keep on'
+FAIL lm imagine (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine "a neon city at night, rain'
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine --enhance "tired developer '
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine "a sign reading \\"OPEN\\""  '
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine refine 12 "warmer light"   '
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine -m qwen "a poster that says'
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine vary 12                    '
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine --from photo.png "make it w'
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine --style photo "a corgi on a'
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine critique out.png "a moody f'
+FAIL lm imagine (colour): example prompt is not a dim $: '$ lm imagine star 12 && imagine prune -y'
+FAIL lm imagine (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm imagine (colour): OPTIONS label is not green: '-e, --enhance                    a model'
+FAIL lm imagine (colour): OPTIONS label is not green: '--from IMG [--strength X]        img2img'
+FAIL lm imagine (colour): OPTIONS label is not green: '--style NAME                     photo |'
+FAIL lm imagine (colour): OPTIONS label is not green: '-s, --steps N                    denoisi'
+FAIL lm imagine (colour): OPTIONS label is not green: '--neg "..."                      negativ'
+FAIL lm imagine (colour): OPTIONS label is not green: '--guidance N                     prompt '
+FAIL lm imagine (colour): OPTIONS label is not green: '--seed N                         reprodu'
+FAIL lm imagine (colour): OPTIONS label is not green: '--stepwise                       save ea'
+FAIL lm imagine (colour): OPTIONS label is not green: '-q, --quant 3..8                 weight '
+FAIL lm imagine (colour): OPTIONS label is not green: '-W / -H N                        width /'
+FAIL lm imagine (colour): OPTIONS label is not green: '-m, --model M                    flux2 ('
+FAIL lm imagine (colour): OPTIONS label is not green: '-o, --output PATH                output '
+FAIL lm imagine (colour): OPTIONS label is not green: '--open / --no-open               force/s'
+FAIL lm imagine (colour): heading 'MODELS' is not one bold-yellow run
+FAIL lm imagine (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm imagine at 80 columns: line 1 is 82 columns
+FAIL lm imagine at 80 columns: line 4 is 94 columns
+FAIL lm imagine at 80 columns: line 5 is 90 columns
+FAIL lm imagine at 80 columns: line 7 is 86 columns
+FAIL lm imagine at 80 columns: line 8 is 98 columns
+FAIL lm imagine at 80 columns: line 14 is 93 columns
+FAIL lm imagine at 80 columns: line 15 is 83 columns
+FAIL lm imagine at 80 columns: line 20 is 86 columns
+FAIL lm hear -h: title is 'lm hear   turn speech into text on this Mac, and check it'; want 'lm hear · what it does'
+FAIL lm hear -h: first section is OPTIONS, not USAGE
+FAIL lm hear -h: no USAGE section
+FAIL lm hear -h: no EXAMPLES section
+FAIL lm hear -h: OPTIONS row 'lm hear -h --all' is not a flag
+FAIL lm hear -h --all: title is 'lm hear   turn speech into text on this Mac, and check it'; want 'lm hear · what it does'
+FAIL lm hear -h --all: a note is 3 lines (two at most): Reads anything macOS can open: mp4, mov, m4a, mp3,
+FAIL lm hear -h --all: first section is OPTIONS, not USAGE
+FAIL lm hear -h --all: no USAGE section
+FAIL lm hear -h --all: no EXAMPLES section
+FAIL lm hear -h: closing line says nothing hidden but --all adds {'OPTIONS': -1, 'NOTES': 1}
+FAIL lm hear -h --all: row 'lm hear -h --all' of OPTIONS is not kept in place under --all
+FAIL lm hear (colour): title colour is not bold cyan name + dim summary: 'lm hear   turn speech into text on this Mac, and check it'
+FAIL lm hear (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm hear (colour): OPTIONS label is not green: '--speakers                       label e'
+FAIL lm hear (colour): OPTIONS label is not green: '--context "ACES, PIES"           names a'
+FAIL lm hear (colour): OPTIONS label is not green: '--seconds N                      live: s'
+FAIL lm hear (colour): OPTIONS label is not green: '--json                           one JSO'
+FAIL lm hear (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm hear at 80 columns: line 6 is 92 columns
+FAIL lm hear at 80 columns: line 14 is 84 columns
+FAIL lm hear at 80 columns: line 19 is 84 columns
+FAIL lm hear at 80 columns: line 23 is 86 columns
+FAIL lm hear at 80 columns: line 26 is 85 columns
+FAIL lm hear at 80 columns: line 27 is 88 columns
+FAIL lm hear at 80 columns: line 30 is 97 columns
+FAIL lm hear at 80 columns: line 35 is 82 columns
+FAIL lm probe -h: title is 'probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own'; want 'lm probe · what it does'
+FAIL lm probe -h: no USAGE section
+FAIL lm probe -h: no EXAMPLES section
+FAIL lm probe -h --all: title is 'probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own'; want 'lm probe · what it does'
+FAIL lm probe -h --all: no USAGE section
+FAIL lm probe -h --all: no EXAMPLES section
+FAIL lm probe (colour): title colour is not bold cyan name + dim summary: 'probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own'
+FAIL lm probe at 80 columns: line 1 is 97 columns
+FAIL lm probe at 80 columns: line 3 is 85 columns
+FAIL lm probe at 80 columns: line 4 is 83 columns
+FAIL lm probe at 80 columns: line 5 is 85 columns
+FAIL lm fleet -h: an em-dash (use a comma, a period or a dot)
+FAIL lm fleet -h: line 12 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL lm fleet -h: line 16 is a wrapped or stacked row at 100 columns: source file)
+FAIL lm fleet -h: line 25 is a wrapped or stacked row at 100 columns: # same question, N docs
+FAIL lm fleet -h: line 27 is a wrapped or stacked row at 100 columns: # review changed files
+FAIL lm fleet -h: line 29 is a wrapped or stacked row at 100 columns: lists every name
+FAIL lm fleet -h: title is 'fleet — fan one intent across N files, with optional content judge'; want 'lm fleet · what it does'
+FAIL lm fleet -h: section EXAMPLES is out of order (['USAGE', 'OPTIONS', 'EXAMPLES'])
+FAIL lm fleet -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm fleet -h --all: line 12 is a wrapped or stacked row at 100 columns: any installed Ollama model. -m alone lists them all
+FAIL lm fleet -h --all: line 16 is a wrapped or stacked row at 100 columns: source file)
+FAIL lm fleet -h --all: line 25 is a wrapped or stacked row at 100 columns: # same question, N docs
+FAIL lm fleet -h --all: line 27 is a wrapped or stacked row at 100 columns: # review changed files
+FAIL lm fleet -h --all: line 29 is a wrapped or stacked row at 100 columns: lists every name
+FAIL lm fleet -h --all: title is 'fleet — fan one intent across N files, with optional content judge'; want 'lm fleet · what it does'
+FAIL lm fleet -h --all: section EXAMPLES is out of order (['USAGE', 'OPTIONS', 'EXAMPLES'])
+FAIL lm fleet -h --all: row 'default checks only valid nonempty output; --judge adds your content gate' in EXAMPLES is not an example
+FAIL lm fleet: the parser accepts --count but neither -h nor -h --all names it
+FAIL lm fleet: the parser accepts --item but neither -h nor -h --all names it
+FAIL lm fleet: the parser accepts --note but neither -h nor -h --all names it
+FAIL lm fleet: the parser accepts --status but neither -h nor -h --all names it
+FAIL lm fleet (colour): title colour is not bold cyan name + dim summary: 'fleet — fan one intent across N files, with optional content judge'
+FAIL lm fleet (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm fleet (colour): USAGE label is not cyan: 'lm fleet <intent> <file ...>     fan the'
+FAIL lm fleet (colour): USAGE label is not cyan: 'lm fleet <intent> --items-from F read it'
+FAIL lm fleet (colour): USAGE label is not cyan: 'lm fleet sample <run-dir>        inspect'
+FAIL lm fleet (colour): USAGE label is not cyan: 'lm fleet verdict <run-dir> ...   record '
+FAIL lm fleet (colour): USAGE label is not cyan: 'lm fleet audit <run-dir>         compare'
+FAIL lm fleet (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm fleet (colour): OPTIONS label is not green: '-m, --model M                    a tier:'
+FAIL lm fleet (colour): OPTIONS label is not green: '-j N                             concurr'
+FAIL lm fleet (colour): OPTIONS label is not green: '--prompt "..."                   extra p'
+FAIL lm fleet (colour): OPTIONS label is not green: '--judge CMD                      per-ite'
+FAIL lm fleet (colour): OPTIONS label is not green: '--judge-version V                identif'
+FAIL lm fleet (colour): OPTIONS label is not green: '--timeout N                      per-wor'
+FAIL lm fleet (colour): OPTIONS label is not green: '--out DIR                        run rec'
+FAIL lm fleet (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm fleet (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm fleet (colour): example prompt is not a dim $: '$ lm fleet review src/*.sh              '
+FAIL lm fleet (colour): example prompt is not a dim $: '$ lm fleet qa --prompt "who owns this?" '
+FAIL lm fleet (colour): example prompt is not a dim $: '$ git diff --name-only | lm fleet review'
+FAIL lm fleet (colour): example prompt is not a dim $: '$ lm fleet summarize -m sweep notes/*.md'
+FAIL lm fleet at 80 columns: line 5 is 83 columns
+FAIL lm fleet at 80 columns: line 6 is 84 columns
+FAIL lm fleet at 80 columns: line 11 is 98 columns
+FAIL lm fleet at 80 columns: line 12 is 86 columns
+FAIL lm fleet at 80 columns: line 13 is 95 columns
+FAIL lm fleet at 80 columns: line 14 is 87 columns
+FAIL lm fleet at 80 columns: line 15 is 97 columns
+FAIL lm fleet at 80 columns: line 17 is 87 columns
+FAIL lm fleet at 80 columns: line 19 is 88 columns
+FAIL lm fleet at 80 columns: line 20 is 84 columns
+FAIL lm fleet at 80 columns: line 28 is 100 columns
+FAIL lm index -h: an em-dash (use a comma, a period or a dot)
+FAIL lm index -h: title is 'index — lean repo symbol map: build once, answer "where is X" instantly'; want 'lm index · what it does'
+FAIL lm index -h: no EXAMPLES section
+FAIL lm index -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm index -h --all: title is 'index — lean repo symbol map: build once, answer "where is X" instantly'; want 'lm index · what it does'
+FAIL lm index -h --all: no EXAMPLES section
+FAIL lm index (colour): title colour is not bold cyan name + dim summary: 'index — lean repo symbol map: build once, answer "where is X" instantly'
+FAIL lm index (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm index (colour): USAGE label is not cyan: 'lm index [dir]                   build/r'
+FAIL lm index (colour): USAGE label is not cyan: 'lm index find <sym> [dir]        file:li'
+FAIL lm index (colour): USAGE label is not cyan: 'lm index status [dir]            map loc'
+FAIL lm index (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm index at 80 columns: line 10 is 96 columns
+FAIL lm gemini -h: an em-dash (use a comma, a period or a dot)
+FAIL lm gemini -h: line 7 is a wrapped or stacked row at 100 columns: (lm research -h)
+FAIL lm gemini -h: line 9 is a wrapped or stacked row at 100 columns: project's session
+FAIL lm gemini -h: title is 'lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac'; want 'lm gemini · what it does'
+FAIL lm gemini -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm gemini -h --all: line 7 is a wrapped or stacked row at 100 columns: (lm research -h)
+FAIL lm gemini -h --all: line 9 is a wrapped or stacked row at 100 columns: project's session
+FAIL lm gemini -h --all: line 20 is a wrapped or stacked row at 100 columns: grep-verified against the corpus
+FAIL lm gemini -h --all: line 23 is a wrapped or stacked row at 100 columns: answer as it arrives (N = older calls)
+FAIL lm gemini -h --all: line 27 is a wrapped or stacked row at 100 columns: gemini
+FAIL lm gemini -h --all: line 29 is a wrapped or stacked row at 100 columns: name works too. -m alone lists them all. Set the default in
+FAIL lm gemini -h --all: line 30 is a wrapped or stacked row at 100 columns: config.sh
+FAIL lm gemini -h --all: line 32 is a wrapped or stacked row at 100 columns: digest; sent over the API directly, so no file, folder or we
+FAIL lm gemini -h --all: line 33 is a wrapped or stacked row at 100 columns: tools: pass files with --file)
+FAIL lm gemini -h --all: line 35 is a wrapped or stacked row at 100 columns: over the API directly, no tools, like --effort)
+FAIL lm gemini -h --all: line 38 is a wrapped or stacked row at 100 columns: per-project)
+FAIL lm gemini -h --all: line 40 is a wrapped or stacked row at 100 columns: ingest/digest/research 420; one auto-retry at 1.5x on timeou
+FAIL lm gemini -h --all: line 41 is a wrapped or stacked row at 100 columns: except research)
+FAIL lm gemini -h --all: line 43 is a wrapped or stacked row at 100 columns: (repeat for more; read-only)
+FAIL lm gemini -h --all: line 45 is a wrapped or stacked row at 100 columns: digest and research retry once by default)
+FAIL lm gemini -h --all: line 47 is a wrapped or stacked row at 100 columns: big) instead of failing; reply is marked local
+FAIL lm gemini -h --all: line 50 is a wrapped or stacked row at 100 columns: call runs
+FAIL lm gemini -h --all: line 52 is a wrapped or stacked row at 100 columns: direct when piped context is over 200000 bytes, one-shot/dig
+FAIL lm gemini -h --all: line 53 is a wrapped or stacked row at 100 columns: only; the direct route has no tools or @image, so --dir with
+FAIL lm gemini -h --all: line 54 is a wrapped or stacked row at 100 columns: context needs --cli)
+FAIL lm gemini -h --all: title is 'lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac'; want 'lm gemini · what it does'
+FAIL lm gemini -h --all: a note is 3 lines (two at most): model gemini-4-hydrogen (override -m, list: lm gem
+FAIL lm gemini -h: closing line says nothing hidden but --all adds {'EXAMPLES': 4, 'OPTIONS': 13, 'NOTES': 1}
+FAIL lm gemini -h --all: row 'lm gemini -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm gemini -h --all: row 'lm gemini "... @img.png"' in EXAMPLES is not an example
+FAIL lm gemini -h --all: row 'lm gemini ingest <files...>' in EXAMPLES is not an example
+FAIL lm gemini -h --all: row 'lm gemini digest <dir|files...>' in EXAMPLES is not an example
+FAIL lm gemini -h --all: row 'lm gemini models' in EXAMPLES is not an example
+FAIL lm gemini -h --all: row 'lm gemini watch [N]' in EXAMPLES is not an example
+FAIL lm gemini: the parser accepts --discover but neither -h nor -h --all names it
+FAIL lm gemini (colour): title colour is not bold cyan name + dim summary: 'lm gemini — the cloud lane (Google): huge context and web research. Your text leaves this Mac'
+FAIL lm gemini (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini "prompt"               one-sho'
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini --file doc "prompt"    same, w'
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini research "question"    the sam'
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini ingest-repo [dir]      pack a '
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini ask "question"         ask the'
+FAIL lm gemini (colour): USAGE label is not cyan: 'lm gemini history, show N        past ca'
+FAIL lm gemini (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm gemini (colour): example prompt is not a dim $: '$ git diff | lm gemini "review this"    '
+FAIL lm gemini (colour): example prompt is not a dim $: '$ lm gemini -m neon --file spec.md "gaps'
+FAIL lm gemini (colour): example prompt is not a dim $: '$ lm gemini -m                          '
+FAIL lm gemini (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm gemini (colour): OPTIONS label is not green: '--file FILE                      one-sho'
+FAIL lm gemini (colour): OPTIONS label is not green: '-m, --model M                    hydroge'
+FAIL lm gemini (colour): OPTIONS label is not green: '--effort L                       how har'
+FAIL lm gemini (colour): OPTIONS label is not green: '--system S                       a syste'
+FAIL lm gemini (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm gemini (colour): OPTIONS label is not green: '--session NAME                   explici'
+FAIL lm gemini (colour): OPTIONS label is not green: '--timeout N                      wall-cl'
+FAIL lm gemini (colour): OPTIONS label is not green: '--dir DIR                        let gem'
+FAIL lm gemini (colour): OPTIONS label is not green: '--no-fallthrough                 do not '
+FAIL lm gemini (colour): OPTIONS label is not green: '--fallback-local                 if gemi'
+FAIL lm gemini (colour): OPTIONS label is not green: '--glow                           render '
+FAIL lm gemini (colour): OPTIONS label is not green: '--quiet                          hide th'
+FAIL lm gemini (colour): OPTIONS label is not green: '--direct | --cli                 force t'
+FAIL lm gemini (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm gemini at 80 columns: line 1 is 93 columns
+FAIL lm gemini at 80 columns: line 5 is 83 columns
+FAIL lm gemini at 80 columns: line 6 is 98 columns
+FAIL lm gemini at 80 columns: line 8 is 92 columns
+FAIL lm gemini at 80 columns: line 10 is 90 columns
+FAIL lm gemini at 80 columns: line 14 is 81 columns
+FAIL lm gemini at 80 columns: line 15 is 82 columns
+FAIL lm gemini at 80 columns: line 18 is 85 columns
+FAIL lm research -h: line 20 is a wrapped or stacked row at 100 columns: full name works too. -m alone lists them all
+FAIL lm research -h: line 22 is a wrapped or stacked row at 100 columns: "no answer", and --timeout 900 gives a hard question longer
+FAIL lm research -h: title is 'lm research: answer a question from named sources, with every citation checked'; want 'lm research · what it does'
+FAIL lm research -h: a note is 18 lines (two at most): Files reach the model as copies, one by one. A fil
+FAIL lm research -h: no EXAMPLES section
+FAIL lm research -h: OPTIONS row 'Value flags also take the --flag=VALUE form.' is not a flag
+FAIL lm research -h --all: line 20 is a wrapped or stacked row at 100 columns: full name works too. -m alone lists them all
+FAIL lm research -h --all: line 22 is a wrapped or stacked row at 100 columns: "no answer", and --timeout 900 gives a hard question longer
+FAIL lm research -h --all: title is 'lm research: answer a question from named sources, with every citation checked'; want 'lm research · what it does'
+FAIL lm research -h --all: a note is 18 lines (two at most): Files reach the model as copies, one by one. A fil
+FAIL lm research -h --all: no EXAMPLES section
+FAIL lm research -h --all: OPTIONS row 'Value flags also take the --flag=VALUE form.' is not a flag
+FAIL lm research -h --all: row 'Value flags also take the --flag=VALUE form.' in OPTIONS is not a flag
+FAIL lm research: the parser accepts --no-fallthrough but neither -h nor -h --all names it
+FAIL lm research (colour): title colour is not bold cyan name + dim summary: 'lm research: answer a question from named sources, with every citation checked'
+FAIL lm research (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm research (colour): USAGE label is not cyan: 'lm research "question"            source'
+FAIL lm research (colour): USAGE label is not cyan: 'q --research "question"           the sa'
+FAIL lm research (colour): USAGE label is not cyan: 'lm gemini research "question"     the sa'
+FAIL lm research (colour): USAGE label is not cyan: 'lm research -m neon "question"    the st'
+FAIL lm research (colour): USAGE label is not cyan: 'lm research --dry-run "question"  what i'
+FAIL lm research (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm research (colour): OPTIONS label is not green: '--dir PATH      also read this folder (i'
+FAIL lm research (colour): OPTIONS label is not green: '--gcc           also read gcc (~/.claude'
+FAIL lm research (colour): OPTIONS label is not green: "--tool NAME     run NAME's help and read"
+FAIL lm research (colour): OPTIONS label is not green: '--no-web        remove the web tools fro'
+FAIL lm research (colour): OPTIONS label is not green: '--only          no automatic pick: only '
+FAIL lm research (colour): OPTIONS label is not green: '--dry-run       print the sources, every'
+FAIL lm research (colour): OPTIONS label is not green: '--json          {ok, answers, unsure, so'
+FAIL lm research (colour): OPTIONS label is not green: '-m, --model M   Gemini model: hydrogen ('
+FAIL lm research (colour): OPTIONS label is not green: '--timeout N     wall-clock cap in second'
+FAIL lm research (colour): OPTIONS label is not green: '--quiet         no live step lines'
+FAIL lm research (colour): OPTIONS label is not green: 'Value flags also take the --flag=VALUE f'
+FAIL lm research (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm research at 80 columns: line 5 is 81 columns
+FAIL lm research at 80 columns: line 8 is 81 columns
+FAIL lm research at 80 columns: line 9 is 84 columns
+FAIL lm research at 80 columns: line 12 is 90 columns
+FAIL lm research at 80 columns: line 13 is 99 columns
+FAIL lm research at 80 columns: line 14 is 91 columns
+FAIL lm research at 80 columns: line 16 is 81 columns
+FAIL lm research at 80 columns: line 17 is 86 columns
+FAIL lm research at 80 columns: line 19 is 88 columns
+FAIL lm research at 80 columns: line 21 is 92 columns
+FAIL lm research at 80 columns: line 27 is 87 columns
+FAIL lm research at 80 columns: line 28 is 91 columns
+FAIL lm research at 80 columns: line 29 is 90 columns
+FAIL lm research at 80 columns: line 30 is 90 columns
+FAIL lm research at 80 columns: line 31 is 88 columns
+FAIL lm research at 80 columns: line 32 is 87 columns
+FAIL lm research at 80 columns: line 33 is 85 columns
+FAIL lm research at 80 columns: line 35 is 90 columns
+FAIL lm research at 80 columns: line 36 is 86 columns
+FAIL lm research at 80 columns: line 37 is 85 columns
+FAIL lm research at 80 columns: line 39 is 88 columns
+FAIL lm research at 80 columns: line 40 is 87 columns
+FAIL lm research at 80 columns: line 41 is 88 columns
+FAIL lm research at 80 columns: line 42 is 91 columns
+FAIL lm research at 80 columns: line 43 is 90 columns
+FAIL lm gpt -h: an em-dash (use a comma, a period or a dot)
+FAIL lm gpt -h: line 2 is 118 columns: Codex can read files anywhere on this Mac, and what it reads...
+FAIL lm gpt -h: title is 'lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac'; want 'lm gpt · what it does'
+FAIL lm gpt -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm gpt -h --all: line 2 is 118 columns: Codex can read files anywhere on this Mac, and what it reads...
+FAIL lm gpt -h --all: line 18 is a wrapped or stacked row at 100 columns: works too. -m alone lists them all
+FAIL lm gpt -h --all: line 20 is a wrapped or stacked row at 100 columns: where the model offers them)
+FAIL lm gpt -h --all: title is 'lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac'; want 'lm gpt · what it does'
+FAIL lm gpt -h --all: a note is 4 lines (two at most): read-only: Codex can read files anywhere on this M
+FAIL lm gpt -h: closing line says nothing hidden but --all adds {'OPTIONS': 6, 'NOTES': 1}
+FAIL lm gpt -h --all: row 'lm gpt -h --all' of EXAMPLES is not kept in place under --all
+FAIL lm gpt -h --all: row 'lm gpt models --discover' in EXAMPLES is not an example
+FAIL lm gpt (colour): title colour is not bold cyan name + dim summary: 'lm gpt — an OpenAI GPT model through Codex, read-only. Your text leaves this Mac'
+FAIL lm gpt (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm gpt (colour): USAGE label is not cyan: 'lm gpt "prompt"                  one-sho'
+FAIL lm gpt (colour): USAGE label is not cyan: 'lm gpt --file doc "prompt"       same, w'
+FAIL lm gpt (colour): USAGE label is not cyan: 'lm gpt models                    the pic'
+FAIL lm gpt (colour): USAGE label is not cyan: 'lm gpt history, show N           past ca'
+FAIL lm gpt (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm gpt (colour): example prompt is not a dim $: '$ git diff | lm gpt "what breaks?"      '
+FAIL lm gpt (colour): example prompt is not a dim $: '$ lm gpt -m astra --effort high "..."   '
+FAIL lm gpt (colour): example prompt is not a dim $: '$ lm gpt -m                             '
+FAIL lm gpt (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm gpt (colour): OPTIONS label is not green: '-m, --model M                    sol (de'
+FAIL lm gpt (colour): OPTIONS label is not green: '--effort L                       how har'
+FAIL lm gpt (colour): OPTIONS label is not green: '--system S                       a syste'
+FAIL lm gpt (colour): OPTIONS label is not green: '--file FILE                      use thi'
+FAIL lm gpt (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm gpt (colour): OPTIONS label is not green: '--timeout N                      wall-cl'
+FAIL lm gpt (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm gpt at 80 columns: line 2 is 118 columns
+FAIL lm gpt at 80 columns: line 12 is 81 columns
+FAIL lm gpt at 80 columns: line 15 is 81 columns
+FAIL lm ui-verify -h: an em-dash (use a comma, a period or a dot)
+FAIL lm ui-verify -h: line 5 is a wrapped or stacked row at 100 columns: verify each claim against a local --ui read
+FAIL lm ui-verify -h: line 7 is a wrapped or stacked row at 100 columns: verify against the LIVE accessibility tree (exact, no pixels
+FAIL lm ui-verify -h: line 11 has trailing spaces
+FAIL lm ui-verify -h: line 11 is a wrapped or stacked row at 100 columns: 
+FAIL lm ui-verify -h: line 13 is a wrapped or stacked row at 100 columns: # crop first — small crops read near-perfectly
+FAIL lm ui-verify -h: line 15 is a wrapped or stacked row at 100 columns: # semantic ground truth from the AX tree
+FAIL lm ui-verify -h: line 17 is a wrapped or stacked row at 100 columns: # machine mode for review agents
+FAIL lm ui-verify -h: line 21 is a wrapped or stacked row at 100 columns: (needs ax + Accessibility perm)
+FAIL lm ui-verify -h: line 25 is a wrapped or stacked row at 100 columns: claims rulable
+FAIL lm ui-verify -h: line 28 is a wrapped or stacked row at 100 columns: artifact}
+FAIL lm ui-verify -h: title is 'lm ui-verify — check enumerable UI claims against a screenshot, locally'; want 'lm ui-verify · what it does'
+FAIL lm ui-verify -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm ui-verify -h --all: line 5 is a wrapped or stacked row at 100 columns: verify each claim against a local --ui read
+FAIL lm ui-verify -h --all: line 7 is a wrapped or stacked row at 100 columns: verify against the LIVE accessibility tree (exact, no pixels
+FAIL lm ui-verify -h --all: line 11 has trailing spaces
+FAIL lm ui-verify -h --all: line 11 is a wrapped or stacked row at 100 columns: 
+FAIL lm ui-verify -h --all: line 13 is a wrapped or stacked row at 100 columns: # crop first — small crops read near-perfectly
+FAIL lm ui-verify -h --all: line 15 is a wrapped or stacked row at 100 columns: # semantic ground truth from the AX tree
+FAIL lm ui-verify -h --all: line 17 is a wrapped or stacked row at 100 columns: # machine mode for review agents
+FAIL lm ui-verify -h --all: line 21 is a wrapped or stacked row at 100 columns: (needs ax + Accessibility perm)
+FAIL lm ui-verify -h --all: line 25 is a wrapped or stacked row at 100 columns: claims rulable
+FAIL lm ui-verify -h --all: line 28 is a wrapped or stacked row at 100 columns: artifact}
+FAIL lm ui-verify -h --all: title is 'lm ui-verify — check enumerable UI claims against a screenshot, locally'; want 'lm ui-verify · what it does'
+FAIL lm ui-verify (colour): title colour is not bold cyan name + dim summary: 'lm ui-verify — check enumerable UI claims against a screenshot, locally'
+FAIL lm ui-verify (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm ui-verify (colour): USAGE label is not cyan: 'lm ui-verify <image> "claim" ["claim"…]'
+FAIL lm ui-verify (colour): USAGE label is not cyan: 'lm ui-verify --app <Name> "claim" […]'
+FAIL lm ui-verify (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png "there is a Save'
+FAIL lm ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png --region top "th'
+FAIL lm ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify --app Finder "there is a '
+FAIL lm ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png "count shows 457'
+FAIL lm ui-verify (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--app NAME                       read th'
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--region NAME                    verify '
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--crop WxH+X+Y                   verify '
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--boxes                          add mac'
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--big                            judge o'
+FAIL lm ui-verify (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm ui-verify (colour): OPTIONS label is not green: '-h, --help                       this he'
+FAIL lm ui-verify (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm ui-verify at 80 columns: line 7 is 96 columns
+FAIL lm ui-verify at 80 columns: line 20 is 100 columns
+FAIL lm ui-verify at 80 columns: line 22 is 93 columns
+FAIL lm ui-verify at 80 columns: line 24 is 99 columns
+FAIL lm ui-verify at 80 columns: line 26 is 84 columns
+FAIL lm ui-verify at 80 columns: line 27 is 91 columns
+FAIL lm ui-verify at 80 columns: line 32 is 91 columns
+FAIL lm rag: -h exits 12 with 0 bytes on stdout
+FAIL lm bench -h: title is 'usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT] [--json] fixture_set'; want 'lm bench · what it does'
+FAIL lm bench -h: no USAGE section
+FAIL lm bench -h: no EXAMPLES section
+FAIL lm bench -h --all: title is 'usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT] [--json] fixture_set'; want 'lm bench · what it does'
+FAIL lm bench -h --all: no USAGE section
+FAIL lm bench -h --all: no EXAMPLES section
+FAIL lm bench (colour): title colour is not bold cyan name + dim summary: 'usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT] [--json] fixture_set'
+FAIL lm opencode -h: an em-dash (use a comma, a period or a dot)
+FAIL lm opencode -h: line 5 is a wrapped or stacked row at 100 columns: when you exit
+FAIL lm opencode -h: line 7 is a wrapped or stacked row at 100 columns: and weaker
+FAIL lm opencode -h: line 9 is a wrapped or stacked row at 100 columns: one task with no screen
+FAIL lm opencode -h: line 11 is a wrapped or stacked row at 100 columns: the same on a cloud model, no local model loaded
+FAIL lm opencode -h: line 13 is a wrapped or stacked row at 100 columns: installed models
+FAIL lm opencode -h: title is 'lm help opencode — opencode on a local or cloud model, for work that edits files'; want 'lm opencode · what it does'
+FAIL lm opencode -h: first section is START, not USAGE
+FAIL lm opencode -h: no USAGE section
+FAIL lm opencode -h: no EXAMPLES section
+FAIL lm opencode -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm opencode -h --all: line 5 is a wrapped or stacked row at 100 columns: when you exit
+FAIL lm opencode -h --all: line 7 is a wrapped or stacked row at 100 columns: and weaker
+FAIL lm opencode -h --all: line 9 is a wrapped or stacked row at 100 columns: one task with no screen
+FAIL lm opencode -h --all: line 11 is a wrapped or stacked row at 100 columns: the same on a cloud model, no local model loaded
+FAIL lm opencode -h --all: line 13 is a wrapped or stacked row at 100 columns: installed models
+FAIL lm opencode -h --all: title is 'lm help opencode — opencode on a local or cloud model, for work that edits files'; want 'lm opencode · what it does'
+FAIL lm opencode -h --all: first section is START, not USAGE
+FAIL lm opencode -h --all: no USAGE section
+FAIL lm opencode -h --all: no EXAMPLES section
+FAIL lm opencode: the contract lists --gcc as parsed, but it is gone from ['bin/lm']
+FAIL lm opencode: the parser accepts --gcc but neither -h nor -h --all names it
+FAIL lm opencode: the parser accepts --model but neither -h nor -h --all names it
+FAIL lm opencode (colour): title colour is not bold cyan name + dim summary: 'lm help opencode — opencode on a local or cloud model, for work that edits files'
+FAIL lm opencode (colour): heading 'START' is not one bold-yellow run
+FAIL lm opencode at 80 columns: line 4 is 98 columns
+FAIL lm opencode at 80 columns: line 6 is 100 columns
+FAIL lm opencode at 80 columns: line 11 is 95 columns
+FAIL lm opencode at 80 columns: line 12 is 94 columns
+FAIL lm opencode at 80 columns: line 15 is 96 columns
+FAIL lm opencode at 80 columns: line 16 is 93 columns
+FAIL lm agent -h: line 4 is a wrapped or stacked row at 100 columns: [--dir PATH]... [--check CMD] [--timeout 10m] [--web] [--thi
+FAIL lm agent -h: line 5 is a wrapped or stacked row at 100 columns: [--ask pause|never] [--child-model M] [--skills] [--json] [-
+FAIL lm agent -h: line 11 is a wrapped or stacked row at 100 columns: a local tier (needs --check); or provider/model. -m alone li
+FAIL lm agent -h: line 23 is a wrapped or stacked row at 100 columns: 11 model or key unavailable · 12 no such folder or run · 13 
+FAIL lm agent -h: line 24 is a wrapped or stacked row at 100 columns: 130 stopped · 2 bad usage
+FAIL lm agent -h: title is 'lm agent a model as a read-only agent, with limits and a check it cannot set'; want 'lm agent · what it does'
+FAIL lm agent -h: no USAGE section
+FAIL lm agent -h: no EXAMPLES section
+FAIL lm agent -h --all: line 4 is a wrapped or stacked row at 100 columns: [--dir PATH]... [--check CMD] [--timeout 10m] [--web] [--thi
+FAIL lm agent -h --all: line 5 is a wrapped or stacked row at 100 columns: [--ask pause|never] [--child-model M] [--skills] [--json] [-
+FAIL lm agent -h --all: line 11 is a wrapped or stacked row at 100 columns: a local tier (needs --check); or provider/model. -m alone li
+FAIL lm agent -h --all: line 23 is a wrapped or stacked row at 100 columns: 11 model or key unavailable · 12 no such folder or run · 13 
+FAIL lm agent -h --all: line 24 is a wrapped or stacked row at 100 columns: 130 stopped · 2 bad usage
+FAIL lm agent -h --all: title is 'lm agent a model as a read-only agent, with limits and a check it cannot set'; want 'lm agent · what it does'
+FAIL lm agent -h --all: no USAGE section
+FAIL lm agent -h --all: no EXAMPLES section
+FAIL lm agent: the parser accepts --brief but neither -h nor -h --all names it
+FAIL lm agent: the parser accepts --model but neither -h nor -h --all names it
+FAIL lm agent (colour): title colour is not bold cyan name + dim summary: 'lm agent a model as a read-only agent, with limits and a check it cannot set'
+FAIL lm agent at 80 columns: line 5 is 85 columns
+FAIL lm agent at 80 columns: line 6 is 81 columns
+FAIL lm agent at 80 columns: line 7 is 90 columns
+FAIL lm agent at 80 columns: line 12 is 90 columns
+FAIL lm agent at 80 columns: line 13 is 94 columns
+FAIL lm agent at 80 columns: line 14 is 88 columns
+FAIL lm agent at 80 columns: line 15 is 91 columns
+FAIL lm agent at 80 columns: line 16 is 92 columns
+FAIL lm agent at 80 columns: line 17 is 94 columns
+FAIL lm agent at 80 columns: line 19 is 84 columns
+FAIL lm agent at 80 columns: line 20 is 92 columns
+FAIL lm agent at 80 columns: line 22 is 91 columns
+FAIL lm agent at 80 columns: line 23 is 88 columns
+FAIL lm studio -h: an em-dash (use a comma, a period or a dot)
+FAIL lm studio -h: line 6 is a wrapped or stacked row at 100 columns: rework one photo from the command line
+FAIL lm studio -h: title is 'lm help studio — the image kit: make, rework and check images, in your browser or here'; want 'lm studio · what it does'
+FAIL lm studio -h: first section is START, not USAGE
+FAIL lm studio -h: no USAGE section
+FAIL lm studio -h: no EXAMPLES section
+FAIL lm studio -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm studio -h --all: line 6 is a wrapped or stacked row at 100 columns: rework one photo from the command line
+FAIL lm studio -h --all: title is 'lm help studio — the image kit: make, rework and check images, in your browser or here'; want 'lm studio · what it does'
+FAIL lm studio -h --all: first section is START, not USAGE
+FAIL lm studio -h --all: no USAGE section
+FAIL lm studio -h --all: no EXAMPLES section
+FAIL lm studio: the parser accepts --area but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --edit but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --json but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --loose but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --model but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --no-open but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --on but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --port but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --seed but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --size but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --steps but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --style but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --tries but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts --version but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts -V but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'app' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'again' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'refine' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'fix' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'workspace' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'improve' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'history' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'judge' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'recipe' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'doctor' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'servers' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'server' but neither -h nor -h --all names it
+FAIL lm studio: the parser accepts 'examples' but neither -h nor -h --all names it
+FAIL lm studio (colour): title colour is not bold cyan name + dim summary: 'lm help studio — the image kit: make, rework and check images, in your browser or here'
+FAIL lm studio (colour): heading 'START' is not one bold-yellow run
+FAIL lm studio at 80 columns: line 1 is 86 columns
+FAIL lm studio at 80 columns: line 6 is 85 columns
+FAIL lm studio at 80 columns: line 7 is 95 columns
+FAIL lm studio at 80 columns: line 8 is 84 columns
+FAIL lm net -h: an em-dash (use a comma, a period or a dot)
+FAIL lm net -h: line 5 is a wrapped or stacked row at 100 columns: that asked to use it
+FAIL lm net -h: line 7 is a wrapped or stacked row at 100 columns: you press Ctrl-C
+FAIL lm net -h: line 9 is a wrapped or stacked row at 100 columns: it first asks
+FAIL lm net -h: line 11 is a wrapped or stacked row at 100 columns: here, for a set time
+FAIL lm net -h: line 13 is a wrapped or stacked row at 100 columns: approval
+FAIL lm net -h: title is "lm help net — let other devices use this machine's models, and use theirs"; want 'lm net · what it does'
+FAIL lm net -h: first section is START, not USAGE
+FAIL lm net -h: no USAGE section
+FAIL lm net -h: no EXAMPLES section
+FAIL lm net -h --all: an em-dash (use a comma, a period or a dot)
+FAIL lm net -h --all: line 5 is a wrapped or stacked row at 100 columns: that asked to use it
+FAIL lm net -h --all: line 7 is a wrapped or stacked row at 100 columns: you press Ctrl-C
+FAIL lm net -h --all: line 9 is a wrapped or stacked row at 100 columns: it first asks
+FAIL lm net -h --all: line 11 is a wrapped or stacked row at 100 columns: here, for a set time
+FAIL lm net -h --all: line 13 is a wrapped or stacked row at 100 columns: approval
+FAIL lm net -h --all: title is "lm help net — let other devices use this machine's models, and use theirs"; want 'lm net · what it does'
+FAIL lm net -h --all: first section is START, not USAGE
+FAIL lm net -h --all: no USAGE section
+FAIL lm net -h --all: no EXAMPLES section
+FAIL lm net: the parser accepts --json but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'status' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'off' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'on' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'unmanage' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'forget' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'remove' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'ping' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'read' but neither -h nor -h --all names it
+FAIL lm net: the parser accepts 'diff' but neither -h nor -h --all names it
+FAIL lm net (colour): title colour is not bold cyan name + dim summary: "lm help net — let other devices use this machine's models, and use theirs"
+FAIL lm net (colour): heading 'START' is not one bold-yellow run
+FAIL lm net at 80 columns: line 4 is 97 columns
+FAIL lm net at 80 columns: line 6 is 100 columns
+FAIL lm net at 80 columns: line 8 is 98 columns
+FAIL lm net at 80 columns: line 10 is 98 columns
+FAIL lm net at 80 columns: line 12 is 98 columns
+FAIL narrow: no screen stacked a row at 80 columns, so stacking is not being exercised
+FAIL lm: the dispatcher takes 'ask' but neither lm -h nor lm more lists it
+FAIL lm: the dispatcher takes 'hear' but neither lm -h nor lm more lists it
+FAIL lm: the dispatcher takes 'studio' but neither lm -h nor lm more lists it
+FAIL lm more: an em-dash (use a comma, a period or a dot)
+FAIL lm more: jargon or a banned word: 'envelope'
+FAIL lm more: jargon or a banned word: 'pin'
+FAIL lm more: line 10 is 128 columns:   lm opencode [-m model] [args] opencode on a local model (l...
+FAIL lm more: line 11 is 127 columns:   lm agent run "task"    a read-only agent on opencode: priv...
+FAIL lm more: line 15 is 121 columns:   lm research "..."      Gemini reads named local sources be...
+FAIL lm more: line 16 is 101 columns:   lm net [command]       offer this machine's models to devi...
+FAIL lm more: line 21 is 118 columns:   lm models [--for TOOL] list usable models and tiers (● res...
+FAIL lm more: line 23 is 136 columns:   lm timeline [N]        merged history of every tool: q, se...
+FAIL lm more: line 41 is 122 columns:   per-command help (every flag + examples):  lm help <verb>,...
+FAIL lm more: line 43 is 110 columns:   docs: ~/Code/local-models/docs/  (STATE · CAPABILITIES · q...
+FAIL lm more: title is 'lm — local-model toolkit with an optional connected Gemini lane'; want 'lm more · what it does'
+FAIL lm more (colour): title colour is not bold cyan name + dim summary: 'lm — local-model toolkit with an optional connected Gemini lane'
+FAIL lm more (colour): heading 'COMMANDS' is not one bold-yellow run
+FAIL lm more (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm more (colour): example prompt is not a dim $: '$ lm q cmd "free up port 3001"          '
+FAIL lm more (colour): example prompt is not a dim $: '$ lm q summarize --file report.pdf      '
+FAIL lm more (colour): example prompt is not a dim $: '$ lm q --big "reason through this"      '
+FAIL lm more (colour): example prompt is not a dim $: '$ git diff | lm q commit                '
+FAIL lm more (colour): example prompt is not a dim $: '$ lm imagine --enhance "a cozy reading n'
+FAIL lm more (colour): example prompt is not a dim $: '$ lm imagine refine 12 "warmer light"   '
+FAIL lm more (colour): example prompt is not a dim $: '$ lm models   ·   lm status   ·   lm doc'
+FAIL lm more (colour): example prompt is not a dim $: '$ lm warm on                            '
+FAIL lm more (colour): heading 'MORE' is not one bold-yellow run
+FAIL lm more at 80 columns: line 4 is 92 columns
+FAIL lm more at 80 columns: line 8 is 90 columns
+FAIL lm more at 80 columns: line 9 is 94 columns
+FAIL lm more at 80 columns: line 10 is 128 columns
+FAIL lm more at 80 columns: line 11 is 127 columns
+FAIL lm more at 80 columns: line 13 is 90 columns
+FAIL lm more at 80 columns: line 14 is 96 columns
+FAIL lm more at 80 columns: line 15 is 121 columns
+FAIL lm more at 80 columns: line 16 is 101 columns
+FAIL lm more at 80 columns: line 17 is 92 columns
+FAIL lm more at 80 columns: line 21 is 118 columns
+FAIL lm more at 80 columns: line 22 is 90 columns
+FAIL lm more at 80 columns: line 23 is 136 columns
+FAIL lm more at 80 columns: line 24 is 87 columns
+FAIL lm more at 80 columns: line 26 is 86 columns
+FAIL lm more at 80 columns: line 37 is 87 columns
+FAIL lm more at 80 columns: line 38 is 92 columns
+FAIL lm more at 80 columns: line 41 is 122 columns
+FAIL lm more at 80 columns: line 43 is 110 columns
+FAIL lm help: an em-dash (use a comma, a period or a dot)
+FAIL lm help: line 8 is a wrapped or stacked row at 100 columns: screenshot
+FAIL lm help: title is 'lm help <job> — say what you want to do, get the commands'; want 'lm help · what it does'
+FAIL lm help (colour): title colour is not bold cyan name + dim summary: 'lm help <job> — say what you want to do, get the commands'
+FAIL lm help (colour): heading 'JOBS' is not one bold-yellow run
+FAIL lm help at 80 columns: line 5 is 82 columns
+FAIL lm help at 80 columns: line 7 is 91 columns
+FAIL lm help at 80 columns: line 9 is 82 columns
+FAIL lm help at 80 columns: line 11 is 88 columns
+FAIL lm help at 80 columns: line 15 is 93 columns
+FAIL lm help at 80 columns: line 18 is 96 columns
+FAIL lm help at 80 columns: line 19 is 94 columns
+FAIL lm examples: jargon or a banned word: 'MoE'
+FAIL lm examples: jargon or a banned word: 'envelope'
+FAIL lm examples: line 5 is a wrapped or stacked row at 100 columns: themselves
+FAIL lm examples: line 7 is a wrapped or stacked row at 100 columns: --help
+FAIL lm examples: line 11 is a wrapped or stacked row at 100 columns: stronger
+FAIL lm examples: line 33 is a wrapped or stacked row at 100 columns: context
+FAIL lm examples: line 35 is a wrapped or stacked row at 100 columns: a tool's JSON output as context
+FAIL lm examples: line 40 is a wrapped or stacked row at 100 columns: connected Gemini research, every citation
+FAIL lm examples: line 41 is a wrapped or stacked row at 100 columns: checked
+FAIL lm examples: line 44 is a wrapped or stacked row at 100 columns: files matching a filter (stdin list)
+FAIL lm examples: line 46 is a wrapped or stacked row at 100 columns: session
+FAIL lm examples: line 51 is a wrapped or stacked row at 100 columns: if memory is tight)
+FAIL lm examples: line 67 is a wrapped or stacked row at 100 columns: sweep sheets on the grunt tier
+FAIL lm examples: line 76 is a wrapped or stacked row at 100 columns: whole-repo Q&A
+FAIL lm examples: line 78 is a wrapped or stacked row at 100 columns: to unsure
+FAIL lm examples: line 106 is a wrapped or stacked row at 100 columns: gemini
+FAIL lm examples: line 108 is a wrapped or stacked row at 100 columns: them
+FAIL lm examples: title is 'lm examples   local tools, plus the web and Gemini lanes that leave this Mac'; want 'lm examples · what it does'
+FAIL lm examples (colour): title colour is not bold cyan name + dim summary: 'lm examples   local tools, plus the web and Gemini lanes that leave this Mac'
+FAIL lm examples at 80 columns: line 4 is 97 columns
+FAIL lm examples at 80 columns: line 6 is 94 columns
+FAIL lm examples at 80 columns: line 8 is 88 columns
+FAIL lm examples at 80 columns: line 9 is 91 columns
+FAIL lm examples at 80 columns: line 10 is 97 columns
+FAIL lm examples at 80 columns: line 13 is 88 columns
+FAIL lm examples at 80 columns: line 16 is 86 columns
+FAIL lm examples at 80 columns: line 17 is 83 columns
+FAIL lm examples at 80 columns: line 19 is 84 columns
+FAIL lm examples at 80 columns: line 20 is 84 columns
+FAIL lm examples at 80 columns: line 21 is 87 columns
+FAIL lm examples at 80 columns: line 22 is 82 columns
+FAIL lm examples at 80 columns: line 23 is 93 columns
+FAIL lm examples at 80 columns: line 24 is 96 columns
+FAIL lm examples at 80 columns: line 25 is 89 columns
+FAIL lm examples at 80 columns: line 28 is 90 columns
+FAIL lm examples at 80 columns: line 29 is 87 columns
+FAIL lm examples at 80 columns: line 30 is 83 columns
+FAIL lm examples at 80 columns: line 31 is 97 columns
+FAIL lm examples at 80 columns: line 32 is 93 columns
+FAIL lm examples at 80 columns: line 35 is 87 columns
+FAIL lm examples at 80 columns: line 36 is 90 columns
+FAIL lm examples at 80 columns: line 37 is 85 columns
+FAIL lm examples at 80 columns: line 38 is 90 columns
+FAIL lm examples at 80 columns: line 40 is 97 columns
+FAIL lm examples at 80 columns: line 42 is 82 columns
+FAIL lm examples at 80 columns: line 44 is 92 columns
+FAIL lm examples at 80 columns: line 45 is 93 columns
+FAIL lm examples at 80 columns: line 47 is 100 columns
+FAIL lm examples at 80 columns: line 50 is 100 columns
+FAIL lm examples at 80 columns: line 52 is 90 columns
+FAIL lm examples at 80 columns: line 53 is 88 columns
+FAIL lm examples at 80 columns: line 54 is 88 columns
+FAIL lm examples at 80 columns: line 55 is 83 columns
+FAIL lm examples at 80 columns: line 56 is 86 columns
+FAIL lm examples at 80 columns: line 57 is 87 columns
+FAIL lm examples at 80 columns: line 58 is 86 columns
+FAIL lm examples at 80 columns: line 61 is 90 columns
+FAIL lm examples at 80 columns: line 62 is 91 columns
+FAIL lm examples at 80 columns: line 67 is 86 columns
+FAIL lm examples at 80 columns: line 68 is 93 columns
+FAIL lm examples at 80 columns: line 69 is 90 columns
+FAIL lm examples at 80 columns: line 70 is 97 columns
+FAIL lm examples at 80 columns: line 73 is 89 columns
+FAIL lm examples at 80 columns: line 77 is 98 columns
+FAIL lm examples at 80 columns: line 82 is 85 columns
+FAIL lm examples at 80 columns: line 83 is 85 columns
+FAIL lm examples at 80 columns: line 84 is 89 columns
+FAIL lm examples at 80 columns: line 85 is 88 columns
+FAIL lm examples at 80 columns: line 86 is 91 columns
+FAIL lm examples at 80 columns: line 89 is 83 columns
+FAIL lm examples at 80 columns: line 90 is 81 columns
+FAIL lm examples at 80 columns: line 91 is 97 columns
+FAIL lm examples at 80 columns: line 92 is 97 columns
+FAIL lm examples at 80 columns: line 93 is 95 columns
+FAIL lm examples at 80 columns: line 96 is 84 columns
+FAIL lm examples at 80 columns: line 97 is 89 columns
+FAIL lm examples at 80 columns: line 98 is 81 columns
+FAIL lm examples at 80 columns: line 99 is 97 columns
+FAIL lm examples at 80 columns: line 102 is 83 columns
+FAIL lm examples at 80 columns: line 103 is 85 columns
+FAIL lm examples at 80 columns: line 104 is 91 columns
+FAIL lm examples at 80 columns: line 105 is 95 columns
+FAIL lm examples at 80 columns: line 107 is 98 columns
+FAIL lm examples at 80 columns: line 109 is 87 columns
+FAIL lm examples at 80 columns: line 110 is 97 columns
+FAIL lm --capabilities: an em-dash (use a comma, a period or a dot)
+FAIL lm --capabilities: line 5 is a wrapped or stacked row at 100 columns: s on the first call after a pause) s]
+FAIL lm --capabilities: line 8 is a wrapped or stacked row at 100 columns: (cold vision model) s]
+FAIL lm --capabilities: line 10 is a wrapped or stacked row at 100 columns: read if memory allows) s]
+FAIL lm --capabilities: line 12 is a wrapped or stacked row at 100 columns: size s]
+FAIL lm --capabilities: line 14 is a wrapped or stacked row at 100 columns: [big, 10-40 (loads the big model) s]
+FAIL lm --capabilities: line 17 is a wrapped or stacked row at 100 columns: (loads the 23 GB code model) s]
+FAIL lm --capabilities: line 22 is a wrapped or stacked row at 100 columns: 1 s]
+FAIL lm --capabilities: line 24 is a wrapped or stacked row at 100 columns: find the command for what you want, without running it [no
+FAIL lm --capabilities: line 25 is a wrapped or stacked row at 100 columns: model, under 1 (about 5 when it falls back to the small mode
+FAIL lm --capabilities: line 26 is a wrapped or stacked row at 100 columns: s]
+FAIL lm --capabilities: line 28 is a wrapped or stacked row at 100 columns: s ☁]
+FAIL lm --capabilities: line 30 is a wrapped or stacked row at 100 columns: [cloud, 20-420 s ☁]
+FAIL lm --capabilities: line 32 is a wrapped or stacked row at 100 columns: 10-120 s ☁]
+FAIL lm --capabilities: line 34 is a wrapped or stacked row at 100 columns: ask one question of many independent files [small, depends o
+FAIL lm --capabilities: line 35 is a wrapped or stacked row at 100 columns: file count; -j sets the parallelism s]
+FAIL lm --capabilities: line 37 is a wrapped or stacked row at 100 columns: minutes for a big folder; search: under 2 s]
+FAIL lm --capabilities: line 39 is a wrapped or stacked row at 100 columns: model, under 1 after the first build s]
+FAIL lm --capabilities: line 42 is a wrapped or stacked row at 100 columns: turn speech into text: a voice note, a recording, a whole ca
+FAIL lm --capabilities: line 43 is a wrapped or stacked row at 100 columns: [mlx, 3 for a voice note; about a quarter of the recording's
+FAIL lm --capabilities: line 44 is a wrapped or stacked row at 100 columns: length with --speakers s]
+FAIL lm --capabilities: line 48 is a wrapped or stacked row at 100 columns: 20-60 s]
+FAIL lm --capabilities: line 50 is a wrapped or stacked row at 100 columns: [code, 30 to load; then interactive s]
+FAIL lm --capabilities: line 52 is a wrapped or stacked row at 100 columns: a model as a read-only agent, with limits and a check it can
+FAIL lm --capabilities: line 53 is a wrapped or stacked row at 100 columns: set [cloud, 10 to 120 s ☁]
+FAIL lm --capabilities: line 55 is a wrapped or stacked row at 100 columns: the image kit: make, rework and check images, in your browse
+FAIL lm --capabilities: line 56 is a wrapped or stacked row at 100 columns: or here [image, 10 to 30 per image on this Mac with the defa
+FAIL lm --capabilities: line 57 is a wrapped or stacked row at 100 columns: model s]
+FAIL lm --capabilities: line 58 is 131 columns:   lm net [serve [--port N] [--bind ADDR]|devices|approve NAM...
+FAIL lm --capabilities: line 59 is a wrapped or stacked row at 100 columns: let other devices use this machine's models, and use theirs
+FAIL lm --capabilities: line 60 is a wrapped or stacked row at 100 columns: [none, under 1; a request to a server takes as long as its
+FAIL lm --capabilities: line 61 is a wrapped or stacked row at 100 columns: model does s]
+FAIL lm --capabilities: line 63 is a wrapped or stacked row at 100 columns: your recent calls, newest last [no model, under 1 s]
+FAIL lm --capabilities: line 66 is a wrapped or stacked row at 100 columns: installed models and which tier each is [no model, under 1 s
+FAIL lm --capabilities: line 72 is a wrapped or stacked row at 100 columns: s]
+FAIL lm --capabilities: line 77 is a wrapped or stacked row at 100 columns: exact rows, missing values, and numeric ranges [no model, un
+FAIL lm --capabilities: line 78 is a wrapped or stacked row at 100 columns: 2 s]
+FAIL lm --capabilities: line 82 is a wrapped or stacked row at 100 columns: quick local LLM companion: answers, shell commands, commit
+FAIL lm --capabilities: line 83 is a wrapped or stacked row at 100 columns: messages, file Q&A [small, 2-5 small, 10-40 big s]
+FAIL lm --capabilities: line 85 is a wrapped or stacked row at 100 columns: read an image into text with a local vision model (the image
+FAIL lm --capabilities: line 86 is a wrapped or stacked row at 100 columns: never leaves this Mac) [vision, 1 (--ocr) to 30 s]
+FAIL lm --capabilities: line 88 is a wrapped or stacked row at 100 columns: unloads [small, 5 (loads the model once) s]
+FAIL lm --capabilities: line 92 is a wrapped or stacked row at 100 columns: --capabilities: one JSON object (or array) on stdout, no col
+FAIL lm --capabilities: line 94 is a wrapped or stacked row at 100 columns: terminal (an agent, hook or cron job) has no 'mine': pass --
+FAIL lm --capabilities: line 95 is a wrapped or stacked row at 100 columns: reach the newest row.
+FAIL lm --capabilities: line 97 is a wrapped or stacked row at 100 columns: the same with or without a terminal. Error envelopes in --js
+FAIL lm --capabilities: line 98 is a wrapped or stacked row at 100 columns: code, message, remedy, next}: branch on code, not on message
+FAIL lm --capabilities: line 100 is a wrapped or stacked row at 100 columns: missing value, or a single unknown word (several words are t
+FAIL lm --capabilities: line 101 is a wrapped or stacked row at 100 columns: server down or a backend call failed; 11 model or backend no
+FAIL lm --capabilities: line 102 is a wrapped or stacked row at 100 columns: missing or unreadable (file, image, history entry, optional 
+FAIL lm --capabilities: line 103 is a wrapped or stacked row at 100 columns: wall-clock timeout; 127 a required program is not installed;
+FAIL lm --capabilities: line 104 is a wrapped or stacked row at 100 columns: caller
+FAIL lm --capabilities: title is 'lm --capabilities — 41 entries. --json is the machine form, lm --capabilities <job> shows one'; want 'lm --capabilities · what it does'
+FAIL lm --capabilities (colour): title colour is not bold cyan name + dim summary: 'lm --capabilities — 41 entries. --json is the machine form, lm --capabilities <job> shows one'
+FAIL lm --capabilities (colour): heading 'JOBS' is not one bold-yellow run
+FAIL lm --capabilities (colour): heading 'TOOLS' is not one bold-yellow run
+FAIL lm --capabilities (colour): heading 'CONVENTIONS' is not one bold-yellow run
+FAIL lm --capabilities at 80 columns: line 1 is 93 columns
+FAIL lm --capabilities at 80 columns: line 4 is 99 columns
+FAIL lm --capabilities at 80 columns: line 6 is 96 columns
+FAIL lm --capabilities at 80 columns: line 7 is 95 columns
+FAIL lm --capabilities at 80 columns: line 9 is 98 columns
+FAIL lm --capabilities at 80 columns: line 11 is 99 columns
+FAIL lm --capabilities at 80 columns: line 13 is 97 columns
+FAIL lm --capabilities at 80 columns: line 15 is 92 columns
+FAIL lm --capabilities at 80 columns: line 16 is 97 columns
+FAIL lm --capabilities at 80 columns: line 18 is 90 columns
+FAIL lm --capabilities at 80 columns: line 19 is 99 columns
+FAIL lm --capabilities at 80 columns: line 21 is 99 columns
+FAIL lm --capabilities at 80 columns: line 24 is 95 columns
+FAIL lm --capabilities at 80 columns: line 25 is 99 columns
+FAIL lm --capabilities at 80 columns: line 27 is 99 columns
+FAIL lm --capabilities at 80 columns: line 29 is 97 columns
+FAIL lm --capabilities at 80 columns: line 31 is 99 columns
+FAIL lm --capabilities at 80 columns: line 34 is 98 columns
+FAIL lm --capabilities at 80 columns: line 36 is 95 columns
+FAIL lm --capabilities at 80 columns: line 37 is 81 columns
+FAIL lm --capabilities at 80 columns: line 38 is 97 columns
+FAIL lm --capabilities at 80 columns: line 40 is 96 columns
+FAIL lm --capabilities at 80 columns: line 41 is 88 columns
+FAIL lm --capabilities at 80 columns: line 42 is 99 columns
+FAIL lm --capabilities at 80 columns: line 43 is 97 columns
+FAIL lm --capabilities at 80 columns: line 45 is 96 columns
+FAIL lm --capabilities at 80 columns: line 46 is 100 columns
+FAIL lm --capabilities at 80 columns: line 47 is 100 columns
+FAIL lm --capabilities at 80 columns: line 49 is 98 columns
+FAIL lm --capabilities at 80 columns: line 52 is 100 columns
+FAIL lm --capabilities at 80 columns: line 55 is 98 columns
+FAIL lm --capabilities at 80 columns: line 56 is 100 columns
+FAIL lm --capabilities at 80 columns: line 58 is 131 columns
+FAIL lm --capabilities at 80 columns: line 59 is 96 columns
+FAIL lm --capabilities at 80 columns: line 60 is 95 columns
+FAIL lm --capabilities at 80 columns: line 63 is 89 columns
+FAIL lm --capabilities at 80 columns: line 64 is 84 columns
+FAIL lm --capabilities at 80 columns: line 66 is 98 columns
+FAIL lm --capabilities at 80 columns: line 67 is 88 columns
+FAIL lm --capabilities at 80 columns: line 68 is 99 columns
+FAIL lm --capabilities at 80 columns: line 71 is 100 columns
+FAIL lm --capabilities at 80 columns: line 73 is 94 columns
+FAIL lm --capabilities at 80 columns: line 74 is 85 columns
+FAIL lm --capabilities at 80 columns: line 77 is 100 columns
+FAIL lm --capabilities at 80 columns: line 82 is 95 columns
+FAIL lm --capabilities at 80 columns: line 83 is 87 columns
+FAIL lm --capabilities at 80 columns: line 85 is 97 columns
+FAIL lm --capabilities at 80 columns: line 86 is 87 columns
+FAIL lm --capabilities at 80 columns: line 87 is 96 columns
+FAIL lm --capabilities at 80 columns: line 91 is 92 columns
+FAIL lm --capabilities at 80 columns: line 93 is 96 columns
+FAIL lm --capabilities at 80 columns: line 94 is 99 columns
+FAIL lm --capabilities at 80 columns: line 96 is 99 columns
+FAIL lm --capabilities at 80 columns: line 97 is 99 columns
+FAIL lm --capabilities at 80 columns: line 99 is 100 columns
+FAIL lm --capabilities at 80 columns: line 100 is 100 columns
+FAIL lm --capabilities at 80 columns: line 101 is 98 columns
+FAIL lm --capabilities at 80 columns: line 102 is 92 columns
+FAIL lm --capabilities at 80 columns: line 103 is 98 columns
+FAIL q intents: an em-dash (use a comma, a period or a dot)
+FAIL q intents: line 5 is a wrapped or stacked row at 100 columns: questions, each tied to a transcript time
+FAIL q intents: line 8 is a wrapped or stacked row at 100 columns: a worker, never an architect
+FAIL q intents: line 11 is a wrapped or stacked row at 100 columns: the whole file
+FAIL q intents: line 13 is a wrapped or stacked row at 100 columns: profile
+FAIL q intents: line 15 is a wrapped or stacked row at 100 columns: probe} for --diy
+FAIL q intents: line 22 is a wrapped or stacked row at 100 columns: app action, a question, a reminder, or nothing
+FAIL q intents: title is ''; want 'q intents · what it does'
+FAIL q intents (colour): title colour is not bold cyan name + dim summary: ''
+FAIL q intents (colour): heading 'INTENTS' is not one bold-yellow run
+FAIL q intents at 80 columns: line 4 is 93 columns
+FAIL q intents at 80 columns: line 7 is 100 columns
+FAIL q intents at 80 columns: line 10 is 99 columns
+FAIL q intents at 80 columns: line 12 is 94 columns
+FAIL q intents at 80 columns: line 14 is 100 columns
+FAIL q intents at 80 columns: line 18 is 97 columns
+FAIL q intents at 80 columns: line 19 is 81 columns
+FAIL q intents at 80 columns: line 20 is 81 columns
+FAIL q intents at 80 columns: line 21 is 97 columns
+FAIL q intents at 80 columns: line 22 is 81 columns
+FAIL q intents at 80 columns: line 23 is 82 columns
+FAIL lm help ask: an em-dash (use a comma, a period or a dot)
+FAIL lm help ask: line 6 is a wrapped or stacked row at 100 columns: keeps it instant
+FAIL lm help ask: line 8 is a wrapped or stacked row at 100 columns: reader
+FAIL lm help ask: title is 'lm help ask — a quick answer from the small local model'; want 'lm help ask · what it does'
+FAIL lm help ask (colour): title colour is not bold cyan name + dim summary: 'lm help ask — a quick answer from the small local model'
+FAIL lm help ask (colour): heading 'START' is not one bold-yellow run
+FAIL lm help ask at 80 columns: line 4 is 85 columns
+FAIL lm help ask at 80 columns: line 5 is 99 columns
+FAIL lm help ask at 80 columns: line 7 is 94 columns
+FAIL lm help ask at 80 columns: line 9 is 85 columns
+FAIL lm help ask at 80 columns: line 10 is 82 columns
+FAIL lm help ask at 80 columns: line 12 is 87 columns
+FAIL lm help cmd: an em-dash (use a comma, a period or a dot)
+FAIL lm help cmd: line 5 is a wrapped or stacked row at 100 columns: prints the command and nothing else
+FAIL lm help cmd: title is 'lm help cmd — one shell command, checked before you run it'; want 'lm help cmd · what it does'
+FAIL lm help cmd (colour): title colour is not bold cyan name + dim summary: 'lm help cmd — one shell command, checked before you run it'
+FAIL lm help cmd (colour): heading 'START' is not one bold-yellow run
+FAIL lm help cmd at 80 columns: line 5 is 82 columns
+FAIL lm help cmd at 80 columns: line 6 is 99 columns
+FAIL lm help cmd at 80 columns: line 8 is 97 columns
+FAIL lm help cmd at 80 columns: line 9 is 98 columns
+FAIL lm help read: an em-dash (use a comma, a period or a dot)
+FAIL lm help read: title is 'lm help read — text or an answer out of an image'; want 'lm help read · what it does'
+FAIL lm help read (colour): title colour is not bold cyan name + dim summary: 'lm help read — text or an answer out of an image'
+FAIL lm help read (colour): heading 'START' is not one bold-yellow run
+FAIL lm help read at 80 columns: line 5 is 100 columns
+FAIL lm help read at 80 columns: line 6 is 98 columns
+FAIL lm help read at 80 columns: line 8 is 82 columns
+FAIL lm help read at 80 columns: line 9 is 90 columns
+FAIL lm help read at 80 columns: line 10 is 81 columns
+FAIL lm help read at 80 columns: line 12 is 90 columns
+FAIL lm help diff: an em-dash (use a comma, a period or a dot)
+FAIL lm help diff: line 5 is a wrapped or stacked row at 100 columns: whether colours changed
+FAIL lm help diff: title is 'lm help diff — what changed between two images'; want 'lm help diff · what it does'
+FAIL lm help diff (colour): title colour is not bold cyan name + dim summary: 'lm help diff — what changed between two images'
+FAIL lm help diff (colour): heading 'START' is not one bold-yellow run
+FAIL lm help diff at 80 columns: line 4 is 97 columns
+FAIL lm help diff at 80 columns: line 6 is 83 columns
+FAIL lm help diff at 80 columns: line 8 is 93 columns
+FAIL lm help doc: an em-dash (use a comma, a period or a dot)
+FAIL lm help doc: title is 'lm help doc — ask about, or summarize, a file'; want 'lm help doc · what it does'
+FAIL lm help doc (colour): title colour is not bold cyan name + dim summary: 'lm help doc — ask about, or summarize, a file'
+FAIL lm help doc (colour): heading 'START' is not one bold-yellow run
+FAIL lm help doc at 80 columns: line 4 is 94 columns
+FAIL lm help doc at 80 columns: line 6 is 81 columns
+FAIL lm help doc at 80 columns: line 8 is 99 columns
+FAIL lm help again: an em-dash (use a comma, a period or a dot)
+FAIL lm help again: line 5 is a wrapped or stacked row at 100 columns: big)
+FAIL lm help again: title is 'lm help again — the answer was wrong; ask the same thing on a stronger model'; want 'lm help again · what it does'
+FAIL lm help again (colour): title colour is not bold cyan name + dim summary: 'lm help again — the answer was wrong; ask the same thing on a stronger model'
+FAIL lm help again (colour): heading 'START' is not one bold-yellow run
+FAIL lm help again at 80 columns: line 4 is 97 columns
+FAIL lm help again at 80 columns: line 8 is 98 columns
+FAIL lm help again at 80 columns: line 9 is 92 columns
+FAIL lm help again at 80 columns: line 11 is 97 columns
+FAIL lm help find: an em-dash (use a comma, a period or a dot)
+FAIL lm help find: line 5 is a wrapped or stacked row at 100 columns: and imagine, yours first
+FAIL lm help find: title is 'lm help find — search the answers you got before'; want 'lm help find · what it does'
+FAIL lm help find (colour): title colour is not bold cyan name + dim summary: 'lm help find — search the answers you got before'
+FAIL lm help find (colour): heading 'START' is not one bold-yellow run
+FAIL lm help find at 80 columns: line 4 is 99 columns
+FAIL lm help review: an em-dash (use a comma, a period or a dot)
+FAIL lm help review: line 5 is a wrapped or stacked row at 100 columns: the 23 GB code model)
+FAIL lm help review: line 8 is a wrapped or stacked row at 100 columns: lists every name
+FAIL lm help review: title is 'lm help review — review code, a PR or your uncommitted changes'; want 'lm help review · what it does'
+FAIL lm help review (colour): title colour is not bold cyan name + dim summary: 'lm help review — review code, a PR or your uncommitted changes'
+FAIL lm help review (colour): heading 'START' is not one bold-yellow run
+FAIL lm help review at 80 columns: line 4 is 99 columns
+FAIL lm help review at 80 columns: line 7 is 97 columns
+FAIL lm help status: an em-dash (use a comma, a period or a dot)
+FAIL lm help status: title is 'lm help status — what is loaded and what is free'; want 'lm help status · what it does'
+FAIL lm help status (colour): title colour is not bold cyan name + dim summary: 'lm help status — what is loaded and what is free'
+FAIL lm help status (colour): heading 'START' is not one bold-yellow run
+FAIL lm help status at 80 columns: line 4 is 99 columns
+FAIL lm help status at 80 columns: line 5 is 89 columns
+FAIL lm help status at 80 columns: line 6 is 82 columns
+FAIL lm help fast: an em-dash (use a comma, a period or a dot)
+FAIL lm help fast: title is 'lm help fast — keep answers instant'; want 'lm help fast · what it does'
+FAIL lm help fast (colour): title colour is not bold cyan name + dim summary: 'lm help fast — keep answers instant'
+FAIL lm help fast (colour): heading 'START' is not one bold-yellow run
+FAIL lm help fast at 80 columns: line 4 is 99 columns
+FAIL lm help fast at 80 columns: line 6 is 86 columns
+FAIL lm help fast at 80 columns: line 7 is 81 columns
+FAIL lm help fast at 80 columns: line 9 is 96 columns
+FAIL lm help help: an em-dash (use a comma, a period or a dot)
+FAIL lm help help: title is 'lm help help — the steps for one job'; want 'lm help help · what it does'
+FAIL lm help help (colour): title colour is not bold cyan name + dim summary: 'lm help help — the steps for one job'
+FAIL lm help help (colour): heading 'START' is not one bold-yellow run
+FAIL lm help more: an em-dash (use a comma, a period or a dot)
+FAIL lm help more: title is 'lm help more — every command, including the rarely used ones'; want 'lm help more · what it does'
+FAIL lm help more (colour): title colour is not bold cyan name + dim summary: 'lm help more — every command, including the rarely used ones'
+FAIL lm help more (colour): heading 'START' is not one bold-yellow run
+FAIL lm help how: an em-dash (use a comma, a period or a dot)
+FAIL lm help how: line 6 is a wrapped or stacked row at 100 columns: others say what to fill in)
+FAIL lm help how: title is 'lm help how — find the command for what you want, without running it'; want 'lm help how · what it does'
+FAIL lm help how (colour): title colour is not bold cyan name + dim summary: 'lm help how — find the command for what you want, without running it'
+FAIL lm help how (colour): heading 'START' is not one bold-yellow run
+FAIL lm help how at 80 columns: line 5 is 96 columns
+FAIL lm help how at 80 columns: line 9 is 99 columns
+FAIL lm help how at 80 columns: line 10 is 98 columns
+FAIL lm help how at 80 columns: line 11 is 95 columns
+FAIL lm help count: an em-dash (use a comma, a period or a dot)
+FAIL lm help count: title is 'lm help count — count things in an image by measuring pixels'; want 'lm help count · what it does'
+FAIL lm help count (colour): title colour is not bold cyan name + dim summary: 'lm help count — count things in an image by measuring pixels'
+FAIL lm help count (colour): heading 'START' is not one bold-yellow run
+FAIL lm help count at 80 columns: line 4 is 90 columns
+FAIL lm help count at 80 columns: line 6 is 93 columns
+FAIL lm help web: an em-dash (use a comma, a period or a dot)
+FAIL lm help web: line 5 is a wrapped or stacked row at 100 columns: citations
+FAIL lm help web: line 7 is a wrapped or stacked row at 100 columns: sources first and checks citations
+FAIL lm help web: title is 'lm help web — something current: versions, news, docs'; want 'lm help web · what it does'
+FAIL lm help web (colour): title colour is not bold cyan name + dim summary: 'lm help web — something current: versions, news, docs'
+FAIL lm help web (colour): heading 'START' is not one bold-yellow run
+FAIL lm help web at 80 columns: line 4 is 94 columns
+FAIL lm help web at 80 columns: line 6 is 96 columns
+FAIL lm help web at 80 columns: line 7 is 81 columns
+FAIL lm help web at 80 columns: line 9 is 90 columns
+FAIL lm help failed: an em-dash (use a comma, a period or a dot)
+FAIL lm help failed: line 5 is a wrapped or stacked row at 100 columns: do
+FAIL lm help failed: title is 'lm help failed — work out why a call failed'; want 'lm help failed · what it does'
+FAIL lm help failed (colour): title colour is not bold cyan name + dim summary: 'lm help failed — work out why a call failed'
+FAIL lm help failed (colour): heading 'START' is not one bold-yellow run
+FAIL lm help failed at 80 columns: line 4 is 98 columns
+FAIL lm help failed at 80 columns: line 6 is 86 columns
+FAIL lm help failed at 80 columns: line 7 is 81 columns
+FAIL lm help json: an em-dash (use a comma, a period or a dot)
+FAIL lm help json: line 5 is a wrapped or stacked row at 100 columns: one JSON object with text, model and timing
+FAIL lm help json: line 7 is a wrapped or stacked row at 100 columns: the answer follows your schema, parsed under .data
+FAIL lm help json: title is 'lm help json — an answer a script can read'; want 'lm help json · what it does'
+FAIL lm help json (colour): title colour is not bold cyan name + dim summary: 'lm help json — an answer a script can read'
+FAIL lm help json (colour): heading 'START' is not one bold-yellow run
+FAIL lm help json at 80 columns: line 5 is 90 columns
+FAIL lm help json at 80 columns: line 7 is 97 columns
+FAIL lm help table: an em-dash (use a comma, a period or a dot)
+FAIL lm help table: line 9 is a wrapped or stacked row at 100 columns: name a sheet when several exist
+FAIL lm help table: title is 'lm help table — exact rows, missing values, and numeric ranges'; want 'lm help table · what it does'
+FAIL lm help table (colour): title colour is not bold cyan name + dim summary: 'lm help table — exact rows, missing values, and numeric ranges'
+FAIL lm help table (colour): heading 'START' is not one bold-yellow run
+FAIL lm help table (colour): heading 'XLSX' is not one bold-yellow run
+FAIL lm help table at 80 columns: line 4 is 85 columns
+FAIL lm help gemini: an em-dash (use a comma, a period or a dot)
+FAIL lm help gemini: line 5 is a wrapped or stacked row at 100 columns: a file too big for the local model
+FAIL lm help gemini: line 8 is a wrapped or stacked row at 100 columns: the stronger model for one call; lm gemini -m lists
+FAIL lm help gemini: line 9 is a wrapped or stacked row at 100 columns: the names
+FAIL lm help gemini: title is 'lm help gemini — the cloud lane: huge documents and web research'; want 'lm help gemini · what it does'
+FAIL lm help gemini (colour): title colour is not bold cyan name + dim summary: 'lm help gemini — the cloud lane: huge documents and web research'
+FAIL lm help gemini (colour): heading 'START' is not one bold-yellow run
+FAIL lm help gemini at 80 columns: line 5 is 81 columns
+FAIL lm help gemini at 80 columns: line 6 is 90 columns
+FAIL lm help gemini at 80 columns: line 8 is 98 columns
+FAIL lm help gemini at 80 columns: line 11 is 94 columns
+FAIL lm help research: an em-dash (use a comma, a period or a dot)
+FAIL lm help research: line 5 is a wrapped or stacked row at 100 columns: picks gcc from the words, cites the rule file
+FAIL lm help research: line 7 is a wrapped or stacked row at 100 columns: a work repo is read only when you name it
+FAIL lm help research: line 9 is a wrapped or stacked row at 100 columns: what would be sent, and nothing is
+FAIL lm help research: line 11 is a wrapped or stacked row at 100 columns: the stronger Gemini model for a hard question
+FAIL lm help research: title is 'lm help research — answer a question from named sources, every citation checked'; want 'lm help research · what it does'
+FAIL lm help research (colour): title colour is not bold cyan name + dim summary: 'lm help research — answer a question from named sources, every citation checked'
+FAIL lm help research (colour): heading 'START' is not one bold-yellow run
+FAIL lm help research at 80 columns: line 5 is 92 columns
+FAIL lm help research at 80 columns: line 7 is 88 columns
+FAIL lm help research at 80 columns: line 9 is 81 columns
+FAIL lm help research at 80 columns: line 11 is 92 columns
+FAIL lm help research at 80 columns: line 13 is 100 columns
+FAIL lm help gpt: an em-dash (use a comma, a period or a dot)
+FAIL lm help gpt: line 5 is a wrapped or stacked row at 100 columns: a second opinion from a different model
+FAIL lm help gpt: line 7 is a wrapped or stacked row at 100 columns: thinks
+FAIL lm help gpt: title is 'lm help gpt — a GPT model through Codex, read-only: a second opinion'; want 'lm help gpt · what it does'
+FAIL lm help gpt (colour): title colour is not bold cyan name + dim summary: 'lm help gpt — a GPT model through Codex, read-only: a second opinion'
+FAIL lm help gpt (colour): heading 'START' is not one bold-yellow run
+FAIL lm help gpt at 80 columns: line 5 is 86 columns
+FAIL lm help gpt at 80 columns: line 6 is 96 columns
+FAIL lm help gpt at 80 columns: line 8 is 92 columns
+FAIL lm help gpt at 80 columns: line 10 is 99 columns
+FAIL lm help fleet: an em-dash (use a comma, a period or a dot)
+FAIL lm help fleet: line 5 is a wrapped or stacked row at 100 columns: fan out across files
+FAIL lm help fleet: line 8 is a wrapped or stacked row at 100 columns: lists every name
+FAIL lm help fleet: title is 'lm help fleet — ask one question of many independent files'; want 'lm help fleet · what it does'
+FAIL lm help fleet (colour): title colour is not bold cyan name + dim summary: 'lm help fleet — ask one question of many independent files'
+FAIL lm help fleet (colour): heading 'START' is not one bold-yellow run
+FAIL lm help fleet at 80 columns: line 6 is 83 columns
+FAIL lm help fleet at 80 columns: line 7 is 96 columns
+FAIL lm help fleet at 80 columns: line 10 is 88 columns
+FAIL lm help rag: an em-dash (use a comma, a period or a dot)
+FAIL lm help rag: title is 'lm help rag — search exact text first, then by meaning'; want 'lm help rag · what it does'
+FAIL lm help rag (colour): title colour is not bold cyan name + dim summary: 'lm help rag — search exact text first, then by meaning'
+FAIL lm help rag (colour): heading 'START' is not one bold-yellow run
+FAIL lm help rag at 80 columns: line 5 is 84 columns
+FAIL lm help index: an em-dash (use a comma, a period or a dot)
+FAIL lm help index: title is 'index — lean repo symbol map: build once, answer "where is X" instantly'; want 'lm index · what it does'
+FAIL lm help index (colour): title colour is not bold cyan name + dim summary: 'index — lean repo symbol map: build once, answer "where is X" instantly'
+FAIL lm help index (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help index (colour): USAGE label is not cyan: 'lm index [dir]                   build/r'
+FAIL lm help index (colour): USAGE label is not cyan: 'lm index find <sym> [dir]        file:li'
+FAIL lm help index (colour): USAGE label is not cyan: 'lm index status [dir]            map loc'
+FAIL lm help index (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm help index at 80 columns: line 10 is 96 columns
+FAIL lm help imagine: an em-dash (use a comma, a period or a dot)
+FAIL lm help imagine: line 5 is a wrapped or stacked row at 100 columns: offline
+FAIL lm help imagine: line 8 is a wrapped or stacked row at 100 columns: the image model that draws text best (needs about 44
+FAIL lm help imagine: line 9 is a wrapped or stacked row at 100 columns: GB free); lm imagine -m lists them
+FAIL lm help imagine: title is 'lm help imagine — draw an image locally'; want 'lm help imagine · what it does'
+FAIL lm help imagine (colour): title colour is not bold cyan name + dim summary: 'lm help imagine — draw an image locally'
+FAIL lm help imagine (colour): heading 'START' is not one bold-yellow run
+FAIL lm help imagine at 80 columns: line 4 is 94 columns
+FAIL lm help imagine at 80 columns: line 6 is 85 columns
+FAIL lm help imagine at 80 columns: line 8 is 99 columns
+FAIL lm help imagine at 80 columns: line 9 is 81 columns
+FAIL lm help hear: an em-dash (use a comma, a period or a dot)
+FAIL lm help hear: line 6 is a wrapped or stacked row at 100 columns: talk
+FAIL lm help hear: line 8 is a wrapped or stacked row at 100 columns: the list
+FAIL lm help hear: line 10 is a wrapped or stacked row at 100 columns: again
+FAIL lm help hear: line 18 is a wrapped or stacked row at 100 columns: recording again
+FAIL lm help hear: title is 'lm help hear — turn speech into text: a voice note, a recording, a whole call'; want 'lm help hear · what it does'
+FAIL lm help hear (colour): title colour is not bold cyan name + dim summary: 'lm help hear — turn speech into text: a voice note, a recording, a whole call'
+FAIL lm help hear (colour): heading 'START' is not one bold-yellow run
+FAIL lm help hear at 80 columns: line 4 is 99 columns
+FAIL lm help hear at 80 columns: line 5 is 99 columns
+FAIL lm help hear at 80 columns: line 7 is 98 columns
+FAIL lm help hear at 80 columns: line 9 is 96 columns
+FAIL lm help hear at 80 columns: line 13 is 94 columns
+FAIL lm help hear at 80 columns: line 14 is 93 columns
+FAIL lm help hear at 80 columns: line 15 is 97 columns
+FAIL lm help hear at 80 columns: line 16 is 100 columns
+FAIL lm help hear at 80 columns: line 17 is 93 columns
+FAIL lm help probe: title is 'probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own'; want 'lm probe · what it does'
+FAIL lm help probe (colour): title colour is not bold cyan name + dim summary: 'probe <model> [--out PATH]   check whether a local model can be trusted to take a task on its own'
+FAIL lm help probe at 80 columns: line 1 is 97 columns
+FAIL lm help probe at 80 columns: line 3 is 85 columns
+FAIL lm help probe at 80 columns: line 4 is 83 columns
+FAIL lm help probe at 80 columns: line 5 is 85 columns
+FAIL lm help bench: title is 'usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT] [--json] fixture_set'; want 'lm bench · what it does'
+FAIL lm help bench (colour): title colour is not bold cyan name + dim summary: 'usage: bench.py [-h] [--repeat REPEAT] [--timeout TIMEOUT] [--out OUT] [--json] fixture_set'
+FAIL lm help ui-verify: an em-dash (use a comma, a period or a dot)
+FAIL lm help ui-verify: line 5 is a wrapped or stacked row at 100 columns: verify each claim against a local --ui read
+FAIL lm help ui-verify: line 7 is a wrapped or stacked row at 100 columns: verify against the LIVE accessibility tree (exact, no pixels
+FAIL lm help ui-verify: line 11 has trailing spaces
+FAIL lm help ui-verify: line 11 is a wrapped or stacked row at 100 columns: 
+FAIL lm help ui-verify: line 13 is a wrapped or stacked row at 100 columns: # crop first — small crops read near-perfectly
+FAIL lm help ui-verify: line 15 is a wrapped or stacked row at 100 columns: # semantic ground truth from the AX tree
+FAIL lm help ui-verify: line 17 is a wrapped or stacked row at 100 columns: # machine mode for review agents
+FAIL lm help ui-verify: line 21 is a wrapped or stacked row at 100 columns: (needs ax + Accessibility perm)
+FAIL lm help ui-verify: line 25 is a wrapped or stacked row at 100 columns: claims rulable
+FAIL lm help ui-verify: line 28 is a wrapped or stacked row at 100 columns: artifact}
+FAIL lm help ui-verify: title is 'lm ui-verify — check enumerable UI claims against a screenshot, locally'; want 'lm ui-verify · what it does'
+FAIL lm help ui-verify (colour): title colour is not bold cyan name + dim summary: 'lm ui-verify — check enumerable UI claims against a screenshot, locally'
+FAIL lm help ui-verify (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help ui-verify (colour): USAGE label is not cyan: 'lm ui-verify <image> "claim" ["claim"…]'
+FAIL lm help ui-verify (colour): USAGE label is not cyan: 'lm ui-verify --app <Name> "claim" […]'
+FAIL lm help ui-verify (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm help ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png "there is a Save'
+FAIL lm help ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png --region top "th'
+FAIL lm help ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify --app Finder "there is a '
+FAIL lm help ui-verify (colour): example prompt is not a dim $: '$ lm ui-verify shot.png "count shows 457'
+FAIL lm help ui-verify (colour): heading 'OPTIONS' is not one bold-yellow run
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--app NAME                       read th'
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--region NAME                    verify '
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--crop WxH+X+Y                   verify '
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--boxes                          add mac'
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--big                            judge o'
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '--json                           machine'
+FAIL lm help ui-verify (colour): OPTIONS label is not green: '-h, --help                       this he'
+FAIL lm help ui-verify (colour): heading 'NOTES' is not one bold-yellow run
+FAIL lm help ui-verify at 80 columns: line 7 is 96 columns
+FAIL lm help ui-verify at 80 columns: line 20 is 100 columns
+FAIL lm help ui-verify at 80 columns: line 22 is 93 columns
+FAIL lm help ui-verify at 80 columns: line 24 is 99 columns
+FAIL lm help ui-verify at 80 columns: line 26 is 84 columns
+FAIL lm help ui-verify at 80 columns: line 27 is 91 columns
+FAIL lm help ui-verify at 80 columns: line 32 is 91 columns
+FAIL lm help opencode: an em-dash (use a comma, a period or a dot)
+FAIL lm help opencode: line 5 is a wrapped or stacked row at 100 columns: when you exit
+FAIL lm help opencode: line 7 is a wrapped or stacked row at 100 columns: and weaker
+FAIL lm help opencode: line 9 is a wrapped or stacked row at 100 columns: one task with no screen
+FAIL lm help opencode: line 11 is a wrapped or stacked row at 100 columns: the same on a cloud model, no local model loaded
+FAIL lm help opencode: line 13 is a wrapped or stacked row at 100 columns: installed models
+FAIL lm help opencode: title is 'lm help opencode — opencode on a local or cloud model, for work that edits files'; want 'lm help opencode · what it does'
+FAIL lm help opencode (colour): title colour is not bold cyan name + dim summary: 'lm help opencode — opencode on a local or cloud model, for work that edits files'
+FAIL lm help opencode (colour): heading 'START' is not one bold-yellow run
+FAIL lm help opencode at 80 columns: line 4 is 98 columns
+FAIL lm help opencode at 80 columns: line 6 is 100 columns
+FAIL lm help opencode at 80 columns: line 11 is 95 columns
+FAIL lm help opencode at 80 columns: line 12 is 94 columns
+FAIL lm help opencode at 80 columns: line 15 is 96 columns
+FAIL lm help opencode at 80 columns: line 16 is 93 columns
+FAIL lm help agent: an em-dash (use a comma, a period or a dot)
+FAIL lm help agent: line 6 is a wrapped or stacked row at 100 columns: a local parent, allowed only with a check
+FAIL lm help agent: line 9 is a wrapped or stacked row at 100 columns: started
+FAIL lm help agent: title is 'lm help agent — a model as a read-only agent, with limits and a check it cannot set'; want 'lm help agent · what it does'
+FAIL lm help agent (colour): title colour is not bold cyan name + dim summary: 'lm help agent — a model as a read-only agent, with limits and a check it cannot set'
+FAIL lm help agent (colour): heading 'START' is not one bold-yellow run
+FAIL lm help agent at 80 columns: line 1 is 83 columns
+FAIL lm help agent at 80 columns: line 4 is 83 columns
+FAIL lm help agent at 80 columns: line 6 is 88 columns
+FAIL lm help agent at 80 columns: line 7 is 85 columns
+FAIL lm help agent at 80 columns: line 8 is 93 columns
+FAIL lm help agent at 80 columns: line 10 is 92 columns
+FAIL lm help studio: an em-dash (use a comma, a period or a dot)
+FAIL lm help studio: line 6 is a wrapped or stacked row at 100 columns: rework one photo from the command line
+FAIL lm help studio: title is 'lm help studio — the image kit: make, rework and check images, in your browser or here'; want 'lm help studio · what it does'
+FAIL lm help studio (colour): title colour is not bold cyan name + dim summary: 'lm help studio — the image kit: make, rework and check images, in your browser or here'
+FAIL lm help studio (colour): heading 'START' is not one bold-yellow run
+FAIL lm help studio at 80 columns: line 1 is 86 columns
+FAIL lm help studio at 80 columns: line 6 is 85 columns
+FAIL lm help studio at 80 columns: line 7 is 95 columns
+FAIL lm help studio at 80 columns: line 8 is 84 columns
+FAIL lm help net: an em-dash (use a comma, a period or a dot)
+FAIL lm help net: line 5 is a wrapped or stacked row at 100 columns: that asked to use it
+FAIL lm help net: line 7 is a wrapped or stacked row at 100 columns: you press Ctrl-C
+FAIL lm help net: line 9 is a wrapped or stacked row at 100 columns: it first asks
+FAIL lm help net: line 11 is a wrapped or stacked row at 100 columns: here, for a set time
+FAIL lm help net: line 13 is a wrapped or stacked row at 100 columns: approval
+FAIL lm help net: title is "lm help net — let other devices use this machine's models, and use theirs"; want 'lm help net · what it does'
+FAIL lm help net (colour): title colour is not bold cyan name + dim summary: "lm help net — let other devices use this machine's models, and use theirs"
+FAIL lm help net (colour): heading 'START' is not one bold-yellow run
+FAIL lm help net at 80 columns: line 4 is 97 columns
+FAIL lm help net at 80 columns: line 6 is 100 columns
+FAIL lm help net at 80 columns: line 8 is 98 columns
+FAIL lm help net at 80 columns: line 10 is 98 columns
+FAIL lm help net at 80 columns: line 12 is 98 columns
+FAIL lm help timeline: an em-dash (use a comma, a period or a dot)
+FAIL lm help timeline: line 5 is a wrapped or stacked row at 100 columns: gemini, gpt, agent and opencode
+FAIL lm help timeline: line 7 is a wrapped or stacked row at 100 columns: do
+FAIL lm help timeline: title is 'lm help timeline — your recent calls, newest last'; want 'lm help timeline · what it does'
+FAIL lm help timeline (colour): title colour is not bold cyan name + dim summary: 'lm help timeline — your recent calls, newest last'
+FAIL lm help timeline (colour): heading 'START' is not one bold-yellow run
+FAIL lm help timeline at 80 columns: line 4 is 96 columns
+FAIL lm help timeline at 80 columns: line 6 is 98 columns
+FAIL lm help timeline at 80 columns: line 8 is 94 columns
+FAIL lm help last: an em-dash (use a comma, a period or a dot)
+FAIL lm help last: title is 'lm help last — your latest call, in full'; want 'lm help last · what it does'
+FAIL lm help last (colour): title colour is not bold cyan name + dim summary: 'lm help last — your latest call, in full'
+FAIL lm help last (colour): heading 'START' is not one bold-yellow run
+FAIL lm help models: an em-dash (use a comma, a period or a dot)
+FAIL lm help models: line 5 is a wrapped or stacked row at 100 columns: each fills
+FAIL lm help models: line 8 is a wrapped or stacked row at 100 columns: default marked
+FAIL lm help models: title is 'lm help models — installed models and which tier each is'; want 'lm help models · what it does'
+FAIL lm help models (colour): title colour is not bold cyan name + dim summary: 'lm help models — installed models and which tier each is'
+FAIL lm help models (colour): heading 'START' is not one bold-yellow run
+FAIL lm help models at 80 columns: line 4 is 97 columns
+FAIL lm help models at 80 columns: line 7 is 96 columns
+FAIL lm help models at 80 columns: line 9 is 96 columns
+FAIL lm help doctor: an em-dash (use a comma, a period or a dot)
+FAIL lm help doctor: line 5 is a wrapped or stacked row at 100 columns: fail
+FAIL lm help doctor: title is 'lm help doctor — health check of the whole toolkit'; want 'lm help doctor · what it does'
+FAIL lm help doctor (colour): title colour is not bold cyan name + dim summary: 'lm help doctor — health check of the whole toolkit'
+FAIL lm help doctor (colour): heading 'START' is not one bold-yellow run
+FAIL lm help doctor at 80 columns: line 4 is 99 columns
+FAIL lm help examples: an em-dash (use a comma, a period or a dot)
+FAIL lm help examples: title is 'lm help examples — a showcase of everything, grouped by job'; want 'lm help examples · what it does'
+FAIL lm help examples (colour): title colour is not bold cyan name + dim summary: 'lm help examples — a showcase of everything, grouped by job'
+FAIL lm help examples (colour): heading 'START' is not one bold-yellow run
+FAIL lm help examples at 80 columns: line 4 is 90 columns
+FAIL lm help q: an em-dash (use a comma, a period or a dot)
+FAIL lm help q: line 6 is a wrapped or stacked row at 100 columns: intents lists them all)
+FAIL lm help q: line 8 is a wrapped or stacked row at 100 columns: flag: one step up; --dry-run shows the plan). q --again alwa
+FAIL lm help q: line 9 is a wrapped or stacked row at 100 columns: works, even in a pipe
+FAIL lm help q: line 12 is a wrapped or stacked row at 100 columns: (--all: anyone, not just you)
+FAIL lm help q: line 20 is a wrapped or stacked row at 100 columns: every name
+FAIL lm help q: title is 'q — quick local LLM companion (macOS / Apple Silicon)'; want 'q · what it does'
+FAIL lm help q (colour): title colour is not bold cyan name + dim summary: 'q — quick local LLM companion (macOS / Apple Silicon)'
+FAIL lm help q (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help q (colour): USAGE label is not cyan: 'q "<prompt>"                     ask a q'
+FAIL lm help q (colour): USAGE label is not cyan: 'q <intent> "<prompt>"            ask | c'
+FAIL lm help q (colour): USAGE label is not cyan: 'q again [--big|--code|--web]     the las'
+FAIL lm help q (colour): USAGE label is not cyan: 'q -c [N] "<prompt>"              follow '
+FAIL lm help q (colour): USAGE label is not cyan: 'q history, show N                your re'
+FAIL lm help q (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm help q (colour): example prompt is not a dim $: '$ q "how do I check disk usage"         '
+FAIL lm help q (colour): example prompt is not a dim $: '$ q cmd "kill everything on port 3001"  '
+FAIL lm help q (colour): example prompt is not a dim $: '$ git diff | q commit                   '
+FAIL lm help q (colour): example prompt is not a dim $: '$ q summarize --file report.pdf         '
+FAIL lm help q (colour): example prompt is not a dim $: '$ q -m big "why does this deadlock?"    '
+FAIL lm help q at 80 columns: line 4 is 100 columns
+FAIL lm help q at 80 columns: line 5 is 94 columns
+FAIL lm help q at 80 columns: line 7 is 97 columns
+FAIL lm help q at 80 columns: line 8 is 97 columns
+FAIL lm help q at 80 columns: line 11 is 93 columns
+FAIL lm help q at 80 columns: line 16 is 96 columns
+FAIL lm help q at 80 columns: line 18 is 81 columns
+FAIL lm help q at 80 columns: line 19 is 95 columns
+FAIL lm help see: an em-dash (use a comma, a period or a dot)
+FAIL lm help see: line 5 is a wrapped or stacked row at 100 columns: measured first
+FAIL lm help see: line 7 is a wrapped or stacked row at 100 columns: screenshot there)
+FAIL lm help see: line 16 is a wrapped or stacked row at 100 columns: # exact text is read first, then the model
+FAIL lm help see: line 20 is a wrapped or stacked row at 100 columns: # the bigger Ollama vision model; see -m lists
+FAIL lm help see: line 21 is a wrapped or stacked row at 100 columns: every name
+FAIL lm help see: title is 'see — read an image into text with a local vision model (the image never leaves this Mac)'; want 'see · what it does'
+FAIL lm help see (colour): title colour is not bold cyan name + dim summary: 'see — read an image into text with a local vision model (the image never leaves this Mac)'
+FAIL lm help see (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help see (colour): USAGE label is not cyan: 'see <image> ["question"]         describ'
+FAIL lm help see (colour): USAGE label is not cyan: 'see paste ["q"]                  read th'
+FAIL lm help see (colour): USAGE label is not cyan: 'see latest ["q"]                 read yo'
+FAIL lm help see (colour): USAGE label is not cyan: 'see <image> --ocr                the exa'
+FAIL lm help see (colour): USAGE label is not cyan: 'see count <img> [--color C]      count o'
+FAIL lm help see (colour): USAGE label is not cyan: 'see diff <A> <B>                 what ch'
+FAIL lm help see (colour): USAGE label is not cyan: 'see more ["q"]                   follow '
+FAIL lm help see (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm help see (colour): example prompt is not a dim $: '$ see ~/Desktop/shot.png "what is the bu'
+FAIL lm help see (colour): example prompt is not a dim $: '$ see paste "what does the error say?"  '
+FAIL lm help see (colour): example prompt is not a dim $: '$ see count squares.png --color red     '
+FAIL lm help see (colour): example prompt is not a dim $: '$ see shot.png -m big "what state is the'
+FAIL lm help see at 80 columns: line 1 is 89 columns
+FAIL lm help see at 80 columns: line 4 is 99 columns
+FAIL lm help see at 80 columns: line 6 is 92 columns
+FAIL lm help see at 80 columns: line 10 is 94 columns
+FAIL lm help see at 80 columns: line 11 is 99 columns
+FAIL lm help warm: an em-dash (use a comma, a period or a dot)
+FAIL lm help warm: line 5 is a wrapped or stacked row at 100 columns: 2h
+FAIL lm help warm: line 12 is a wrapped or stacked row at 100 columns: session
+FAIL lm help warm: title is 'warm — keep a model loaded so q answers instantly, and say when it unloads'; want 'warm · what it does'
+FAIL lm help warm (colour): title colour is not bold cyan name + dim summary: 'warm — keep a model loaded so q answers instantly, and say when it unloads'
+FAIL lm help warm (colour): heading 'USAGE' is not one bold-yellow run
+FAIL lm help warm (colour): USAGE label is not cyan: 'warm on 1h                       keep th'
+FAIL lm help warm (colour): USAGE label is not cyan: 'warm off                         unload '
+FAIL lm help warm (colour): USAGE label is not cyan: 'warm status                      what is'
+FAIL lm help warm (colour): heading 'EXAMPLES' is not one bold-yellow run
+FAIL lm help warm (colour): example prompt is not a dim $: '$ warm on 1h                            '
+FAIL lm help warm (colour): example prompt is not a dim $: '$ warm on code 4h                       '
+FAIL lm help warm at 80 columns: line 4 is 100 columns
+FAIL lm help warm at 80 columns: line 7 is 92 columns
+FAIL lm help warm at 80 columns: line 10 is 88 columns
+FAIL lm help warm at 80 columns: line 11 is 94 columns
+FAIL lm models (server down): tiers are printed as an inline sentence, a second list format
+FAIL lm models (server down): want exactly one table header row, found 0
+FAIL lm models (server down): no cloud rows in the one table
+
+2131 help-contract failure(s) across 42 screens and 46 pages
