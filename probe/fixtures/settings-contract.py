@@ -143,6 +143,11 @@ def static_checks():
     keys = [r["key"] for r in rows]
     check(len(keys) == len(set(keys)), "setting keys are unique", str([k for k in keys if keys.count(k) > 1]))
     types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models"}
+    if os.path.exists("/usr/bin/python3"):
+        # macOS's own python3 has no tomllib; a shell that finds it first must still work.
+        sysp = subprocess.run(["/usr/bin/python3", str(ROOT / "lib" / "settings.py"), "path"],
+                              capture_output=True, text=True, timeout=60)
+        check(sysp.returncode == 0, "settings.py runs from the system python3", sysp.stderr[-200:])
     for r in rows:
         for need in ("key", "type", "default", "env", "says", "tools"):
             check(need in r, f"{r.get('key', '?')} has {need}")

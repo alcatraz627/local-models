@@ -23,7 +23,16 @@ import os
 import re
 import shlex
 import sys
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    # macOS's own python3 is 3.9, without tomllib; a shell whose PATH finds it first still works,
+    # because the command re-runs under Homebrew's Python (config.sh puts it first the same way).
+    BREW = "/opt/homebrew/bin/python3"
+    if __name__ == "__main__" and os.path.exists(BREW) and os.path.realpath(sys.executable) != os.path.realpath(BREW):
+        os.execv(BREW, [BREW, *sys.argv])
+    raise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = os.path.join(ROOT, "lib", "settings.toml")
