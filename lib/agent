@@ -35,6 +35,7 @@ DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(DIR, "lib"))
 import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
 import style  # noqa: E402  (lib/style.py: the glyphs and family colours every header uses)
+import gccpack  # noqa: E402  (lib/gccpack.py: the owner's gcc files a run reads with --gcc)
 WARM = os.path.join(DIR, "bin", "warm")
 RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
@@ -629,9 +630,11 @@ def build_config(spec, private):
              "Give it the full context it needs; it cannot ask the user.", "permissions": agent_rules(spec, child=True)}
     if spec.get("child_model"):
         child["model"] = spec["child_model"]["ref"]
+    # --gcc adds the owner's gcc rules after the harness's own (lib/gccpack.py). The server reads
+    # them itself, so they reach the model without opening the read fence to ~/.claude.
     cfg = {
         "default_agent": "lm",
-        "instructions": [instructions],
+        "instructions": [instructions] + gccpack.files(spec.get("gcc") or "off", spec["cwd"]),
         "experimental": {"subagent_depth": 1},
         "agents": {
             "build": {"disabled": True}, "plan": {"disabled": True},
@@ -704,6 +707,7 @@ class Runner:
         self.main_done = None
         self.question = None
         self.reasoning_seen = False
+        self.held_notes = []
         self.leases = []            # leases on local models this run took, and only those
         self.usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": None}
         self.work_secs = 0.0        # time spent working, not waiting on the user
@@ -717,8 +721,25 @@ class Runner:
         write_json(os.path.join(self.run_dir, "state.json"), self.state)
 
     def step(self, kind, text):
+        self.release_notes()
+        self.write_step(kind, text)
+
+    def write_step(self, kind, text):
         line = json.dumps({"t": round(now(), 3), "kind": kind, "text": text})
         self.steps.write(line + "\n")
+
+    # The main model's text is held until the model does something else, because its last text
+    # is the answer, which prints in full at the end; shown as a step too, it printed twice.
+    # A tool starting, a question, any other step or the end of the run decides what it was.
+    def hold_note(self, text):
+        self.held_notes.append(text)
+
+    def release_notes(self, answer=None):
+        """Write the held notes as steps, leaving out those the answer already holds."""
+        held, self.held_notes = getattr(self, "held_notes", []), []
+        for text in held:
+            if answer is None or text.strip() not in answer:
+                self.write_step("note", text)
 
     def run(self):
         signal.signal(signal.SIGTERM, lambda *a: setattr(self, "stop_requested", True))
@@ -742,6 +763,7 @@ class Runner:
     def fail_finish(self, err):
         self.errors.append(f"layer error while finishing: {type(err).__name__}: {str(err)[:200]}")
         try:
+            self.release_notes()
             self.cleanup()
         except Exception as e:
             self.errors.append(f"cleanup failed: {str(e)[:200]}")
@@ -847,6 +869,12 @@ class Runner:
             if self.stop_requested:
                 self.interrupt_all()
                 return "stopped"
+            # A dead server does not always close its event stream: a tool process it started can
+            # hold the socket open (opencode 2.4.5), so the process itself is checked too.
+            # Checked even after the main model answered: a sub-agent may still be running.
+            if self.server and self.server.proc.poll() is not None:
+                self.errors.append("the opencode server ended in the middle of the run")
+                return "backend_failed"
             if self.question is not None:
                 self.take_answer()
             if self.question is not None:
@@ -1018,15 +1046,25 @@ class Runner:
                     self.denied += 1
                 self.step("tool_failed", f"{tag}{tool_summary(name, inp)} ({reason})")
             return None
+        if typ == "session.step.started" and who == "main":
+            self.step_has_tool = False
+            return None
         if typ == "session.tool.input.started":
             self.tool_names[data.get("id")] = data.get("name")
+            if who == "main":
+                self.step_has_tool = True
+                self.release_notes()   # the text before a tool call was an intent: show it now
             return None
         if typ == "session.tool.called":
             self.tool_inputs[data.get("id")] = data.get("input") or {}
+            if who == "main":
+                self.release_notes()   # some providers end the text only after the tool input
             return None
         if typ == "session.text.ended":
             text = (data.get("text") or "").strip()
-            if text:
+            if text and who == "main" and not getattr(self, "step_has_tool", False):
+                self.hold_note(text.splitlines()[0][:200])
+            elif text:
                 self.step("note", tag + text.splitlines()[0][:200])
             return None
         if typ == "session.reasoning.ended":
@@ -1148,6 +1186,9 @@ class Runner:
                 result = "failed"
         else:
             result = outcome
+        # Before any closing step: the model's last text is the answer and is not shown twice.
+        # A stopped or failed run has no answer, so its last text shows as what it was doing.
+        self.release_notes(answer=answer if answer.strip() else None)
         if self.spec["think"] and not self.reasoning_seen:
             self.step("think", "this model gave no reasoning text; the steps and notes above are all there is")
         self.cleanup()
@@ -1328,56 +1369,36 @@ def render(line):
     return f"{color}  {mark} {text}{RST}"
 
 
-def note_text(line):
-    """The text of a step line when it is the model's own note, else None."""
-    try:
-        row = json.loads(line)
-    except ValueError:
-        return None
-    return row.get("text", "") if row.get("kind") == "note" else None
-
-
 def follow(run_dir, as_json, interactive, runner_pid=None):
     """Print the run's step lines as they arrive, until it ends or pauses on a question."""
     steps_path = os.path.join(run_dir, "steps.log")
     pos = 0
     shown_question = None
-    held_note = None
     checked = 0.0
+
+    def show_new_steps():
+        nonlocal pos
+        if not os.path.exists(steps_path):
+            return
+        with open(steps_path) as f:
+            f.seek(pos)
+            chunk = f.read()
+            cut = chunk.rfind("\n") + 1
+            pos += len(chunk[:cut].encode())
+            for line in chunk[:cut].splitlines():
+                out = render(line)
+                if out and not as_json:
+                    print(out, file=sys.stderr, flush=True)
+
     while True:
         st = read_json(os.path.join(run_dir, "state.json"), {})
         st.setdefault("runner_pid", runner_pid)
-        if os.path.exists(steps_path):
-            with open(steps_path) as f:
-                f.seek(pos)
-                chunk = f.read()
-                cut = chunk.rfind("\n") + 1
-                pos += len(chunk[:cut].encode())
-                for line in chunk[:cut].splitlines():
-                    out = render(line)
-                    if not out or as_json:
-                        continue
-                    # The model's last note is usually its answer, which prints on stdout at the
-                    # end. Hold each note until a later step shows it was not the last.
-                    if held_note:
-                        print(held_note[0], file=sys.stderr, flush=True)
-                        held_note = None
-                    if note_text(line) is not None:
-                        held_note = (out, note_text(line))
-                    else:
-                        print(out, file=sys.stderr, flush=True)
+        show_new_steps()
         status = st.get("status")
         if status == "done":
-            if held_note:
-                answer = (read_json(os.path.join(run_dir, "result.json"), {}).get("answer") or "").strip()
-                # A note is the answer's first line, cut at 200 characters.
-                if not held_note[1].strip() or not answer.startswith(held_note[1].strip()):
-                    print(held_note[0], file=sys.stderr, flush=True)
+            show_new_steps()   # the steps the runner wrote just before it said done
             return finish_output(run_dir, as_json)
         if status == "waiting" and st.get("question") and shown_question != st["question"]["form"]:
-            if held_note:
-                print(held_note[0], file=sys.stderr, flush=True)
-                held_note = None
             shown_question = st["question"]["form"]
             if interactive:
                 answers = []
@@ -1475,7 +1496,7 @@ def mark_dead(run_dir, st):
 def cmd_run(argv):
     flags = argv[:argv.index("--")] if "--" in argv else argv
     args = {"prompt": [], "model": None, "dirs": [], "check": None, "timeout": DEFAULT_TIMEOUT, "web": False,
-            "think": False, "ask": "pause", "child_model": None, "skills": False, "json": "--json" in flags}
+            "think": False, "ask": "pause", "child_model": None, "skills": False, "gcc": "off", "json": "--json" in flags}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -1513,6 +1534,10 @@ def cmd_run(argv):
             args["ask"] = argv[i + 1]; i += 2
         elif a == "--child-model":
             args["child_model"] = val(); i += 2
+        elif a == "--gcc":
+            if val() not in ("full", "core", "off"):
+                fail_usage("--gcc takes full, core or off", args["json"])
+            args["gcc"] = argv[i + 1]; i += 2
         elif a in ("--web", "--think", "--skills", "--json"):
             args[a[2:]] = True; i += 1
         elif a == "--write":
@@ -1554,7 +1579,8 @@ def cmd_run(argv):
     os.makedirs(run_dir)
     spec = {"prompt": prompt, "model": parent, "child_model": child,
             "dirs": args["dirs"], "check": args["check"], "timeout": args["timeout"], "web": args["web"],
-            "think": args["think"], "ask": args["ask"], "skills": args["skills"], "cwd": cwd, "started": now(),
+            "think": args["think"], "ask": args["ask"], "skills": args["skills"], "gcc": args["gcc"],
+            "cwd": cwd, "started": now(),
             "tty": os.environ.get("LM_TTY") or None, "term_session": os.environ.get("LM_SESSION") or None}
     if TEST:
         spec["test_shell_allow"] = [p for p in os.environ.get("LM_AGENT_TEST_SHELL_ALLOW", "").split("\n") if p]
@@ -1587,9 +1613,16 @@ def header(mid, kind, args, cwd, run_id):
     if args["web"]:
         first.append(f"{style.glyph('web')} web")
     if args["check"]:
-        first.append(f"{style.glyph('check')} {args['check']}")
+        # The whole command is in the run's spec.json; the header only names it.
+        check = args["check"] if len(args["check"]) <= 32 else args["check"][:31] + "…"
+        first.append(f"{style.glyph('check')} {check}")
     tools = ["read", "grep", "glob", "sub-agents"] + ([] if args["ask"] == "never" else ["ask"])
-    folders = " ".join(style.home(d) for d in [cwd] + args["dirs"])
+    dirs = [style.home(d) for d in [cwd] + args["dirs"]]
+    folders = " ".join(dirs)
+    if len(folders) > 48 and len(dirs) > 1:
+        folders = f"{dirs[0]} +{len(dirs) - 1} more"
+    if len(folders) > 48:
+        folders = "…" + folders[-47:]
     second = [f"{style.glyph('tools')} {' '.join(tools)}", f"{style.glyph('folder')} {folders}",
               f"{style.glyph('run')} {run_id.rsplit('-', 1)[-1]}"]
     return "  ".join(first) + "\n  " + "  ".join(second)

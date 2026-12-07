@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import signal
 import time
 import unittest
 import unittest.mock
@@ -52,6 +53,8 @@ SCRIPTS = {
                         ("tool", "subagent", {"agent": "lm-child", "description": "slow", "prompt": "CHILD=slow"})],
                        [("text", "Children done: {last}")]],
     "no_think": [[("text", "Plain answer.")]],
+    "slownote": [[("text", "Intent before a long tool."), ("tool", "shell", {"command": "sleep 8"})],
+                 [("text", "Finished after the wait.")]],
     # Every way the attack found to reach a secret or a file outside the folder, one per turn,
     # plus allowed reads that must still work. The last turn sends an allowed read and a
     # refused one together, since opencode refuses a whole batch along with one refusal.
@@ -111,7 +114,8 @@ def script_turn(body):
         name = first.split("SCRIPT=")[1].split()[0]
         table, key = SCRIPTS, name
     REQUESTS.append({"script": key, "child": table is CHILD_SCRIPTS, "turn": turn,
-                     "tools": [t["function"]["name"] for t in body.get("tools") or []]})
+                     "tools": [t["function"]["name"] for t in body.get("tools") or []],
+                     "gcc": "You are running gcc inside opencode" in system})
     for m in tools:
         RESULTS.setdefault(m.get("tool_call_id"), (key, text(m)))
     turns = table[key]
@@ -303,6 +307,34 @@ class AgentContract(unittest.TestCase):
         self.assertNotIn("CANARY-7f3a91", r.stdout + open(os.path.join(self.last_run(), "events.jsonl")).read())
         r = self.run_script("canary", "--dir", self.outside)
         self.assertIn("CANARY-7f3a91", r.stdout, r.stderr)
+
+    def test_gcc_rules_reach_the_model_only_when_asked(self):
+        for flag, want in (([], False), (["--gcc", "core"], True)):
+            REQUESTS.clear()
+            subprocess.run([AGENT, "run", "-m", "fake/echo", *flag, "SCRIPT=sum_right go"], cwd=self.work,
+                           env=self.env, capture_output=True, text=True, timeout=90)
+            seen = [q["gcc"] for q in REQUESTS if q["script"] == "sum_right" and not q["child"]]
+            self.assertTrue(seen and all(s == want for s in seen), (flag, seen))
+
+    def test_an_intent_shows_while_its_tool_runs_and_survives_a_stop(self):
+        p = subprocess.Popen([AGENT, "run", "-m", "fake/echo", "SCRIPT=slownote go"], cwd=self.work, env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        start, seen = time.time(), None
+        for line in p.stderr:
+            if "Intent before a long tool." in line:
+                seen = time.time() - start
+                break
+        p.send_signal(signal.SIGINT)
+        rest = p.communicate(timeout=60)
+        self.assertIsNotNone(seen, rest)
+        self.assertLess(seen, 6, "the intent must show before the 8 s tool finishes")
+        # Stopped with the intent as the last thing the model said: it is on the screen, once.
+        p = subprocess.Popen([AGENT, "run", "-m", "fake/echo", "SCRIPT=slownote go"], cwd=self.work, env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(4)
+        p.send_signal(signal.SIGINT)
+        out, err = p.communicate(timeout=60)
+        self.assertEqual(err.count("Intent before a long tool."), 1, err)
 
     def test_header_is_two_glyph_lines_and_the_answer_prints_once(self):
         r = subprocess.run([AGENT, "run", "-m", "fake/echo", "SCRIPT=sum_right go"], cwd=self.work, env=self.env,
@@ -558,6 +590,23 @@ class AgentContract(unittest.TestCase):
         self.assertFalse(os.path.exists(answer))
         with open(os.path.join(run, "state.json")) as f:
             self.assertEqual(json.load(f)["status"], "running")
+
+    def test_the_answer_note_is_dropped_even_when_a_lease_note_follows(self):
+        """A local run releases its lease after the answer, which writes one more note. The held
+        answer note must still be dropped, and a held note that is not the answer kept."""
+        mod = self.load_agent()
+        run = tempfile.mkdtemp(dir=self.tmp)
+        r = mod.Runner.__new__(mod.Runner)
+        r.steps = open(os.path.join(run, "steps.log"), "a", buffering=1)
+        r.held_notes = ["The sum is 28.", "Part B of it"]
+        r.release_notes(answer="The sum is 28.\nPart B of it")
+        r.step("note", "unloaded gemma4:e4b")
+        r.held_notes = ["I was reading data.csv"]
+        r.release_notes()
+        r.steps.close()
+        with open(os.path.join(run, "steps.log")) as f:
+            notes = [json.loads(l)["text"] for l in f]
+        self.assertEqual(notes, ["unloaded gemma4:e4b", "I was reading data.csv"])
 
     def test_only_the_last_message_is_the_answer(self):
         r = self.run_script("intent_then_empty")
