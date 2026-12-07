@@ -121,6 +121,12 @@ LM_RC_AGENTS="${LM_RC_AGENTS:-}"
 LM_RC_HOME="${LM_RC_HOME:-}"
 LM_RC_LAUNCHCTL="${LM_RC_LAUNCHCTL:-}"
 
+# The hook gate in lm opencode (lib/hookbridge.py, share/opencode/lm-gate): empty means the
+# owner's ~/.claude/settings.json; the contract test points it at a stand-in settings file.
+LM_HOOK_SETTINGS="${LM_HOOK_SETTINGS:-}"
+# Set to 1 by lm opencode for `run`, which has no screen: a hook that wants the owner refuses.
+LM_GATE_HEADLESS="${LM_GATE_HEADLESS:-}"
+
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).
 LM_ASCII="${LM_ASCII:-}"

@@ -132,7 +132,7 @@ mkdir -p "$MAN/zz-fixture" "$MAN/zz-eyes" "$MV/bin" "$MV/gemini/bin" "$MV/hf"
 printf '{"layers":[{"mediaType":"application/vnd.ollama.image.model"}]}' > "$MAN/zz-fixture/1b"
 printf '{"layers":[{"mediaType":"application/vnd.ollama.image.projector"}]}' > "$MAN/zz-eyes/1b"
 printf '#!/bin/bash\nexit 1\n' > "$MV/bin/launchctl"
-printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/opencode-args"\n' "$MV" > "$MV/bin/opencode"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/opencode-args"\nprintf "%%s" "$OPENCODE_CONFIG_CONTENT" > "%s/opencode-config"\nprintf "%%s" "$LM_GATE_HEADLESS" > "%s/opencode-headless"\n' "$MV" "$MV" "$MV" > "$MV/bin/opencode"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/gemini-args"\nexit 1\n' "$MV" > "$MV/gemini/bin/gemini"
 chmod +x "$MV/bin/launchctl" "$MV/bin/opencode" "$MV/gemini/bin/gemini"
 MENV=(env PATH="$MV/bin:$PATH" OLLAMA_MODELS="$MV/ollama" OLLAMA_HOST=http://127.0.0.1:9 NO_COLOR=1
@@ -218,6 +218,9 @@ m_points  "lm opencode -m sol" 2 "lm gpt -m sol" "$LM" opencode -m sol
 m_unknown "lm opencode -m zz-nosuch" 2          "$LM" opencode -m zz-nosuch
 : > "$MV/opencode-args"; m_run "$LM" opencode -m neon run --help
 case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m google/gemini-4-neon --help "*) ok "lm opencode -m neon runs google/gemini-4-neon" ;; *) bad "lm opencode -m neon resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+# Every session carries the hook gate plugin, and a run (no screen) is marked headless.
+case "$(jq -r '.plugin[]?' "$MV/opencode-config" 2>/dev/null)" in "$ROOT/share/opencode/lm-gate") ok "lm opencode loads the hook gate plugin" ;; *) bad "lm opencode loads the hook gate plugin" "$(head -c 200 "$MV/opencode-config")" ;; esac
+[ "$(cat "$MV/opencode-headless")" = 1 ] && ok "lm opencode run is headless for the gate" || bad "lm opencode run is headless for the gate" "LM_GATE_HEADLESS='$(cat "$MV/opencode-headless")'"
 : > "$MV/opencode-args"; m_run "$LM" opencode -m big run --help
 case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m ollama/$BIG_TIER --help "*) ok "lm opencode -m big runs ollama/$BIG_TIER" ;; *) bad "lm opencode -m big resolves" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
 

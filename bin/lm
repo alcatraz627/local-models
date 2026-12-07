@@ -866,19 +866,23 @@ case "$verb" in
       fi
     fi
     _oc_pack="$(python3 "$DIR/lib/gccpack.py" "$_oc_gcc" "$PWD" --json)" || exit 2
-    if [ "$_oc_pack" != "[]" ]; then
-      OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --arg c "${OPENCODE_CONFIG_CONTENT:-}" \
-        '(if $c == "" then {} else ($c | fromjson) end) as $base | $base + {instructions: (($base.instructions // []) + $add)}' 2>/dev/null)" \
-        || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so the gcc instructions cannot be added to it" >&2; exit 2; }
-      export OPENCODE_CONFIG_CONTENT
-      # opencode's shared background service ignores the config a client passes in, for the
-      # full screen and for `run` alike (a canary instruction never reached a run on it), so a
-      # session that carries gcc runs on its own server.
-      case "${1:-}" in
-        --standalone) ;;
-        ''|-*|run|mini) set -- --standalone "$@" ;;
-      esac
-    fi
+    # Every session also carries the hook gate (share/opencode/lm-gate): a server plugin that
+    # runs the owner's Claude Code safety hooks before each shell, edit, write and read call.
+    OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --arg gate "$DIR/share/opencode/lm-gate" \
+      --arg c "${OPENCODE_CONFIG_CONTENT:-}" \
+      '(if $c == "" then {} else ($c | fromjson) end) as $base
+       | $base + {instructions: (($base.instructions // []) + $add), plugin: (($base.plugin // []) + [$gate] | unique)}' 2>/dev/null)" \
+      || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so the gcc instructions and hook gate cannot be added to it" >&2; exit 2; }
+    export OPENCODE_CONFIG_CONTENT
+    # opencode's shared background service ignores the config a client passes in, for the
+    # full screen and for `run` alike (a canary instruction never reached a run on it), so
+    # every session runs on its own server, where the gcc and the gate both load.
+    case "${1:-}" in
+      --standalone) ;;
+      ''|-*|run|mini) set -- --standalone "$@" ;;
+    esac
+    # `run` has no screen, so a hook that wants the owner refuses instead of prompting.
+    [ "${2:-}" = run ] && export LM_GATE_HEADLESS=1
     # Asking opencode for its own help needs no model, so it takes no lease and leaves no history row.
     if wants_help "$@"; then exec opencode "$@"; fi
     if $_oc_local; then

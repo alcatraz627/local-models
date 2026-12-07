@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Runs the owner's Claude Code safety hooks on a non-Claude model's tool calls in opencode.
 
-opencode asks before each shell, edit and write call (lm opencode sets them to ask). This
-answers those asks: it shapes the call the way Claude Code would hand it to a hook, runs every
-allowlisted PreToolUse hook whose matcher fits (share/opencode/hook-bridge.txt), and refuses the
-call with the hook's own reason when one blocks. A hook that asks for the owner leaves the call
-to the person at the screen; with no screen, it is refused.
+Before each shell, edit, write or read call, the lm-gate plugin inside the opencode server
+(share/opencode/lm-gate) asks this for a decision. It shapes the call the way Claude Code would
+hand it to a hook, runs every allowlisted PreToolUse hook whose matcher fits
+(share/opencode/hook-bridge.txt), and refuses the call with the hook's own reason when one
+blocks. A hook that asks for the owner is answered "ask", which the plugin turns into
+opencode's own prompt on a screen and a refusal without one.
 
 Usage:
   hookbridge.py check TOOL JSON       one decision, printed as JSON (allow, deny or ask)
-  hookbridge.py watch URL [--headless]  answer every ask on a running opencode server
-                                        (password in OPENCODE_PASSWORD) until it closes
+  hookbridge.py watch URL [--headless]  answer every permission ask on a running opencode
+                                        server (password in OPENCODE_PASSWORD) until it closes
 """
 import base64
 import http.client
@@ -23,7 +24,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SETTINGS = os.path.expanduser("~/.claude/settings.json")
+SETTINGS = os.environ.get("LM_HOOK_SETTINGS") or os.path.expanduser("~/.claude/settings.json")
 ALLOWLIST = os.path.join(ROOT, "share", "opencode", "hook-bridge.txt")
 HOOK_TIMEOUT = 20
 SGR = re.compile(r"\x1b\[[0-9;]*m")
@@ -34,7 +35,9 @@ TOOLS = {
     "write": ("Write", lambda i: {"file_path": i.get("filePath") or i.get("path", ""), "content": i.get("content", "")}),
     "edit": ("Edit", lambda i: {"file_path": i.get("filePath") or i.get("path", ""),
                                 "old_string": i.get("oldString", ""), "new_string": i.get("newString", "")}),
+    "read": ("Read", lambda i: {"file_path": i.get("filePath") or i.get("path", "")}),
 }
+TOOLS["bash"] = TOOLS["shell"]   # opencode runs a call to "bash" as shell
 
 
 def allowlist():

@@ -1,0 +1,9 @@
+{
+  "name": "lm-gate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs the owner's Claude Code safety hooks before a model's tool call in opencode",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js" }
+}
