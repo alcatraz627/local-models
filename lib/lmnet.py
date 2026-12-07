@@ -14,6 +14,7 @@ and Windows. Run `lm net help` for the commands.
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -28,6 +29,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -644,8 +646,73 @@ def make_handler(host):
             # A device name is a short label; anything longer is cut so it cannot flood the log.
             return self.headers.get("X-LM-Device", "").strip()[:64], secret, self.client_address[0]
 
+        def oc_proxy(self):
+            """Pass a manager device's request to the leased opencode server (lm opencode serve), streamed.
+
+            The device proves itself to lm net; lm net proves itself to opencode with the lease's
+            password, which never leaves this machine. Only the content headers cross."""
+            name, secret, ip = self.who()
+            path = self.path[len("/v1/oc"):] or "/"
+            row = None
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if size < 0 or size > MAX_BODY:
+                    raise NetError("bad_request", "The request length is not valid.", 400)
+                raw = self.rfile.read(size) if size else None
+                row = host.admit(name, secret, ip, "/v1/oc")
+                if not row.get("manage"):
+                    raise NetError("not_manager", f"This device may use {host.name}'s models but not drive a coding "
+                                                  "session. Its owner allows that with: lm net manage NAME", 403)
+                sys.path.insert(0, str(REPO / "lib"))
+                import ocserve
+                lease = ocserve.read_lease()
+                if not lease:
+                    raise NetError("oc_not_serving", f"No coding server runs on {host.name}. "
+                                                     "Start one there with: lm opencode serve", 503)
+                u = urllib.parse.urlparse(lease["url"])
+                conn = http.client.HTTPConnection(u.hostname, u.port, timeout=None)
+                headers = {k: v for k, v in self.headers.items()
+                           if k.lower() in ("content-type", "accept", "last-event-id")}
+                headers["Authorization"] = lease["auth"]
+                conn.request(self.command, path, body=raw, headers=headers)
+                resp = conn.getresponse()
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", "/v1/oc", "failed: " + err.code)
+                return self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+            except OSError:
+                log_request(row["name"], "/v1/oc", "failed: oc_unreachable")
+                return self.reply(502, {"ok": False, "code": "oc_unreachable",
+                                        "plain": f"The coding server on {host.name} did not answer."})
+            log_request(row["name"], "/v1/oc" + path.split("?")[0], f"{self.command} {resp.status}")
+            self.send_response(resp.status)
+            for k in ("Content-Type", "Cache-Control"):
+                if resp.getheader(k):
+                    self.send_header(k, resp.getheader(k))
+            self.end_headers()
+            try:
+                while True:
+                    chunk = resp.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass   # the device went away; its stream ends here
+            finally:
+                conn.close()
+
+        def oc_only(self):
+            if self.path.startswith("/v1/oc/"):
+                return self.oc_proxy()
+            return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
+
+        do_PUT = do_PATCH = do_DELETE = oc_only
+
         def do_GET(self):
             path = self.path.split("?")[0]
+            if path.startswith("/v1/oc/"):
+                return self.oc_proxy()
             if path == "/v1/status":
                 return self.status()
             if path == "/v1/models":
@@ -692,6 +759,8 @@ def make_handler(host):
 
         def do_POST(self):
             path = self.path.split("?")[0]
+            if path.startswith("/v1/oc/"):
+                return self.oc_proxy()
             name, secret, ip = self.who()
             started = time.time()
             route = host.ROUTES.get(path)

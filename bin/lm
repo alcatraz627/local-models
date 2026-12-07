@@ -748,6 +748,7 @@ opencode_help() {
   _cmd 'lm opencode'                   'the full screen on the local code model'
   _cmd 'lm opencode run "task"'        'one task, then exit'
   _cmd 'lm opencode -m MODEL'          'another model for the session'
+  _cmd 'lm opencode serve'             'a server for 8h that approved devices reach through lm net'
   _sec EXAMPLES
   _ex 'lm opencode'                    '# loads the code model, releases it on quit'
   _ex 'lm opencode -m neon'            '# a cloud model: nothing to load'
@@ -820,6 +821,9 @@ case "$verb" in
     # Only a help flag in front is lm's own help; `lm opencode run --help` is opencode's.
     case "${1:-}" in -h|--help|help) opencode_help; exit 0 ;; esac
     command -v opencode >/dev/null 2>&1 || { echo "lm: opencode not installed (brew install opencode)" >&2; exit 12; }
+    # A server for a lease, reached from approved devices through lm net (lib/ocserve.py).
+    # opencode's own `serve` stays reachable as plain `opencode serve`.
+    if [ "${1:-}" = serve ]; then shift; export LM_OC_SERVE_HOME; exec python3 "$DIR/lib/ocserve.py" "$@"; fi
     # Which model to hold: the one named with -m, else the code tier (the config
     # default). -m reads names as every tool does (lib/models.py): a tier word, a Gemini
     # name such as neon, provider/model, or an installed local model. A cloud model

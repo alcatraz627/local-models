@@ -13,6 +13,7 @@ Run: python3 probe/fixtures/net-contract.py
 """
 import base64
 import datetime
+import http.client
 import json
 import os
 import pathlib
@@ -68,7 +69,7 @@ FAKE_ROOM = stand_in("mem-room", f"""#!{sys.executable}
 import json, pathlib, sys
 print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.argv[2], 0))
 """)
-os.environ.update(LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN),
+os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN),
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
@@ -529,8 +530,70 @@ class Contract(unittest.TestCase):
         self.assertEqual(out.stdout.split(), [lmnet.Settings.tiers[t] for t in ("small", "big", "code", "sweep")])
 
 
-OLLAMA = {}                     # how the stand-in model server answers: installed names, and what a load does
+    # The coding server: lm net passes a manager device through to lm opencode serve, nobody else.
 
+    def lease(self, up=True):
+        home = TMP / "oc-serve"
+        home.mkdir(exist_ok=True)
+        if not up:
+            (home / "state.json").unlink(missing_ok=True)
+            return
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), StandInOpencode)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        (home / "state.json").write_text(json.dumps({
+            "pid": os.getpid(), "url": f"http://127.0.0.1:{srv.server_address[1]}", "password": "oc-pw",
+            "until": time.time() + 600, "dir": str(TMP), "model": "", "gcc": "full"}))
+        StandInOpencode.seen = []
+
+    def raw(self, method, path, body=None):
+        me = lmnet.identity()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=30)
+        conn.request(method, path, body=None if body is None else json.dumps(body),
+                     headers={"Authorization": "Bearer " + me["secret"], "X-LM-Device": me["name"],
+                              "Content-Type": "application/json"})
+        return conn, conn.getresponse()
+
+    def test_only_a_manager_device_reaches_the_coding_server(self):
+        self.lease()
+        self.as_device("oc-stranger")
+        self.assertEqual(self.refused("/v1/oc/api/session", {}).code, "waiting")
+        self.host.devices.decide("oc-stranger", "approved")
+        self.assertEqual(self.refused("/v1/oc/api/session", {}).code, "not_manager")
+        self.assertEqual(StandInOpencode.seen, [], "a refused device's request must never reach opencode")
+
+    def test_a_manager_gets_through_and_its_own_key_never_does(self):
+        self.lease()
+        self.as_manager("oc-laptop")
+        got = self.ask("/v1/oc/api/session", {"title": "from the phone"})
+        self.assertEqual(got, {"got": {"title": "from the phone"}, "path": "/api/session"})
+        sent = {k.lower(): v for k, v in StandInOpencode.seen[-1]["headers"].items()}
+        self.assertTrue(sent["authorization"].startswith("Basic "))
+        self.assertNotIn("x-lm-device", sent)
+        self.assertNotIn(lmnet.identity()["secret"], json.dumps(sent))
+        self.assertTrue(any(r["service"].startswith("/v1/oc/api/session") for r in self.log_rows() if "service" in r)
+                        or any("/v1/oc" in json.dumps(r) for r in self.log_rows()))
+
+    def test_events_stream_through_as_they_happen(self):
+        self.lease()
+        self.as_manager("oc-watcher")
+        conn, resp = self.raw("GET", "/v1/oc/api/event")
+        t0 = time.time()
+        first = resp.fp.readline()
+        self.assertIn(b'"n": 1', first)
+        self.assertLess(time.time() - t0, 1.0, "the first event waited for the second: the stream is buffered")
+        conn.close()
+
+    def test_no_lease_says_how_to_start_one(self):
+        self.lease(up=False)
+        self.as_manager("oc-early")
+        err = self.refused("/v1/oc/api/session", {})
+        self.assertEqual((err.code, err.status), ("oc_not_serving", 503))
+        self.assertIn("lm opencode serve", err.plain)
+
+
+
+OLLAMA = {}                     # how the stand-in model server answers: installed names, and what a load does
 
 class StandInOllama(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -631,6 +694,40 @@ class WarmCodes(unittest.TestCase):
     def test_without_json_a_failure_is_a_sentence_and_the_same_exit_code(self):
         got_exit, got = self.warm("ok", installed=(), args=("sweep", "1m"))
         self.assertEqual((got_exit, got), (11, {}))
+
+
+class StandInOpencode(BaseHTTPRequestHandler):
+    """An opencode server that wants its password, records what reached it, and streams two events."""
+    seen = []
+
+    def log_message(self, *a):
+        pass
+
+    def answer(self):
+        StandInOpencode.seen.append({"method": self.command, "path": self.path, "headers": dict(self.headers)})
+        if self.headers.get("Authorization") != "Basic " + base64.b64encode(b"opencode:oc-pw").decode():
+            self.send_response(401)
+            self.end_headers()
+            return
+        if self.path == "/api/event":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for n in (1, 2):
+                self.wfile.write(f"data: {{\"n\": {n}}}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(1.5)
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(size) if size else b""
+        data = json.dumps({"got": json.loads(body or b"{}"), "path": self.path}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = do_DELETE = answer
 
 
 if __name__ == "__main__":

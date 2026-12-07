@@ -136,6 +136,9 @@ LM_GATE_LOG="${LM_GATE_LOG:-}"
 LM_GATE_IPC_ALIAS="${LM_GATE_IPC_ALIAS:-}"
 # Where those leases live (one .pid and one .md per name); the contract test points it at a stand-in.
 LM_IPC_HOME="${LM_IPC_HOME:-}"
+# lm opencode serve (lib/ocserve.py): where the leased server's state lives (empty means
+# ~/.config/lm/oc-serve); lm net reads the same file to reach it.
+LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).
