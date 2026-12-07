@@ -114,6 +114,13 @@ WARM_FREE_GB="${WARM_FREE_GB:-}"
 LM_PROPOSE_Q="${LM_PROPOSE_Q:-}"
 LM_PROPOSE_SH="${LM_PROPOSE_SH:-}"
 
+# lm rc (lib/rc.py): the Claude Code and Codex remote servers. Empty means the real
+# LaunchAgents folder, ~/.config/lm/rc for the per-start lease file, and launchctl itself; the
+# contract test points all three at stand-ins so it never touches launchd.
+LM_RC_AGENTS="${LM_RC_AGENTS:-}"
+LM_RC_HOME="${LM_RC_HOME:-}"
+LM_RC_LAUNCHCTL="${LM_RC_LAUNCHCTL:-}"
+
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).
 LM_ASCII="${LM_ASCII:-}"

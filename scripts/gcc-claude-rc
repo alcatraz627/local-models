@@ -1,0 +1,13 @@
+#!/bin/bash
+# gcc-claude-rc: Claude Code's Remote Control server on this Mac, so the owner can work here
+# from claude.ai/code or the Claude app on the phone.
+#
+# launchd starts this file only when asked (lm rc start claude, or the phone's signed row);
+# it is off at login, and Login Items and Switchboard show it by this name. It runs for a
+# lease (LM_RC_LEASE, default 8h) and then ends by itself, like every model lease in lm.
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# lm rc start writes the lease and folder for this start here (LM_RC_LEASE, LM_RC_DIR).
+[ -f "$HOME/.config/lm/rc/claude.env" ] && . "$HOME/.config/lm/rc/claude.env"
+cd "${LM_RC_DIR:-$HOME/Code}" || exit 1
+exec timeout --signal=TERM "${LM_RC_LEASE:-8h}" "$HOME/.local/bin/claude" remote-control \
+  --spawn same-dir --capacity 3 --name "$(scutil --get LocalHostName 2>/dev/null || hostname -s)"

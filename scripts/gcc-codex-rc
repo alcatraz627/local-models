@@ -1,0 +1,19 @@
+#!/bin/bash
+# gcc-codex-rc: Codex's remote-control daemon on this Mac, so the owner can reach Codex here
+# from the ChatGPT app.
+#
+# launchd starts this file only when asked (lm rc start codex, or the phone's signed row);
+# it is off at login. Codex starts its own background daemon and returns, so this file stays
+# in the foreground for the lease (LM_RC_LEASE, default 8h) and stops the daemon at the end,
+# or as soon as launchd stops it.
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# lm rc start writes the lease and folder for this start here (LM_RC_LEASE, LM_RC_DIR).
+[ -f "$HOME/.config/lm/rc/codex.env" ] && . "$HOME/.config/lm/rc/codex.env"
+cd "${LM_RC_DIR:-$HOME/Code}" || exit 1
+stop() { codex remote-control stop --json; exit 0; }
+trap stop TERM INT
+codex remote-control start --json || exit 1
+# GNU sleep reads 8h and 90m; run in the background so the TERM trap fires at once.
+gsleep "${LM_RC_LEASE:-8h}" &
+wait $!
+stop
