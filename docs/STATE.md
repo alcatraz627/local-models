@@ -30,6 +30,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |
 | Coding agent | `lm opencode`, `lm agent` | `lm opencode` works on the local tiers and on cloud models such as neon; `lm agent` is the read-only version with limits and a check; guide in `docs/opencode.md` |
+| gcc inside opencode | `lm opencode` | Sessions read the gcc and obey its safety hooks; see the section of that name below |
 | Code review | `lm review` | in use |
 | Batch runs | `lm fleet` | in use |
 | Large context | `lm gemini` | in use, leaves the Mac |
@@ -38,6 +39,18 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 `lm help <name>` explains any of them. `lm examples` shows worked commands.
 
 Only `lm`, `q`, `see`, `warm` and `review` are on PATH. Newer tools are reached through `lm`.
+
+### gcc inside opencode
+
+A session started with `lm opencode` works under the owner's gcc, whichever model runs it.
+
+- It reads the gcc pack as instructions: the always-on rules and a translation sheet for Claude-only tools.
+- The owner's safety hooks check each shell, edit, write and read call before it runs, inside the server, so `run --auto` cannot skip them. The plugin is `share/opencode/lm-gate`.
+- `--check CMD` runs a command after each turn. A failure goes back to the model, up to 3 rounds.
+- `--ipc` gives the session its own claude-ipc name for messaging other sessions.
+- `lm opencode serve` keeps a server up for a lease. Approved manager devices reach it through `lm net`.
+
+Stop hooks do not run there: they belong to Claude Code sessions.
 
 ## How it runs
 
