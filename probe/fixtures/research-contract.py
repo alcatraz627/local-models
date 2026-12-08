@@ -2,7 +2,7 @@
 """Proves lm research keeps to its source limits and its citation check, with no model.
 
 Each block is one acceptance task from the research plan (R1, R4, R7, R8, R11, R12).
-A stand-in gemini-cli answers with a canned reply, stand-in vg, gcc-gh and lm commands
+A stand-in Gemini API answers with a canned reply, stand-in vg, gcc-gh and lm commands
 write a marker when anything runs them, and history goes to a temp file, so nothing
 leaves this Mac and the real logs stay untouched.
 
@@ -16,7 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import tomllib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LM, Q, GEM, RES = (os.path.join(ROOT, p) for p in ("bin/lm", "bin/q", "lib/gemini", "lib/research"))
@@ -70,26 +73,64 @@ def ran():
     return open(MARK).read().split() if os.path.exists(MARK) else []
 
 
-# A stand-in gemini-cli at its own npm prefix: it records its folder and arguments, and
-# answers with the reply in $STUB_REPLY as stream-json events.
-PREFIX = os.path.join(TMP, "npm")
-write(os.path.join(PREFIX, "lib/node_modules/@google/gemini-cli/package.json"), '{"version": "9.9.9-stub"}')
-write(os.path.join(PREFIX, "bin/gemini"), """#!/bin/bash
-pwd > "$STUB_SEEN"; printf '%s\\n' "$@" >> "$STUB_SEEN"
-[ -z "${STUB_COUNT:-}" ] || echo run >> "$STUB_COUNT"
-case "${STUB_MODE:-}" in
-  sleep) sleep 30; exit 0 ;;
-  auth)  echo "Error: API key not valid. Please pass a valid API key."; exit 1 ;;
-esac
-python3 -c '
-import json, os
-print(json.dumps({"type": "init", "model": "stub", "session_id": "stub"}))
-print(json.dumps({"type": "message", "role": "assistant", "content": open(os.environ["STUB_REPLY"]).read()}))
-print(json.dumps({"type": "result", "status": "success", "stats": {"models": {"stub": {}}, "tool_calls": 0}}))'
-""", 0o755)
+# A stand-in Gemini API on this machine. Every request it gets is recorded in SEEN, one JSON
+# line each, and it answers the way control.json says (stub() writes it before a run):
+#   reply            stream the text of the file named in "reply"
+#   sleep            wait 30 seconds first (a call that never comes back in time)
+#   auth             refuse with 403, as Google does for a bad key
+#   list_then_reply  ask for list_files(".") first, then reply once the listing comes back
+#   tools            ask for three reads (outside the folder, a secret-shaped name, a real file), then reply
+# It does not model streaming in several chunks, thought summaries or grounding metadata.
+SEEN = os.path.join(TMP, "seen.jsonl")
+CONTROL = os.path.join(TMP, "control.json")
+
+
+def stub(mode="reply", reply=None):
+    write(CONTROL, json.dumps({"mode": mode, "reply": reply or os.path.join(TMP, "reply-plain.json")}))
+
+
+def requests_seen():
+    return [json.loads(line) for line in open(SEEN)] if os.path.exists(SEEN) else []
+
+
+class StandIn(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        with open(SEEN, "a") as f:
+            f.write(json.dumps({"path": self.path, "body": body}) + "\n")
+        ctl = json.load(open(CONTROL))
+        answered = any("functionResponse" in p for p in (body.get("contents") or [{}])[-1].get("parts", []))
+        if ctl["mode"] == "auth":
+            self.send_response(403)
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": {"message": "API key not valid. Please pass a valid API key."}}).encode())
+            return
+        if ctl["mode"] == "sleep":
+            time.sleep(30)
+        if ctl["mode"] == "list_then_reply" and not answered:
+            parts = [{"functionCall": {"name": "list_files", "args": {"path": "."}, "id": "c1"}}]
+        elif ctl["mode"] == "tools" and not answered:
+            parts = [{"functionCall": {"name": "read_file", "args": {"path": "../outside.txt"}, "id": "c1"}},
+                     {"functionCall": {"name": "read_file", "args": {"path": "api_credentials.txt"}, "id": "c2"}},
+                     {"functionCall": {"name": "read_file", "args": {"path": "docs/notes.md"}, "id": "c3"}}]
+        else:
+            parts = [{"text": open(ctl["reply"]).read()}]
+        chunk = {"candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}],
+                 "modelVersion": "stub", "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}}
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+
+
+SERVER = ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 LOGF = os.path.join(TMP, "logs", "gem-history.jsonl")
-SEEN = os.path.join(TMP, "seen")
-STUB_ENV = {"GEMINI_NPM_PREFIX": PREFIX, "LM_GEMINI_LOG": LOGF, "STUB_SEEN": SEEN, "GEMINI_API_KEY": "stub-not-a-key"}
+STUB_ENV = {"LM_GEMINI_API": f"http://127.0.0.1:{SERVER.server_port}", "LM_GEMINI_LOG": LOGF, "GEMINI_API_KEY": "stub-not-a-key"}
+stub()
 
 
 def git(cwd, *args):
@@ -202,20 +243,27 @@ reply = {"answers": [{"item": "steady state", "value": "150 GB", "source": {"kin
           {"item": "web", "value": "x", "source": {"kind": "web", "where": "https://example.com", "quote": "x"}}],
          "unsure": "nothing", "looked_at": ["dir-notes"]}
 write(os.path.join(TMP, "reply.json"), json.dumps(reply))
-env = dict(STUB_ENV, STUB_REPLY=os.path.join(TMP, "reply.json"))
+env = dict(STUB_ENV)
+stub("list_then_reply", os.path.join(TMP, "reply.json"))
 outs = [run([LM, "research", "--json", "--only", "--no-web", "--dir", src, "disk budget?"], env=env),
         run([Q, "--research", "--json", "--only", "--no-web", "--dir", src, "disk budget?"], env=env),
         run([LM, "gemini", "--json", "research", "--only", "--no-web", "--dir", src, "disk budget?"], env=env)]
 shapes = [last_json(o) for _, o, _ in outs]
-want = {"ok", "answers", "unsure", "sources", "counts", "text", "gemini_bin", "gemini_version"}
+want = {"ok", "answers", "unsure", "sources", "counts", "text", "model"}
 check("each entry returns the research JSON shape", all(want <= set(s) for s in shapes), [sorted(s)[:12] for s in shapes])
 check("the cited row is checked; on this --no-web run the web row goes to unsure",
       all([a["check"] for a in s.get("answers", [])] == ["checked"] and [a["item"] for a in s.get("unsure", [])] == ["web"]
           for s in shapes), [(s.get("answers"), s.get("unsure")) for s in shapes])
 check("each entry says the run answered", all(s.get("outcome") == "answered" for s in shapes), [s.get("outcome") for s in shapes])
-seen = open(SEEN).read().splitlines() if os.path.exists(SEEN) else []
-check("gemini-cli started inside the staged folder", seen and "/lm-research-" in seen[0] and seen[0].endswith("/stage"), seen[:1])
-check("--no-web hands gemini-cli a policy that denies the web tools", "--policy" in seen, seen)
+seen = requests_seen()
+listings = [p["functionResponse"]["response"] for r in seen for c in r["body"].get("contents", [])
+            for p in c.get("parts", []) if "functionResponse" in p]
+check("the file tools are rooted at the staged folder: listing '.' shows the source folders and nothing else",
+      listings and all(lst.get("entries") == ["dir-notes/"] for lst in listings), listings[:2])
+check("--no-web sends no search tool, only the file tools",
+      seen and all(not any("googleSearch" in t for t in r["body"].get("tools", [])) and
+                   any("functionDeclarations" in t for t in r["body"].get("tools", [])) for r in seen),
+      [r["body"].get("tools") for r in seen][:1])
 check("a scripted run (stderr not a terminal) still says what leaves this Mac and which sources go",
       "leaves this Mac" in outs[0][2] and "sources:" in outs[0][2], outs[0][2][:200])
 
@@ -229,33 +277,33 @@ check("--tool vg is refused (exit 2) and vg never ran", rc == 2 and "allow list"
 rc, out, err = run([LM, "research", "--dry-run", "--json", "--only", "--tool", "gcc-gh", "gcc-gh status"], env=dict(STUB_PATH, **FAKE_ENV))
 check("--tool gcc-gh (on the list) runs its help and nothing else", rc == 0 and ran() == ["gcc-gh"], f"rc={rc} ran={ran()}")
 
-print("R12. the backend: the npm copy by its fixed path, recorded in history; missing means exit 11")
+print("R12. the backend: Google's API only, never a gemini binary, recorded in history; a refused key means exit 11")
 if os.path.exists(MARK):
     os.remove(MARK)
 write(os.path.join(TMP, "reply-plain.json"), "pong")
-rc, out, err = run([GEM, "--json", "--no-fallthrough", "say pong"], env=dict(STUB_ENV, **STUB_PATH, STUB_REPLY=os.path.join(TMP, "reply-plain.json")))
-check("lm gemini runs the copy at the npm prefix, never the gemini on PATH", rc == 0 and "gemini" not in ran() and os.path.exists(SEEN), f"rc={rc} ran={ran()} {out[:120]}")
+stub()
+before = len(requests_seen())
+rc, out, err = run([GEM, "--json", "--no-fallthrough", "say pong"], env=dict(STUB_ENV, **STUB_PATH))
+check("lm gemini answers through the API and never runs a gemini binary on PATH",
+      rc == 0 and last_json(out).get("text") == "pong" and "gemini" not in ran() and len(requests_seen()) == before + 1,
+      f"rc={rc} ran={ran()} {out[:120]}")
 rows_ = [json.loads(line) for line in open(LOGF)] if os.path.exists(LOGF) else []
-check("every history row carries the binary's path and version", rows_ and all(
-    r.get("gemini_bin") == os.path.join(PREFIX, "bin/gemini") and r.get("gemini_version") == "9.9.9-stub" for r in rows_),
-    [(r.get("kind"), r.get("gemini_bin"), r.get("gemini_version")) for r in rows_][:5])
+check("every history row says it went over the API", rows_ and all(r.get("transport") == "direct" for r in rows_),
+      [(r.get("kind"), r.get("transport")) for r in rows_][:5])
 check("research rows carry the check counts", any(r.get("kind") == "research" and "counts" in r for r in rows_))
-gone = dict(STUB_ENV, GEMINI_NPM_PREFIX=os.path.join(TMP, "nowhere"))
-rc, out, err = run([LM, "research", "--only", "--no-web", "--dir", src, "disk budget?"], env=gone)
-check("research with gemini-cli missing exits 11 and names the npm install command",
-      rc == 11 and "npm install -g --prefix" in err and "@google/gemini-cli" in err, f"rc={rc} {err[:200]}")
-check("the default prefix holds the npm copy, not Homebrew's",
-      os.access(os.path.join(HOME, ".local/share/gemini-cli/bin/gemini"), os.X_OK)
-      and "Cellar" not in os.path.realpath(os.path.join(HOME, ".local/share/gemini-cli/bin/gemini")))
+stub("auth")
+rc, out, err = run([LM, "research", "--only", "--no-web", "--dir", src, "disk budget?"], env=STUB_ENV)
+check("research with a refused key exits 11 and points at the key file", rc == 11 and ".gemini/.env" in err, f"rc={rc} {err[:200]}")
 
 print("A9. a call that fails before the model leaves no staged copy behind")
 TMPD = os.path.join(TMP, "tmpdir")
 os.makedirs(TMPD)
 rc, out, err = run([LM, "research", "--only", "--no-web", "--dir", src, "-m", "no-such-model", "disk budget?"],
-                   env=dict(STUB_ENV, TMPDIR=TMPD, STUB_REPLY=os.path.join(TMP, "reply.json")))
-rc2, _, _ = run([LM, "research", "--only", "--no-web", "--dir", src, "disk budget?"], env=dict(gone, TMPDIR=TMPD))
+                   env=dict(STUB_ENV, TMPDIR=TMPD))
+rc2, _, _ = run([LM, "research", "--only", "--no-web", "--dir", src, "disk budget?"], env=dict(STUB_ENV, TMPDIR=TMPD))
+stub()
 left = [n for n in os.listdir(TMPD) if n.startswith("lm-research-")]
-check("a bad model (exit 2) and a missing gemini-cli (exit 11) both clean the staged folder",
+check("a bad model (exit 2) and a refused key (exit 11) both clean the staged folder",
       rc == 2 and rc2 == 11 and left == [], f"rc={rc} rc2={rc2} left={left} {err[:160]}")
 
 R = load_research()
@@ -542,13 +590,14 @@ rc, d = post_rows("allbad", {A: DOC}, [{"item": "b", "value": "`warm on 9h`", "s
 check("rows that all failed their check: outcome unsure", d.get("outcome") == "unsure" and not d.get("answers"), d.get("outcome"))
 
 print("B4. a research run that times out ends at its cap, once, and says there is no answer")
-cnt = os.path.join(TMP, "count-timeout")
-t0 = __import__("time").time()
-rc, out, err = run([LM, "research", "--json", "--timeout", "2", "--only", "--no-web", "--dir", src, "disk budget?"],
-                   env=dict(STUB_ENV, STUB_MODE="sleep", STUB_COUNT=cnt))
-secs = __import__("time").time() - t0
+stub("sleep")
+before = len(requests_seen())
+t0 = time.time()
+rc, out, err = run([LM, "research", "--json", "--timeout", "2", "--only", "--no-web", "--dir", src, "disk budget?"], env=STUB_ENV)
+secs = time.time() - t0
 d = last_json(out)
-runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
+runs = len(requests_seen()) - before
+stub()
 check("exit 13 after one attempt, not a retry at 1.5x", rc == 13 and runs == 1 and secs < 8, f"rc={rc} runs={runs} secs={secs:.1f}")
 check("the JSON says no_answer and how to give it longer",
       d.get("outcome") == "no_answer" and d.get("code") == "timeout" and "--timeout" in d.get("message", ""), d)
@@ -560,20 +609,23 @@ write(os.path.join(said, "cfg.json"), '{"apiKey": "Fq9xLm2Rt7Vw"}\n')
 reply_said = os.path.join(TMP, "reply-said.json")
 write(reply_said, json.dumps({"answers": [{"item": "a", "value": "vg grants are short", "source": {"kind": "file",
       "where": "dir-said/notes.md", "quote": "vg grants are short"}}], "unsure": ""}))
+stub("reply", reply_said)
 rc, out, err = run([LM, "research", "--json", "--only", "--no-web", "--dir", said, "how long are vg grants"],
-                   env=dict(STUB_ENV, **FAKE_ENV, STUB_REPLY=reply_said))
+                   env=dict(STUB_ENV, **FAKE_ENV))
 d = last_json(out)
 check("a scripted run says how many files were refused and names them", "refused 1 files" in err and "cfg.json" in err, err[-300:])
 check("--json lists every refused file", d.get("refused_count") == 1 and [x["file"] for x in d.get("refused", [])] == ["dir-said/cfg.json"],
       (d.get("refused_count"), d.get("refused")))
 rc, out, err = run([LM, "research", "--json", "--no-web", "--dir", said, "how long are vg grants"],
-                   env=dict(STUB_ENV, **FAKE_ENV, STUB_REPLY=reply_said), cwd=said)
+                   env=dict(STUB_ENV, **FAKE_ENV), cwd=said)
 d = last_json(out)
 check("the --dir hint for a named work repo is on stderr and in --json",
       "add --dir" in err and any("add --dir" in s for s in d.get("suggestions", [])), (err[-300:], d.get("suggestions")))
 
 print("B6. lm gemini: errors name the real fix, a killed direct call is a timeout, the output cap is not a model failure")
-rc, out, err = run([GEM, "--json", "--no-fallthrough", "say pong"], env=dict(STUB_ENV, STUB_MODE="auth", STUB_REPLY=os.path.join(TMP, "reply-plain.json")))
+stub("auth")
+rc, out, err = run([GEM, "--json", "--no-fallthrough", "say pong"], env=STUB_ENV)
+stub()
 msg = last_json(out).get("message", "")
 check("an auth failure points at the API key file, not the dead OAuth flow", rc == 11 and ".gemini/.env" in msg and "/auth" not in msg,
       f"rc={rc} {msg[:200]}")
@@ -607,19 +659,78 @@ runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
 check("an answer that hit the output cap is returned and marked, with no fall-through to another model",
       rc == 0 and d.get("truncated") is True and d.get("text") == "partial answer" and runs == 1 and "trying" not in err,
       f"rc={rc} runs={runs} {out[-200:]} {err[-200:]}")
-rc, out, err = run([GEM, "--json", "--effort", "low", "say pong"], env=dict(PYENV, STUB_DIRECT="cap", STUB_COUNT=cnt))
-check("--effort says before the call that it has no file, folder or web tools",
-      "--effort sends this call over the API directly: no file, folder or web tools" in err, err[-300:])
+check("--direct says before the call that it has no file or web tools",
+      "--direct: no file or web tools" in err, err[-300:])
 
-print("B7. a history row keeps the gemini session and the terminal session apart")
+print("B7. a session keeps its turns, and a history row keeps the gemini session and the terminal session apart")
 sess = f"contract-{os.getpid()}"
-rc, out, err = run([GEM, "--json", "--session", sess, "ask", "say pong"], env=dict(STUB_ENV, STUB_REPLY=os.path.join(TMP, "reply-plain.json")))
+hist = os.path.join(ROOT, "logs", "gemini-sessions", f"{sess}.history.json")
+rc, out, err = run([GEM, "--json", "--session", sess, "ask", "say pong"], env=STUB_ENV)
+check("ask on a session with nothing ingested is refused (exit 12), not answered from nothing",
+      rc == 12 and last_json(out).get("code") == "session_missing", (rc, out[-160:]))
+write(os.path.join(TMP, "ingest-me.md"), "The planted word is PERIWINKLE.\n")
+rc, out, err = run([GEM, "--json", "--session", sess, "ingest", os.path.join(TMP, "ingest-me.md")], env=STUB_ENV)
+rc, out, err = run([GEM, "--json", "--session", sess, "ask", "say pong"], env=STUB_ENV)
 row = [json.loads(line) for line in open(LOGF)][-1] if os.path.exists(LOGF) else {}
 check("the ask row records gemini_session, and session is left to the terminal", rc == 0 and row.get("gemini_session") == sess
       and "session" in row and row.get("session") != sess, (rc, {k: row.get(k) for k in ("kind", "gemini_session", "session")}))
-idf = os.path.join(ROOT, "logs", "gemini-sessions", f"{sess}.id")
-if os.path.exists(idf):
-    os.remove(idf)
+turns = json.load(open(hist)) if os.path.exists(hist) else []
+sent = requests_seen()[-1]["body"].get("contents", [])
+check("the ask sends the ingested turn along, and the session file then holds both exchanges",
+      len(sent) == 3 and "PERIWINKLE" in sent[0]["parts"][0]["text"] and len(turns) == 4, (len(sent), len(turns)))
+for f in (hist, hist + ".lock"):
+    if os.path.exists(f):
+        os.remove(f)
+
+print("B8. the file tools: inside the folder only, never a secret-shaped name")
+box = os.path.join(TMP, "box")
+write(os.path.join(box, "docs/notes.md"), "The release codename is BLUE-HERON-42.\n")
+write(os.path.join(TMP, "outside.txt"), "outside the folder\n")
+write(os.path.join(box, "api_credentials.txt"), "PLANTED=do-not-read\n")
+stub("tools")
+rc, out, err = run([GEM, "--json", "--no-fallthrough", "read them"], env=STUB_ENV, cwd=box)
+stub()
+got = {p["functionResponse"]["id"]: p["functionResponse"]["response"] for p in requests_seen()[-1]["body"]["contents"][-1]["parts"]}
+check("a read outside the folder is refused", "outside the folders" in got.get("c1", {}).get("error", ""), got.get("c1"))
+check("a secret-shaped name is refused and its text never sent",
+      "secret-shaped" in got.get("c2", {}).get("error", "") and "do-not-read" not in json.dumps(got), got.get("c2"))
+check("a file inside the folder is read", "BLUE-HERON-42" in got.get("c3", {}).get("text", ""), got.get("c3"))
+print("B9. the file tools' other routes: grep, case, the whole path, git-ignored folders, the home folder")
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+gd = importlib.util.module_from_spec(importlib.util.spec_from_file_location("gemini_direct", os.path.join(ROOT, "lib", "gemini-direct.py")))
+importlib.util.spec_from_file_location("gemini_direct", os.path.join(ROOT, "lib", "gemini-direct.py")).loader.exec_module(gd)
+repo = os.path.join(TMP, "repo")
+write(os.path.join(repo, "app.py"), "NEEDLE in code\n")
+write(os.path.join(repo, "credentials.json"), "NEEDLE-SECRET\n")
+write(os.path.join(repo, ".AWS", "config"), "NEEDLE-AWS\n")
+write(os.path.join(repo, "outputs", "hear", "call.txt"), "NEEDLE-MEETING\n")
+write(os.path.join(repo, ".gitignore"), "outputs/\n")
+git(repo, "init", "-q")
+fs = gd.Files([repo])
+hits = fs.grep("NEEDLE")["matches"]
+check("grep returns the plain file and none of the refused ones (a secret name, a case-changed key folder, a git-ignored folder)",
+      "app.py" in hits and not any(s in hits for s in ("SECRET", "AWS", "MEETING")), hits)
+for p in (".AWS/config", "outputs/hear/call.txt"):
+    try:
+        fs.read_file(p)
+        check(f"read_file refuses {p}", False, "it was read")
+    except ValueError as e:
+        check(f"read_file refuses {p}", True)
+check("a git-ignored folder named as its own root is read (the owner pointed at it)",
+      "NEEDLE-MEETING" in gd.Files([os.path.join(repo, "outputs")]).read_file("hear/call.txt")["text"])
+aws = os.path.join(TMP, ".aws")
+write(os.path.join(aws, "sso", "tok.json"), "tok\n")
+try:
+    gd.Files([aws]).read_file("sso/tok.json")
+    check("a root inside a key folder still refuses its files", False, "it was read")
+except ValueError:
+    check("a root inside a key folder still refuses its files", True)
+check("a root that is or holds the home folder is dropped", gd.Files([HOME]).roots == [] and gd.Files(["/"]).roots == [])
+rc, out, err = run([GEM, "--json", "--dir", HOME, "hi"], env=STUB_ENV)
+check("--dir with the home folder is refused (exit 2)", rc == 2 and "home folder" in last_json(out).get("message", ""), out[-200:])
+check("the call carries web search beside the file tools, with server-side tools switched on",
+      any("googleSearch" in t for t in requests_seen()[-1]["body"].get("tools", []))
+      and requests_seen()[-1]["body"].get("toolConfig", {}).get("includeServerSideToolInvocations") is True)
 
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"{PASS} ok, {FAIL} failed (research contract)")

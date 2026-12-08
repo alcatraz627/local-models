@@ -248,10 +248,6 @@ class Rig:
             (self.bin / name).chmod(0o755)
         (self.bin / "glow").write_text(f'#!/bin/bash\ncat > "{self.recorded}/glow-in"\n')
         (self.bin / "glow").chmod(0o755)
-        self.gem = self.tmp / "gemini" / "bin"
-        self.gem.mkdir(parents=True)
-        (self.gem / "gemini").write_text(f'#!/bin/bash\nprintf "%s\\n" "$@" >> "{self.recorded}/gemini-args"\nexit 1\n')
-        (self.gem / "gemini").chmod(0o755)
         man = self.tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library"
         for n in ("zz-seer", "zz-looker", "zz-viewer"):
             (man / n).mkdir(parents=True)
@@ -276,7 +272,7 @@ class Rig:
         env.update({
             "NO_COLOR": "1", "LM_HINTS": "0", "LANG": "en_US.UTF-8", "TERM": "xterm-256color",
             "LM_SETTINGS_FILE": str(self.settings), "OLLAMA_HOST": self.url, "OLLAMA_MODELS": str(self.tmp / "ollama"),
-            "PATH": f"{self.bin}:{env_path()}", "GEMINI_NPM_PREFIX": str(self.tmp / "gemini"), "GEMINI_API_KEY": "not-a-real-key",
+            "PATH": f"{self.bin}:{env_path()}", "LM_GEMINI_API": "http://127.0.0.1:9", "GEMINI_API_KEY": "not-a-real-key",
             "LM_GEMINI_LOG": str(self.tmp / "gem.jsonl"), "LM_AGENT_RUNS": str(self.tmp / "runs"),
             "LM_AGENT_HISTORY": str(self.tmp / "agent-history.jsonl"), "WARM_FREE_GB": "64", "HF_HOME": str(self.tmp / "hf"),
             "CODEX_HOME": str(self.tmp / "codex"), "WARM_LOAD_TIMEOUT": "5",
@@ -321,6 +317,12 @@ class Rig:
     def args_of(self, name):
         f = self.recorded / f"{name}-args"
         return f.read_text().splitlines() if f.exists() else []
+
+    def gemini_model(self):
+        """The model the last gemini call used, from its history row (the API itself is unreachable here)."""
+        f = self.tmp / "gem.jsonl"
+        rows = f.read_text().splitlines() if f.exists() else []
+        return json.loads(rows[-1]).get("model") if rows else None
 
 
 STRIP = set()
@@ -372,7 +374,7 @@ def a3_cases(rig):
          lambda: keep_alive(rig), (10800, 14400, 3600)),
         ("gemini", "gemini.model", "GEMINI_MODEL", "gemini-4-neon", "gemini-3.8-flash", ["-m", "gemini-4-hydrogen"],
          ["bin/lm", "gemini", "--no-fallthrough", "hi"],
-         lambda: after(rig.args_of("gemini"), "-m"), ("gemini-4-neon", "gemini-3.8-flash", "gemini-4-hydrogen")),
+         lambda: rig.gemini_model(), ("gemini-4-neon", "gemini-3.8-flash", "gemini-4-hydrogen")),
         ("gpt", "gpt.model", "GPT_MODEL", "gpt-6.2-astra", "gpt-6.1-terra", ["-m", "gpt-6-luna"], ["bin/lm", "gpt", "hi"],
          lambda: after(rig.args_of("codex"), "-m"), ("gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna")),
         ("agent", "agent.timeout", "LM_AGENT_TIMEOUT", "30m", "20m", ["--timeout", "5m"],
@@ -451,7 +453,7 @@ def a4(rig):
     cases = [
         ("review", ["bin/review", str(rig.tmp / "sample.py")], {"review": {"model": "big"}}, "model big (settings)"),
         ("see", ["bin/see", str(rig.png), "what is this"], {"see": {"model": "zz-seer"}}, "model zz-seer (settings)"),
-        ("gemini", ["bin/lm", "gemini", "--no-fallthrough", "hi"], {"gemini": {"effort": "high", "transport": "cli"}}, "effort high (settings)"),
+        ("gemini", ["bin/lm", "gemini", "--no-fallthrough", "hi"], {"gemini": {"effort": "high"}}, "effort high (settings)"),
         ("gpt", ["bin/lm", "gpt", "hi"], {"gpt": {"effort": "high"}}, "effort high (settings)"),
         ("opencode", ["bin/lm", "opencode", "--gcc", "off", "run", "hi"], {"opencode": {"model": "neon"}}, "model neon (settings)"),
     ]

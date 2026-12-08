@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Turns gemini-cli's stream-json events into something a person can follow.
+"""Turns a gemini call's event stream into something a person can follow.
 
-The gemini lane runs gemini-cli with `-o stream-json`, which emits one JSON event
-per line: the tools it calls, their results, and the answer as it is written.
-This script reads that stream and does one of three jobs:
+lib/gemini-direct.py writes one JSON event per line: the tools the model calls, their
+results, its thought summaries, and the answer as it is written. This script reads that
+stream and does one of three jobs:
 
   render  print each step as a short line while the call runs (for a terminal,
           or for `lm gemini watch` following a call started elsewhere)
@@ -11,17 +11,16 @@ This script reads that stream and does one of three jobs:
   meta    print one JSON object: the model that actually served the call,
           token counts, tool-call count, and the result status
 
-gemini-cli does not put the model's private reasoning in the stream, so "render"
-shows what the agent did (tools, files, searches) and the answer as it arrives,
-not its thoughts. Lines that are not JSON (startup noise, errors) are passed
-through by render and ignored by text and meta.
+"render" shows what the model did (tools, files, searches), its thought summaries
+and the answer as it arrives. Lines that are not JSON (errors from the process) are
+passed through by render and ignored by text and meta.
 """
 import json
 import os
 import sys
 
 DIM, CYAN, YEL, RED, RST = "\033[2m", "\033[36m", "\033[33m", "\033[31m", "\033[0m"
-TICK = "\x00tick "   # a heartbeat line from follow(), never written by gemini-cli
+TICK = "\x00tick "   # a heartbeat line from follow(), never written by the backend
 
 
 def events(stream):
@@ -111,9 +110,13 @@ def render(stream, color, show_answer=True):
 
 
 def text(stream):
+    """The answer: the model's text after its last file tool ran. What it said before a tool
+    result ("let me read the notes") was working out loud, not the answer."""
     parts = []
     for ev, _ in events(stream):
-        if ev and ev["type"] == "message" and ev.get("role") == "assistant":
+        if ev and ev["type"] == "tool_result":
+            parts = []
+        elif ev and ev["type"] == "message" and ev.get("role") == "assistant":
             parts.append(ev.get("content", ""))
     sys.stdout.write("".join(parts).strip() + "\n" if parts else "")
 

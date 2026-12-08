@@ -73,7 +73,7 @@ Optional extras, each unlocking one capability:
 | `ax` | `cargo install --git https://github.com/watzon/ax-cli` | `lm ui-verify --app` live accessibility-tree reads |
 | `repomix` | `npm install -g repomix` | `lm gemini ingest-repo` whole-repo packing |
 | mflux venv | install `mflux` into this repo's `.venv` | `imagine` local image generation |
-| gemini-cli | `brew install gemini-cli` + API key in `~/.gemini/.env` | the `lm gemini` huge-context lane |
+| Gemini API key | a paid key in `~/.gemini/.env` (`GEMINI_API_KEY=...`) | the `lm gemini` huge-context lane, which calls Google's API directly |
 
 ## Quick start
 

@@ -43,25 +43,21 @@ lanes="$("$LM" models --json </dev/null 2>/dev/null | jq -r '[(.gemini // [] | m
 [ "$lanes" = "$want_gem|$want_gpt" ] && ok "lm models shows both cloud lanes from config.sh" || bad "lm models cloud lanes" "$lanes"
 refused "lm gpt -m unknown model" gpt -m gpt-0-nosuch "hi"
 refused "lm gpt --effort not offered" gpt -m gpt-6-luna --effort ultra "hi"
+# Every gemini case below runs against an address nothing listens on, with a made-up key, so a
+# call that slips past its refusal fails at once and costs nothing.
+GEMTMP="$(mktemp -d -t lm-gem-contract)"
+export LM_GEMINI_API="http://127.0.0.1:9" GEMINI_API_KEY="not-a-real-key" LM_GEMINI_LOG="$GEMTMP/gem-history.jsonl"
 refused "lm gemini --effort bad value" gemini --effort extreme "hi"
 refused "lm gemini research --effort" gemini research --effort low "hi"
 refused "lm gemini --dir not a folder" gemini --dir /nonexistent-lm-dir "hi"
-refused "lm gemini --dir with --effort" gemini --dir "$ROOT" --effort low "hi"
+refused "lm gemini --dir with --direct" gemini --dir "$ROOT" --direct "hi"
+refused "lm gemini --dir with ingest" gemini --dir "$ROOT" ingest "$ROOT/config.sh"
+refused "lm gemini --session with a path" gemini --session ../elsewhere ask "hi"
+refused "lm gemini --cli (gemini-cli is gone)" gemini --cli "hi"
 refused "lm gemini second --file" gemini --file "$ROOT/config.sh" --file "$ROOT/CLAUDE.md" "hi"
+unset LM_GEMINI_API GEMINI_API_KEY LM_GEMINI_LOG
 refused "lm gpt missing --system file" gpt --system rules/missing.md "hi"
 refused "q second --file" q --file "$ROOT/config.sh" --file "$ROOT/CLAUDE.md" "hi"
-
-# --effort and --system go over the API, which cannot read files: a prompt that names one
-# is refused before the call, and so is --dir with context big enough to go over the API.
-# A made-up key makes any call that slips through fail at once and cost nothing.
-GEMTMP="$(mktemp -d -t lm-gem-contract)"
-export GEMINI_API_KEY="not-a-real-key" LM_GEMINI_LOG="$GEMTMP/gem-history.jsonl"
-refused "lm gemini --effort with a file in the prompt" gemini --effort high "look at $ROOT/config.sh and list the tiers"
-err="$(NO_COLOR=1 "$LM" gemini --system "be brief" "summarize $ROOT/config.sh" 2>&1 </dev/null)"
-case "$err" in *"--file $ROOT/config.sh"*) ok "the refusal says to pass the file with --file" ;; *) bad "the --system refusal names --file" "${err:0:200}" ;; esac
-python3 -c 'print("x" * 210000)' > "$GEMTMP/big.txt"
-refused "lm gemini --dir with context that goes over the API" gemini --dir "$ROOT" --file "$GEMTMP/big.txt" "hi"
-unset GEMINI_API_KEY LM_GEMINI_LOG
 
 # q --research hands over to lm research wherever it sits among the flags.
 out="$(NO_COLOR=1 "$ROOT/bin/q" --json --research -h </dev/null 2>/dev/null)"; rc=$?
@@ -124,19 +120,19 @@ case "$out" in *"anywhere on this Mac"*"are fenced off"*) ok "lm gpt -h says it 
 # Every tool reads -m the same way (lib/models.py): a short name resolves, a name another tool
 # runs is refused with that tool's command, an unknown name lists the valid ones, and -m with
 # no name lists them and exits 0. A stand-in Ollama folder decides what counts as installed,
-# the model server is unreachable and launchctl cannot start one, so nothing loads, and the
-# stand-in gemini and opencode only record what they were given.
+# the model server and the Gemini API are unreachable and launchctl cannot start one, so nothing
+# loads; gemini's history log says which model a call would have used, and the stand-in opencode
+# only records what it was given.
 MV="$(mktemp -d -t lm-models-contract)"
 MAN="$MV/ollama/manifests/registry.ollama.ai/library"
-mkdir -p "$MAN/zz-fixture" "$MAN/zz-eyes" "$MV/bin" "$MV/gemini/bin" "$MV/hf"
+mkdir -p "$MAN/zz-fixture" "$MAN/zz-eyes" "$MV/bin" "$MV/hf"
 printf '{"layers":[{"mediaType":"application/vnd.ollama.image.model"}]}' > "$MAN/zz-fixture/1b"
 printf '{"layers":[{"mediaType":"application/vnd.ollama.image.projector"}]}' > "$MAN/zz-eyes/1b"
 printf '#!/bin/bash\nexit 1\n' > "$MV/bin/launchctl"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/opencode-args"\nprintf "%%s" "$OPENCODE_CONFIG_CONTENT" > "%s/opencode-config"\nprintf "%%s" "$LM_GATE_HEADLESS" > "%s/opencode-headless"\n' "$MV" "$MV" "$MV" > "$MV/bin/opencode"
-printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/gemini-args"\nexit 1\n' "$MV" > "$MV/gemini/bin/gemini"
-chmod +x "$MV/bin/launchctl" "$MV/bin/opencode" "$MV/gemini/bin/gemini"
+chmod +x "$MV/bin/launchctl" "$MV/bin/opencode"
 MENV=(env PATH="$MV/bin:$PATH" OLLAMA_MODELS="$MV/ollama" OLLAMA_HOST=http://127.0.0.1:9 NO_COLOR=1
-      HF_HOME="$MV/hf" GEMINI_NPM_PREFIX="$MV/gemini" GEMINI_API_KEY=not-a-real-key LM_GEMINI_LOG="$MV/gem.jsonl")
+      HF_HOME="$MV/hf" LM_GEMINI_API=http://127.0.0.1:9 GEMINI_API_KEY=not-a-real-key LM_GEMINI_LOG="$MV/gem.jsonl")
 AGENT="$ROOT/lib/agent"
 m_run() { OUT="$("${MENV[@]}" "$@" 2>"$ERRF" </dev/null)"; RC=$?; ERR="$(cat "$ERRF")"; }
 m_lists() { # LABEL ARGS...: -m with no name prints the names and exits 0
@@ -200,8 +196,9 @@ done
 m_lists   "lm gemini -m"         "$LM" gemini -m
 m_points  "lm gemini -m sol" 2 "lm gpt -m sol"  "$LM" gemini -m sol "hi"
 m_unknown "lm gemini -m zz-nosuch" 2            "$LM" gemini -m zz-nosuch "hi"
-: > "$MV/gemini-args"; m_run "$LM" gemini --no-fallthrough -m neon "hi"
-case "$(tr '\n' ' ' < "$MV/gemini-args")" in *"-m gemini-4-neon "*) ok "lm gemini -m neon runs gemini-4-neon" ;; *) bad "lm gemini -m neon resolves" "$(tr '\n' ' ' < "$MV/gemini-args")" ;; esac
+m_run "$LM" gemini --no-fallthrough -m neon "hi"
+_gm="$(tail -n 1 "$MV/gem.jsonl" 2>/dev/null | jq -r .model 2>/dev/null)"
+[ "$_gm" = gemini-4-neon ] && ok "lm gemini -m neon runs gemini-4-neon" || bad "lm gemini -m neon resolves" "$_gm"
 
 m_lists   "lm gpt -m"            "$LM" gpt -m
 m_points  "lm gpt -m neon" 2 "lm gemini -m neon" "$LM" gpt -m neon "hi"

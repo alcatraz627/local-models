@@ -470,8 +470,8 @@ lm gemini ask "where is auth handled?"           # query the session (--session 
 lm gemini digest <dir|files...>                  # one-shot corpus digest -> JSON claims, each quote grep-verified (fail-closed)
 lm gemini research "official site of X?"         # web-shaped lookup -> JSON, null-when-unsure, 420s default cap
 lm gemini --json "..."                           # {ok, text, model, ms, session, transport, served} for agents
-cat pack.md | lm gemini -m gemini-4-neon "review"   # over 200 KB piped: goes to the API directly (gemini-cli hangs on big stdin)
-lm gemini --direct "..." · --cli "..."           # force the transport; direct has no tools or @image, shows thought summaries live
+cat pack.md | lm gemini -m gemini-4-neon "review"   # piped text of any size is the context
+lm gemini --direct "..."                         # no tools: answer from the prompt and context alone
 lm gemini --effort high "..."                    # how hard it thinks: low | medium | high (one-shot and digest, over the API)
 lm gemini --system rules.md "..."                # a system prompt, as text or a file (one-shot and digest, over the API)
 lm gemini history · show -1                      # every call logged (gem-history.jsonl, incl. bytes_in/bytes_out)
@@ -528,10 +528,11 @@ Two things to know before a call:
 - The list of models and the default live in `config.sh`, next to the Gemini list.
 - Each model offers its own effort levels. A level the model does not offer is refused before anything is sent.
 
-If gemini is unavailable (auth/tier/not installed) you get a structured
-`gemini_unavailable` error (exit 11) — the calling agent flags it to the human and falls
-back to Claude/lm lanes (rules/model-tier-routing.md). The wrapper isolates the backend:
-today's deprecated `gemini-cli` (EOL 2026-12) swaps out later with zero caller changes.
+Every gemini call goes to Google's API through `lib/gemini-direct.py`. gemini-cli was retired on 2026-12-09.
+
+- If gemini is unavailable (no key, a refused key, quota), you get a structured `gemini_unavailable` error (exit 11). The calling agent flags it to the human and falls back to Claude or lm (rules/model-tier-routing.md).
+- A one-shot call can read files in its folder and each `--dir`, and search the web. It never reads a secret-shaped name or the home folder.
+- Sessions are files in `logs/gemini-sessions/`.
 
 Claude (and any agent) drives the suite through the machine modes: `q --json` workers,
 `review --findings`, `see --json`, `lm fleet --json`, `lm status --json`. Local models never

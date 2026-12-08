@@ -95,10 +95,9 @@ RAG_EMBED_MODEL="${RAG_EMBED_MODEL:-nomic-embed-text}"
 # by owner choice.
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
 GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
-# Piped context at or above this many bytes skips gemini-cli and goes straight to
-# the API (lib/gemini-direct.py): the CLI once hung 16 minutes on a 1.9 MB pack
-# that the API answered in 115s. Only one-shot and digest calls qualify (no session).
-GEMINI_DIRECT_BYTES="${GEMINI_DIRECT_BYTES:-200000}"
+# Every gemini call goes to Google's API through lib/gemini-direct.py (gemini-cli was retired
+# on 2026-12-09). Empty means Google's own address; the tool-loop test points it at a stand-in.
+LM_GEMINI_API="${LM_GEMINI_API:-}"
 
 # GPT lane (`lm gpt`): OpenAI models through the Codex CLI, read-only. GPT is scarcer
 # than Gemini and a different kind of model, so it is for second opinions and reviews.

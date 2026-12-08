@@ -541,8 +541,8 @@ reason = "a mode of lm gemini models: look up what the key offers"
 
 [[exempt]]
 tool = "gemini"
-flags = ["--direct", "--cli"]
-reason = "force one transport for a call; no flag means automatic, so a standing choice could not be undone"
+flags = ["--direct"]
+reason = "turns the tools off for one call; a standing choice would quietly blind every call after it"
 
 [[exempt]]
 tool = "gpt"

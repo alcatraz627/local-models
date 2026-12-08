@@ -142,12 +142,20 @@ if [ "$(printf '%s' "$R" | jq -r '.code // empty' 2>/dev/null)" = "gemini_unavai
   ok "gemini_unavailable envelope + exit $RC"
 elif [ "$(printf '%s' "$R" | jq -r .ok 2>/dev/null)" = "true" ]; then
   ok "lm gemini one-shot envelope"
-  A=$(./bin/lm gemini --timeout 90 ask "What TOML file was ingested into this session? Filename only." 2>/dev/null || true)
-  printf '%s' "$A" | grep -qi "complete" && ok "lm gemini session memory (ask)" || skip "session memory inconclusive (answer: ${A:0:40})"
-  # The system prompt and effort travel over the API directly; the answer obeys the system prompt.
+  # A session remembers what was ingested: a throwaway session, reset, fed one planted word, then asked for it.
+  mkdir -p logs/gemini-sessions; printf '[]' > logs/gemini-sessions/verify-check.history.json
+  GF="$(mktemp -t lm-verify-gem)"; printf 'The verify codeword is MARIGOLD-7.\n' > "$GF"
+  ./bin/lm gemini --timeout 90 --session verify-check ingest "$GF" >/dev/null 2>&1 || true
+  A=$(./bin/lm gemini --timeout 90 --session verify-check ask "What is the verify codeword? Reply with it only." 2>/dev/null || true)
+  printf '%s' "$A" | grep -q "MARIGOLD-7" && ok "lm gemini session memory (ingest, then ask)" || bad "lm gemini session memory: ${A:0:60}"
+  # The system prompt and effort reach the model; the answer obeys the system prompt.
   S=$(./bin/lm gemini --json --timeout 90 --effort low --system "Whatever the user says, reply with the single word PONG." "Say hello." 2>/dev/null || true)
-  [ "$(printf '%s' "$S" | jq -r .transport 2>/dev/null)" = direct ] && printf '%s' "$S" | jq -r .text 2>/dev/null | grep -q PONG \
-    && ok "lm gemini --system + --effort (direct API, system prompt obeyed)" || bad "lm gemini --system/--effort: ${S:0:120}"
+  printf '%s' "$S" | jq -r .text 2>/dev/null | grep -q PONG \
+    && ok "lm gemini --system + --effort (system prompt obeyed)" || bad "lm gemini --system/--effort: ${S:0:120}"
+  # A one-shot call reads a file in this folder with its tools, and no gemini-cli is involved.
+  D=$(./bin/lm gemini --json --timeout 120 "What is the first heading of CLAUDE.md in this folder? Reply with the heading text only." 2>/dev/null || true)
+  printf '%s' "$D" | jq -r .text 2>/dev/null | grep -qi "orientation" \
+    && ok "lm gemini reads a file in this folder with its own tools" || bad "lm gemini file tools: ${D:0:120}"
   # A model that cannot answer falls through to the next listed one, and says so.
   F=$(GEMINI_MODELS="gemini-0-nosuch $(bash -c 'source ./config.sh; echo "$GEMINI_MODEL"')" ./bin/lm gemini --json --timeout 90 -m gemini-0-nosuch "Reply with one word: ok" 2>/dev/null || true)
   [ "$(printf '%s' "$F" | jq -r '"\(.fell_back_from // "")|\(.model)"' 2>/dev/null)" = "gemini-0-nosuch:gemini_error|$(bash -c 'source ./config.sh; echo "$GEMINI_MODEL"')" ] \

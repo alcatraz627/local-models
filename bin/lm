@@ -305,7 +305,6 @@ lm_doctor() {
   opt ax      "ui-verify --app AX-tree reads"   "cargo install --git https://github.com/watzon/ax-cli"
   opt repomix "lm gemini ingest-repo packing"   "npm install -g repomix"
   opt glow    "--glow pretty rendering"         "brew install glow"
-  opt "${GEMINI_NPM_PREFIX:-$HOME/.local/share/gemini-cli}/bin/gemini" "the lm gemini side lane" "npm install -g --prefix ~/.local/share/gemini-cli @google/gemini-cli + key in ~/.gemini/.env"
   opt codex    "lm gpt, read-only GPT answers"                "install the Codex CLI and sign in"
   opt opencode "lm opencode and lm agent, the coding harness" "brew install opencode"
   if gemini_key_set; then
