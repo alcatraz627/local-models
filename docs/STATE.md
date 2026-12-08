@@ -54,7 +54,9 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 
 ## How it runs
 
-- **Server.** Ollama, started by a LaunchAgent, on `127.0.0.1:11434`. Ollama.app must not run: it starts its own server at login, which takes the port without lm's policy (nothing kept loaded, at most 2 models). `bin/lm-serve` then stops and names it, and verify.sh shows that line.
+- **Server.** Ollama, started by a LaunchAgent, on `127.0.0.1:11434`.
+  - Ollama.app must not run. It starts its own server at login, without lm's policy.
+  - When it holds the port, `bin/lm-serve` stops and names it, and verify.sh shows that line.
 - **Nothing stays loaded.** A model loads for a request and unloads after it. `warm on` holds one for a set time.
 - **Vision and speech run outside Ollama**, on MLX, from the repo's `.venv`.
 - **Memory.** zrecover stops any process that grows too large. `lm imagine` and `lm hear` ask it for a grant for one run. Every command that loads the big or code model does the same through `lib/mem-room`, because both are over zrecover's 20 GB limit for a model server.
