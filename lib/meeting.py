@@ -12,6 +12,8 @@ reason is written down.
   meeting.py turns DIR [--name N] [--grep WORDS] [--from T --to T]
   meeting.py around DIR TURN_ID [-n 6]
   meeting.py verify DIR DRAFT.md     every quote must be in the turn its line cites
+  meeting.py candidates DIR          small local model marks possible feedback, commitments, decisions, plans
+  meeting.py sections DIR            big local model splits the call into topics with cited notes
 
 `names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
 DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
@@ -303,6 +305,94 @@ def cmd_verify(a) -> int:
     return 0 if not out["not_in_cited_turn"] else 1
 
 
+def ask_q(intent: str, text: str, tier: str, timeout: int = 900) -> dict:
+    """Run one schema-bound local model call through q and return its parsed data."""
+    schema = ROOT / "intents" / f"{intent}.schema.json"
+    r = subprocess.run([str(ROOT / "bin" / "q"), "--intent", intent, "-m", tier, "--json", "--no-route",
+                        "--ctx", "-", "--format", str(schema), "--timeout", str(timeout), "--max-ctx", "600000",
+                        "go"], input=text, capture_output=True, text=True)
+    try:
+        reply = json.loads(r.stdout)
+    except ValueError:
+        sys.exit(f"meeting: q {intent} gave no JSON: {(r.stderr or r.stdout)[-300:]}")
+    if not reply.get("ok"):
+        sys.exit(f"meeting: q {intent} failed: {json.dumps(reply)[:300]}")
+    return reply   # data can still be None when the reply did not parse; callers decide
+
+
+def provenance(intent: str, reply: dict) -> dict:
+    import hashlib
+    prompt = (ROOT / "intents" / f"{intent}.toml").read_bytes()
+    return {"intent": intent, "model": reply.get("model"), "prompt_sha": hashlib.sha1(prompt).hexdigest()[:10],
+            "ms": reply.get("ms")}
+
+
+def cmd_candidates(a) -> int:
+    """Sweep the whole call in overlapping chunks with the small model; keep every span, deduplicated."""
+    d = Path(a.dir)
+    rows = load_turns(d)
+    by_id = {r["id"]: r for r in rows}
+    step = a.chunk - a.overlap
+    starts = list(range(0, max(1, len(rows) - a.overlap), step))
+    print(f"meeting: {len(rows)} turns in {len(starts)} chunks on the {a.tier} model", file=sys.stderr)
+    out = d / "layer2"
+    out.mkdir(exist_ok=True)
+    spans, seen, runs, failed = [], set(), [], []
+
+    def sweep(part, label):
+        """One chunk; a reply that does not parse (a small model stuck repeating a line) is retried as two halves."""
+        reply = ask_q("meeting-candidates", "\n".join(show(r) for r in part), a.tier)
+        runs.append(provenance("meeting-candidates", reply))
+        if reply.get("data"):
+            return reply["data"]["spans"]
+        (out / f"chunk{label}-unparsed.txt").write_text(reply.get("text") or "")
+        if len(part) < 12:
+            failed.append({"chunk": label, "first": part[0]["id"], "last": part[-1]["id"]})
+            return []
+        half = len(part) // 2
+        return sweep(part[:half + 2], f"{label}a") + sweep(part[half - 2:], f"{label}b")
+
+    for k, s in enumerate(starts, 1):
+        found = sweep(rows[s:s + a.chunk], str(k))
+        print(f"meeting: chunk {k} of {len(starts)}: {len(found)} spans", file=sys.stderr)
+        for sp in found:
+            ids = [i for i in sp["turns"] if i in by_id]
+            key = (sp["kind"], tuple(ids))
+            if not ids or key in seen:
+                continue
+            seen.add(key)
+            sp["turns"] = ids
+            sp["quote_ok"] = quote_found(sp["quote"], [by_id[i]["text"] for i in ids])
+            sp["speakers"] = sorted({by_id[i]["name"] or f"Speaker {by_id[i]['voice']}" for i in ids})
+            spans.append(sp)
+    spans.sort(key=lambda sp: sp["turns"][0])
+    (out / "candidates.jsonl").write_text("".join(json.dumps(sp) + "\n" for sp in spans))
+    (out / "candidates.meta.json").write_text(json.dumps({"runs": runs, "chunk": a.chunk, "overlap": a.overlap,
+                                                          "failed_chunks": failed}, indent=1))
+    kinds = Counter(sp["kind"] for sp in spans)
+    print(json.dumps({"spans": len(spans), "kinds": dict(kinds),
+                      "quotes_exact": sum(sp["quote_ok"] for sp in spans), "failed_chunks": failed}))
+    return 1 if failed else 0
+
+
+def cmd_sections(a) -> int:
+    """One pass of the big local model over the whole call: topics, kinds and cited notes."""
+    d = Path(a.dir)
+    rows = load_turns(d)
+    reply = ask_q("meeting-sections", "\n".join(show(r) for r in rows), a.tier, timeout=1800)
+    secs = reply["data"]["sections"]
+    ids = {r["id"] for r in rows}
+    for s in secs:
+        s["cites_ok"] = all(c in ids for p in s["points"] for c in TURN_RE.findall(p))
+    out = d / "layer2"
+    out.mkdir(exist_ok=True)
+    (out / "sections.json").write_text(json.dumps({"provenance": provenance("meeting-sections", reply),
+                                                   "sections": secs}, indent=1))
+    for s in secs:
+        print(f"{s['first']}-{s['last']}  {s['kind']:<9} {s['title']}  ({', '.join(s['projects'])})")
+    return 0
+
+
 def cmd_around(a) -> int:
     rows = load_turns(Path(a.dir))
     idx = next((k for k, r in enumerate(rows) if r["id"] == a.turn), None)
@@ -336,8 +426,17 @@ def main(argv) -> int:
     v = sub.add_parser("verify", help="check that every quote in a draft is in the turn it cites")
     v.add_argument("dir")
     v.add_argument("draft")
+    c = sub.add_parser("candidates", help="small-model sweep: every span that might be feedback, a commitment, a decision or a plan")
+    c.add_argument("dir")
+    c.add_argument("--tier", default="small")
+    c.add_argument("--chunk", type=int, default=55)
+    c.add_argument("--overlap", type=int, default=5)
+    s = sub.add_parser("sections", help="big-model pass: topics, kinds and cited notes")
+    s.add_argument("dir")
+    s.add_argument("--tier", default="big")
     a = ap.parse_args(argv)
-    return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify}[a.cmd](a)
+    return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify,
+            "candidates": cmd_candidates, "sections": cmd_sections}[a.cmd](a)
 
 
 if __name__ == "__main__":

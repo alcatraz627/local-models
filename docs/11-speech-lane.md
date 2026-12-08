@@ -53,6 +53,10 @@ python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neig
 | `meeting.py names` | Reads each label with Apple Vision, then binds names to voices |
 | `meeting.py turns`, `around` | Turns by name, word or time, for a person or an agent to read |
 | `meeting.py verify DIR DRAFT` | Fails when a quoted phrase is not word for word in the turn its line cites. Mark a cut with "...". |
+| `meeting.py candidates DIR` | Small local model sweeps the call in chunks for anything that might be feedback, a commitment, a decision or a plan. It over-includes on purpose. A chunk that does not parse is retried as two halves. |
+| `meeting.py sections DIR` | Big local model splits the call into topics (work, social, logistics) with cited notes |
+
+Both write to `DIR/layer2/` with the model and prompt hash beside the output. A Claude seat then judges from the raw turns around each candidate. On the 50-minute call the sweep found 97 spans in 7 chunks, and two chunks needed the halving retry because the small model got stuck repeating one line.
 | `lib/meeting.test.py` | The binding rules, with no video; part of `scripts/verify.sh` |
 
 How it binds:

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "spans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["feedback", "commitment", "decision", "plan"] },
+          "turns": { "type": "array", "items": { "type": "string" } },
+          "who": { "type": "string" },
+          "about": { "type": "string" },
+          "quote": { "type": "string" }
+        },
+        "required": ["kind", "turns", "who", "about", "quote"]
+      }
+    }
+  },
+  "required": ["spans"]
+}

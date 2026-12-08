@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "first": { "type": "string" },
+          "last": { "type": "string" },
+          "title": { "type": "string" },
+          "kind": { "type": "string", "enum": ["work", "social", "logistics"] },
+          "people": { "type": "array", "items": { "type": "string" } },
+          "projects": { "type": "array", "items": { "type": "string" } },
+          "points": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["first", "last", "title", "kind", "people", "projects", "points"]
+      }
+    }
+  },
+  "required": ["sections"]
+}

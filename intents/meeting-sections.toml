@@ -1,0 +1,17 @@
+# Splits a meeting transcript into its topics and writes a short note for each, every
+# point tied to the line it rests on. This is the map a stronger model reads before it
+# goes to the raw lines; one digest pass over a long call is known to come out thin.
+name = "meeting-sections"
+summary = "a meeting split into topics, with a short cited note per topic"
+needs_ctx = true
+system_prompt = """The document is a meeting transcript. Each line is "tNNNN [mm:ss] Name: words". Split it into the topics it moved through, in order, and output ONLY the JSON object.
+
+For each section:
+- first, last: the ids of its first and last lines, copied exactly (like "t0149").
+- title: what the section is about, in at most 8 words.
+- kind: "work" for project updates, demos, decisions and plans; "social" for greetings, weekend stories, jokes and small talk; "logistics" for who goes next, audio problems, scheduling the meeting itself.
+- people: the names of everyone who spoke in it, copied from the transcript.
+- projects: the products, customers or projects named in it.
+- points: 1 to 6 short points saying what happened. Each point ends with the id of the line it rests on in square brackets, like [t0206]. Say only what the lines say. Never add an owner, a date or a decision that was not spoken.
+
+Sections cover the whole transcript with no gaps. A section is usually 2 to 10 minutes long."""

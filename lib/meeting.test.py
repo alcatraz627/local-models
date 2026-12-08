@@ -96,5 +96,38 @@ class Quotes(unittest.TestCase):
         self.assertEqual(len(out["quoted_without_a_turn"]), 1)
 
 
+class Sweep(unittest.TestCase):
+    def test_a_chunk_that_does_not_parse_is_retried_in_halves(self):
+        import json
+        import tempfile
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            rows = [{"id": f"t{i:04d}", "start": i, "end": i + 1, "voice": "0", "name": "A Person",
+                     "text": f"line number {i}"} for i in range(40)]
+            (d / "turns.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+            def stand_in(intent, text, tier, timeout=900):
+                # Like the small model stuck repeating a line: long chunks never parse.
+                lines = text.splitlines()
+                if len(lines) > 25:
+                    return {"ok": True, "data": None, "text": "{\"spans\": [", "model": "stand-in"}
+                first = lines[0].split()[0]
+                return {"ok": True, "model": "stand-in", "data": {"spans": [
+                    {"kind": "plan", "turns": [first], "who": "A Person", "about": "", "quote": "line number"}]}}
+
+            real = meeting.ask_q
+            meeting.ask_q = stand_in
+            try:
+                rc = meeting.cmd_candidates(SimpleNamespace(dir=str(d), tier="small", chunk=40, overlap=0))
+            finally:
+                meeting.ask_q = real
+            meta = json.loads((d / "layer2" / "candidates.meta.json").read_text())
+            spans = (d / "layer2" / "candidates.jsonl").read_text().splitlines()
+            self.assertEqual(rc, 0)
+            self.assertEqual(meta["failed_chunks"], [])
+            self.assertEqual(len(spans), 2)   # the 40 lines came back as two halves
+
+
 if __name__ == "__main__":
     unittest.main()
