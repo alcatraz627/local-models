@@ -17,6 +17,7 @@ reason is written down.
   meeting.py sections DIR            big local model splits the call into topics with cited notes
   meeting.py relisten DIR 46:20 46:40   hear a stretch again with the unrelated word model
   meeting.py compare DIR MEET.txt [--terms FILE]   against a Meet transcript: words, speakers, misheard terms
+  meeting.py mine CALLS... [--ontology FILE]   heard-as spellings, across calls, to add to the ontology
 
 `names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
 DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
@@ -548,6 +549,128 @@ def cmd_compare(a) -> int:
     return 0
 
 
+def heard_as_of(text: str):
+    """The misheard spellings a call-notes ontology already lists, keyed by each entry's names.
+
+    An entry "- Kai: Kai Moreno; ... heard as: sky, guy" is reachable under both
+    "kai" and "kai moreno", because compare reports aliases under whichever name our
+    transcript held.
+    """
+    known = defaultdict(set)
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("- ") or "heard as:" not in line:
+            continue
+        head, _, rest = line[2:].partition(":")
+        spellings = {loose(s) for s in line.split("heard as:", 1)[1].split(",")} - {""}
+        full = rest.split(";")[0].split(",")[0].strip()
+        for name in (head, full):
+            if name.strip():
+                known[name.strip().lower()] |= spellings
+    return known
+
+
+def loose(s: str) -> str:
+    """A spelling with case, dots and stray punctuation dropped, so "A.P." and "a p" compare equal."""
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", s.lower()).split())
+
+
+def mine_aliases(compares, ontology: str = "", min_calls: int = 2, min_times: int = 3, common=frozenset()):
+    """The heard-as spellings worth adding to a call-notes ontology, from several calls' compare results.
+
+    compares is [(call name, compare.json dict)]. A spelling is proposed when it recurs: seen
+    in min_calls calls, or min_times times in all. Spellings the ontology already lists are
+    dropped. A one-word spelling that is an ordinary word ("pin", "sigh") is kept apart as
+    common, because swapping it for the name everywhere would corrupt normal sentences.
+
+    Returns {"propose": [...], "common": [...], "known": n}, each item a term, a spelling,
+    the calls it came from and the times it was seen, most widespread first.
+    """
+    known = heard_as_of(ontology)
+    seen = defaultdict(lambda: {"calls": set(), "times": 0, "as": ""})
+    for name, cmp_ in compares:
+        for al in cmp_.get("aliases", []):
+            v = seen[(al["term"], loose(al["heard_as"]))]   # "A.P." and "a p" are one spelling
+            v["calls"].add(name)
+            v["times"] += al["times"]
+            v["as"] = v["as"] or al["heard_as"]
+    out = {"propose": [], "common": [], "known": 0}
+    for (term, spelling), v in sorted(seen.items(), key=lambda x: (-len(x[1]["calls"]), -x[1]["times"])):
+        if len(v["calls"]) < min_calls and v["times"] < min_times:
+            continue
+        if spelling in known.get(term.lower(), ()):
+            out["known"] += 1
+            continue
+        row = {"term": term, "heard_as": v["as"], "calls": sorted(v["calls"]), "times": v["times"]}
+        one_word = len(spelling.split()) == 1
+        out["common" if one_word and spelling in common else "propose"].append(row)
+    return out
+
+
+def compare_files(paths):
+    """Every compare.json the given paths lead to, as [(call name, path)].
+
+    A path can be a compare.json, a meeting folder holding one, a call folder whose run.json
+    points at an lm hear run, or a folder of such call folders.
+    """
+    def one(d: Path):
+        if (d / "compare.json").exists():
+            return d / "compare.json"
+        if (d / "run.json").exists():
+            f = Path(json.loads((d / "run.json").read_text())["run"]) / "meeting" / "compare.json"
+            return f if f.exists() else None
+        return None
+
+    found = []
+    for p in map(Path, paths):
+        if p.is_file():
+            found.append((p.parent.name, p))
+        elif one(p):
+            found.append((p.name, one(p)))
+        elif p.is_dir():
+            found += [(d.name, one(d)) for d in sorted(p.iterdir()) if d.is_dir() and one(d)]
+    return found
+
+
+def common_words() -> frozenset:
+    """Ordinary lowercase English words, from the system word list; empty when there is none."""
+    f = Path("/usr/share/dict/words")
+    return frozenset(w for w in f.read_text().split() if w.islower()) if f.exists() else frozenset()
+
+
+def cmd_mine(a) -> int:
+    files = compare_files(a.paths)
+    if not files:
+        sys.exit("meeting: no compare results found; run `meeting.py compare` on each call first")
+    common = common_words()
+    if not common:
+        print("meeting: no system word list, so common words are not set apart", file=sys.stderr)
+    out = mine_aliases([(n, json.loads(f.read_text())) for n, f in files],
+                       Path(a.ontology).read_text() if a.ontology else "", a.min_calls, a.min_times, common)
+    out["calls"] = [n for n, _ in files]
+    if a.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    print(f"{len(files)} call{'s' * (len(files) != 1)} · {len(out['propose'])} to add · {len(out['common'])} common words held back"
+          + (f" · {out['known']} already listed" if a.ontology else ""))
+    def seen(r):
+        n = len(r["calls"])
+        return f"{n} call{'s' * (n != 1)}, {r['times']} time{'s' * (r['times'] != 1)}"
+
+    by_term = defaultdict(list)
+    for r in out["propose"]:
+        by_term[r["term"]].append(r)
+    for term, rows in by_term.items():
+        print(f"\n- {term}: heard as: " + ", ".join(r["heard_as"] for r in rows))
+        for r in rows:
+            print(f"    {r['heard_as']!r}: {seen(r)}")
+    if out["common"]:
+        print("\ncommon words (apply only next to a related term, or leave out):")
+        for r in out["common"]:
+            print(f"  {r['term']} <- {r['heard_as']!r}: {seen(r)}")
+    return 0
+
+
 def cmd_build(a) -> int:
     """Everything mechanical for one recording, in order: speakers, names, candidates, sections.
 
@@ -628,13 +751,19 @@ def main(argv) -> int:
     m.add_argument("meet", help="a Meet transcript exported as text")
     m.add_argument("--terms", default="", help="names and terms: one per line, or a call-notes ontology")
     m.add_argument("--json", action="store_true")
+    w = sub.add_parser("mine", help="heard-as spellings to add to an ontology, from several calls' compare results")
+    w.add_argument("paths", nargs="+", help="compare.json files, meeting or call folders, or a folder of calls")
+    w.add_argument("--ontology", default="", help="the current call-notes ontology; spellings it lists are dropped")
+    w.add_argument("--min-calls", type=int, default=2, help="propose a spelling seen in this many calls")
+    w.add_argument("--min-times", type=int, default=3, help="or seen this many times in all")
+    w.add_argument("--json", action="store_true")
     b = sub.add_parser("build", help="run every mechanical step on one recording")
     b.add_argument("video")
     b.add_argument("--context", default="", help="names and terms to spell right")
     a = ap.parse_args(argv)
     return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify,
             "candidates": cmd_candidates, "sections": cmd_sections, "relisten": cmd_relisten,
-            "build": cmd_build, "compare": cmd_compare}[a.cmd](a)
+            "build": cmd_build, "compare": cmd_compare, "mine": cmd_mine}[a.cmd](a)
 
 
 if __name__ == "__main__":

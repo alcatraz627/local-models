@@ -160,6 +160,20 @@ class Compare(unittest.TestCase):
         self.assertEqual(out["speaker_agreement"], 1.0)
         self.assertEqual(out["terms"]["Winhere"], {"ours": 1, "theirs": 0})
 
+    def test_mine_proposes_recurring_new_spellings_and_holds_back_common_words(self):
+        def call(*aliases):
+            return {"aliases": [{"term": t, "heard_as": s, "times": n} for t, s, n in aliases]}
+        compares = [("c1", call(("Brightway", "bright way", 4), ("ABE", "A.B.", 2), ("PIM", "pin", 3), ("Kai", "sky", 1))),
+                    ("c2", call(("Brightway", "bright way", 1), ("ABE", "a b", 1), ("Kai", "guy", 1))),
+                    ("c3", call(("Brightway", "brightly", 1), ("Ravindra", "Ravinder", 1)))]
+        onto = "- ABE: a customer. heard as: AB, A B\n- Kai: Kai Moreno; engineer.\n"
+        out = meeting.mine_aliases(compares, onto, common=frozenset({"pin", "sky", "brightly"}))
+        proposed = {(r["term"], r["heard_as"]) for r in out["propose"]}
+        self.assertEqual(proposed, {("Brightway", "bright way")})    # one-offs ("brightly", "Ravinder", "guy") wait
+        self.assertEqual([(r["term"], r["heard_as"]) for r in out["common"]], [("PIM", "pin")])
+        self.assertEqual(out["known"], 1)                             # "A.B." and "a b" merge into the listed "A B"
+        self.assertEqual(out["propose"][0]["calls"], ["c1", "c2"])
+
 
 if __name__ == "__main__":
     unittest.main()

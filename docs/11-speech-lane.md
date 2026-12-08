@@ -59,6 +59,7 @@ python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neig
 | `meeting.py sections DIR` | Big model splits the call into topics |
 | `meeting.py relisten DIR 46:13 46:36` | Hears one stretch again with another model |
 | `meeting.py compare DIR MEET.txt` | Lines our transcript up against Meet's |
+| `meeting.py mine CALLS --ontology FILE` | Heard-as spellings, across calls, ready to add to the ontology |
 | `lib/meeting.test.py` | The rules, with no video; run by `scripts/verify.sh` |
 
 ### lib/frames.swift
@@ -94,6 +95,14 @@ It aligns our transcript with a Meet transcript export, word by word. It reports
 `--terms` takes one term per line, or a call-notes ontology (`- Name: Full Name; ... heard as: ...`). The candidates feed that ontology's `heard as` lists.
 
 On the 7 Dec team call: 89.4% word agreement and 99.7% speaker agreement over 8,105 words. Meet's names are exact, so that figure checks our frame-OCR names independently.
+
+### meeting.py mine
+
+It reads the compare results of several calls and lists the heard-as spellings worth adding to the ontology. A spelling has to recur, in 2 calls or 3 times in all (`--min-calls`, `--min-times`), and spellings the ontology already lists are dropped. Case and dots don't count, so "A.P." and "a p" are one spelling.
+
+A one-word spelling that is an ordinary English word, such as "pin" for PIM or "one" for a short first name, is held back in its own list. Swapping it for the name everywhere would corrupt normal sentences. The word list is macOS's `/usr/share/dict/words`.
+
+It takes a folder of calls (each with a `run.json` pointing at its lm hear run), meeting folders, or compare.json files. Over 6 past calls it proposed 8 spellings, led by a customer name Meet split into two words (5 calls, 21 times), and held back 6 common words.
 
 ### How names are bound
 
