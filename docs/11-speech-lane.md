@@ -49,17 +49,38 @@ python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neig
 
 | Piece | What it does |
 |---|---|
-| `lib/frames.swift` | Frames at chosen times, through AVFoundation. No ffmpeg. Built to `outputs/.bin/frames` on first use. |
-| `meeting.py names` | Reads each label with Apple Vision, then binds names to voices |
-| `meeting.py turns`, `around` | Turns by name, word or time, for a person or an agent to read |
-| `meeting.py verify DIR DRAFT` | Fails when a quoted phrase is not word for word in the turn its line cites. Mark a cut with "...". |
-| `meeting.py candidates DIR` | Small local model sweeps the call in chunks for anything that might be feedback, a commitment, a decision or a plan. It over-includes on purpose. A chunk that does not parse is retried as two halves. |
-| `meeting.py sections DIR` | Big local model splits the call into topics (work, social, logistics) with cited notes |
+| `lib/frames.swift` | Frames at chosen times, no ffmpeg |
+| `meeting.py names` | Reads labels, binds names to voices |
+| `meeting.py turns`, `around` | Turns by name, word or time |
+| `meeting.py verify DIR DRAFT` | Fails a quote not in its cited turn |
+| `meeting.py candidates DIR` | Small model marks possible feedback, commitments, decisions, plans |
+| `meeting.py sections DIR` | Big model splits the call into topics |
+| `meeting.py relisten DIR 46:13 46:36` | Hears one stretch again with another model |
+| `lib/meeting.test.py` | The rules, with no video; run by `scripts/verify.sh` |
 
-Both write to `DIR/layer2/` with the model and prompt hash beside the output. A Claude seat then judges from the raw turns around each candidate. On the 50-minute call the sweep found 97 spans in 7 chunks, and two chunks needed the halving retry because the small model got stuck repeating one line.
-| `lib/meeting.test.py` | The binding rules, with no video; part of `scripts/verify.sh` |
+### lib/frames.swift
 
-How it binds:
+It uses AVFoundation, which ships with macOS. It is built to `outputs/.bin/frames` on first use.
+
+### meeting.py verify
+
+A quoted phrase must appear word for word in the turn its line cites. Mark a cut with "...". A quote with no turn id is reported too.
+
+### meeting.py candidates and sections
+
+The small local model sweeps the call in chunks for anything that might be feedback, a commitment, a decision or a plan. It over-includes on purpose, because a Claude seat then judges from the raw turns around each candidate.
+
+The small model sometimes repeats one line until its output is cut off. A chunk that does not parse is retried as two halves.
+
+Both commands write to `DIR/layer2/`, with the model and prompt hash beside the output. On the 50-minute call the sweep found 97 spans in 7 chunks, and two chunks needed the halving retry.
+
+### meeting.py relisten
+
+It cuts one stretch from the run's audio, hears it again with the word model, and prints both versions. It changes nothing.
+
+On the team call one turn read as "I'll" repeated 80 times. Heard again, it was a question about which PIES and ACES versions to follow.
+
+### How names are bound
 
 - It samples each turn of 2 s or more three times, weighted to the second half, because the highlight trails the voice.
 - A name read 5 or more times joins the roster. OCR misreads that are close to a roster name fold into it, and anything else is dropped, such as text from the shared screen.

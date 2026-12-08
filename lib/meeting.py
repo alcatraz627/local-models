@@ -14,6 +14,7 @@ reason is written down.
   meeting.py verify DIR DRAFT.md     every quote must be in the turn its line cites
   meeting.py candidates DIR          small local model marks possible feedback, commitments, decisions, plans
   meeting.py sections DIR            big local model splits the call into topics with cited notes
+  meeting.py relisten DIR 46:20 46:40   hear a stretch again with the unrelated word model
 
 `names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
 DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
@@ -393,6 +394,48 @@ def cmd_sections(a) -> int:
     return 0
 
 
+def seconds_of(t: str) -> float:
+    """23:14, 1:02:03 or 1394.5, as seconds."""
+    parts = [float(p) for p in t.split(":")]
+    return sum(p * 60 ** i for i, p in enumerate(reversed(parts)))
+
+
+def cmd_relisten(a) -> int:
+    """Hear one stretch of the call again with the word model, which is unrelated to the speaker model.
+
+    For a turn that reads wrong (a word repeated dozens of times, a term that makes no
+    sense), the second model's version shows whether the audio or the first model was at
+    fault. It prints both versions; it changes nothing.
+    """
+    import tempfile
+    import wave
+    d = Path(a.dir)
+    audio = d.parent / "audio.wav"
+    start, end = seconds_of(a.start), seconds_of(a.end)
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = Path(tmp) / "span.wav"
+        with wave.open(str(audio), "rb") as w:
+            rate = w.getframerate()
+            w.setpos(int(start * rate))
+            frames = w.readframes(int((end - start) * rate))
+            params = w.getparams()
+        with wave.open(str(clip), "wb") as o:
+            o.setparams(params)
+            o.writeframes(frames)
+        cmd = [str(ROOT / "bin" / "hear"), str(clip), "--json"] + (["--context", a.context] if a.context else [])
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        again = json.loads(r.stdout)["text"]
+    except (ValueError, KeyError):
+        sys.exit(f"meeting: lm hear failed on the span: {(r.stderr or r.stdout)[-300:]}")
+    print("first pass:")
+    for row in load_turns(d):
+        if row["end"] > start and row["start"] < end:
+            print("  " + show(row))
+    print(f"heard again ({a.start} to {a.end}, word model):\n  {again}")
+    return 0
+
+
 def cmd_around(a) -> int:
     rows = load_turns(Path(a.dir))
     idx = next((k for k, r in enumerate(rows) if r["id"] == a.turn), None)
@@ -434,9 +477,14 @@ def main(argv) -> int:
     s = sub.add_parser("sections", help="big-model pass: topics, kinds and cited notes")
     s.add_argument("dir")
     s.add_argument("--tier", default="big")
+    h = sub.add_parser("relisten", help="hear a stretch again with the unrelated word model")
+    h.add_argument("dir")
+    h.add_argument("start", help="mm:ss or seconds")
+    h.add_argument("end", help="mm:ss or seconds")
+    h.add_argument("--context", default="", help="names and terms to spell right")
     a = ap.parse_args(argv)
     return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify,
-            "candidates": cmd_candidates, "sections": cmd_sections}[a.cmd](a)
+            "candidates": cmd_candidates, "sections": cmd_sections, "relisten": cmd_relisten}[a.cmd](a)
 
 
 if __name__ == "__main__":
