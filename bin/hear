@@ -22,6 +22,8 @@ show_help() {
   _cmd 'lm hear intent --text "..."'  'the same, from typed text'
   _cmd 'lm hear live --notes'         'a live screen: each sentence and who said it, as you talk'
   _cmd 'lm hear check F --against R'  'judge an earlier result.json against both transcribers'
+  _cmd 'lm hear meeting build F'      'a Meet recording with names on speakers, ready to question'
+  _cmd 'lm hear meeting turns DIR'    'read it back by --name, --grep or time'
   _cmd 'lm hear browse'               'past runs on one screen, with the transcript beside the list'
   _cmd 'lm hear history [N]'          'your recent runs, numbered'
   _cmd 'lm hear show [N]'             'open run N; no number means the latest'
@@ -67,6 +69,7 @@ if wants_help "$@"; then show_help; exit 0; fi
 case "${1:-}" in
   ''|help) show_help; exit 0 ;;
   browse) shift; exec "$DIR/lib/hear-screen" browse "$@" ;;
+  meeting) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/meeting.py" "$@" ;;
   live)
     # Live notes on a terminal open the screen. Plain lines stay for pipes, --json and --plain,
     # and --state means the screen itself is starting the listener.

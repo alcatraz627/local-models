@@ -41,7 +41,8 @@ Each run is saved under `outputs/hear/<time>-<name>/` and logged to `logs/hear-h
 A Google Meet recording shows who is talking. In speaker view the speaker fills the frame with their name bottom left. During a screen share they sit in a tile on the right with their name under it. `lib/meeting.py` reads those labels and puts names on the numbered voices from `lm hear --speakers`.
 
 ```bash
-python3 lib/meeting.py build call.mp4 --context "names, terms"   # every step below; prints the folder
+lm hear meeting build call.mp4 --context "names, terms"   # every step below; prints the folder
+# lm hear meeting <verb> is lib/meeting.py <verb>; the steps one by one:
 lm hear call.mp4 --speakers --json > result.json
 python3 lib/meeting.py names result.json call.mp4          # writes meeting/turns.jsonl and names.json
 python3 lib/meeting.py turns DIR --name Priya --grep "export|load sheet"

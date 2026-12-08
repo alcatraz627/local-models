@@ -2,7 +2,7 @@
 # point tied to the line it rests on. This is the map a stronger model reads before it
 # goes to the raw lines; one digest pass over a long call is known to come out thin.
 name = "meeting-sections"
-summary = "a meeting split into topics, with a short cited note per topic"
+summary = "a meeting split into topics, with cited notes"
 needs_ctx = true
 system_prompt = """The document is a meeting transcript. Each line is "tNNNN [mm:ss] Name: words". Split it into the topics it moved through, in order, and output ONLY the JSON object.
 

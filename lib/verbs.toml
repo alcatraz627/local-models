@@ -869,6 +869,7 @@ examples = [
   { cmd = "lm hear memo.m4a", says = "the words, in a few seconds", keywords = ["transcribe", "speech to text", "voice note"], fill = ["memo.m4a"] },
   { cmd = "lm hear call.mp4 --speakers", says = "who said what, with times", keywords = ["who said what", "speakers"], fill = ["call.mp4"] },
   { cmd = "lm hear call call.mp4", says = "transcript plus a digest of what the call meant", keywords = ["meeting summary", "summarize a call", "call notes"], fill = ["call.mp4"] },
+  { cmd = "lm hear meeting build call.mp4", says = "a Meet recording with names on its speakers, ready to question", keywords = ["meeting names", "who said what by name", "meet recording"], fill = ["call.mp4"] },
   { cmd = "lm hear intent memo.m4a", says = "what a spoken note is asking for; runs nothing", keywords = ["voice command", "spoken intent"], fill = ["memo.m4a"] },
   { cmd = "lm hear check call.mp4", says = "two unrelated transcribers and where they disagree", keywords = ["check a transcript", "audit a transcript"], fill = ["call.mp4"] },
   { cmd = "lm hear history", says = "your recent runs, numbered; every run keeps its audio", keywords = ["past transcripts", "hear history"] },
