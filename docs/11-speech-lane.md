@@ -52,6 +52,7 @@ python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neig
 | `lib/frames.swift` | Frames at chosen times, through AVFoundation. No ffmpeg. Built to `outputs/.bin/frames` on first use. |
 | `meeting.py names` | Reads each label with Apple Vision, then binds names to voices |
 | `meeting.py turns`, `around` | Turns by name, word or time, for a person or an agent to read |
+| `meeting.py verify DIR DRAFT` | Fails when a quoted phrase is not word for word in the turn its line cites. Mark a cut with "...". |
 | `lib/meeting.test.py` | The binding rules, with no video; part of `scripts/verify.sh` |
 
 How it binds:

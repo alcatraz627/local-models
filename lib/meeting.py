@@ -11,6 +11,7 @@ reason is written down.
   meeting.py names RESULT.json VIDEO [--out DIR] [--margin 0.6] [--json]
   meeting.py turns DIR [--name N] [--grep WORDS] [--from T --to T]
   meeting.py around DIR TURN_ID [-n 6]
+  meeting.py verify DIR DRAFT.md     every quote must be in the turn its line cites
 
 `names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
 DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
@@ -251,6 +252,57 @@ def cmd_turns(a) -> int:
     return 0
 
 
+QUOTE_RE = re.compile(r"[\"“]([^\"”]{4,})[\"”]")
+TURN_RE = re.compile(r"\bt\d{4}\b")
+
+
+def norm_words(text: str):
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+def quote_found(quote: str, texts) -> bool:
+    """True when every piece of a quote (split at "...") appears, word for word, in one of the texts."""
+    quote = re.sub(r"\[[^\]]*\]", "...", quote)   # [unclear: ...] and similar notes are not quoted words
+    pieces = [norm_words(p) for p in re.split(r"\.\.\.|…", quote)]
+    hay = [" " + " ".join(norm_words(t)) + " " for t in texts]
+    return all(any(f" {' '.join(p)} " in h for h in hay) for p in pieces if p)
+
+
+def check_quotes(draft: str, rows):
+    """Every quoted phrase in a draft must appear in a turn the same line cites.
+
+    A line that quotes without citing a turn id is reported too, because nobody can
+    check it. This proves the words were said in that turn. It does not prove the
+    line describes them fairly; that still takes a reader.
+    """
+    by_id = {r["id"]: r["text"] for r in rows}
+    ok, bad, uncited = 0, [], []
+    for n, line in enumerate(draft.splitlines(), 1):
+        quotes = QUOTE_RE.findall(line)
+        if not quotes:
+            continue
+        ids = TURN_RE.findall(line)
+        if not ids:
+            uncited += [{"line": n, "quote": q[:80]} for q in quotes]
+            continue
+        # A range "t0247 to t0252" cites every turn between.
+        nums = sorted(int(i[1:]) for i in ids)
+        span = range(nums[0], nums[-1] + 1) if " to t" in line else nums
+        texts = [by_id[f"t{k:04d}"] for k in span if f"t{k:04d}" in by_id]
+        for q in quotes:
+            if quote_found(q, texts):
+                ok += 1
+            else:
+                bad.append({"line": n, "quote": q[:80], "cited": ids})
+    return {"quotes_ok": ok, "not_in_cited_turn": bad, "quoted_without_a_turn": uncited}
+
+
+def cmd_verify(a) -> int:
+    out = check_quotes(Path(a.draft).read_text(), load_turns(Path(a.dir)))
+    print(json.dumps(out, indent=1))
+    return 0 if not out["not_in_cited_turn"] else 1
+
+
 def cmd_around(a) -> int:
     rows = load_turns(Path(a.dir))
     idx = next((k for k, r in enumerate(rows) if r["id"] == a.turn), None)
@@ -281,8 +333,11 @@ def main(argv) -> int:
     r.add_argument("dir")
     r.add_argument("turn")
     r.add_argument("-n", type=int, default=6)
+    v = sub.add_parser("verify", help="check that every quote in a draft is in the turn it cites")
+    v.add_argument("dir")
+    v.add_argument("draft")
     a = ap.parse_args(argv)
-    return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around}[a.cmd](a)
+    return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify}[a.cmd](a)
 
 
 if __name__ == "__main__":

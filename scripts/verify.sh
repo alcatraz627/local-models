@@ -224,7 +224,7 @@ else
 fi
 MB="$(/usr/bin/python3 lib/meeting.test.py 2>&1)"; mbrc=$?
 if [ "$mbrc" -eq 0 ]; then
-  ok "meeting names (on-screen labels to voices: majority, lagging tile, split voice, misread fold; no video needed): $(printf '%s' "$MB" | awk '/^Ran /')"
+  ok "meeting names and quotes (labels to voices, lagging tile, split voice, misread fold; quotes in their cited turn; no video needed):$(printf '%s' "$MB" | awk '/^Ran /')"
 else
   bad "meeting names: failing tests"
   printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'

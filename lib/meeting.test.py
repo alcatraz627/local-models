@@ -66,5 +66,35 @@ class Bind(unittest.TestCase):
         self.assertIsNone(meeting.label_of([("rotors and pads", 1.0)]))
 
 
+class Quotes(unittest.TestCase):
+    ROWS = [{"id": "t0001", "text": "Um, I think we should get rid of, um, the formula thing, like, here."},
+            {"id": "t0002", "text": "Okay."},
+            {"id": "t0003", "text": "So, let's just clean that up a little bit."}]
+
+    def check(self, line):
+        return meeting.check_quotes(line, self.ROWS)
+
+    def test_verbatim_quote_with_a_marked_cut_passes(self):
+        out = self.check('She said "get rid of, um, the formula thing... here" (t0001).')
+        self.assertEqual(out["quotes_ok"], 1)
+        self.assertEqual(out["not_in_cited_turn"], [])
+
+    def test_quote_with_silently_dropped_words_fails(self):
+        out = self.check('She said "get rid of the formula thing" (t0001).')
+        self.assertEqual(len(out["not_in_cited_turn"]), 1)
+
+    def test_quote_cited_to_the_wrong_turn_fails(self):
+        out = self.check('"clean that up a little bit" (t0001).')
+        self.assertEqual(len(out["not_in_cited_turn"]), 1)
+
+    def test_a_range_cites_every_turn_between(self):
+        out = self.check('"clean that up a little bit" (t0001 to t0003).')
+        self.assertEqual(out["quotes_ok"], 1)
+
+    def test_quote_with_no_turn_is_reported(self):
+        out = self.check('She said "the formula thing".')
+        self.assertEqual(len(out["quoted_without_a_turn"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
