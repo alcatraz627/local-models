@@ -41,6 +41,7 @@ Each run is saved under `outputs/hear/<time>-<name>/` and logged to `logs/hear-h
 A Google Meet recording shows who is talking. In speaker view the speaker fills the frame with their name bottom left. During a screen share they sit in a tile on the right with their name under it. `lib/meeting.py` reads those labels and puts names on the numbered voices from `lm hear --speakers`.
 
 ```bash
+python3 lib/meeting.py build call.mp4 --context "names, terms"   # every step below; prints the folder
 lm hear call.mp4 --speakers --json > result.json
 python3 lib/meeting.py names result.json call.mp4          # writes meeting/turns.jsonl and names.json
 python3 lib/meeting.py turns DIR --name Priya --grep "export|load sheet"
@@ -83,7 +84,9 @@ On the team call one turn read as "I'll" repeated 80 times. Heard again, it was 
 ### How names are bound
 
 - It samples each turn of 2 s or more three times, weighted to the second half, because the highlight trails the voice.
-- A name read 5 or more times joins the roster. OCR misreads that are close to a roster name fold into it, and anything else is dropped, such as text from the shared screen.
+- Names are taken most-read first. A misread close to a name already on the roster, or a first name alone, folds into that name. Anything else read twice or more joins the roster, and a one-off read is dropped. A higher bar dropped a quiet person on a 3-minute clip, and their turns went to the previous speaker's tile.
+- The narrow label regions are what keep the shared screen's own text out.
+- Two real people with very similar names would be folded into one. That has not happened yet.
 - A voice takes a name when the name has 60% of its readable frames.
 - When a voice's top name belongs more strongly to another voice, it takes its own runner-up name. Two voices may share a name, which repairs a quiet person split into several voices.
 

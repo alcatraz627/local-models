@@ -53,12 +53,24 @@ class Bind(unittest.TestCase):
         self.assertIsNone(out["1"]["name"])
         self.assertIn("no readable label", out["1"]["reason"])
 
-    def test_roster_folds_misreads_and_drops_rare_screen_text(self):
-        raw = ["Aakarsh Chopra"] * 20 + ["Aakarsh Choprac", "Aakarsh Chop"] + ["Best Buy QAP Red"] * 2
+    def test_roster_folds_misreads_and_drops_one_offs(self):
+        raw = ["Aakarsh Chopra"] * 20 + ["Aakarsh Choprac", "Aakarsh Chop"] + ["Best Buy QAP Red"]
         roster, fold = meeting.roster_of(raw)
         self.assertEqual(roster, ["Aakarsh Chopra"])
         self.assertEqual(fold["Aakarsh Choprac"], "Aakarsh Chopra")
         self.assertNotIn("Best Buy QAP Red", fold)
+
+    def test_a_repeated_misread_or_first_name_folds_into_the_full_name(self):
+        raw = ["Christina Seong"] * 30 + ["Christina Seonc"] * 3 + ["Christina"] * 2
+        roster, fold = meeting.roster_of(raw)
+        self.assertEqual(roster, ["Christina Seong"])
+        self.assertEqual(fold["Christina Seonc"], "Christina Seong")
+        self.assertEqual(fold["Christina"], "Christina Seong")
+
+    def test_a_quiet_person_read_twice_still_makes_the_roster(self):
+        # On a short clip, someone who spoke in short turns is read only a few times.
+        roster, _ = meeting.roster_of(["Christina Seong"] * 24 + ["Sai Teja"] * 2)
+        self.assertIn("Sai Teja", roster)
 
     def test_label_reader_refuses_lines_that_are_not_one_name(self):
         self.assertEqual(meeting.label_of([("Christina Seong", 1.0)]), "Christina Seong")

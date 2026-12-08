@@ -8,6 +8,7 @@ reads those labels at the middle of each turn and gives each numbered voice the 
 was seen with, when one name clearly wins. Otherwise the voice stays a number, and the
 reason is written down.
 
+  meeting.py build VIDEO [--context "names, terms"]   every step below, in order; prints the folder
   meeting.py names RESULT.json VIDEO [--out DIR] [--margin 0.6] [--json]
   meeting.py turns DIR [--name N] [--grep WORDS] [--from T --to T]
   meeting.py around DIR TURN_ID [-n 6]
@@ -40,7 +41,10 @@ FRAMES_BIN = ROOT / "outputs" / ".bin" / "frames"
 # Both are narrow on purpose: during a share, a wider bottom-left box lands on the shared
 # app's own text (a customer name in a table read as a person).
 REGIONS = {"speaker": "0,0.93,0.3,0.06", "share": "0.75,0.56,0.25,0.08"}
-ROSTER_MIN = 5        # a name must be read exactly this many times to count as a person
+# A name read exactly this many times counts as a person. It only has to drop one-off
+# misreads; the narrow regions keep screen text out. Higher, and a quiet person on a short
+# recording never makes the roster and loses their turns to the previous speaker's tile.
+ROSTER_MIN = 2
 SIMILAR = 0.85        # an OCR misread this close to a roster name counts as that name
 MIN_TURN_S = 2.0      # the highlight trails the audio, so a quick "yeah" shows the last speaker
 NAME_RE = re.compile(r"^[A-Z][\w'.-]+(?: [A-Z][\w'.-]+){0,3}$")
@@ -105,20 +109,23 @@ def roster_of(raw_names):
     """Fold OCR misreads into the names read often, and drop the rest.
 
     "Aakarsh Choprac" and "Christina Seon" are one-off misreads of a label that was read
-    correctly dozens of times. A name read fewer than ROSTER_MIN times and close to no
-    roster name is most likely not a label at all.
+    correctly many times. A name read only once and close to no roster name is most
+    likely a misread too, and is dropped.
     """
     from difflib import SequenceMatcher
-    counts = Counter(raw_names)
-    roster = [n for n, k in counts.most_common() if k >= ROSTER_MIN]
-    fold = {}
-    for n in counts:
-        if n in roster:
+
+    def close(n, r):
+        # A first name alone ("Christina") is a cut-off label of the full one.
+        return SequenceMatcher(None, n.lower(), r.lower()).ratio() >= SIMILAR or r.lower().startswith(n.lower() + " ")
+
+    roster, fold = [], {}
+    for n, k in Counter(raw_names).most_common():   # most-read first, so a misread meets its original
+        match = next((r for r in roster if close(n, r)), None)
+        if match:
+            fold[n] = match
+        elif k >= ROSTER_MIN:
+            roster.append(n)
             fold[n] = n
-            continue
-        best = max(roster, key=lambda r: SequenceMatcher(None, n.lower(), r.lower()).ratio(), default=None)
-        if best and SequenceMatcher(None, n.lower(), best.lower()).ratio() >= SIMILAR:
-            fold[n] = best
     return roster, fold
 
 
@@ -436,6 +443,35 @@ def cmd_relisten(a) -> int:
     return 0
 
 
+def cmd_build(a) -> int:
+    """Everything mechanical for one recording, in order: speakers, names, candidates, sections.
+
+    It leaves a meeting folder that a person or a Claude seat can question with turns,
+    around, relisten and verify. Each step can also be run alone.
+    """
+    from types import SimpleNamespace
+    video = Path(a.video).resolve()
+    cmd = [str(ROOT / "bin" / "hear"), str(video), "--speakers", "--json"] + (["--context", a.context] if a.context else [])
+    print(f"meeting: transcribing with speakers (about a quarter of the recording's length)", file=sys.stderr)
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    try:
+        run = Path(json.loads(r.stdout)["artifact"])
+    except (ValueError, KeyError):
+        sys.exit(f"meeting: lm hear did not finish: {r.stdout[-300:]}")
+    d = run / "meeting"
+    steps = [("names", lambda: cmd_names(SimpleNamespace(result=str(run / "result.json"), video=str(video), out=str(d),
+                                                       margin=0.6, offset=0.0, json=False))),
+             ("candidates", lambda: cmd_candidates(SimpleNamespace(dir=str(d), tier="small", chunk=55, overlap=5))),
+             ("sections", lambda: cmd_sections(SimpleNamespace(dir=str(d), tier="big")))]
+    for name, step in steps:
+        print(f"meeting: {name}", file=sys.stderr)
+        if step() != 0:
+            print(f"meeting: {name} reported a problem; the folder is usable up to here: {d}", file=sys.stderr)
+            return 1
+    print(d)
+    return 0
+
+
 def cmd_around(a) -> int:
     rows = load_turns(Path(a.dir))
     idx = next((k for k, r in enumerate(rows) if r["id"] == a.turn), None)
@@ -482,9 +518,13 @@ def main(argv) -> int:
     h.add_argument("start", help="mm:ss or seconds")
     h.add_argument("end", help="mm:ss or seconds")
     h.add_argument("--context", default="", help="names and terms to spell right")
+    b = sub.add_parser("build", help="run every mechanical step on one recording")
+    b.add_argument("video")
+    b.add_argument("--context", default="", help="names and terms to spell right")
     a = ap.parse_args(argv)
     return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify,
-            "candidates": cmd_candidates, "sections": cmd_sections, "relisten": cmd_relisten}[a.cmd](a)
+            "candidates": cmd_candidates, "sections": cmd_sections, "relisten": cmd_relisten,
+            "build": cmd_build}[a.cmd](a)
 
 
 if __name__ == "__main__":
