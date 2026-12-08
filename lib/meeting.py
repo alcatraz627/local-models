@@ -16,6 +16,7 @@ reason is written down.
   meeting.py candidates DIR          small local model marks possible feedback, commitments, decisions, plans
   meeting.py sections DIR            big local model splits the call into topics with cited notes
   meeting.py relisten DIR 46:20 46:40   hear a stretch again with the unrelated word model
+  meeting.py compare DIR MEET.txt [--terms FILE]   against a Meet transcript: words, speakers, misheard terms
 
 `names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
 DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
@@ -262,6 +263,7 @@ def cmd_turns(a) -> int:
     return 0
 
 
+FILLERS = {"uh", "um", "uhm", "ah", "er", "like", "so", "the", "a", "an"}
 QUOTE_RE = re.compile(r"[\"“]([^\"”]{4,})[\"”]")
 TURN_RE = re.compile(r"\bt\d{4}\b")
 
@@ -443,6 +445,109 @@ def cmd_relisten(a) -> int:
     return 0
 
 
+def terms_of(text: str):
+    """The names and terms a word list holds: one per line, or an ontology in the call-notes format.
+
+    The call-notes format is "- Name: Full Name; what to know ... heard as: a, b". Both the
+    short name and the full name before the first ";" count. "heard as" spellings do not:
+    they are what the term is misheard as, not the term.
+    """
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not line.startswith("- "):
+            out.append(line)
+            continue
+        head, _, rest = line[2:].partition(":")
+        out.append(head.strip())
+        full = rest.split(";")[0].split(",")[0].strip()
+        if full and len(full.split()) <= 4 and full[:1].isupper() and "heard as" not in full:
+            out.append(full)
+    return list(dict.fromkeys(t for t in out if t))
+
+
+def meet_lines(text: str):
+    """The spoken lines of a Meet transcript export: [(name, words)], in order, with time markers dropped."""
+    body = text[text.find("Transcript"):] if "Transcript" in text else text
+    rows = []
+    for line in body.splitlines():
+        m = re.match(r"^([A-Z][\w'.-]+(?: [A-Z][\w'.-]+){0,3}): (.+)$", line.strip())
+        if m:
+            rows.append((m.group(1), m.group(2)))
+    return rows
+
+
+def compare_transcripts(ours, theirs, terms):
+    """Line two transcripts of one call up word by word and say where they differ.
+
+    ours and theirs are [(speaker, text)]. Returns the share of words both have, the share of
+    shared words both credit to the same person (compared by first name), each term's count on
+    each side, and alias candidates: places where our side holds a known term and theirs holds
+    something else in the same spot. Those are what their transcriber hears the term as.
+    """
+    from difflib import SequenceMatcher
+
+    def flat(rows):
+        words, who = [], []
+        for name, text in rows:
+            for w in norm_words(text):
+                words.append(w)
+                who.append((name or "").split()[0].lower() if name else "")
+        return words, who
+
+    ow, oname = flat(ours)
+    tw, tname = flat(theirs)
+    sm = SequenceMatcher(None, ow, tw, autojunk=False)
+    same = agree = named = 0
+    aliases = Counter()
+    term_words = {t: norm_words(t) for t in terms}
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            same += i2 - i1
+            for k in range(i2 - i1):
+                a, b = oname[i1 + k], tname[j1 + k]
+                if a and b and not a.startswith("speaker"):
+                    named += 1
+                    agree += a == b
+        elif tag == "replace" and (i2 - i1) <= 6 and (j2 - j1) <= 6:
+            o_seg = " ".join(ow[i1:i2])
+            t_seg = " ".join(w for w in tw[j1:j2] if w not in FILLERS)
+            hits = [t for t, tws in term_words.items() if tws and f" {' '.join(tws)} " in f" {o_seg} "
+                    and f" {' '.join(tws)} " not in f" {t_seg} "]
+            # "JEGS PIM" heard as one phrase is one alias, not three (JEGS, PIM and JEGS PIM).
+            hits = [t for t in hits if not any(t != u and t.lower() in u.lower() for u in hits)]
+            if len(re.sub(r"[^a-z]", "", t_seg)) >= 2:   # "AP" for AEP is two letters and real
+                for term in hits:
+                    aliases[(term, t_seg)] += 1
+    counts = {}
+    ojoin, tjoin = " " + " ".join(ow) + " ", " " + " ".join(tw) + " "
+    for term, tws in term_words.items():
+        if tws:
+            needle = f" {' '.join(tws)} "
+            counts[term] = (ojoin.count(needle), tjoin.count(needle))
+    return {"words_ours": len(ow), "words_theirs": len(tw),
+            "word_agreement": round(same / max(1, max(len(ow), len(tw))), 3),
+            "speaker_agreement": round(agree / named, 3) if named else None, "words_compared_for_speaker": named,
+            "terms": {t: {"ours": o, "theirs": th} for t, (o, th) in counts.items() if o or th},
+            "aliases": [{"term": t, "heard_as": s, "times": n} for (t, s), n in aliases.most_common()]}
+
+
+def cmd_compare(a) -> int:
+    rows = load_turns(Path(a.dir))
+    ours = [(r["name"] or f"Speaker {r['voice']}", r["text"]) for r in rows]
+    theirs = meet_lines(Path(a.meet).read_text())
+    terms = terms_of(Path(a.terms).read_text()) if a.terms else []
+    out = compare_transcripts(ours, theirs, terms)
+    Path(a.dir, "compare.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out if a.json else {k: v for k, v in out.items() if k != "aliases"}, indent=1))
+    if not a.json:
+        for al in out["aliases"][:25]:
+            print(f"  {al['term']:<20} heard as {al['heard_as']!r} x{al['times']}")
+    return 0
+
+
 def cmd_build(a) -> int:
     """Everything mechanical for one recording, in order: speakers, names, candidates, sections.
 
@@ -518,13 +623,18 @@ def main(argv) -> int:
     h.add_argument("start", help="mm:ss or seconds")
     h.add_argument("end", help="mm:ss or seconds")
     h.add_argument("--context", default="", help="names and terms to spell right")
+    m = sub.add_parser("compare", help="line this transcript up against a Meet transcript export")
+    m.add_argument("dir")
+    m.add_argument("meet", help="a Meet transcript exported as text")
+    m.add_argument("--terms", default="", help="names and terms: one per line, or a call-notes ontology")
+    m.add_argument("--json", action="store_true")
     b = sub.add_parser("build", help="run every mechanical step on one recording")
     b.add_argument("video")
     b.add_argument("--context", default="", help="names and terms to spell right")
     a = ap.parse_args(argv)
     return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around, "verify": cmd_verify,
             "candidates": cmd_candidates, "sections": cmd_sections, "relisten": cmd_relisten,
-            "build": cmd_build}[a.cmd](a)
+            "build": cmd_build, "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@ python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neig
 | `meeting.py candidates DIR` | Small model marks possible feedback, commitments, decisions, plans |
 | `meeting.py sections DIR` | Big model splits the call into topics |
 | `meeting.py relisten DIR 46:13 46:36` | Hears one stretch again with another model |
+| `meeting.py compare DIR MEET.txt` | Lines our transcript up against Meet's |
 | `lib/meeting.test.py` | The rules, with no video; run by `scripts/verify.sh` |
 
 ### lib/frames.swift
@@ -81,6 +82,18 @@ Both commands write to `DIR/layer2/`, with the model and prompt hash beside the 
 It cuts one stretch from the run's audio, hears it again with the word model, and prints both versions. It changes nothing.
 
 On the team call one turn read as "I'll" repeated 80 times. Heard again, it was a question about which PIES and ACES versions to follow.
+
+### meeting.py compare
+
+It aligns our transcript with a Meet transcript export, word by word. It reports three things:
+
+- the share of words both transcripts have;
+- the share of shared words both credit to the same person, by first name;
+- how often each term is spelled right on each side, plus "heard as" candidates where Meet wrote something else in the spot our transcript has a known term.
+
+`--terms` takes one term per line, or a call-notes ontology (`- Name: Full Name; ... heard as: ...`). The candidates feed that ontology's `heard as` lists.
+
+On the 7 Dec team call: 89.4% word agreement and 99.7% speaker agreement over 8,105 words. Meet's names are exact, so that figure checks our frame-OCR names independently.
 
 ### How names are bound
 

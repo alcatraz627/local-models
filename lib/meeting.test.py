@@ -141,5 +141,25 @@ class Sweep(unittest.TestCase):
             self.assertEqual(len(spans), 2)   # the 40 lines came back as two halves
 
 
+class Compare(unittest.TestCase):
+    def test_terms_from_a_call_notes_ontology(self):
+        text = ("## People\n- Tina: Christina Seong; raises asks. slack: U1\n"
+                "- AT: Anh-Tuan Bui, goes by AT. heard as: Antoine\n## Customers\n- Winhere: Winhere Brake Parts, a customer.\n")
+        terms = meeting.terms_of(text)
+        self.assertIn("Tina", terms)
+        self.assertIn("Christina Seong", terms)
+        self.assertIn("Winhere", terms)
+        self.assertNotIn("Antoine", terms)
+
+    def test_a_misheard_term_becomes_one_alias_and_speakers_are_compared(self):
+        ours = [("Christina Seong", "let's ship the JEGS PIM demo this week"), ("Aakarsh Chopra", "sure the Winhere export")]
+        theirs = [("Christina Seong", "let's ship the jack spin demo this week"), ("Aakarsh Chopra", "sure the veneer export")]
+        out = meeting.compare_transcripts(ours, theirs, ["JEGS", "PIM", "JEGS PIM", "Winhere"])
+        pairs = {(x["term"], x["heard_as"]) for x in out["aliases"]}
+        self.assertEqual(pairs, {("JEGS PIM", "jack spin"), ("Winhere", "veneer")})
+        self.assertEqual(out["speaker_agreement"], 1.0)
+        self.assertEqual(out["terms"]["Winhere"], {"ours": 1, "theirs": 0})
+
+
 if __name__ == "__main__":
     unittest.main()
