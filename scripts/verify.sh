@@ -229,6 +229,13 @@ else
   bad "meeting names: failing tests"
   printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
+RB="$(python3 probe/fixtures/rc-contract.py 2>&1)"; rbrc=$?
+if [ "$rbrc" -eq 0 ]; then
+  ok "lm rc (start and stop through launchd, a server started another way left alone; stand-in launchctl):$(printf '%s' "$RB" | awk '/^Ran /')"
+else
+  bad "lm rc: failing tests"
+  printf '%s\n' "$RB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
+fi
 CR="$(./.venv/bin/python probe/fixtures/cmdcheck-route.py 2>&1)"; crrc=$?
 if [ "$crrc" -eq 0 ]; then
   ok "cmdcheck and routing words (q check / q cmd / prompt routing): $(printf '%s' "$CR" | tail -1)"

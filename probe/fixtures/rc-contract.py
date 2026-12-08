@@ -23,12 +23,24 @@ class Rc(unittest.TestCase):
         self.calls = os.path.join(self.tmp, "calls.txt")
         ctl = os.path.join(self.tmp, "launchctl")
         with open(ctl, "w") as f:
-            # `print` succeeds once the plist exists and never reports a running state.
+            # `print` succeeds once the plist exists, and reports running between a kickstart and a kill.
+            # The job label is the last argument's final path part, so each server has its own state.
             f.write(f'#!/bin/sh\necho "$@" >> {self.calls}\n'
-                    f'if [ "$1" = print ]; then ls {self.tmp}/agents/*.plist >/dev/null 2>&1 || exit 113; fi\nexit 0\n')
+                    f'for a in "$@"; do job="$a"; done\nstate="{self.tmp}/state-${{job##*/}}"\n'
+                    f'if [ "$1" = kickstart ]; then echo running > "$state"; fi\n'
+                    f'if [ "$1" = kill ]; then echo stopped > "$state"; fi\n'
+                    f'if [ "$1" = print ]; then ls {self.tmp}/agents/*.plist >/dev/null 2>&1 || exit 113; '
+                    f'grep -q running "$state" 2>/dev/null && echo "state = running"; fi\nexit 0\n')
         os.chmod(ctl, os.stat(ctl).st_mode | stat.S_IEXEC)
+        # A stand-in pgrep: no server runs unless a test writes a pid to others.txt, so the real
+        # machine's servers (pm2's, the Codex app's) never leak into the result.
+        self.others = os.path.join(self.tmp, "others.txt")
+        pg = os.path.join(self.tmp, "pgrep")
+        with open(pg, "w") as f:
+            f.write(f'#!/bin/sh\n[ -s {self.others} ] && cat {self.others} && exit 0\nexit 1\n')
+        os.chmod(pg, os.stat(pg).st_mode | stat.S_IEXEC)
         self.env = dict(os.environ, LM_RC_AGENTS=os.path.join(self.tmp, "agents"), LM_RC_HOME=os.path.join(self.tmp, "home"),
-                        LM_RC_LAUNCHCTL=ctl, PATH="/usr/bin:/bin")
+                        LM_RC_LAUNCHCTL=ctl, LM_RC_PGREP=pg, PATH="/usr/bin:/bin")
 
     def rc(self, *args):
         r = subprocess.run(["python3", RC, *args, "--json"], capture_output=True, text=True, env=self.env, timeout=60)
@@ -62,6 +74,17 @@ class Rc(unittest.TestCase):
         code, out = self.rc("stop", "all")
         self.assertEqual(code, 0, out)
         self.assertTrue(any(c.startswith("kill TERM gui/") and c.endswith("gcc-codex-rc") for c in self.calls_made()))
+
+    def test_a_server_started_another_way_is_named_and_left_alone(self):
+        with open(self.others, "w") as f:
+            f.write(f"{os.getpid()}\n")   # a live pid stands in for pm2's or the Codex app's server
+        code, out = self.rc("start", "claude", "--for", "1h", "--dir", self.tmp)
+        self.assertEqual((code, out["result"][0]["started"]), (0, False), out)
+        self.assertIn("outside lm rc", out["result"][0]["note"])
+        code, out = self.rc("stop", "claude")
+        self.assertEqual((code, out["result"][0]["stopped"]), (0, False), out)
+        self.assertIn("left alone", out["result"][0]["note"])
+        self.assertFalse(any(c.startswith(("kickstart", "kill")) for c in self.calls_made()), self.calls_made())
 
     def test_an_unknown_server_is_refused(self):
         code, out = self.rc("start", "gemini")

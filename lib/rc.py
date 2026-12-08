@@ -23,6 +23,7 @@ UID = os.getuid()
 AGENTS = pathlib.Path(os.environ.get("LM_RC_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 STATE = pathlib.Path(os.environ.get("LM_RC_HOME") or pathlib.Path.home() / ".config" / "lm" / "rc")
 LAUNCHCTL = os.environ.get("LM_RC_LAUNCHCTL") or "launchctl"
+PGREP = os.environ.get("LM_RC_PGREP") or "pgrep"
 LOGS = pathlib.Path.home() / ".claude" / "logs" / "launchd"
 SERVERS = {
     "claude": {"label": "com.alcatraz.gcc-claude-rc", "launcher": ROOT / "scripts" / "gcc-claude-rc",
@@ -75,21 +76,53 @@ def install(name):
     return True
 
 
-def running(name):
-    """True when the server runs (started here or by hand), False when not, None when unknown."""
+def ours_running(name):
+    """True while the server lm rc started (its LaunchAgent) runs."""
     r = ctl("print", f"gui/{UID}/{SERVERS[name]['label']}")
-    if r.returncode == 0 and re.search(r"^\s*state = running", r.stdout, re.M):
-        return True
+    return r.returncode == 0 and bool(re.search(r"^\s*state = running", r.stdout, re.M))
+
+
+def others(name):
+    """The same kind of server started some other way (pm2, the Codex app, by hand), as
+    [{"pid", "by"}], where "by" names the parent process. None when the process list could not be read."""
     try:
-        code = subprocess.run(["pgrep", "-f", SERVERS[name]["pattern"]], capture_output=True, timeout=5).returncode
+        r = subprocess.run([PGREP, "-f", SERVERS[name]["pattern"]], capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
-    return {0: True, 1: False}.get(code)
+    if r.returncode not in (0, 1):
+        return None
+    found = []
+    for pid in r.stdout.split():
+        p = subprocess.run(["ps", "-o", "ppid=", "-p", pid], capture_output=True, text=True, timeout=5).stdout.strip()
+        by = subprocess.run(["ps", "-o", "command=", "-p", p], capture_output=True, text=True, timeout=5).stdout.strip() if p else ""
+        # "PM2 v7.0.1: God Daemon (/Users/...)" reads as "PM2 v7.0.1: God Daemon"; a path reads as its file name.
+        by = by.split(" (")[0]
+        by = os.path.basename(by.split()[0]) if by.startswith("/") else by
+        found.append({"pid": int(pid), "by": "launchd" if p == "1" else (by or "unknown")})
+    return found
+
+
+def running(name):
+    """True when any such server runs (started here or not), False when none, None when unknown."""
+    if ours_running(name):
+        return True
+    found = others(name)
+    return None if found is None else bool(found)
 
 
 def status():
-    return {name: {"running": running(name), "installed": installed(name), "what": s["what"]}
-            for name, s in SERVERS.items()}
+    out = {}
+    for name, s in SERVERS.items():
+        ours = ours_running(name)
+        found = [] if ours else others(name)
+        out[name] = {"running": True if ours else (None if found is None else bool(found)), "ours": ours,
+                     "others": found or [], "installed": installed(name), "what": s["what"]}
+    return out
+
+
+def elsewhere(found):
+    """One plain line naming a server lm rc did not start."""
+    return "running outside lm rc (" + ", ".join(f"pid {f['pid']} under {f['by']}" for f in found) + ")"
 
 
 def start(name, lease, folder):
@@ -98,8 +131,12 @@ def start(name, lease, folder):
     folder = os.path.abspath(os.path.expanduser(folder))
     if not os.path.isdir(folder):
         raise RcError("no_such_folder", f"{folder} is not a folder")
-    if running(name):
+    if ours_running(name):
         return {"name": name, "started": False, "running": True, "note": "already running"}
+    found = others(name)
+    if found:
+        # One server already answers the app; a second would only split the sessions between them.
+        return {"name": name, "started": False, "running": True, "ours": False, "note": "already " + elsewhere(found)}
     install(name)
     STATE.mkdir(parents=True, exist_ok=True)
     (STATE / f"{name}.env").write_text(f"LM_RC_LEASE={lease}\nLM_RC_DIR='{folder}'\n")
@@ -110,18 +147,20 @@ def start(name, lease, folder):
 
 
 def stop(name):
-    was = running(name)
-    if installed(name):
+    """Stop the server lm rc started. One started another way (pm2, the Codex app) is left alone and named."""
+    was = ours_running(name)
+    if was:
         ctl("kill", "TERM", f"gui/{UID}/{SERVERS[name]['label']}")
-    # Stopped means gone: the server takes a few seconds to close its sessions.
-    for _ in range(40):
-        if not was or running(name) is False:
-            break
-        time.sleep(0.5)
-    still = was and running(name)
-    if still:
-        raise RcError("stop_failed", f"{SERVERS[name]['what']} is still running 20 s after the stop", 1)
-    return {"name": name, "stopped": bool(was), "note": None if was else "was not running"}
+        # Stopped means gone: the server takes a few seconds to close its sessions.
+        for _ in range(40):
+            if not ours_running(name):
+                break
+            time.sleep(0.5)
+        if ours_running(name):
+            raise RcError("stop_failed", f"{SERVERS[name]['what']} is still running 20 s after the stop", 1)
+    found = others(name)
+    note = None if was else ("left alone: " + elsewhere(found) if found else "was not running")
+    return {"name": name, "stopped": was, "note": note}
 
 
 def usage():
@@ -191,7 +230,8 @@ def main(argv):
     elif verb == "status":
         for name, row in out.items():
             word = {True: "running", False: "stopped", None: "unknown"}[row["running"]]
-            print(f"{name:7} {word:8} {row['what']}")
+            where = " · " + elsewhere(row["others"]) if row["others"] else ""
+            print(f"{name:7} {word:8} {row['what']}{where}")
     else:
         for row in out:
             note = row.get("note") or (f"for {row['lease']} in {row['dir']}" if row.get("started") else "stopped")

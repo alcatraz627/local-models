@@ -128,11 +128,13 @@ LM_PROPOSE_Q="${LM_PROPOSE_Q:-}"
 LM_PROPOSE_SH="${LM_PROPOSE_SH:-}"
 
 # lm rc (lib/rc.py): the Claude Code and Codex remote servers. Empty means the real
-# LaunchAgents folder, ~/.config/lm/rc for the per-start lease file, and launchctl itself; the
-# contract test points all three at stand-ins so it never touches launchd.
+# LaunchAgents folder, ~/.config/lm/rc for the per-start lease file, launchctl and pgrep
+# themselves; the contract test points all four at stand-ins so it never touches launchd or
+# sees a real server.
 LM_RC_AGENTS="${LM_RC_AGENTS:-}"
 LM_RC_HOME="${LM_RC_HOME:-}"
 LM_RC_LAUNCHCTL="${LM_RC_LAUNCHCTL:-}"
+LM_RC_PGREP="${LM_RC_PGREP:-}"
 
 # The hook gate in lm opencode (lib/hookbridge.py, share/opencode/lm-gate): empty means the
 # owner's ~/.claude/settings.json; the contract test points it at a stand-in settings file.
