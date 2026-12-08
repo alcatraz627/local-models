@@ -380,7 +380,10 @@ for _job in com.alcatraz.local-models-ollama; do
     || { bad "launchd: $_job not loaded"; continue; }
   case "$_info" in
     *"state = running"*|*"last exit code = (never exited)"*|*"last exit code = 0"*) ok "launchd: $_job healthy" ;;
-    *) bad "launchd: $_job failing ($(printf '%s' "$_info" | sed -n 's/.*last exit code = \(.*\)/\1/p' | head -1))" ;;
+    *) bad "launchd: $_job failing ($(printf '%s' "$_info" | sed -n 's/.*last exit code = \(.*\)/\1/p' | head -1))"
+       # lm-serve names the cause when it stops early (another server on the port).
+       _why="$(rg -o 'lm-serve: .*' logs/ollama-serve.err.log 2>/dev/null | tail -1)"
+       [ -z "$_why" ] || printf '       %s\n' "$_why" ;;
   esac
 done
 

@@ -33,6 +33,17 @@ HOST="http://127.0.0.1:11434"
 # we see a call that loaded and unloaded a model between two polls.
 LOG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/logs/ollama-serve.err.log"
 
+# Another server on the port (Ollama.app starts its own at login) would answer every lm call
+# without this policy: models stay loaded, no cap on how many. Say who holds it and stop.
+if curl -s -m 2 "$HOST/api/version" >/dev/null 2>&1; then
+  holder="$(lsof -nP -iTCP:11434 -sTCP:LISTEN -Fc 2>/dev/null | sed -n 's/^c//p' | head -1)"
+  holder_pid="$(lsof -nP -iTCP:11434 -sTCP:LISTEN -Fp 2>/dev/null | sed -n 's/^p//p' | head -1)"
+  parent="$(ps -o command= -p "$(ps -o ppid= -p "${holder_pid:-0}" 2>/dev/null | tr -d ' ')" 2>/dev/null | head -c 80)"
+  case "$parent" in *bin/lm-serve*) echo "lm-serve: already running (pid ${holder_pid:-?})" >&2; exit 0 ;; esac
+  echo "lm-serve: 127.0.0.1:11434 is already served by ${holder:-another process} (pid ${holder_pid:-?}, started by ${parent:-unknown}), without lm's policy; quit it (Ollama.app: menu bar, Quit) and switch it off in System Settings, Login Items" >&2
+  exit 3
+fi
+
 /opt/homebrew/bin/ollama serve &
 srv=$!
 trap 'kill "$srv" 2>/dev/null; wait "$srv"; exit 0' TERM INT
