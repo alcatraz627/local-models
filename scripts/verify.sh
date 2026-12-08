@@ -222,6 +222,13 @@ else
   bad "speech screens — failing tests:"
   printf '%s\n' "$HS" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
+MB="$(/usr/bin/python3 lib/meeting.test.py 2>&1)"; mbrc=$?
+if [ "$mbrc" -eq 0 ]; then
+  ok "meeting names (on-screen labels to voices: majority, lagging tile, split voice, misread fold; no video needed): $(printf '%s' "$MB" | awk '/^Ran /')"
+else
+  bad "meeting names: failing tests"
+  printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
+fi
 CR="$(./.venv/bin/python probe/fixtures/cmdcheck-route.py 2>&1)"; crrc=$?
 if [ "$crrc" -eq 0 ]; then
   ok "cmdcheck and routing words (q check / q cmd / prompt routing): $(printf '%s' "$CR" | tail -1)"

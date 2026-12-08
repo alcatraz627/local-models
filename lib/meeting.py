@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Puts names on the speakers of a recorded video call, using the name labels Meet draws on screen.
+
+`lm hear --speakers` numbers the voices in a call. A Google Meet recording also shows
+who is talking: the active speaker fills the frame with their name in the bottom left,
+or, during a screen share, sits in a tile on the right with their name under it. This
+reads those labels at the middle of each turn and gives each numbered voice the name it
+was seen with, when one name clearly wins. Otherwise the voice stays a number, and the
+reason is written down.
+
+  meeting.py names RESULT.json VIDEO [--out DIR] [--margin 0.6] [--json]
+  meeting.py turns DIR [--name N] [--grep WORDS] [--from T --to T]
+  meeting.py around DIR TURN_ID [-n 6]
+
+`names` writes DIR/turns.jsonl (one row per turn, with a name or a reason) and
+DIR/names.json (each voice, its votes and the frames behind them). DIR defaults to a
+`meeting/` folder beside RESULT.json. How it binds: docs/11-speech-lane.md, "Names on a recorded Meet call".
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES_SRC = ROOT / "lib" / "frames.swift"
+FRAMES_BIN = ROOT / "outputs" / ".bin" / "frames"
+
+# Where Meet draws a name label, as x, y, w, h fractions of the frame (top-left origin).
+# Speaker view: the speaker fills the frame and the label sits bottom left.
+# Screen share: the share takes the left three quarters and the speaker tile the right.
+# Both are narrow on purpose: during a share, a wider bottom-left box lands on the shared
+# app's own text (a customer name in a table read as a person).
+REGIONS = {"speaker": "0,0.93,0.3,0.06", "share": "0.75,0.56,0.25,0.08"}
+ROSTER_MIN = 5        # a name must be read exactly this many times to count as a person
+SIMILAR = 0.85        # an OCR misread this close to a roster name counts as that name
+MIN_TURN_S = 2.0      # the highlight trails the audio, so a quick "yeah" shows the last speaker
+NAME_RE = re.compile(r"^[A-Z][\w'.-]+(?: [A-Z][\w'.-]+){0,3}$")
+
+
+def frames_bin() -> Path:
+    """The compiled frame grabber, rebuilt when its source is newer."""
+    if not FRAMES_BIN.exists() or FRAMES_BIN.stat().st_mtime < FRAMES_SRC.stat().st_mtime:
+        FRAMES_BIN.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["swiftc", "-O", "-suppress-warnings", str(FRAMES_SRC), "-o", str(FRAMES_BIN)],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f"meeting: could not build the frame grabber: {r.stderr[-400:]}")
+    return FRAMES_BIN
+
+
+def sample_times(segs):
+    """Three moments inside each turn long enough to trust, weighted to its second half.
+
+    Meet moves the highlight a second or so after someone starts talking, so the start
+    of a turn often still shows the previous speaker.
+    """
+    picks = []
+    for i, s in enumerate(segs):
+        span = s["end"] - s["start"]
+        if span >= MIN_TURN_S:
+            picks += [(i, round(s["start"] + span * f, 2)) for f in (0.45, 0.7, 0.92)]
+    return picks
+
+
+def grab(video: Path, times, out: Path):
+    """Write one frame per time; returns {time: path}."""
+    got = {}
+    for k in range(0, len(times), 200):   # keeps the argument list short
+        r = subprocess.run([str(frames_bin()), str(video), str(out), "--width", "1280", *map(str, times[k:k + 200])],
+                           capture_output=True, text=True)
+        for line in r.stdout.splitlines():
+            t, p = line.split("\t")
+            got[round(float(t), 2)] = p
+    return got
+
+
+def read_labels(paths, region: str):
+    """OCR one region of many frames; returns {path: [(text, confidence)]}."""
+    out = {}
+    for k in range(0, len(paths), 100):
+        r = subprocess.run(["mac-ocr", *paths[k:k + 100], "--format", "jsonl", "--roi", REGIONS[region],
+                            "-l", "en-US", "--no-language-correction"], capture_output=True, text=True)
+        for line in r.stdout.splitlines():
+            row = json.loads(line)
+            out[row["source"]["path"]] = [(o["text"].strip(), o["confidence"]) for o in row["observations"]]
+    return out
+
+
+def label_of(obs):
+    """The one name-shaped line in a region, or None. Several candidates means it is not a label."""
+    names = [t for t, c in obs if c >= 0.5 and NAME_RE.match(t) and len(t) >= 3]
+    return names[0] if len(names) == 1 else None
+
+
+def roster_of(raw_names):
+    """Fold OCR misreads into the names read often, and drop the rest.
+
+    "Aakarsh Choprac" and "Christina Seon" are one-off misreads of a label that was read
+    correctly dozens of times. A name read fewer than ROSTER_MIN times and close to no
+    roster name is most likely not a label at all.
+    """
+    from difflib import SequenceMatcher
+    counts = Counter(raw_names)
+    roster = [n for n, k in counts.most_common() if k >= ROSTER_MIN]
+    fold = {}
+    for n in counts:
+        if n in roster:
+            fold[n] = n
+            continue
+        best = max(roster, key=lambda r: SequenceMatcher(None, n.lower(), r.lower()).ratio(), default=None)
+        if best and SequenceMatcher(None, n.lower(), best.lower()).ratio() >= SIMILAR:
+            fold[n] = best
+    return roster, fold
+
+
+def bind(segs, votes, margin: float):
+    """Give each voice the name it was seen with most, when that name has a clear majority.
+
+    Two voices may end up with one name, because the speaker model sometimes splits a
+    quiet person into several voices. But when a voice's top name belongs more strongly
+    to another voice and the weaker voice was also seen with a name nobody else holds,
+    the top name is most likely the previous speaker's tile, so the weaker voice takes
+    its own name instead.
+    """
+    by_voice = defaultdict(Counter)
+    for i, name in votes:
+        by_voice[segs[i]["speaker"]][name] += 1
+    owner = {}   # each name's strongest voice
+    for voice, c in by_voice.items():
+        for name, n in c.items():
+            if name not in owner or n > by_voice[owner[name]][name]:
+                owner[name] = voice
+
+    names = {}
+    for voice in sorted({s["speaker"] for s in segs}, key=str):
+        c = by_voice.get(voice, Counter())
+        total = sum(c.values())
+        if not total:
+            names[voice] = {"name": None, "reason": "no readable label during this voice's turns", "votes": {}}
+            continue
+        entry = {"votes": dict(c.most_common())}
+        top, n = c.most_common(1)[0]
+        own = [(m, k) for m, k in c.most_common() if owner[m] == voice and k >= 2]
+        if owner[top] != voice and own:
+            # The top name is another voice's tile still on screen; this voice's own name is the runner-up.
+            top, n = own[0]
+            total -= c.most_common(1)[0][1]
+            entry["note"] = f"set aside {c.most_common(1)[0][0]} as the previous speaker's tile"
+        share = n / total if total else 0
+        entry["share"] = round(share, 2)
+        if share >= margin and total >= 2:
+            entry["name"] = top
+        else:
+            entry["name"] = None
+            entry["reason"] = (f"only {total} readable frame(s)" if total < 2
+                               else f"no clear winner: {top} has {share:.0%} of {total} frames")
+        names[voice] = entry
+    return names
+
+
+def cmd_names(a) -> int:
+    result = Path(a.result)
+    tr = json.loads(result.read_text())
+    segs = tr["segments"]
+    out = Path(a.out) if a.out else result.parent / "meeting"
+    frames_dir = out / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+
+    if a.offset:   # the transcript is of a clip that starts this far into the video
+        segs = [dict(s, start=s["start"] + a.offset, end=s["end"] + a.offset) for s in segs]
+    picks = sample_times(segs)
+    print(f"meeting: {len(segs)} turns, reading {len(picks)} frames", file=sys.stderr)
+    paths = grab(Path(a.video), [t for _, t in picks], frames_dir)
+    plist = sorted(set(paths.values()))
+    speaker_view, share_view = read_labels(plist, "speaker"), read_labels(plist, "share")
+
+    # A share-tile label means the frame is a share, where the bottom left is the shared
+    # screen, so the tile is read first.
+    seen_raw = []
+    for i, t in picks:
+        p = paths.get(t)
+        if not p:
+            continue
+        sv, sh = label_of(speaker_view.get(p, [])), label_of(share_view.get(p, []))
+        name, where = (sh, "share") if sh else ((sv, "speaker") if sv else (None, "none"))
+        seen_raw.append((i, t, p, name, where))
+    roster, fold = roster_of([n for *_, n, _ in seen_raw if n])
+
+    votes, per_turn, layout = [], defaultdict(list), Counter()
+    for i, t, p, raw, where in seen_raw:
+        name = fold.get(raw) if raw else None
+        if raw and not name:
+            where = "unlisted"
+        layout[where] += 1
+        per_turn[i].append({"t": t, "name": name, "read": raw, "layout": where, "frame": p})
+        if name:
+            votes.append((i, name))
+
+    names = bind(segs, votes, a.margin)
+    rows, agree, checked = [], 0, 0
+    for i, s in enumerate(segs):
+        seen = [f["name"] for f in per_turn.get(i, []) if f["name"]]
+        bound = names[s["speaker"]]["name"]
+        if seen and bound:
+            checked += 1
+            agree += Counter(seen).most_common(1)[0][0] == bound
+        rows.append({"id": f"t{i:04d}", "start": s["start"], "end": s["end"], "voice": s["speaker"],
+                     "name": bound, "seen": seen, "text": s["text"]})
+    (out / "turns.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    report = {"turns": len(segs), "frames": len(plist), "layout": dict(layout), "roster": roster,
+              "voices": len(names), "named": sum(1 for v in names.values() if v["name"]),
+              "turn_agreement": round(agree / checked, 3) if checked else None, "turns_checked": checked}
+    (out / "names.json").write_text(json.dumps({"report": report, "voices": names,
+                                                "frames": {f"t{i:04d}": v for i, v in per_turn.items()}}, indent=1))
+    if a.json:
+        print(json.dumps({"report": report, "voices": names}))
+    else:
+        print(json.dumps(report, indent=1))
+        for v, e in names.items():
+            print(f"  Speaker {v}: {e['name'] or '(none)'}  {e.get('reason', '')}  votes={e['votes']}")
+        print(f"wrote {out}/turns.jsonl and names.json")
+    return 0
+
+
+def load_turns(d: Path):
+    return [json.loads(l) for l in (d / "turns.jsonl").read_text().splitlines()]
+
+
+def show(r) -> str:
+    who = r["name"] or f"Speaker {r['voice']}"
+    m, s = divmod(int(r["start"]), 60)
+    return f"{r['id']} [{m:02d}:{s:02d}] {who}: {r['text']}"
+
+
+def cmd_turns(a) -> int:
+    rows = load_turns(Path(a.dir))
+    words = [w.lower() for w in (a.grep or "").split("|") if w]
+    for r in rows:
+        if a.name and a.name.lower() not in (r["name"] or "").lower():
+            continue
+        if words and not any(w in r["text"].lower() for w in words):
+            continue
+        if (a.start is not None and r["start"] < a.start) or (a.to is not None and r["start"] > a.to):
+            continue
+        print(show(r))
+    return 0
+
+
+def cmd_around(a) -> int:
+    rows = load_turns(Path(a.dir))
+    idx = next((k for k, r in enumerate(rows) if r["id"] == a.turn), None)
+    if idx is None:
+        sys.exit(f"meeting: no turn {a.turn}")
+    for r in rows[max(0, idx - a.n):idx + a.n + 1]:
+        print(("> " if r["id"] == a.turn else "  ") + show(r))
+    return 0
+
+
+def main(argv) -> int:
+    ap = argparse.ArgumentParser(prog="meeting", description="names on call speakers, and turns to read")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("names", help="read on-screen name labels and bind them to voices")
+    n.add_argument("result")
+    n.add_argument("video")
+    n.add_argument("--out", default="")
+    n.add_argument("--margin", type=float, default=0.6)
+    n.add_argument("--offset", type=float, default=0.0, help="seconds into the video where the transcript starts")
+    n.add_argument("--json", action="store_true")
+    t = sub.add_parser("turns", help="print turns, filtered")
+    t.add_argument("dir")
+    t.add_argument("--name", default="")
+    t.add_argument("--grep", default="", help="words to match, separated by |")
+    t.add_argument("--from", dest="start", type=float)
+    t.add_argument("--to", type=float)
+    r = sub.add_parser("around", help="a turn with its neighbours")
+    r.add_argument("dir")
+    r.add_argument("turn")
+    r.add_argument("-n", type=int, default=6)
+    a = ap.parse_args(argv)
+    return {"names": cmd_names, "turns": cmd_turns, "around": cmd_around}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

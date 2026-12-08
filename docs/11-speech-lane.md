@@ -36,6 +36,33 @@ Input is any audio or video file macOS can open: mp4, mov, m4a, mp3, wav. mkv an
 
 Each run is saved under `outputs/hear/<time>-<name>/` and logged to `logs/hear-history.jsonl`.
 
+## Names on a recorded Meet call
+
+A Google Meet recording shows who is talking. In speaker view the speaker fills the frame with their name bottom left. During a screen share they sit in a tile on the right with their name under it. `lib/meeting.py` reads those labels and puts names on the numbered voices from `lm hear --speakers`.
+
+```bash
+lm hear call.mp4 --speakers --json > result.json
+python3 lib/meeting.py names result.json call.mp4          # writes meeting/turns.jsonl and names.json
+python3 lib/meeting.py turns DIR --name Priya --grep "export|load sheet"
+python3 lib/meeting.py around DIR t0236 -n 4              # a turn with its neighbours
+```
+
+| Piece | What it does |
+|---|---|
+| `lib/frames.swift` | Frames at chosen times, through AVFoundation. No ffmpeg. Built to `outputs/.bin/frames` on first use. |
+| `meeting.py names` | Reads each label with Apple Vision, then binds names to voices |
+| `meeting.py turns`, `around` | Turns by name, word or time, for a person or an agent to read |
+| `lib/meeting.test.py` | The binding rules, with no video; part of `scripts/verify.sh` |
+
+How it binds:
+
+- It samples each turn of 2 s or more three times, weighted to the second half, because the highlight trails the voice.
+- A name read 5 or more times joins the roster. OCR misreads that are close to a roster name fold into it, and anything else is dropped, such as text from the shared screen.
+- A voice takes a name when the name has 60% of its readable frames.
+- When a voice's top name belongs more strongly to another voice, it takes its own runner-up name. Two voices may share a name, which repairs a quiet person split into several voices.
+
+On a 50-minute team call (2026-12-07), 7 voices were named with 6 people in the roster. A third of the frames were screen share, and 96% of 257 checked turns agreed with their voice's name. Transcription took 17.6 minutes at a 15 GB peak.
+
 ## Speaking to it live
 
 `lm hear live` listens on the Mac's microphone.
