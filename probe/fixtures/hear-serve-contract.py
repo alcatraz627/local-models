@@ -23,6 +23,23 @@ def check(name, ok, detail=""):
         print(f"FAIL {name}  {detail}")
 
 
+# --context must reach the word model as its list of names: passed as "context" it was silently dropped.
+sys.path.insert(0, str(ROOT / "lib"))
+import hear  # noqa: E402
+
+
+class Recorder:
+    segments = []
+
+    def generate(self, wav, **kw):
+        self.got = kw
+        return self
+
+
+model = Recorder()
+hear.run_model(model, "words", Path("x.wav"), "Priya, Raspberry Pi,")
+check("--context reaches the word model as a list of names", model.got == {"hotwords": ["Priya", "Raspberry Pi"]}, model.got)
+
 with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to stay short
     tmp = Path(d)
     env = dict(os.environ, LM_HEAR_HOME=str(tmp), LM_HEAR_FAKE="1", LM_HEAR_SANDBOX=str(tmp / "box"),

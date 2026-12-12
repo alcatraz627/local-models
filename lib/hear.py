@@ -183,7 +183,8 @@ def run_model(model, kind: str, wav: Path, context: str = "", seconds: float = 0
         if context:
             kw["context"] = context
     elif kind == "words" and context:
-        kw["context"] = context
+        # This model takes names as a list; a "context" argument is accepted and ignored.
+        kw["hotwords"] = [t.strip() for t in context.split(",") if t.strip()]
     elif kind == "stamps":
         # In one piece, 41 minutes asked the GPU for a single 60 GB buffer.
         kw["chunk_duration"], kw["overlap_duration"] = 120.0, 15.0

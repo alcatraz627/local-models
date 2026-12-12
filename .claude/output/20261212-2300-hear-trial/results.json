@@ -1,0 +1,61 @@
+{
+  "qwen-0.6b (today)": {
+    "repo": "mlx-community/Qwen3-ASR-0.6B-bf16",
+    "load_s": 1.7,
+    "word_error_pct": 3.4,
+    "words": 466,
+    "clips": 30,
+    "median_s": 0.14,
+    "slowest_s": 0.55,
+    "times_faster_than_speech": 40.7,
+    "peak_gb": 2.8
+  },
+  "qwen-1.7b": {
+    "repo": "mlx-community/Qwen3-ASR-1.7B-8bit",
+    "load_s": 0.42,
+    "word_error_pct": 3.2,
+    "words": 466,
+    "clips": 30,
+    "median_s": 0.22,
+    "slowest_s": 0.79,
+    "times_faster_than_speech": 26.8,
+    "peak_gb": 3.9
+  },
+  "parakeet": {
+    "repo": "mlx-community/parakeet-tdt-0.6b-v3",
+    "load_s": 0.37,
+    "word_error_pct": 3.9,
+    "words": 466,
+    "clips": 30,
+    "median_s": 0.03,
+    "slowest_s": 0.13,
+    "times_faster_than_speech": 169.2,
+    "peak_gb": 3.6
+  },
+  "nemotron-stream": {
+    "repo": "mlx-community/nemotron-3.5-asr-streaming-0.6b-8bit",
+    "load_s": 0.32,
+    "word_error_pct": 4.9,
+    "words": 466,
+    "clips": 30,
+    "median_s": 0.13,
+    "slowest_s": 0.73,
+    "times_faster_than_speech": 40.2,
+    "peak_gb": 1.0
+  },
+  "voxtral-realtime": {
+    "repo": "mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit",
+    "load_s": 0.68,
+    "word_error_pct": 4.9,
+    "words": 466,
+    "clips": 30,
+    "median_s": 4.3,
+    "slowest_s": 21.35,
+    "times_faster_than_speech": 1.2,
+    "peak_gb": 5.9,
+    "live_wait_median_s": 0.96,
+    "live_wait_slowest_s": 1.0,
+    "live_word_error_pct": 3.8,
+    "live_clips": 10
+  }
+}

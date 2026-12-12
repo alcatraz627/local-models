@@ -162,6 +162,29 @@ Measured on this Mac, 2026-12-12, on recent 3 to 6 second clips:
 
 Held, idle: 1.84 GB of memory and 0.01 processor-seconds in a minute. Loading it takes 1.8 s.
 
+## Better words, or words while you talk (trial, 2026-12-12)
+
+30 clips of read English with known words (466 words, LibriSpeech). Scripts and figures:
+`.claude/output/20261212-2300-hear-trial/`. The sample is small and easier than real dictation, so
+a few tenths of a percent mean nothing.
+
+| Model | Words wrong | Seconds a clip | Peak memory |
+|---|---|---|---|
+| Qwen3-ASR 0.6B (in use) | 3.4% | 0.14 | 2.8 GB |
+| Qwen3-ASR 1.7B 8-bit | 3.2% | 0.22 | 3.9 GB |
+| Parakeet TDT 0.6B v3 | 3.9% | 0.03 | 3.6 GB |
+| Nemotron 3.5 streaming 0.6B 8-bit | 4.9% | 0.13 | 1.0 GB |
+| Voxtral Mini 4B Realtime 4-bit, whole clip | 4.9% | 4.3 | 5.9 GB |
+
+- **No model is worth a second pass.** The larger Qwen is not measurably better here.
+- **Streaming does not help short clips.** Fed at speaking speed, Voxtral gave its last words 0.96 s
+  after the speech ended (3.8% wrong on 10 clips). The loaded 0.6B model answers a short clip in
+  0.2 to 0.27 s. It reads about 40 times faster than speech, so only dictation of a minute or more
+  would gain from streaming. Nemotron's library call takes a whole file, so it was not fed live.
+- **Names are what helps.** `--context "Raspberry Pi, csync"` fixed misspelled names at no cost in
+  time. Until this day it did nothing for plain words: the model reads the list as `hotwords`.
+  Whether a long list makes the model hear names that were not said is untested.
+
 ## The two screens
 
 Both are built on the shared terminal kit, so they look and behave like the other tools.
