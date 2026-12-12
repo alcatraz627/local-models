@@ -12,6 +12,7 @@ __pycache__/
 # Never in this public repo: another project's private code and secrets, saved API keys,
 # and downloaded third-party photos (large, and licences not checked for publishing).
 .claude/output/20261021-pr110-review/
+.claude/output/20261208-1715-meeting-ask-plan/
 .claude/output/**/keys.json
 .claude/output/**/originals/
 *.secrets
