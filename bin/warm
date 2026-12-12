@@ -193,7 +193,9 @@ cmd="${1:-status}"
 # `warm on -h` (and off, status, restart) is a question about the command, never a model name
 case "$cmd" in on|off|status|restart) wants_help "${@:2}" && exec "$0" --help ;; esac
 # hear is not an Ollama model: the speech model is held by its own small server (lib/hear_serve.py).
-hear_serve() { python3 "$DIR/lib/hear_serve.py" "$@"; }
+# The repo's Python: reading settings needs a newer one than macOS's own, which a scheduled job may find first.
+HEAR_PY="$DIR/.venv/bin/python"; [ -x "$HEAR_PY" ] || HEAR_PY=python3
+hear_serve() { "$HEAR_PY" "$DIR/lib/hear_serve.py" "$@"; }
 if [ "$cmd" = on ] || [ "$cmd" = off ]; then
   wants_hear=false; others=(); given=""
   for a in "${@:2}"; do
@@ -206,7 +208,7 @@ if [ "$cmd" = on ] || [ "$cmd" = off ]; then
     esac
   done
   if $wants_hear; then
-    if [ "$cmd" = off ]; then hear_serve stop
+    if [ "$cmd" = off ]; then hear_serve stop --by-hand
     else
       lease="${given:-$DEFAULT_LEASE}"
       require_ttl "$lease"
@@ -328,6 +330,7 @@ case "$cmd" in
     fi
     [ -z "$speech" ] || printf '%s\n' "$speech"
     ;;
+  auto) hear_serve auto ;;
   restart)
     "$0" off
     "$0" on
@@ -339,6 +342,7 @@ case "$cmd" in
     _cmd 'warm on [NAME...] [TIME]'  "load models for TIME (default lease: small $WARM_KEEP_ALIVE, others $DEFAULT_LEASE)"
     _cmd 'warm off [NAME...]'        'unload the small model, one or more tiers or models, or all'
     _cmd 'warm on hear [TIME]'       'keep the speech model loaded, so lm hear answers at once'
+    _cmd 'warm auto'                 'load or unload it to match lm settings hear.auto and its hours'
     _cmd 'warm status'               'what is loaded, how much memory it holds, when it unloads'
     _cmd 'warm restart'              'unload the small model, then load it again'
     _sec EXAMPLES

@@ -50,7 +50,7 @@ NO_FORM = {"q": {"history", "show", "intents", "models", "on", "off", "status", 
 ALIAS_FLAGS = {"q.model": {"--big": False, "--code": False}, "see.model": {"--mlx": True}}
 ALIAS_VALUE = {"q.model": {"--big": "big", "--code": "code"}}
 GROUP_NAMES = {"models": "model classes", "q": "q", "see": "see", "review": "review", "warm": "warm", "gemini": "lm gemini",
-               "gpt": "lm gpt", "agent": "lm agent", "opencode": "lm opencode"}
+               "gpt": "lm gpt", "agent": "lm agent", "opencode": "lm opencode", "hear": "lm hear"}
 
 
 # Where the state lives
@@ -438,6 +438,7 @@ def save():
             data.setdefault(t, {})[name] = value
         done[k] = draft()[k]
     settings.write_file(data)
+    settings.apply_service([k for k, v in done.items() if v != saved_now().get(k)])
     write_whole("saved.json", done)
 
 

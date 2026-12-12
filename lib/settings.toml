@@ -458,6 +458,37 @@ env = "LM_OPENCODE_GCC"
 flags = ["--gcc"]
 says = "how much of the owner's gcc the session reads; unset picks by model"
 
+# lm hear: no flags, these steer the loaded speech model (lib/hear_serve.py, `lm warm auto`).
+
+[[setting]]
+key = "hear.auto"
+tools = ["hear"]
+type = "bool"
+default = false
+env = "LM_HEAR_AUTO"
+service = true
+says = "keep the speech model loaded between the two hours below"
+
+[[setting]]
+key = "hear.auto_from"
+tools = ["hear"]
+type = "choice"
+choices = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+default = "09:00"
+env = "LM_HEAR_FROM"
+service = true
+says = "the hour it loads"
+
+[[setting]]
+key = "hear.auto_until"
+tools = ["hear"]
+type = "choice"
+choices = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+default = "19:00"
+env = "LM_HEAR_UNTIL"
+service = true
+says = "the hour it unloads; the same hour as auto from means all day"
+
 # Flags that are not settings, and why.
 
 [[exempt]]

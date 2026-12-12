@@ -4,6 +4,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-12
 
+- Bare `lm` no longer takes about a second to draw when the clipboard does not answer. It now waits once, instead of counting short sleeps that macOS can stretch.
 - `lm cache` lists the model files on disk with what uses each one, and `lm cache clear` removes the unused ones.
 - `lm imagine -m qwen` now checks for the model its library loads, `Qwen/Qwen-Image-2512`.
 - `lm research` runs on the project's Python when the system one is too old.
@@ -16,6 +17,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm settings set` says where a model is, and asks before saving one that will not run.
 - `lm download search` finds a build by part of its name, such as `mtp-q4`, and fetches the one you pick.
 - `lm download --watch` shows how fast each download is arriving.
+- New settings `hear.auto`, `hear.auto_from` and `hear.auto_until` keep the speech model loaded between two hours of the day.
 - `lm hear --context` now works for plain transcription and live: the names were silently ignored before.
 - `lm warm on hear` keeps the speech model loaded, so `lm hear` answers a short clip in about a quarter of a second instead of 2.3 s. `lm hear history` shows how long each run took.
 - The built-in code model is now `qwen3.6:35b-a3b-mtp-q4_K_M`, which drafts ahead and writes code faster.

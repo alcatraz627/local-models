@@ -122,12 +122,16 @@ def a2_failures(rows, parsed):
     fails = []
     for r in rows:
         for tool in r["tools"]:
+            if r.get("service"):
+                continue
             if tool not in parsed:
                 fails.append(f"{r['key']}: no parsed flags known for tool {tool}")
                 continue
             for f in r.get("flags", []):
                 if f not in parsed[tool]:
                     fails.append(f"{r['key']}: {tool} does not parse {f}")
+            if r.get("service"):
+                continue                       # steers something that runs, so no call has a flag for it
             if r.get("arg"):
                 src = "".join((ROOT / p).read_text() for p in SOURCES[tool])
                 if r["arg"] not in src:

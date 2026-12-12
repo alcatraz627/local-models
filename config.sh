@@ -160,6 +160,8 @@ LM_BROWSE_HF="${LM_BROWSE_HF:-https://huggingface.co}"
 LM_BROWSE_REGISTRY="${LM_BROWSE_REGISTRY:-https://registry.ollama.ai}"
 # Where the loaded speech model listens (lib/hear_serve.py; empty means ~/.config/lm). Tests move it.
 LM_HEAR_HOME="${LM_HEAR_HOME:-}"
+# lm warm auto: the hear.auto settings (empty means off, from 09:00, until 19:00).
+LM_HEAR_AUTO="${LM_HEAR_AUTO:-}"; LM_HEAR_FROM="${LM_HEAR_FROM:-}"; LM_HEAR_UNTIL="${LM_HEAR_UNTIL:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 

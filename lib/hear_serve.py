@@ -5,7 +5,10 @@
 time is up. It listens on a private socket under ~/.config/lm (LM_HEAR_HOME moves it), never on
 the network, and reads one recording at a time.
 
-    hear_serve.py start SECONDS|forever [--json] | stop | status [--json]
+    hear_serve.py start SECONDS|forever [--json] | stop [--by-hand] | status [--json] | auto
+
+`auto` is what `lm warm auto` runs: it loads or unloads the model to match the settings hear.auto,
+hear.auto_from and hear.auto_until. A model you loaded yourself is left alone.
 """
 import json
 import os
@@ -79,7 +82,7 @@ def serve(until: float) -> int:
     """Load, then answer until the time is up (0 means no end) or a stop arrives."""
     t0 = time.time()
     name, run = load()
-    state = {"pid": os.getpid(), "model": name, "until": until, "load_s": round(time.time() - t0, 2),
+    state = {"pid": os.getpid(), "model": name, "until": until, "auto": False, "load_s": round(time.time() - t0, 2),
              "started": time.time(), "served": 0}
     home().mkdir(parents=True, exist_ok=True)
     path = sock_path()
@@ -111,7 +114,7 @@ def serve(until: float) -> int:
                         state["served"] += 1
                         reply = {"ok": True, "segments": segs, "asr_ms": int((time.time() - t) * 1000), "model": name}
                     elif op == "lease":
-                        state["until"] = msg["until"]
+                        state["until"], state["auto"] = msg["until"], msg.get("auto", False)
                         reply = {"ok": True, **state}
                     elif op == "stop":
                         stopping.append(True)
@@ -148,9 +151,12 @@ def footprint_gb(pid: int):
     return None
 
 
-def start(lease: str, as_json: bool) -> int:
-    until = 0 if lease == "forever" else time.time() + int(lease)
-    state = ask({"op": "lease", "until": until}, timeout=30)
+def start(lease: str, as_json: bool, auto: bool = False, until: float = None) -> int:
+    if until is None:
+        until = 0 if lease == "forever" else time.time() + int(lease)
+    if not auto:
+        skip_file().unlink(missing_ok=True)      # loading it yourself lifts an earlier "off"
+    state = ask({"op": "lease", "until": until, "auto": auto}, timeout=30)
     if not state:
         log = ROOT / "logs" / "hear-serve.log"
         log.parent.mkdir(exist_ok=True)
@@ -162,6 +168,8 @@ def start(lease: str, as_json: bool) -> int:
         while time.time() < deadline and proc.poll() is None and not state:
             time.sleep(0.2)
             state = ask({"op": "ping"}, timeout=5)
+        if state and auto:
+            state = ask({"op": "lease", "until": until, "auto": True}, timeout=30)
         if not state:
             why = f"it did not start; see {log}"
             print(json.dumps({"ok": False, "code": "load_failed", "message": why}) if as_json else f"warm: the speech model: {why}",
@@ -175,7 +183,59 @@ def start(lease: str, as_json: bool) -> int:
     return 0
 
 
-def stop() -> int:
+def skip_file() -> Path:
+    return home() / "hear.off"
+
+
+def window(now: float = None):
+    """(window's first day, its end as a time) when NOW is inside the set hours, else None.
+
+    A window may cross midnight. The same start and end hour means all day, with no end (0).
+    """
+    import datetime
+    import settings
+    rows, data = settings.rows_by_key(), settings.read_file()
+    first, last = (int(settings.resolve(rows[k], data)[0].split(":")[0]) for k in ("hear.auto_from", "hear.auto_until"))
+    at = datetime.datetime.fromtimestamp(now or time.time())
+    day = at.date()
+    if first == last:
+        return str(day), 0
+    inside = first <= at.hour < last if first < last else (at.hour >= first or at.hour < last)
+    if not inside:
+        return None
+    if first > last and at.hour < last:
+        day -= datetime.timedelta(days=1)
+    end = datetime.datetime.combine(day + datetime.timedelta(days=first > last), datetime.time(last))
+    return str(day), end.timestamp()
+
+
+def auto() -> int:
+    """Make the loaded state match the settings. Quiet unless something changes."""
+    import settings
+    on = settings.resolve(settings.rows_by_key()["hear.auto"], settings.read_file())[0]
+    state = ask({"op": "ping"}, timeout=5)
+    now = window() if on else None
+    if not now:
+        if state and state.get("auto"):
+            ask({"op": "stop"}, timeout=30)
+            print("speech model unloaded: outside the hours set for it")
+        return 0
+    day, end = now
+    if skip_file().exists() and skip_file().read_text() == day:
+        return 0                                  # you turned it off; it stays off until the next window
+    if state:
+        if state.get("auto") and state["until"] != end:
+            ask({"op": "lease", "until": end, "auto": True}, timeout=30)
+        return 0
+    return start("", False, auto=True, until=end)
+
+
+def stop(by_hand: bool = False) -> int:
+    if by_hand:
+        now = window()
+        if now:
+            home().mkdir(parents=True, exist_ok=True)
+            skip_file().write_text(now[0])
     state = ask({"op": "ping"}, timeout=5)
     if not state:
         return 0
@@ -190,17 +250,21 @@ def status(as_json: bool) -> int:
         print(json.dumps({k: state[k] for k in ("model", "until", "pid", "served", "load_s")} if state else None))
     elif state:
         gb = footprint_gb(state["pid"])
-        print(f"speech model loaded {until_words(state['until'])}: {state['model'].split('/')[-1]}"
+        how = " by hear.auto" if state.get("auto") else ""
+        print(f"speech model loaded{how} {until_words(state['until'])}: {state['model'].split('/')[-1]}"
               + (f", {gb} GB" if gb else "") + f", {state['served']} clips read")
     return 0
 
 
 def main(argv):
+    sys.path.insert(0, str(LIB))
     word, rest = (argv[0] if argv else ""), argv[1:]
     if word == "start" and rest:
         return start(rest[0], "--json" in rest)
     if word == "stop":
-        return stop()
+        return stop("--by-hand" in rest)
+    if word == "auto":
+        return auto()
     if word == "status":
         return status("--json" in rest)
     if word == "_serve" and rest:

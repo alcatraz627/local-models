@@ -150,7 +150,20 @@ lm warm off hear           # warm off all does this too
 While it is up, `lm hear <clip>` and `lm hear live` use it (`lib/hear_serve.py`, a private socket
 under `~/.config/lm`). Without it they load the model themselves, as before. Each run records
 `warm`, `load_ms` and `asr_ms` in the history, and `lm hear history` shows the time taken.
-The 19:00 `warm off all` sweep turns it off.
+The 19:00 `warm off all` sweep turns off a model you loaded yourself.
+
+### On by the clock
+
+```bash
+lm settings set hear.auto on            # also in the lm settings screen, under LM HEAR
+lm settings set hear.auto_from 09:00
+lm settings set hear.auto_until 19:00   # the same hour as auto_from means all day
+```
+
+The hourly job `lm-hear-auto` runs `lm warm auto`, and a change to these settings applies at once.
+A model you loaded yourself is left alone. `lm warm off hear` keeps it off until the next window.
+`lm warm off all`, the 19:00 sweep included, frees it now; inside the set hours the next hourly
+check loads it again.
 
 Measured on this Mac, 2026-12-12, on recent 3 to 6 second clips:
 

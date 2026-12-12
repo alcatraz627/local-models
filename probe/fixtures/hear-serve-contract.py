@@ -82,7 +82,33 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to s
         check("it unloads itself when its time is up", state() is None, state())
         p = run("warm", "on", "hear", "9x")
         check("a time it cannot read loads nothing", p.returncode != 0 and state() is None, p.stderr)
+
+        # hear.auto: the hours in settings decide, and a hand-made choice is respected.
+        hour = time.localtime().tm_hour
+        at = lambda n: "%02d:00" % ((hour + n) % 24)
+        run("settings", "set", "hear.auto_from", at(0))
+        run("settings", "set", "hear.auto_until", at(2))
+        run("settings", "set", "hear.auto", "on")
+        got = state()
+        check("turning hear.auto on inside its hours loads it at once, until the end hour",
+              got and time.localtime(got["until"]).tm_hour == (hour + 2) % 24, got)
+        run("warm", "off", "hear")
+        run("warm", "auto")
+        check("off by hand stays off for the rest of the window", state() is None, state())
+        run("warm", "on", "hear", "1h")
+        run("settings", "set", "hear.auto", "off")
+        check("turning hear.auto off leaves a model you loaded yourself", state() is not None, state())
+        run("warm", "off", "hear")
+        run("settings", "set", "hear.auto", "on")
+        run("warm", "on", "hear", "1s")
+        time.sleep(3)
+        run("warm", "auto")
+        check("the hourly check reloads it inside the window", state() is not None, state())
+        run("settings", "set", "hear.auto_until", at(5))
+        run("settings", "set", "hear.auto_from", at(3))
+        check("outside the hours it is unloaded", state() is None, state())
     finally:
+        run("settings", "set", "hear.auto", "off")
         run("warm", "off", "hear")
 
 print(f"{sum(results)}/{len(results)} checks passed")

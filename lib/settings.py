@@ -83,6 +83,8 @@ def file_value(data, key):
 
 def say_choices(row):
     ch = row["choices"]
+    if len(ch) > 10:
+        return f"one of {ch[0]} to {ch[-1]}"
     return ", ".join(ch[:-1]) + f" or {ch[-1]}" if len(ch) > 1 else ch[0]
 
 
@@ -448,6 +450,7 @@ def cmd_set(args):
     data.setdefault(table_name, {})[name] = value
     write_file(data)
     print(f"{key} = {to_env(rows[key], value) or '(default)'}")
+    apply_service([key])
     env = rows[key]["env"]
     if os.environ.get(env) and env not in applied_vars(os.environ):
         print(f"{env} is set in this environment and wins over the file until it is unset", file=sys.stderr)
@@ -472,6 +475,13 @@ def keep_model(row, name):
     return confirm(f"'{name}' will not run as things are. Save it anyway?")
 
 
+def apply_service(keys):
+    """A setting that steers something running takes effect now, not at the next hourly check."""
+    if any(k.startswith("hear.") for k in keys):
+        import subprocess
+        subprocess.run(["bash", os.path.join(ROOT, "bin", "warm"), "auto"])
+
+
 def cmd_reset(args):
     if len(args) != 1:
         return usage_error("reset takes a key or all: lm settings reset q.effort")
@@ -479,6 +489,7 @@ def cmd_reset(args):
     if args[0] == "all":
         write_file({})
         print("every setting is back to its default")
+        apply_service(["hear.auto"])
         return 0
     rows = rows_by_key()
     if args[0] not in rows:
@@ -487,6 +498,7 @@ def cmd_reset(args):
     if isinstance(data.get(table_name), dict):
         data[table_name].pop(name, None)
     write_file(data)
+    apply_service([args[0]])
     print(f"{args[0]} is back to its default ({to_env(rows[args[0]], rows[args[0]]['default']) or 'unset'})")
     return 0
 
