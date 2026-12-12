@@ -1,0 +1,6 @@
+^D[2mmodel small (flag)[0m
+[38;5;178m○[0m [1m[38;5;37mgemma[0m[38;5;66m4:e4b-it-qat[0m  [2m⊘[0m read-only  [2m⏱[0m 10m  [2m✓[0m true
+  [2m⚒[0m read grep glob sub-agents ask  [2m▸[0m ~/Code/local-models  [2m#[0m 4121
+[2m  > unloaded gemma4:e4b-it-qat[0m
+ok
+[2mpassed · 0 steps · 0 children · ⏱ 5.1s · ✓ check pass · # 20261209-040040427-4121[0m
