@@ -23,9 +23,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if __name__ == "__main__" and sys.version_info < (3, 11):
+    project_python = os.path.join(ROOT, ".venv", "bin", "python")
+    if os.access(project_python, os.X_OK) and os.path.realpath(project_python) != os.path.realpath(sys.executable):
+        os.execv(project_python, [project_python, *sys.argv])
+    sys.exit("lm research requires Python 3.11 or newer. Set up the project .venv or select a supported python3 on PATH.")
+
+import tomllib
+
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import models  # noqa: E402  (lib/models.py: what -m NAME means, the same for every tool)
 HOME = os.path.expanduser("~")
