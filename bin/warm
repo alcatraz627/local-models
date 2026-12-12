@@ -192,6 +192,32 @@ cmd="${1:-status}"
 [ "$cmd" = --json ] && set -- status --json && cmd=status
 # `warm on -h` (and off, status, restart) is a question about the command, never a model name
 case "$cmd" in on|off|status|restart) wants_help "${@:2}" && exec "$0" --help ;; esac
+# hear is not an Ollama model: the speech model is held by its own small server (lib/hear_serve.py).
+hear_serve() { python3 "$DIR/lib/hear_serve.py" "$@"; }
+if [ "$cmd" = on ] || [ "$cmd" = off ]; then
+  wants_hear=false; others=(); given=""
+  for a in "${@:2}"; do
+    case "$a" in
+      hear) wants_hear=true ;;
+      *) if is_duration "$a"; then given="$a"
+         elif [ "$cmd" = on ] && [[ "$a" =~ ^[0-9] ]]; then    # a mistyped time: refuse before anything loads
+           fail bad_lease 2 "warm: '$a' is not a time. Use a number with units like 90m, 2h, 1h30m or 45s, or 'forever'."
+         else others+=("$a"); fi ;;
+    esac
+  done
+  if $wants_hear; then
+    if [ "$cmd" = off ]; then hear_serve stop
+    else
+      lease="${given:-$DEFAULT_LEASE}"
+      require_ttl "$lease"
+      secs="$(ka_seconds "$lease")"
+      hear_serve start "${secs:-forever}" $($JSON_OUT && echo --json) || exit $?
+    fi
+    [ "${#others[@]}" -gt 0 ] || exit 0
+    set -- "$cmd" "${others[@]}" ${given:+"$given"}
+  fi
+  [ "$cmd" != off ] || [ "${2:-}" != all ] || hear_serve stop
+fi
 # warm on and warm off take several names, a time anywhere among them, and --all-matches.
 ALL_MATCHES=false; MANY_TTL=""; names=()
 if [ "$cmd" = on ] || [ "$cmd" = off ]; then
@@ -287,18 +313,20 @@ case "$cmd" in
       if ps_json="$(curl -s -m 3 "$OLLAMA_HOST/api/ps")" && printf '%s' "$ps_json" | jq -e . >/dev/null 2>&1; then
         installed="$(curl -s -m 3 "$OLLAMA_HOST/api/tags" | jq -c '[.models[]?.name]' 2>/dev/null)" || installed=null
         [ -n "$installed" ] || installed=null
-        printf '%s' "$ps_json" | jq -c --argjson inst "$installed" '{server: "up", resident: [.models[]? | {name, size, expires_at}], installed: $inst}'
+        printf '%s' "$ps_json" | jq -c --argjson inst "$installed" --argjson hear "$(hear_serve status --json)" '{server: "up", resident: [.models[]? | {name, size, expires_at}], installed: $inst, hear: $hear}'
       else
-        echo '{"server":"down","resident":[],"installed":null}'
+        jq -cn --argjson hear "$(hear_serve status --json)" '{server: "down", resident: [], installed: null, hear: $hear}'
       fi
       exit 0
     fi
+    speech="$(hear_serve status)"
     if ps_out="$(ollama_cli ps)"; then
       # Header only means nothing is loaded; say so like `lm status` does.
-      if [ "$(printf '%s\n' "$ps_out" | wc -l | tr -d ' ')" -le 1 ]; then echo "nothing resident (idle, ~0 RAM)"; else printf '%s\n' "$ps_out"; fi
-    else
+      if [ "$(printf '%s\n' "$ps_out" | wc -l | tr -d ' ')" -gt 1 ]; then printf '%s\n' "$ps_out"; elif [ -z "$speech" ]; then echo "nothing resident (idle, ~0 RAM)"; fi
+    elif [ -z "$speech" ]; then
       echo "server is down, nothing resident (it starts on demand)"
     fi
+    [ -z "$speech" ] || printf '%s\n' "$speech"
     ;;
   restart)
     "$0" off
@@ -310,11 +338,13 @@ case "$cmd" in
     _sec USAGE
     _cmd 'warm on [NAME...] [TIME]'  "load models for TIME (default lease: small $WARM_KEEP_ALIVE, others $DEFAULT_LEASE)"
     _cmd 'warm off [NAME...]'        'unload the small model, one or more tiers or models, or all'
+    _cmd 'warm on hear [TIME]'       'keep the speech model loaded, so lm hear answers at once'
     _cmd 'warm status'               'what is loaded, how much memory it holds, when it unloads'
     _cmd 'warm restart'              'unload the small model, then load it again'
     _sec EXAMPLES
     _ex 'warm on 1h'                 '# q stays fast until the time it prints'
     _ex 'warm on code 4h'            '# keep the big coding model loaded for a long session'
+    _ex 'warm on hear forever'       '# keep the speech model loaded until warm off hear'
     _ex 'warm on small sweep 1h'     '# two models in one call, after a memory check'
     _ex 'warm on qwen --all-matches' '# every model whose name has qwen in it'
     _more

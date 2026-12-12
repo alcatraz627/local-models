@@ -33,7 +33,7 @@ PAGE = 16384  # Apple Silicon page size (bytes)
 # RSS lives there, not in `ollama serve`). mlx_* cover the mlx-vlm path. The old
 # ollama.*runn / ollama_llama branches matched nothing on this build and were dropped;
 # if ollama renames its runner, add the new name here.
-KILLSET = re.compile(r"(mlx_vlm|mlx\.launch|mlx_lm|llama[-_]server)", re.I)
+KILLSET = re.compile(r"(mlx_vlm|mlx\.launch|mlx_lm|llama[-_]server|hear_serve\.py)", re.I)
 MLX_PROC = re.compile(r"(mlx_vlm|mlx\.launch|mlx_lm)", re.I)
 # Agent processes to never kill. Matched against IDENTITY, not the full command path.
 NEVER = re.compile(r"(claude|node|Cursor|Electron|Code Helper|com\.apple)", re.I)

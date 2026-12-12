@@ -232,7 +232,7 @@ lm_status() {
   local tags resident contract
   if tags="$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null)" && printf '%s' "$tags" | jq -e . >/dev/null 2>&1; then
     resident="$(curl -s -m 2 "$OLLAMA_HOST/api/ps" 2>/dev/null | jq -c '[.models[]?.name]' 2>/dev/null || echo '[]')"
-    contract="$(jq -cn --arg s "${WARM_MODEL:-gemma4-e4b-warm}" --arg b "${BIG_MODEL:-gemma4:26b}" --arg c "${CODE_MODEL:-qwen3.6:35b-a3b}" --arg w "$(resolve_tier sweep)" \
+    contract="$(jq -cn --arg s "${WARM_MODEL:-gemma4-e4b-warm}" --arg b "${BIG_MODEL:-gemma4:26b}" --arg c "${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}" --arg w "$(resolve_tier sweep)" \
       '{tiers: [{alias:"small",model:$s},{alias:"big",model:$b},{alias:"code",model:$c},{alias:"sweep",model:$w}], gemini: [], gpt: []}')"
     print_models_table "$(models_table_data "$contract" "$tags" "${resident:-[]}" '[]' false)" --local-only --no-heading
   else
@@ -338,7 +338,7 @@ print_models_table() { # DATA [extra flags]
 }
 
 lm_models() {
-  local model="${WARM_MODEL:-gemma4-e4b-warm}" big="${BIG_MODEL:-gemma4:26b}" code="${CODE_MODEL:-qwen3.6:35b-a3b}" tags ps resident avail
+  local model="${WARM_MODEL:-gemma4-e4b-warm}" big="${BIG_MODEL:-gemma4:26b}" code="${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}" tags ps resident avail
   local sweep; sweep="$(resolve_tier sweep)"
   # tiers (the aliases `q -m` accepts) and gemini are the contract for other
   # tools such as bfb's native host. They come from config, so they are given

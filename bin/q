@@ -943,7 +943,7 @@ if ollama_resident "$MODEL"; then KEEP="$(ollama_keep_remaining "$MODEL")"; else
 LEASE_HINT=""
 if [ "$MODE" = text ] && [ "$KEEP" = 0 ] && [ "$MODEL" != "$WARM_MODEL" ]; then
   case "$MODEL" in
-    "${CODE_MODEL:-qwen3.6:35b-a3b}") LEASE_HINT="warm on code" ;;
+    "${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}") LEASE_HINT="warm on code" ;;
     "${BIG_MODEL:-gemma4:26b}")       LEASE_HINT="warm on big" ;;
     *)                                LEASE_HINT="warm on $MODEL" ;;
   esac

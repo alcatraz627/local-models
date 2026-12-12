@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Checks the loaded speech model: lm warm turns it on and off, lm hear uses it, and it ends by itself.
+
+A stand-in transcriber (LM_HEAR_FAKE) takes the model's place, in a throwaway home, so nothing is
+loaded and the owner's own service is never reached.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    if not ok:
+        print(f"FAIL {name}  {detail}")
+
+
+with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to stay short
+    tmp = Path(d)
+    env = dict(os.environ, LM_HEAR_HOME=str(tmp), LM_HEAR_FAKE="1", LM_HEAR_SANDBOX=str(tmp / "box"),
+               OLLAMA_HOST="http://127.0.0.1:9", LM_SETTINGS_FILE=str(tmp / "settings.toml"))
+
+    def run(*args):
+        return subprocess.run(["bash", str(ROOT / "bin" / "lm"), *args], env=env, capture_output=True, text=True, timeout=90)
+
+    def state():
+        return json.loads(run("warm", "status", "--json").stdout)["hear"]
+
+    with wave.open(str(tmp / "clip.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\0\0" * 16000)
+
+    check("nothing is loaded to begin with", state() is None, state())
+    try:
+        p = run("warm", "on", "hear", "1h")
+        check("warm on hear starts it for the time given", p.returncode == 0 and "stays fast until" in p.stdout, p.stdout + p.stderr)
+        got = state()
+        check("status shows it, with its end time", got and 3500 < got["until"] - time.time() <= 3600, got)
+        r = json.loads(run("hear", str(tmp / "clip.wav"), "--json", "--context", "Priya").stdout)
+        check("lm hear reads through it and says so", r.get("warm") is True and r.get("load_ms") == 0
+              and r.get("text") == "heard audio.wav Priya", r)
+        row = json.loads((tmp / "box" / "hear-history.jsonl").read_text().splitlines()[-1])
+        check("the history keeps where the time went", row.get("warm") is True and "asr_ms" in row, row)
+        check("history shows the time a run took", "s warm" in run("hear", "history").stdout)
+        pid = state()["pid"]
+        run("warm", "on", "hear", "forever")
+        check("asking again moves the end time and starts no second one", state()["pid"] == pid and state()["until"] == 0, state())
+        run("warm", "off", "hear")
+        check("warm off hear unloads it", state() is None, state())
+        run("warm", "on", "hear")
+        run("warm", "off", "all")
+        check("warm off all unloads it too", state() is None, state())
+        run("warm", "on", "hear", "1s")
+        time.sleep(3)
+        check("it unloads itself when its time is up", state() is None, state())
+        p = run("warm", "on", "hear", "9x")
+        check("a time it cannot read loads nothing", p.returncode != 0 and state() is None, p.stderr)
+    finally:
+        run("warm", "off", "hear")
+
+print(f"{sum(results)}/{len(results)} checks passed")
+sys.exit(0 if all(results) else 1)

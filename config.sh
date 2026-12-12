@@ -21,7 +21,7 @@ fi
 # dense — this 307GB/s machine is bandwidth-bound; see docs/03 + the model-tiers research)
 WARM_MODEL="${WARM_MODEL:-gemma4-e4b-warm}"   # = small
 BIG_MODEL="${BIG_MODEL:-gemma4:26b}"          # MoE (3.8B active): ~30-45 tok/s, best prose + long-ctx
-CODE_MODEL="${CODE_MODEL:-qwen3.6:35b-a3b}"   # MoE: strongest local tool-calling + coding
+CODE_MODEL="${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}"   # MoE: strongest local tool-calling + coding
 
 # Nothing stays resident by default (owner, 2026-10-22: models "are not used on
 # most days"). A bare `warm on` is a 2h lease, so a forgotten pin unloads itself;
@@ -158,6 +158,10 @@ LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"
 LM_BROWSE_OLLAMA="${LM_BROWSE_OLLAMA:-https://ollama.com}"
 LM_BROWSE_HF="${LM_BROWSE_HF:-https://huggingface.co}"
 LM_BROWSE_REGISTRY="${LM_BROWSE_REGISTRY:-https://registry.ollama.ai}"
+# Where the loaded speech model listens (lib/hear_serve.py; empty means ~/.config/lm). Tests move it.
+LM_HEAR_HOME="${LM_HEAR_HOME:-}"
+# Tests: non-empty puts a stand-in where the speech model would load.
+LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).

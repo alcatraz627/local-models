@@ -139,6 +139,29 @@ Not yet tested: a real voice spoken into the microphone. The speakers were muted
 
 It hears the microphone only. On a video call it hears you, and hears the others only if they play through the speakers.
 
+## Keeping the model loaded
+
+```bash
+lm warm on hear forever    # or a time: lm warm on hear 2h
+lm warm status             # shows it, its memory and when it ends
+lm warm off hear           # warm off all does this too
+```
+
+While it is up, `lm hear <clip>` and `lm hear live` use it (`lib/hear_serve.py`, a private socket
+under `~/.config/lm`). Without it they load the model themselves, as before. Each run records
+`warm`, `load_ms` and `asr_ms` in the history, and `lm hear history` shows the time taken.
+The 19:00 `warm off all` sweep turns it off.
+
+Measured on this Mac, 2026-12-12, on recent 3 to 6 second clips:
+
+| | Loaded | Loading each time |
+|---|---|---|
+| Whole `lm hear` command | 0.20 to 0.27 s | 2.3 s (4.0 s for the first) |
+| Of that, loading the model | none | 1.7 to 1.8 s |
+| Of that, transcribing | 0.09 to 0.16 s | 0.11 to 0.19 s (1.8 s for the first) |
+
+Held, idle: 1.84 GB of memory and 0.01 processor-seconds in a minute. Loading it takes 1.8 s.
+
 ## The two screens
 
 Both are built on the shared terminal kit, so they look and behave like the other tools.

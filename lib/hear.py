@@ -215,11 +215,37 @@ def unload(model) -> None:
     mx.clear_cache()
 
 
+def read_words(wav: Path, context: str, seconds: float = 0.0):
+    """The words in a recording, and where the time went: {warm, load_ms, asr_ms}.
+
+    The loaded model of `lm warm on hear` is used when it is up; otherwise the model is loaded here.
+    """
+    import hear_serve
+    # A test run (LM_HEAR_SANDBOX) never reaches the owner's server, only one it started itself.
+    if not os.environ.get("LM_HEAR_SANDBOX") or os.environ.get("LM_HEAR_HOME"):
+        got = hear_serve.ask({"op": "words", "wav": str(wav), "context": context})
+        if got and got.get("ok"):
+            return got["segments"], {"warm": True, "load_ms": 0, "asr_ms": got["asr_ms"]}
+        if got:
+            print(f"hear: the loaded model failed ({got.get('error')}); loading it again", file=sys.stderr)
+    t = time.time()
+    model = load_model("words")
+    loaded = time.time()
+    segs, _ = run_model(model, "words", wav, context, seconds)
+    done = time.time()
+    unload(model)
+    return segs, {"warm": False, "load_ms": int((loaded - t) * 1000), "asr_ms": int((done - loaded) * 1000)}
+
+
 def transcribe(src: Path, speakers: bool, context: str, tmp: Path, kind: str = ""):
     wav = to_wav(src, tmp)
     seconds = wav_seconds(wav)
     kind = kind or ("speakers" if speakers else "words")
-    notes = []
+    notes, timing = [], {}
+    if kind == "words":
+        segs, timing = read_words(wav, context, seconds)
+        return {"seconds": round(seconds, 1), "model": MODELS[kind], "segments": segs, "notes": notes,
+                "text": " ".join(s["text"] for s in segs).strip(), **timing}
     model = load_model(kind)
     if kind == "speakers":
         zrecover_grant(16, f"hear {src.name}")
@@ -430,8 +456,10 @@ def pick_run(n_text: str):
 def history_line(n: int, r: dict) -> str:
     when = time.strftime("%b %d %H:%M", time.localtime(calendar.timegm(time.strptime(r["ts"], "%Y-%m-%dT%H:%M:%SZ"))))
     what = r.get("snippet") or (Path(r["file"]).name if r.get("file") else "")
+    took = f"{float(r['ms']) / 1000:.1f}s" if r.get("ms") else ""
+    took += " warm" if r.get("warm") else ""
     state = "" if r.get("ok") else f"failed: {r.get('error')}  "
-    return f"{n:>4}  {when}  {r.get('verb') or '?':<10} {stamp(r.get('seconds') or 0):>7}  {state}{what}"
+    return f"{n:>4}  {when}  {r.get('verb') or '?':<10} {stamp(r.get('seconds') or 0):>7}  {took:>9}  {state}{what}"
 
 
 def audio_of(n: int, r: dict) -> Path:
@@ -530,7 +558,8 @@ def main() -> int:
             if not tr["text"].strip():
                 raise HearError("no_speech", "nothing was said in that recording")
             reply = ask_q("voice-intent", tr["text"], "small", "voice-intent.schema.json", 120)
-            payload = {"ok": True, "verb": verb, "text": tr["text"], "intent": reply.get("data"), "seconds": tr["seconds"]}
+            payload = {"ok": True, "verb": verb, "text": tr["text"], "intent": reply.get("data"), "seconds": tr["seconds"],
+                       **{k: tr[k] for k in ("warm", "load_ms", "asr_ms") if k in tr}}
             human = f"{tr['text']}\n→ {json.dumps(reply.get('data'))}\n"
             files = {}
         elif verb == "check":
@@ -579,7 +608,7 @@ def main() -> int:
         # Live notes made their own folder as they went. Typed text has nothing to keep.
         if not payload.get("artifact") and (src or (tmp / "audio.wav").is_file()):
             payload["artifact"] = str(save(name, payload, files, tmp / "audio.wav"))
-        log({k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent")}
+        log({k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
             | {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]})
         if a.json:
             print(json.dumps(payload))

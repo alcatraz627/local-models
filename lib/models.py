@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The config.sh settings read here, each with the default config.sh gives it.
 CONFIG_KEYS = {
-    "WARM_MODEL": "gemma4-e4b-warm", "BIG_MODEL": "gemma4:26b", "CODE_MODEL": "qwen3.6:35b-a3b",
+    "WARM_MODEL": "gemma4-e4b-warm", "BIG_MODEL": "gemma4:26b", "CODE_MODEL": "qwen3.6:35b-a3b-mtp-q4_K_M",
     "SWEEP_MODEL": "granite4:tiny-h", "VISION_MODEL": "minicpm-v4.6", "UI_VISION_MODEL": "gemma4:26b",
     "UI_VISION_MLX": "mlx-community/Qwen3-VL-8B-Instruct-4bit", "IMAGINE_MODEL": "flux2",
     "GEMINI_MODEL": "gemini-4-hydrogen", "GEMINI_MODELS": "gemini-4-hydrogen gemini-4-neon gemini-3.8-flash",

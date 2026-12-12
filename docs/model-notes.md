@@ -19,6 +19,7 @@ Sonnet ran it as the main agent. Scripts, timings and both probe reports: `.clau
 | 2026-12-12 | Judgment | `lm probe`, read by Sonnet | 8 of 9 each; both fail `invariant-aware-edit` | |
 | 2026-12-12 | Tool calls | `tools.py`, 3 cases, 3 runs each | 9 of 9 each | one turn only; not a long agent session |
 
+- The owner switched the code tier to the `-mtp-` tag the same day and removed the old copy. The registry's `qwen3.6:35b-a3b` tag now holds the same files as the `-mtp-` tag. The old copy, pulled in June, was one 23.9 GB file (5.19 bits a weight against 4.89) that the server loaded without drafting.
 - `zrecover` stops a model runner over 20 GB with no grant. A script that calls the server directly must take one with `lib/mem-room`, or the runner dies mid-answer and the server reports that it is shutting down. The old code model reads 22.7 GB; the drafting one was never stopped without a grant.
 - The much larger gain on `qwen3.8:27b` (2 to 3 times) was on a dense model that ran at about 10 tok/s. This mixture model already runs near 90.
 

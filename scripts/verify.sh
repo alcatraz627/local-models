@@ -20,6 +20,8 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 # The suite judges the built-in defaults, never the owner's standing settings (web, planning, models).
 export LM_SETTINGS_FILE="${TMPDIR:-/tmp}/lm-verify-$$.toml"
+# And never the owner's loaded speech model: warm off all in a test must not stop it.
+export LM_HEAR_HOME="/tmp/lm-verify-hear-$$"
 PASS=0; FAIL=0
 # colour only on a terminal, so a captured or piped run stays plain text
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then cG=$'\033[32m'; cR=$'\033[31m'; cD=$'\033[2m'; c0=$'\033[0m'; else cG= cR= cD= c0=; fi
@@ -50,6 +52,8 @@ DC="$(python3 probe/fixtures/download-contract.py 2>&1)" \
   && ok "lm download: progress, stop, and deletes only unfinished data: $(printf '%s' "$DC" | tail -n 1)" || bad "download contract: $(printf '%s' "$DC" | rg -m 3 FAIL | tr '\n' ' ')"
 BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \
   && ok "lm browse: search, sizes, sources (saved pages, no network): $(printf '%s' "$BW" | tail -n 1)" || bad "browse contract: $(printf '%s' "$BW" | rg -m 3 FAIL | tr '\n' ' ')"
+HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
+  && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \

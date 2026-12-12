@@ -93,7 +93,6 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | Speech on the owner's voice | Record 20 clips and score `lm hear` and `lm hear intent` on them. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |
 | Long-call digest | One pass is thin. Take notes per ten minutes first. |
-| Code tier model | Owner to decide: `qwen3.6:35b-a3b-mtp-q4_K_M` is faster on code (88 to 118 tok/s) with the same probe and tool-call results. After a switch, delete the loser. `docs/model-notes.md`. |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
 | lm brittleness work | Built and passing their acceptance lines: model access, `lm gpt`, shared flags, `lm research`, the `lm agent` harness, and phone access slice 1 (status, wake and release in `lm net`). An adversarial review then found defects in all of them; the fixes are listed in `.claude/output/20261206-2215-adversarial-review/`, and they have not been re-reviewed. Still open on the phone side: slices 2 to 6 of `phone-plan.md` (the Pi routes, the phone's Models page, the streaming chat call, starting and stopping the Claude Code and Codex servers, and holding off sleep). `lm net` status already reports whether those two servers run. Status against the acceptance lines: `.claude/output/20261206-1441-lm-brittleness-plan/status.md`. Which tool to pick: `docs/routing.md`. |
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |

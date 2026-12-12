@@ -71,7 +71,7 @@ class Settings:
     pgrep = env.get("LM_NET_PGREP") or "pgrep"
     name = env.get("LM_NET_NAME") or ""
     tiers = {"small": env.get("WARM_MODEL") or "gemma4-e4b-warm", "big": env.get("BIG_MODEL") or "gemma4:26b",
-             "code": env.get("CODE_MODEL") or "qwen3.6:35b-a3b", "sweep": env.get("SWEEP_MODEL") or "granite4:tiny-h"}
+             "code": env.get("CODE_MODEL") or "qwen3.6:35b-a3b-mtp-q4_K_M", "sweep": env.get("SWEEP_MODEL") or "granite4:tiny-h"}
 
 
 class NetError(Exception):

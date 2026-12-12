@@ -304,7 +304,7 @@ resolve_tier() {
   case "$1" in
     small) echo "${WARM_MODEL:-gemma4-e4b-warm}" ;;
     big)   echo "${BIG_MODEL:-gemma4:26b}" ;;
-    code)  echo "${CODE_MODEL:-qwen3.6:35b-a3b}" ;;
+    code)  echo "${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}" ;;
     sweep) echo "${SWEEP_MODEL:-granite4:tiny-h}" ;;
     *)     echo "$1" ;;
   esac

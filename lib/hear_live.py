@@ -211,13 +211,11 @@ def once(a, tmp: Path) -> dict:
         raise mic_silent_error()
     wav = tmp / "audio.wav"   # the caller keeps this with the run, so it can be done over later
     write_wav(wav, audio)
-    model = hear.load_model("words")
-    segs, _ = hear.run_model(model, "words", wav, a.context)
-    hear.unload(model)
+    segs, timing = hear.read_words(wav, a.context)
     text = " ".join(s["text"] for s in segs).strip()
     if not text:
         raise hear.HearError("no_speech", "nothing was said in that clip")
-    payload = {"ok": True, "verb": "live", "text": text, "seconds": round(len(audio) / RATE, 1)}
+    payload = {"ok": True, "verb": "live", "text": text, "seconds": round(len(audio) / RATE, 1), **timing}
     if a.intent:
         payload["intent"] = hear.ask_q("voice-intent", text, "small", "voice-intent.schema.json", 120).get("data")
     return payload
