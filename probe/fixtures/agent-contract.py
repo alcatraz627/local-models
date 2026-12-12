@@ -220,7 +220,9 @@ class AgentContract(unittest.TestCase):
         # opencode counts the whole repo as the project only once it has a commit.
         subprocess.run(["git", "init", "-q"], cwd=cls.vault, check=True)
         subprocess.run(["git", "add", "a.txt"], cwd=cls.vault, check=True)
-        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"], cwd=cls.vault, check=True)
+        # A throwaway repo: never sign it, or a locked SSH key fails the whole suite.
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                        "commit", "-qm", "init"], cwd=cls.vault, check=True)
         cls.env = dict(os.environ, LM_AGENT_TEST="1", LM_AGENT_RUNS=os.path.join(cls.tmp, "runs"),
                        LM_AGENT_HISTORY=os.path.join(cls.tmp, "history.jsonl"), NO_COLOR="1",
                        LM_AGENT_TEST_PROVIDER=f"http://127.0.0.1:{cls.srv.server_address[1]}/v1",
