@@ -42,7 +42,9 @@ def make(tmp):
     fake.write_text(f'#!/bin/sh\necho "$1" >> "{tmp}/removed"\n')
     fake.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if k != "HF_HUB_CACHE"}
-    env.update(HF_HOME=str(tmp / "hf"), OLLAMA_MODELS=str(tmp / "ollama"), LM_CACHE_OLLAMA_RM=str(fake))
+    (tmp / "ps").write_text("")
+    env.update(HF_HOME=str(tmp / "hf"), OLLAMA_MODELS=str(tmp / "ollama"), LM_CACHE_OLLAMA_RM=str(fake),
+               LM_DOWNLOAD_HOME=str(tmp / "downloads"), LM_DOWNLOAD_PS=str(tmp / "ps"))
     return env
 
 

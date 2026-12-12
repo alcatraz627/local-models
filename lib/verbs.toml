@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "download", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -1000,6 +1000,32 @@ next = ""
 examples = [
   { cmd = "lm cache", says = "what is taking the space" },
   { cmd = "lm cache clear --dry-run", says = "what clear would delete" },
+]
+
+[[job]]
+name = "download"
+kind = "job"
+aliases = []
+summary = "see model downloads, and start, stop, resume or discard them"
+usage = "lm download [list|start NAME|stop NAME|clear [NAME...]] [--include PATTERN] [--dry-run] [--yes] [--json]"
+more_label = "lm download"
+more_says = "what is arriving, and start or stop it"
+help_says = "model downloads and their progress"
+note = "A download lm did not start is shown and left alone. Finished models are listed and removed by lm cache."
+inputs = "list; start NAME (an Ollama tag, or a Hugging Face org/repo with --include to filter); stop NAME; clear [NAME...] for unfinished data, with --dry-run and --yes"
+output = "one row per download with state, progress and who started it; --json gives {ok, downloads} for list"
+exit_codes = "0 done, 2 bad usage, nothing to stop, or a needed --yes was missing"
+cost_tier = "none"
+cost_secs = "a few seconds; the download itself runs in the background"
+leaves_mac = false
+side_effects = "start fetches from Ollama or Hugging Face and writes ~/.config/lm/downloads; clear permanently deletes unfinished files"
+keywords = ["see my downloads", "download a model", "stop the download", "resume an interrupted download"]
+see_also = ["cache", "models"]
+next = ""
+examples = [
+  { cmd = "lm download", says = "every download and its progress" },
+  { cmd = "lm download start qwen3.8:27b", says = "fetch it in the background" },
+  { cmd = "lm download clear --dry-run", says = "unfinished data that could be freed" },
 ]
 
 [[job]]

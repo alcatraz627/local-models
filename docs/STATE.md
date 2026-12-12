@@ -36,6 +36,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Large context | `lm gemini` | in use, leaves the Mac |
 | Retrieval | `lm rag` | built, optional |
 | Model files | `lm cache` | lists what is on disk and what uses it; `clear` removes the unused ones |
+| Model downloads | `lm download` | shows progress, starts in the background, stops, resumes, discards unfinished data |
 
 `lm help <name>` explains any of them. `lm examples` shows worked commands.
 

@@ -41,6 +41,7 @@ LIBRARY_PICKS = {
     "Qwen/Qwen2.5-7B": ("lib/hear.py", "lm hear tokenizer"),
     "mlx-community/sam3-image": ("imagine-kit/sam_count.py", "lm studio finger check"),
 }
+DOWNLOADING = "downloading now"       # such an entry is never deleted
 REPO_RE = re.compile(r"(?<![\w./-])([A-Za-z0-9][\w-]*/[A-Za-z0-9][\w.-]*[A-Za-z0-9])")
 
 
@@ -165,6 +166,9 @@ def users():
     for repo, (needs, label) in LIBRARY_PICKS.items():
         if os.path.exists(os.path.join(ROOT, needs)):
             add(repo, label)
+    import download      # here, not at the top: download.py imports this module
+    for repo in download.active_repos():
+        add(repo, DOWNLOADING)
     return found
 
 
@@ -295,8 +299,11 @@ def clear(rows, names, also_used, dry, yes, as_json):
                                         "nothing was deleted")
         wanted = {models.bare(n) for n in names}
         targets = [e for e in rows if e["name"] in wanted]
+        busy = [e["name"] for e in targets if DOWNLOADING in e["used_by"]]
+        if busy:
+            return fail("invalid_args", f"{', '.join(busy)} is still downloading (lm download); nothing was deleted")
     else:
-        targets = [e for e in rows if also_used or not e["used_by"]]
+        targets = [e for e in rows if (also_used or not e["used_by"]) and DOWNLOADING not in e["used_by"]]
     gain = freed(targets, rows)
     report = {"ok": True, "deleted": False, "frees_bytes": gain, "entries": [public(e) for e in targets]}
     if not targets:

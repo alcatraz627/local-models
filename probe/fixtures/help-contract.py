@@ -143,6 +143,9 @@ SCREENS = [
     spec("lm propose", [LM, "propose"], ["lib/propose.py"]),
     spec("lm cache", [LM, "cache"], ["lib/cache.py"], subs=["list", "clear"],
          skip={"-c": "an argument to bash, not to lm cache"}),
+    spec("lm download", [LM, "download"], ["lib/download.py"], subs=["list", "start", "stop", "clear"],
+         skip={"-c": "an argument to bash, not to lm download", "-p": "an argument to ps",
+               "-o": "an argument to ps", "-axo": "an argument to ps"}),
     spec("lm settings", [LM, "settings"], ["lib/settings.py"], subs=["list", "get", "set", "reset", "path", "export", "picks"],
          skip={f: "a flag of the tool whose picks line lm settings works out, not of lm settings itself"
                for f in ("--glow", "--no-", "--quiet", "--stream-json")}),

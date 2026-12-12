@@ -105,6 +105,10 @@ Opencode on a local or cloud model, for work that edits files.
 List the model files on this Mac with what uses them, and delete the
 ones you choose.
 .TP
+.B lm download [list|start NAME|stop NAME|clear [NAME...]] \
+[\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] [\-\-json]
+see model downloads, and start, stop, resume or discard them.
+.TP
 .B lm rc [status|start claude|codex|stop claude|codex|all] [\-\-for \
 8h] [\-\-dir PATH] [\-\-json]
 Start or stop the Claude Code and Codex remote servers on this Mac.
@@ -245,6 +249,9 @@ The code model, released when you exit.
 .TP
 .B lm cache
 What is taking the space.
+.TP
+.B lm download
+Every download and its progress.
 .TP
 .B lm rc
 Whether each server runs.

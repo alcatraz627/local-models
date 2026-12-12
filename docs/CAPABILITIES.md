@@ -84,6 +84,7 @@ NOTES
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
 | `lm opencode [-m NAME] [--gcc full|core|off] [--check CMD] [--ipc] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
 | `lm cache [list|clear [NAME...]] [--also-used] [--dry-run] [--yes] [--json]` | list the model files on this Mac with what uses them, and delete the ones you choose | none, a few seconds s | no |
+| `lm download [list|start NAME|stop NAME|clear [NAME...]] [--include PATTERN] [--dry-run] [--yes] [--json]` | see model downloads, and start, stop, resume or discard them | none, a few seconds; the download itself runs in the background s | no |
 | `lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--json]` | start or stop the Claude Code and Codex remote servers on this Mac | none, a few seconds s | yes |
 | `lm propose ["card text"] [-m NAME] [--project NAME] [--yes] [--json]` | draft a gcc proposal from a card with a local model, filed only on your yes | small, 5 to 20 s | no |
 | `lm settings [list [TOOL]|get KEY|set KEY VALUE|reset KEY|all|path] [--json]` | your standing choices for every lm tool: models, effort, limits and rendering | none, under a second s | no |
