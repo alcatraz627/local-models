@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -975,6 +975,31 @@ examples = [
   { cmd = 'lm opencode -m neon run "fix the failing test"', says = "a cloud model, nothing loaded here", cloud = true },
   { cmd = "lm opencode -m", says = "every model name -m takes" },
   { cmd = 'lm opencode --gcc off run "..."', says = "a session without the owner's gcc rules" },
+]
+
+[[job]]
+name = "cache"
+kind = "job"
+aliases = []
+summary = "list the model files on this Mac with what uses them, and delete the ones you choose"
+usage = "lm cache [list|clear [NAME...]] [--also-used] [--dry-run] [--yes] [--json]"
+more_label = "lm cache"
+more_says = "what the models take on disk, and delete the unused ones"
+help_says = "model files on disk, and clearing them"
+note = "Deleting is permanent. With no name, clear removes only what no setting or command uses."
+inputs = "list, or clear with entry names, or nothing for every unused entry, or --also-used for everything; --dry-run deletes nothing; --yes is needed with no terminal"
+output = "each entry with size, store, who uses it and its path; --json gives {ok, total_bytes, unused_bytes, entries}"
+exit_codes = "0 done or nothing to delete, 1 an entry could not be deleted, 2 bad usage or a needed --yes was missing"
+cost_tier = "none"
+cost_secs = "a few seconds"
+leaves_mac = false
+side_effects = "clear permanently deletes Hugging Face cache folders and Ollama models"
+keywords = ["free up disk space", "delete unused models", "clear the model cache", "what models are taking space"]
+see_also = ["models", "status"]
+next = ""
+examples = [
+  { cmd = "lm cache", says = "what is taking the space" },
+  { cmd = "lm cache clear --dry-run", says = "what clear would delete" },
 ]
 
 [[job]]

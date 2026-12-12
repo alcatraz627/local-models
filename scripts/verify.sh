@@ -42,6 +42,8 @@ TBL="$(python3 probe/fixtures/table-contract.py 2>&1)" \
   && ok "$TBL" || bad "table contract: $TBL"
 HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
+CA="$(python3 probe/fixtures/cache-contract.py 2>&1)" \
+  && ok "lm cache deletes only what it was asked to: $(printf '%s' "$CA" | tail -n 1)" || bad "cache contract: $(printf '%s' "$CA" | rg -m 3 FAIL | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \

@@ -141,6 +141,8 @@ SCREENS = [
                "--standalone": "an argument to opencode, not to lm agent"}),
     spec("lm rc", [LM, "rc"], ["lib/rc.py"], subs=["status", "start", "stop"]),
     spec("lm propose", [LM, "propose"], ["lib/propose.py"]),
+    spec("lm cache", [LM, "cache"], ["lib/cache.py"], subs=["list", "clear"],
+         skip={"-c": "an argument to bash, not to lm cache"}),
     spec("lm settings", [LM, "settings"], ["lib/settings.py"], subs=["list", "get", "set", "reset", "path", "export", "picks"],
          skip={f: "a flag of the tool whose picks line lm settings works out, not of lm settings itself"
                for f in ("--glow", "--no-", "--quiet", "--stream-json")}),
