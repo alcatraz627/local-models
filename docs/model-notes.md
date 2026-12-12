@@ -9,6 +9,103 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## claude-ipc trust Phase 1 builds and audit-fix reviews: astra and sol (2026-12-10)
+
+Astra at high effort finished the trust rounds the Opus seat started. Sol reviewed every round of the trust branch and of the audit fixes. Reports: `~/Code/Claude/claude-ipc-trust/codex-a2-report.md`, `codex-a3-report.md`; reviews in `~/Code/Claude/claude-ipc/.claude/output/20261210-ipc-trust-spec/` and `20261210-ipc-owner-list/`.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-10 | Trust round 2 build, astra high, from an Opus seat's WIP | suite re-run by the main (774 pass); picker frame read | all ten findings and the hidden `user` row closed | the next sol review still found 5 high, 3 from the excerpt design itself |
+| 2026-12-10 | Trust round 3 build, astra high | suite re-run by the main (786 pass); report read | all twelve findings closed, frontdesk deploy contract written | review pending at filing |
+| 2026-12-10 | Sol reviews: trust rounds 1-3, audit fixes 1-3 | main sampled each review's claims in source and frames | every sampled claim held | its findings drove two method changes (whole-turn quotes, cutting `tail` back) |
+
+- A background `codex-gcc exec` with stdin left open printed only "Reading additional input from stdin..." and sat for about four hours without starting. Pass `< /dev/null` (filed as `prop-20261210-112614-6f`).
+- Sol is the review lane that keeps finding real defects round after round. A run of new findings in the same area means the design needs to change, not another patch.
+
+## csync phone design mocks: neon drawing whole directions from text (2026-12-10)
+
+One `lm gemini -m neon --json` call per direction, each given a shared spec (three screens, real data, bottom bar, Android Views effects only) plus that direction's written description. Mocks and the owner's ruling: `~/.claude/assets/decision-pages/csync-directions/` (`decisions.md`).
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-10 | Six direction mocks as HTML files, neon | frames read by Opus; the owner opened three | all three rejected as wholes; every drawn file squeezed its phones | six elements kept as ideas only |
+
+- Every drawn file set `flex: 0 0 390px` on the phone frame inside a column layout, which squeezes each phone to 390px tall.
+- The owner, verbatim: "they had *some* good ideas but mostly a waste of tokens", and "most of these did buttons and colors so badly that I would never say yes to them directly".
+- Neon drew without the app's real parts, so buttons overflowed, colours were invented and sizes drifted. Use it for ideas, not for drawing a UI the owner will judge.
+- Parallel `lm gemini` calls run without a terminal returned 0 bytes and never reached the API (absent from `lm gemini history`). Run them one at a time with `--json`.
+
+## Trust spec for claude-ipc and frontdesk: astra against Opus (2026-12-10)
+
+Both wrote a full spec from the owner's message and the code, independently. Specs and the comparison: `~/Code/Claude/claude-ipc/.claude/output/20261210-ipc-trust-spec/` (`astra-spec.md`, `claude-spec.md`, `comparison.md`).
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-10 | Spec, astra at high effort through `codex-gcc exec --no-brief` | its key current-state claims opened in source by the Opus main | the one checked claim the Opus spec contradicted held (broker tokens, `src/broker/router.ts:200-207`) | far wider and more correct; two pieces not buildable in Claude Code today |
+
+- Astra found three gaps the Opus spec missed: the broker already checks tokens for registered aliases, desk answers to agents' questions go unsigned, and the phone can fall back to an unsigned send.
+- It over-reached on what a host can enforce: per-request tool profiles outside the model and a trusted terminal signer.
+- Opus's spec was smaller and buildable in days. The owner took the merged design (Phase 1 from both).
+- `codex-gcc exec` already passes a sandbox flag; adding `-s` fails with "cannot be used multiple times".
+
+## Frontdesk redesign and follow-ups: sol reviews and astra builds (2026-12-09 to 2026-12-10)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-09 | zdesk CLI build, astra medium as a hands seat | `/codex-handback`: every check re-run, skeptical review | followed the brief's letter; 1 medium missed (`--as` parsed from card text) | round 2 brief fixed it |
+| 2026-12-09 to 10 | 13 review rounds, sol through the review lane, on the redesign and after-merge branches | each medium reproduced or read at file and line before a fix seat ran | no false medium found | kept finding the same class (closes over a changed card) until the fix moved to a database-kept version |
+
+- Sol is cheap and finds real races, but each round finds the next variant. Change the method after the second repeat of a class instead of patching the named case.
+- Labelling each medium REGRESSION or MAIN HAS IT in the review focus made a usable merge bar.
+
+## Adversarial review of the versable-builder kit, docs and playground: neon and astra (2026-12-09)
+
+Both were asked how badly an agent new to the kit would build a screen from its pages and docs. A Sonnet seat then opened every citation in each report.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-09 | Prosecution, neon at high effort, 374-file pack over the direct API | 111 sub-claims opened at file and line | 99 held, 11 partial, 1 false | its causes were weaker than its facts, see below |
+| 2026-12-09 | Prosecution, astra through the review lane (smart tier), probes run by itself | 15 findings read in source | 15 held, 0 false | 5 proposed fixes aimed at the wrong place |
+
+- Neon's facts were accurate on a pack that held only current source. Its two wrong claims were both about cause: it blamed a waiver that covers five unrelated rules, and said a probe was blinded by it.
+- Astra found defects neon could not, because it ran things: a table tick that selects two rows, a README example that crashes, a drop that ignores the file type.
+- The two overlapped on one finding of 25. Run both when the question is what a reader would copy.
+- The skill's documented neon command sends the pack's path as the prompt. Pass the pack on stdin.
+
+## csync Android app audit and system-wide defect census: neon, hydrogen, astra and Opus (2026-12-07)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-07 | Visual audit, neon | classes read against callouts | 8 classes, useful | see "Visual audit" below |
+| 2026-12-07 | Functional audit, neon agent; code audit, hydrogen agent | 3 pointers opened | 3 of 3 exact | static reads only |
+| 2026-12-07 | Census, neon agent | outcome read | failed, nothing returned | see "Neon census failure" below |
+| 2026-12-07 | Census, Opus sub-agent and astra | astra merge plus 4 spot checks | astra 1% refuted, Opus 31% | see "Census comparison" below |
+
+### Visual audit
+
+Neon read 168 frames through `lm gemini -m neon --cli` in 12 minutes. Because it saw only frames, it invented code symbols and callout ids. It also proposed removing banners, which an owner ruling forbids.
+
+### Neon census failure
+
+The neon agent had a 30 minute cap. Both of its sub-agents timed out at 600 s, then the backend failed 3 times. Do not give the neon agent a whole-repo sweep with sub-agents.
+
+### Census comparison
+
+Opus (high, a Claude sub-agent) and astra (`lm gpt -m astra --effort high`) ran the same census. Astra then merged both and opened every claim that only one of them made.
+
+| Census | Found | Exclusive claims refuted |
+|---|---:|---:|
+| Opus | 297 | 47 of 151 (31%) |
+| astra | 303 | 2 of 165 (1%) |
+| Merged | 407 | |
+
+- Astra graded its own census, so its own rate may flatter it.
+- `lm gpt` stops at 300 s by default. The first astra run died there. A census or merge needs `--timeout 2400`. Both astra runs then took about 19 minutes.
+- Astra ran `rg` itself and produced exact counts. It found more on notifications, tiles, widget targeting, routing and recreation.
+- Opus found more on cache reads, draw allocations and failure toasts. It also named the class "a fix applied to one sibling only".
+- Opus overcounted. Several of its totals exceeded their pointer lists. Nearby listeners misled it about whether a row was tappable.
+- Report: `/Users/alcatraz627/Code/Claude/csync/.claude/output/20261207-census/census-merged.md`.
+
 ## UI redesign trial on the Frontdesk dashboard: codex against gemini-4-neon (2026-12-06)
 
 | Date | Task | Checked how | Result | Note |

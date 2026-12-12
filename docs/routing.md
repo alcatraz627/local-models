@@ -2,7 +2,7 @@
 reader: the owner, and any agent deciding where a piece of work should run
 ---
 
-# Where work runs: local, Gemini, GPT or Claude
+# Where work runs with Claude Code or Codex as the primary driver
 
 Each lane is good at a different shape of job. Pick the lane by the job's shape, not by price alone. A cheap lane used for the wrong job costs more in rework than the lane saves.
 
@@ -15,8 +15,8 @@ Each lane is good at a different shape of job. Pick the lane by the job's shape,
 | Gemini with checked sources (`lm research`) | A question about this repo, gcc or a named folder, where each claim must come back with a quote that was looked up in the file | A question whose answer is how a whole feature behaves across many files (use `lm agent`), or anything you will not read the "unsure" rows of |
 | Read-only agent (`lm agent run`) | A question a model has to explore several files to answer, on a Google cloud model by default; a local tier only with a `--check` you supply. GPT models cannot drive it; use `lm gpt` | Changing files (use `lm opencode`), or a question one file answers |
 | opencode (`lm opencode`) | Work that edits files, on a local tier or a cloud model such as `-m neon` | A plain question (it has no read-only limit and no check of its own) |
-| GPT (`lm gpt`) | A second opinion from a different kind of model: plan review, code review | Bulk work; it is the scarcest lane |
-| Claude | Judgment, design, the final claim, and anything the owner will act on | Nothing; it is the default when unsure |
+| GPT (`lm gpt`) | A GPT second opinion on a plan or code change | Bulk work; it is the scarcest lane |
+| Primary session (Claude Code or Codex) | Judgment, design, verification and the final claim | Work outside the owner’s authorization |
 
 ## Local models
 
@@ -38,7 +38,7 @@ Gemini is cheap and, for practical purposes, unlimited, but narrow. Use it for b
 
 ## GPT
 
-GPT, through Codex, is smarter than Gemini and a different kind of model from Claude. That makes it the best independent reviewer, but it is scarcer than Claude.
+GPT runs through Codex. It gives a Claude-led task a review from another provider. In a Codex-led task it supplies a second review from OpenAI.
 
 - Good: reviewing a plan or a diff that Claude wrote. In review after review it found real problems a Claude pass had missed.
 - `lm gpt` runs read-only. It is for opinions, not for changing files.
@@ -54,13 +54,13 @@ Five tools overlap on "have a model look at my code". Pick by what you want back
 | An answer about lm, gcc or a repo with each claim tied to a quote the tool looked up | `lm research "question"`, with `--gcc` or `--dir PATH` | Rows whose quote is not in the cited file move to "unsure". It is slower (up to seven minutes) and withholds some files by name or content; it says how many on stderr |
 | Files changed, or a long interactive coding session | `lm opencode` | It can edit and run commands. Use `-m neon` for a cloud model, or a local tier to keep the work on this Mac |
 | A whole repo or a very long document in one prompt, or a web lookup | `lm gemini` | Largest context; sends everything to Gemini |
-| A second opinion on a plan or diff from a different kind of model | `lm gpt` | Read-only and scarce; save it for reviews |
+| A GPT second opinion on a plan or diff | `lm gpt` | Read-only and scarce; save it for reviews |
 
 If two fit, take the read-only one. `lm opencode` and `lm agent` use the same harness, but only `lm agent` limits what the model can do.
 
-## Claude
+## The primary session
 
-Claude decides. A Claude main agent can hand off review rounds and mechanical passes to the other lanes, but the final claim, any judgment the owner will act on, and every change to a file stay with Claude.
+The session the owner chose owns edits, verification and the final claim. Either driver can delegate review and mechanical checks. When Codex calls `lm gpt`, the reviewer also uses OpenAI. Choose a different provider when provider independence matters.
 
 ## The same flags in every lane
 
@@ -78,7 +78,7 @@ Switching lanes should not mean learning new flags. These mean the same thing ev
 
 ## How to hand work off
 
-1. Name the check before the handoff. If nothing but a model will check the answer, keep the work in Claude.
+1. Name the check before the handoff. If nothing but a model will check the answer, keep the work in the primary session.
 2. Send the smallest input that carries the job: a diff, not a repo; a file, not a folder.
 3. Read what comes back as evidence to verify, never as a result.
 
