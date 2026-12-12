@@ -39,7 +39,7 @@ resolve_model() {
     dev)                     BIN="$VENV/mflux-generate";       MODEL_ARGS=(--model dev);     DEF_STEPS=20; DEF_GUIDANCE=3.5
                              HF_REPO="black-forest-labs--FLUX.1-dev"; MIN_GB=28 ;;
     qwen)                    BIN="$VENV/mflux-generate-qwen";  DEF_STEPS=20; DEF_GUIDANCE=4
-                             HF_REPO="Qwen--Qwen-Image"; MIN_GB=40; GRANT_GB=44 ;;
+                             HF_REPO="Qwen--Qwen-Image-2512"; MIN_GB=40; GRANT_GB=44 ;;
     flux2|klein|flux2-klein) BIN="$VENV/mflux-generate-flux2"; MODEL_ARGS=(--base-model flux2-klein-4b); DEF_STEPS=8 ;;
     *)                       BIN="$VENV/mflux-generate";       MODEL_ARGS=(--model "$1");    DEF_STEPS=4 ;;
   esac

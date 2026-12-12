@@ -303,7 +303,7 @@ echo "── imagine: model cache complete (liveness, no generation) ──"
 IMG_ANY=0
 # repo:min_gb:alias — alias is what `imagine -m` actually takes, so the fix hint
 # is a command that runs (agent-first-tools: an error proposes its own fix)
-for m in "black-forest-labs--FLUX.2-klein-4B:14:flux2" "black-forest-labs--FLUX.1-schnell:20:schnell" "Qwen--Qwen-Image:40:qwen"; do
+for m in "black-forest-labs--FLUX.2-klein-4B:14:flux2" "black-forest-labs--FLUX.1-schnell:20:schnell" "Qwen--Qwen-Image-2512:40:qwen"; do
   repo="${m%%:*}"; rest="${m#*:}"; min_gb="${rest%%:*}"; alias="${rest##*:}"
   d="${HF_HOME:-$HOME/.cache/huggingface}/hub/models--$repo"
   if [ -d "$d" ]; then
