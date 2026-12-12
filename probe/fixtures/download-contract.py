@@ -151,12 +151,29 @@ with tempfile.TemporaryDirectory() as d:
     p = run(env, "start", "slow:1b")
     check("the same download is not started twice", p.returncode == 2, p.stdout + p.stderr)
     for part in blobs.glob("*.tmp"):
-        os.utime(part)      # written just before the stop, as a live pull's files are
-    p = run(env, "stop", "slow:1b")
+        os.utime(part)      # written just before the pause, as a live pull's files are
+    p = run(env, "pause", "slow:1b")
     after = listed(env)
-    check("stop stops lm's download", p.returncode == 0 and after["slow:1b"]["status"] == "stopped", p.stderr)
-    check("files lm's stop left behind are not called a running download",
-          after.get("ollama-unfinished", {}).get("status") == "unfinished", after)
+    check("pause keeps the record and what arrived", p.returncode == 0 and after["slow:1b"]["status"] == "paused"
+          and loose.exists(), (p.stderr, after))
+    check("files lm's pause left behind get no second row of their own", "ollama-unfinished" not in after, after)
+    check("the list draws a bar", "\u2588" in run(env).stdout and "400" not in run(env).stderr, run(env).stdout)
+    p = run(env, "resume", "slow:1b")
+    row = until(env, "slow:1b", lambda r: r.get("status") == "running" and r.get("done", 0) >= 400)
+    check("resume continues it", p.returncode == 0 and row.get("status") == "running", (p.stderr, row))
+    p = run(env, "stop", "slow:1b")
+    check("stop with no terminal and no --yes changes nothing", p.returncode == 2
+          and listed(env)["slow:1b"]["status"] == "running" and loose.exists(), p.stdout + p.stderr)
+    old = time.time() - 600
+    for part in blobs.glob("*"):
+        os.utime(part, (old, old))
+    p = run(env, "stop", "slow:1b", "--yes")
+    check("stop cancels it and discards the unfinished data", p.returncode == 0 and "slow:1b" not in listed(env)
+          and not loose.exists() and kept.exists(), p.stdout + p.stderr)
+    loose.write_bytes(b"x" * 300)
+    (blobs / f"sha256-{digest('half')}.tmp").write_bytes(b"x" * 200)
+    for part in blobs.glob("*"):
+        os.utime(part, (old, old))
 
     run(env, "start", "quick:1b")
     row = until(env, "quick:1b", lambda r: r.get("status") == "done")

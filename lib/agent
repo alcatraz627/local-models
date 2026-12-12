@@ -641,6 +641,13 @@ def agent_models(spec):
     return out
 
 
+def local_limits(mid):
+    """(context, output) for a local model. Another build of a known model, such as
+    qwen3.6:35b-a3b-mtp-q4_K_M, takes that model's limits."""
+    known = max((k for k in LOCAL_LIMITS if mid == k or mid.startswith(k + "-")), key=len, default="")
+    return LOCAL_LIMITS.get(known, (131072, 8192))
+
+
 def build_config(spec, private):
     """The whole opencode config for one run. Nothing is inherited from the owner's config."""
     instructions = os.path.join(private, "lm-agent.md")
@@ -676,7 +683,7 @@ def build_config(spec, private):
     if local:
         models = {}
         for m in local:
-            ctx, out = LOCAL_LIMITS.get(m["id"], (131072, 8192))
+            ctx, out = local_limits(m["id"])
             models[m["id"]] = {"name": m["id"], "limit": {"context": ctx, "output": out}}
         cfg["providers"]["ollama"] = {"name": "Ollama (local)", "package": "aisdk:@ai-sdk/openai-compatible",
                                       "settings": {"baseURL": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") + "/v1",

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# download-screen: the live screen of `lm download --watch`. The list is read again every second;
+# download.py draws every line and does every action, so this only wires the keys.
+set -u
+set -o pipefail
+LIB="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF="$LIB/download-screen"
+dl() { python3 "$LIB/download.py" "$@"; }
+
+case "${1:-}" in
+  --__tick)
+    q=$(printf '%q' "$SELF")
+    printf 'reload(sleep 1; %s --__rows)+transform-header(%s --__header)+refresh-preview' "$q" "$q" ;;
+  --__rows)   dl _rows ;;
+  --__header) dl _header ;;
+  --__detail) dl _detail "${2:-}" ;;
+  --__flow)   dl _flow "${2:-}" "${3:-}" ;;
+  "")
+    # Read the rows once first, so a failure says why instead of opening an empty screen.
+    first=$(dl _rows) || exit 1
+    q=$(printf '%q' "$SELF")
+    printf '%s\n' "$first" | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
+      --delimiter=$'\t' --with-nth=2 --sync --no-sort \
+      --header "$(dl _header)" --footer "$(dl _footer)" \
+      --preview "$q --__detail {1}" --preview-window "down,9,border-top" \
+      --bind "load:transform($q --__tick)" \
+      --bind "j:down,k:up" \
+      --bind "p:transform($q --__flow pause {1})" \
+      --bind "r:transform($q --__flow resume {1})" \
+      --bind "s:transform($q --__flow stop {1})" \
+      --bind "q:abort,esc:abort"
+    exit 0
+    ;;
+  *) echo "download-screen: run it as lm download --watch" >&2; exit 2 ;;
+esac

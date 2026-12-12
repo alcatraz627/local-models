@@ -821,6 +821,11 @@ class AgentContract(unittest.TestCase):
         fake.children["s1"]["end"] = 99.0
         self.assertTrue(final(100.5), "a child that ended before the answer must not delay it")
 
+    def test_another_build_of_a_model_keeps_its_limits(self):
+        mod = self.load_agent()
+        self.assertEqual(mod.local_limits("qwen3.6:35b-a3b-mtp-q4_K_M"), mod.LOCAL_LIMITS["qwen3.6:35b-a3b"])
+        self.assertEqual(mod.local_limits("qwen3.6:35b"), (131072, 8192))
+
     def test_a_helper_nobody_allowed_never_starts(self):
         self.run_script("stray_helper", "--helpers", "fake/echo2")
         res = json.load(open(os.path.join(self.last_run(), "result.json")))

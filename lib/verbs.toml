@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "download", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "download", "browse", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -1007,12 +1007,12 @@ name = "download"
 kind = "job"
 aliases = []
 summary = "see model downloads, and start, stop, resume or discard them"
-usage = "lm download [list|start NAME|stop NAME|clear [NAME...]] [--include PATTERN] [--dry-run] [--yes] [--json]"
+usage = "lm download [list|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]"
 more_label = "lm download"
-more_says = "what is arriving, and start or stop it"
+more_says = "what is arriving; -w to watch, pause or stop it"
 help_says = "model downloads and their progress"
 note = "A download lm did not start is shown and left alone. Finished models are listed and removed by lm cache."
-inputs = "list; start NAME (an Ollama tag, or a Hugging Face org/repo with --include to filter); stop NAME; clear [NAME...] for unfinished data, with --dry-run and --yes"
+inputs = "list (-w for the live screen); start NAME (an Ollama tag, or a Hugging Face org/repo with --include to filter); pause, resume or stop NAME, where stop discards the unfinished data; clear [NAME...], with --dry-run and --yes"
 output = "one row per download with state, progress and who started it; --json gives {ok, downloads} for list"
 exit_codes = "0 done, 2 bad usage, nothing to stop, or a needed --yes was missing"
 cost_tier = "none"
@@ -1024,8 +1024,35 @@ see_also = ["cache", "models"]
 next = ""
 examples = [
   { cmd = "lm download", says = "every download and its progress" },
+  { cmd = "lm download -w", says = "watch live, with keys to pause, resume and stop" },
   { cmd = "lm download start qwen3.8:27b", says = "fetch it in the background" },
   { cmd = "lm download clear --dry-run", says = "unfinished data that could be freed" },
+]
+
+[[job]]
+name = "browse"
+kind = "job"
+aliases = []
+summary = "find models online, see their sizes, download one and give it a job"
+usage = "lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--json]"
+more_label = "lm browse qwen3.6"
+more_says = "find a model, pick a build, download or use it"
+help_says = "find models online and use one"
+note = "Your search words go to ollama.com and huggingface.co."
+inputs = "a search query; tags NAME for one model's builds; sources add or remove hf:AUTHOR or ollama:USER; --source for one source"
+output = "in a terminal a picker; otherwise a table, and --json gives {ok, models, errors} or {ok, variants}"
+exit_codes = "0 done or nothing matched, 1 no source could be read, 2 bad usage"
+cost_tier = "none"
+cost_secs = "a few seconds"
+leaves_mac = true
+side_effects = "the picker can start a download or change a model setting; sources add and remove rewrite ~/.config/lm/sources"
+keywords = ["browse models online", "find new models on the web", "what qwen models are on the internet"]
+see_also = ["download", "cache", "settings"]
+next = ""
+examples = [
+  { cmd = "lm browse qwen3.6", says = "search both sites and pick from the list", cloud = true },
+  { cmd = "lm browse tags qwen3.6", says = "every tag with its size", cloud = true },
+  { cmd = "lm browse sources add hf:unsloth", says = "also search one author", cloud = true },
 ]
 
 [[job]]

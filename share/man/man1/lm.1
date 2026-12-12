@@ -105,9 +105,14 @@ Opencode on a local or cloud model, for work that edits files.
 List the model files on this Mac with what uses them, and delete the
 ones you choose.
 .TP
-.B lm download [list|start NAME|stop NAME|clear [NAME...]] \
-[\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] [\-\-json]
+.B lm download [list|start|pause|resume|stop NAME|clear [NAME...]] \
+[\-w] [\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] [\-\-json]
 see model downloads, and start, stop, resume or discard them.
+.TP
+.B lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [\-\-source \
+SPEC] [\-\-json]
+Find models online, see their sizes, download one and give it a job.
+Leaves this Mac.
 .TP
 .B lm rc [status|start claude|codex|stop claude|codex|all] [\-\-for \
 8h] [\-\-dir PATH] [\-\-json]
@@ -252,6 +257,9 @@ What is taking the space.
 .TP
 .B lm download
 Every download and its progress.
+.TP
+.B lm browse qwen3.6
+Search both sites and pick from the list.
 .TP
 .B lm rc
 Whether each server runs.

@@ -7,7 +7,9 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm cache` lists the model files on disk with what uses each one, and `lm cache clear` removes the unused ones.
 - `lm imagine -m qwen` now checks for the model its library loads, `Qwen/Qwen-Image-2512`.
 - `lm research` runs on the project's Python when the system one is too old.
-- `lm download` shows every model download, and starts, stops, resumes and discards them.
+- `lm download` shows every model download with a progress bar, and starts, pauses, resumes, stops and clears them.
+- `lm download --watch` is a live screen with keys to pause, resume and stop.
+- `lm browse` searches the Ollama library and Hugging Face, shows sizes, downloads a build and gives it a job. You can add your own sources.
 - The model server no longer counts itself idle while requests or downloads are running.
 
 ## 2026-12-09

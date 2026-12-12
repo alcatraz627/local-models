@@ -6,19 +6,23 @@ Downloads started another way (`ollama pull`, `hf download`) are shown too, and 
 
 Usage: lm download [list] [--json]
        lm download start NAME [--include PATTERN]... [--json]
-       lm download stop NAME
+       lm download pause NAME | resume NAME | stop NAME [--yes]
        lm download clear [NAME...] [--dry-run] [--yes]
+       lm download -w, --watch
 
 A NAME with a "/" and no ":" is a Hugging Face repo; anything else is an Ollama tag. Ollama is
 reached over its HTTP API only, because a bare `ollama` command can start the desktop app. An
 Ollama layer counts as unfinished when no manifest mentions it, so nothing of Ollama's is deleted
 while any pull runs or when a manifest cannot be read.
 """
+import contextlib
 import fnmatch
 import glob
+import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -30,7 +34,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from cache import confirm, hub_dir, ollama_dir, ollama_entries, size_text  # noqa: E402
 import models  # noqa: E402
-from helpfmt import BOLD, CYAN, DIM, RESET, Screen, color_on, dwidth  # noqa: E402
+from helpfmt import BOLD, CYAN, DIM, GREEN, RESET, Screen, color_on, dwidth  # noqa: E402
+from style import ascii_only  # noqa: E402
 
 VENV = os.path.join(ROOT, ".venv", "bin")
 HOST = os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434"
@@ -159,7 +164,7 @@ def being_written(loose):
         return False
     newest = max(os.path.getmtime(p) for p in loose if os.path.exists(p))
     stops = [os.path.getmtime(record_path(r["name"])) for r in records().values()
-             if r["store"] == "ollama" and r["status"] in ("stopped", "failed")]
+             if r["store"] == "ollama" and r["status"] in ("paused", "stopped", "failed")]
     return not any(newest <= stopped + 2 for stopped in stops)
 
 
@@ -231,10 +236,11 @@ def rows():
     if loose:
         if len(pulls) == 1 and not pulls[0]["ours"]:
             pulls[0]["done"] = sum(loose.values())
-        elif not pulls:
+        elif not pulls and not any(r["ours"] and r["store"] == "ollama" and r["status"] != "done" for r in out):
+            # otherwise these layers are what lm's own paused or cut-off download left, and its row stands for them
             out.append(row("ollama-unfinished", "ollama", "running" if being_written(loose) else "unfinished", False,
                            sum(loose.values())))
-    order = {"running": 0, "interrupted": 1, "failed": 1, "stopped": 1, "unfinished": 1, "unknown": 1, "done": 2}
+    order = {"running": 0, "paused": 1, "interrupted": 1, "failed": 1, "stopped": 1, "unfinished": 1, "unknown": 1, "done": 2}
     return sorted(out, key=lambda r: (order.get(r["status"], 3), r["name"]))
 
 
@@ -382,27 +388,70 @@ def start(name, include, as_json):
     return 0
 
 
-def stop(name, as_json):
+def halt(name, status):
+    """Stop lm's worker for NAME and record why. Returns "" on success, else the reason it was left alone."""
     rec = records().get(name)
-    if not rec or rec["status"] != "running":
+    if not rec:
         if any(r["name"] == name and r["status"] == "running" for r in rows()):
-            return fail(f"{name} was not started by lm, so it is left running; stop it where you started it", as_json,
-                        "not_ours")
-        return fail(f"no download of {name} is running", as_json, "not_running")
-    try:
-        os.killpg(rec["pid"], signal.SIGTERM)       # the worker leads its group, so `hf` stops with it
-    except ProcessLookupError:
-        pass
-    for _ in range(50):
-        if not alive(rec):
-            break
-        time.sleep(0.1)
-    if alive(rec):
-        return fail(f"{name} did not stop", as_json, "stop_failed")
-    rec["status"] = "stopped"
+            return f"{name} was not started by lm, so it is left running; stop it where you started it"
+        return f"lm has no download of {name}"
+    if rec["status"] == "running":
+        try:
+            os.killpg(rec["pid"], signal.SIGTERM)       # the worker leads its group, so `hf` stops with it
+        except ProcessLookupError:
+            pass
+        for _ in range(50):
+            if not alive(rec):
+                break
+            time.sleep(0.1)
+        if alive(rec):
+            return f"{name} did not stop"
+    rec["status"] = status
     save(rec)
+    return ""
+
+
+def pause(name, as_json):
+    if records().get(name, {}).get("status") != "running" and name in records():
+        return fail(f"{name} is not downloading, so there is nothing to pause", as_json, "not_running")
+    why = halt(name, "paused")
+    if why:
+        return fail(why, as_json, "not_ours")
     print(json.dumps({"ok": True, "name": name}) if as_json else
-          f"stopped {name}; what arrived is kept, and lm download start {name} resumes")
+          f"paused {name}; what arrived is kept, and lm download resume {name} continues")
+    return 0
+
+
+def resume(name, as_json):
+    old = records().get(name)
+    if not old or old["status"] in ("running", "done"):
+        return fail(f"there is no paused download of {name} to resume", as_json, "not_paused")
+    return start(name, [], as_json)
+
+
+def stop(name, yes, as_json):
+    """Cancel a download: stop it, forget it and delete what had arrived but was not finished."""
+    if name not in records():
+        return fail(halt(name, "stopped"), as_json, "not_ours")
+    if not yes:
+        if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return fail("nothing stopped: stop discards what arrived, so pass --yes (or use pause)", as_json, "needs_yes")
+        if not confirm(f"Stop {name} and delete its unfinished data?"):
+            print("  left as it was")
+            return 0
+    why = halt(name, "stopped")
+    if why:
+        return fail(why, as_json, "stop_failed")
+    rec = records()[name]
+    if rec["store"] == "ollama" and any(r["store"] == "ollama" and r["status"] == "running" for r in rows()):
+        print(f"stopped {name}; another Ollama pull is running, so its data is kept for now (lm download clear later)")
+        return 0
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = clear([name], False, True)
+    if code:
+        return code
+    print(json.dumps({"ok": True, "name": name}) if as_json else
+          f"stopped {name} and deleted its unfinished data")
     return 0
 
 
@@ -471,6 +520,17 @@ def progress(r):
     return size_text(r["done"])
 
 
+def bar(r, width=20):
+    """How far along, as blocks. Dotted when the total is unknown, as for another tool's pull."""
+    full, empty, unknown = ("#", "-", ".") if ascii_only() else ("\u2588", "\u2591", "\u2504")
+    if r["status"] == "done":
+        return full * width
+    if not r["total"]:
+        return unknown * width
+    filled = min(width, width * r["done"] // r["total"])
+    return full * filled + empty * (width - filled)
+
+
 def show_list(as_json):
     now = rows()
     if as_json:
@@ -482,19 +542,90 @@ def show_list(as_json):
     if not now:
         print("\n  none · lm download start NAME")
         return 0
-    pad = lambda t, w: t + " " * (w - dwidth(t))
-    names = max([4] + [dwidth(r["name"]) for r in now])
-    states = max([5] + [len(r["status"]) for r in now])
-    got = max([8] + [len(progress(r)) for r in now])
-    print("\n" + c(DIM, f"  {pad('NAME', names)}  {pad('STATE', states)}  {pad('PROGRESS', got)}  STARTED BY"))
     for r in now:
-        who = "lm" if r["ours"] else "another tool" if r["status"] == "running" else "-"
-        print(f"  {pad(r['name'], names)}  {pad(r['status'], states)}  {pad(progress(r), got)}  {who}")
+        who = " · lm" if r["ours"] else " · another tool" if r["status"] == "running" else ""
+        print(f"\n  {r['name']}  {c(DIM, r['status'] + who)}")
+        shade = GREEN if r["status"] in ("running", "done") else DIM
+        print(f"  {c(shade, bar(r))}  {progress(r)}")
         if r["note"] and r["status"] != "done":
-            print("      " + c(DIM, r["note"][:160]))
+            print("  " + c(DIM, r["note"][:160]))
+    hint = "lm download -w watches"
     if any(r["status"] not in ("running", "done") for r in now):
-        print("\n  " + c(DIM, "lm download start NAME resumes · lm download clear discards unfinished data"))
+        hint += " · resume NAME continues · clear discards unfinished data"
+    print("\n  " + c(DIM, hint))
     return 0
+
+
+# The live screen (lib/download-screen) asks these for its text.
+
+def screen_rows():
+    """One line a download, `name<TAB>text`, in name order so the cursor stays on the same one."""
+    now = sorted(rows(), key=lambda r: r["name"])
+    if not now:
+        return ["-\t  no downloads · lm download start NAME"]
+    wide = min(44, max(dwidth(r["name"]) for r in now))
+    out = []
+    for r in now:
+        name = r["name"] if dwidth(r["name"]) <= wide else r["name"][:wide - 1] + "~"
+        tone = GREEN if r["status"] in ("running", "done") else "\033[33m" if r["status"] == "paused" else DIM
+        out.append(f"{r['name']}\t{name}{' ' * (wide - dwidth(name))}  {tone}{r['status']:<11}{RESET} "
+                   f"{tone}{bar(r, 16)}{RESET} {progress(r)}")
+    return out
+
+
+def screen_header():
+    running = sum(r["status"] == "running" for r in rows())
+    return f"{BOLD}lm download{RESET} {DIM}· {running} running · updates every second{RESET}"
+
+
+def screen_detail(key):
+    r = next((r for r in rows() if r["name"] == key), None)
+    if not r:
+        return ["nothing selected"]
+    who = "lm" if r["ours"] else "another tool: lm shows it and leaves it alone" if r["status"] == "running" else "-"
+    out = [f"{BOLD}{r['name']}{RESET}", f"store       {r['store']}", f"state       {r['status']}",
+           f"progress    {progress(r)}", f"started by  {who}"]
+    if r["note"]:
+        out.append(f"last error  {r['note'][:200]}")
+    return out
+
+
+def screen_flow(action, key):
+    """Act on the highlighted row, asking or telling in a box over the screen. Prints what fzf does next."""
+    sys.path.insert(0, os.path.expanduser("~/.claude/scripts/tui"))
+    import tuikit
+    r = next((r for r in rows() if r["name"] == key), None)
+    if not r:
+        return 0
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+        if not r["ours"]:
+            code, why = 2, "lm did not start this one, so it leaves it alone."
+        elif action == "pause":
+            code, why = (pause(key, False) if r["status"] == "running" else 2), "It is not downloading."
+        elif action == "resume":
+            code, why = resume(key, False), "There is nothing paused to resume."
+        else:
+            pressed = tuikit.dialog("Stop this download?", [key, "What arrived but is not finished is deleted."],
+                                    tuikit.choice(("y", "stop and delete", tuikit.AMBER), ("n", "keep it", tuikit.CYAN)))
+            code, why = (stop(key, True, False) if pressed == "y" else 0), "It could not be stopped."
+    if code:
+        said = err.getvalue().strip().removeprefix("lm download: ")
+        tuikit.notice("Nothing changed", [said[:70] or why])
+    print("clear-screen", end="")
+    return 0
+
+
+def screen_footer():
+    sys.path.insert(0, os.path.expanduser("~/.claude/scripts/tui"))
+    import tuikit
+    return tuikit.legend([[("p", "pause", tuikit.CYAN), ("r", "resume", tuikit.GREEN), ("s", "stop", tuikit.AMBER)],
+                          [("j/k", "move", tuikit.CYAN), ("q", "quit", tuikit.CYAN)]], words_width=8)
+
+
+def watch():
+    if not (sys.stdin.isatty() and sys.stdout.isatty() and shutil.which("fzf")):
+        return show_list(False)
+    os.execv("/bin/bash", ["bash", os.path.join(HERE, "download-screen")])
 
 
 def usage():
@@ -503,7 +634,10 @@ def usage():
     sc.section("USAGE")
     sc.row("usage", "lm download [list]", "progress of every download, lm's and others'")
     sc.row("usage", "lm download start NAME", "download in the background, or resume")
-    sc.row("usage", "lm download stop NAME", "stop one lm started; what arrived is kept")
+    sc.row("usage", "lm download -w", "live progress; p pauses, r resumes, s stops")
+    sc.row("usage", "lm download pause NAME", "stop for now; what arrived is kept")
+    sc.row("usage", "lm download resume NAME", "continue a paused or cut-off one")
+    sc.row("usage", "lm download stop NAME", "cancel it and delete the unfinished data")
     sc.row("usage", "lm download clear [NAME...]", "delete unfinished data, never finished models")
     sc.section("EXAMPLES")
     sc.row("example", "lm download", "what is arriving")
@@ -511,9 +645,10 @@ def usage():
     sc.row("example", "lm download clear --dry-run", "what clear would free")
     sc.section("OPTIONS")
     sc.row("option", "--include PATTERN", "Hugging Face: only matching files (repeat for more)")
+    sc.row("option", "-w, --watch", "the live screen")
     sc.row("option", "--dry-run", "show what clear would delete")
-    sc.row("option", "--yes", "delete without asking (needed with no terminal)")
-    sc.row("option", "--json", "one JSON object on stdout, for list, start and stop")
+    sc.row("option", "--yes", "stop or clear without asking (needed with no terminal)")
+    sc.row("option", "--json", "one JSON object on stdout, not for clear")
     sc.section("NOTES")
     sc.note("A download lm did not start is left alone. Finished models are listed and removed by lm cache.")
     sc.note("Ollama's unfinished layers carry no model name, so clearing one Ollama download clears them all.")
@@ -523,6 +658,11 @@ def usage():
 def main(argv):
     if argv[:1] == ["_run"]:
         return run_worker(argv[1])
+    hidden = {"_rows": lambda a: print("\n".join(screen_rows())), "_header": lambda a: print(screen_header()),
+              "_detail": lambda a: print("\n".join(screen_detail(a[0]))), "_footer": lambda a: print(screen_footer()),
+              "_flow": lambda a: screen_flow(a[0], a[1])}
+    if argv[:1] and argv[0] in hidden:
+        return hidden[argv[0]](argv[1:]) or 0
     if any(a in ("-h", "--help") for a in argv):
         print(usage())
         return 0
@@ -539,7 +679,8 @@ def main(argv):
         else:
             words.append(a)
     verb = words.pop(0) if words else "list"
-    allowed = {"list": {"--json"}, "start": {"--json"}, "stop": {"--json"}, "clear": {"--dry-run", "--yes"}}
+    allowed = {"list": {"--json", "-w", "--watch"}, "start": {"--json"}, "pause": {"--json"}, "resume": {"--json"},
+               "stop": {"--json", "--yes"}, "clear": {"--dry-run", "--yes"}}
     if verb not in allowed:
         return fail(f"unexpected '{verb}' (lm download -h)")
     if flags - allowed[verb]:
@@ -548,12 +689,18 @@ def main(argv):
         return fail("--include goes with start")
     as_json = "--json" in flags
     if verb == "list":
-        return fail(f"unexpected '{words[0]}' (lm download -h)", as_json) if words else show_list(as_json)
+        if words:
+            return fail(f"unexpected '{words[0]}' (lm download -h)", as_json)
+        return watch() if "-w" in flags or "--watch" in flags else show_list(as_json)
     if verb == "clear":
         return clear(words, "--dry-run" in flags, "--yes" in flags)
     if len(words) != 1:
         return fail(f"{verb} takes one model name (lm download -h)", as_json)
-    return start(words[0], include, as_json) if verb == "start" else stop(words[0], as_json)
+    if verb == "start":
+        return start(words[0], include, as_json)
+    if verb == "stop":
+        return stop(words[0], "--yes" in flags, as_json)
+    return pause(words[0], as_json) if verb == "pause" else resume(words[0], as_json)
 
 
 if __name__ == "__main__":
