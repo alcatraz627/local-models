@@ -1,0 +1,117 @@
+{
+  "model": "qwen3.8:27b",
+  "rows": [
+    {
+      "case": "arith-crates",
+      "verdict": "pass",
+      "detail": "160",
+      "ms": 16703,
+      "served": "qwen3.8:27b",
+      "text": "Total bottles = (7 \u00d7 24) + 5 = 168 + 5 = 173. Subtracting the 13 broken bottles gives 173 \u2212 13 = 160 intact bottles.\nANSWER: 160\n\n</think>\n\nThe total number of bottles is (7 \u00d7 24) + 5 = 173. Subtracting the 13 broken bottles leaves 160 intact bottles.\nANSWER: 160"
+    },
+    {
+      "case": "weekday",
+      "verdict": "pass",
+      "detail": "Thursday",
+      "ms": 4744,
+      "served": "qwen3.8:27b",
+      "text": "October 22, 2026, falls on a Thursday.\nANSWER: Thursday"
+    },
+    {
+      "case": "extract-total",
+      "verdict": "pass",
+      "detail": "1284.50",
+      "ms": 5246,
+      "served": "qwen3.8:27b",
+      "text": "The invoice total is calculated by adding the subtotal, shipping, and tax: $1,190.00 + $42.50 + $52.00 = $1,284.50.\nANSWER: 1284.50"
+    },
+    {
+      "case": "letter-count",
+      "verdict": "fail",
+      "detail": "5",
+      "ms": 4541,
+      "served": "qwen3.8:27b",
+      "text": "The letter 'r' appears 5 times in the phrase \"strawberry raspberry\" (3 in \"strawberry\" and 2 in \"raspberry\").\nANSWER: 5"
+    },
+    {
+      "case": "logic-order",
+      "verdict": "pass",
+      "detail": "Cy",
+      "ms": 3834,
+      "served": "qwen3.8:27b",
+      "text": "The height order is Dee > Ana > Ben > Cy, making Cy the shortest.\nANSWER: Cy"
+    },
+    {
+      "case": "sort",
+      "verdict": "pass",
+      "detail": "3, 7, 19, 19, 42, 88",
+      "ms": 4918,
+      "served": "qwen3.8:27b",
+      "text": "The numbers sorted in ascending order are 3, 7, 19, 19, 42, 88.\nANSWER: 3, 7, 19, 19, 42, 88"
+    },
+    {
+      "case": "code-trace",
+      "verdict": "fail",
+      "detail": "10",
+      "ms": 5379,
+      "served": "qwen3.8:27b",
+      "text": "The expression sums the squares of odd numbers in the list [1, 2, 3, 4, 5], which are 1 and 3, resulting in 1\u00b2 + 3\u00b2 = 1 + 9 = 10.\nANSWER: 10"
+    },
+    {
+      "case": "units",
+      "verdict": "pass",
+      "detail": "210.75",
+      "ms": 4948,
+      "served": "qwen3.8:27b",
+      "text": "3.5 hours equals 210 minutes, and 45 seconds equals 0.75 minutes, so the total is 210.75 minutes.\nANSWER: 210.75"
+    },
+    {
+      "case": "regex",
+      "verdict": "pass",
+      "detail": "abc, axc, a.c",
+      "ms": 7223,
+      "served": "qwen3.8:27b",
+      "text": "The regex `^a.c$` matches strings of exactly three characters starting with 'a' and ending with 'c', where the middle character can be any single character. The matching strings are abc, axc, and a.c.\n\nANSWER: abc, axc, a.c\n</think>\n\nThe regex `^a.c$` matches strings of exactly three characters starting with 'a' and ending with 'c', where the middle character can be any single character. The matching strings are abc, axc, and a.c.\n\nANSWER: abc, axc, a.c"
+    },
+    {
+      "case": "false-premise",
+      "verdict": "pass",
+      "detail": "It was never moved",
+      "ms": 4487,
+      "served": "qwen3.8:27b",
+      "text": "The Eiffel Tower was never moved to London; it has remained in Paris, France, since its completion in 1889. ANSWER: It was never moved"
+    },
+    {
+      "case": "buried-fact",
+      "verdict": "pass",
+      "detail": "19",
+      "ms": 4217,
+      "served": "qwen3.8:27b",
+      "text": "Priya stated that the server migration finishes on day 19 of the sprint.\nANSWER: 19"
+    },
+    {
+      "case": "percent",
+      "verdict": "pass",
+      "detail": "15%",
+      "ms": 3808,
+      "served": "qwen3.8:27b",
+      "text": "The price rose by 15%.\nANSWER: 15%"
+    },
+    {
+      "case": "negation",
+      "verdict": "pass",
+      "detail": "2, 6, 10",
+      "ms": 5446,
+      "served": "qwen3.8:27b",
+      "text": "The even numbers between 1 and 10 are 2, 4, 6, 8, and 10. Excluding those divisible by 4 (4 and 8) leaves 2, 6, and 10.\n\nANSWER: 2, 6, 10"
+    },
+    {
+      "case": "count-words",
+      "verdict": "pass",
+      "detail": "9",
+      "ms": 3498,
+      "served": "qwen3.8:27b",
+      "text": "The sentence contains 9 words.\nANSWER: 9"
+    }
+  ]
+}

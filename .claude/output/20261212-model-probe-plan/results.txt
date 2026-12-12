@@ -1,0 +1,8 @@
+qwen3.8:27b-q4_K_M               code      10.0 tok/s  [11.3, 10.0, 7.3]  417 tokens  draft lines 0
+qwen3.8:27b-q4_K_M               prose      8.1 tok/s  [6.0, 8.1, 9.1]  369 tokens  draft lines 0
+qwen3.8:27b-q4_K_M               list       9.5 tok/s  [9.4, 9.5, 9.9]  492 tokens  draft lines 0
+qwen3.8:27b-mtp-q4_K_M           code      24.8 tok/s  [23.4, 24.8, 24.8]  405 tokens  draft lines 3
+qwen3.8:27b-mtp-q4_K_M           prose     16.4 tok/s  [16.0, 16.4, 16.5]  369 tokens  draft lines 3
+qwen3.8:27b-mtp-q4_K_M           list      30.1 tok/s  [31.4, 28.5, 30.1]  492 tokens  draft lines 3
+qwen3.8:27b (MLX)                code, prose, list  failed: 500 "mlx runner stream ended without a final response"
+qwen3.8:27b (MLX)                one short list reply, 100 tokens  31.4 tok/s (drafting on)

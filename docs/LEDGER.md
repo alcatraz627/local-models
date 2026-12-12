@@ -281,11 +281,10 @@ All commands are also directly on PATH (exec-wrappers in `~/.local/bin/` → `bi
   (not on disk; user call to pull); `lm probe` stays the complementary breadth gate.
 - **Governor policy table**: codify when work routes local/gemini/cloud (user notes 2026-07-07;
   pairs with the gcc model-tier harness + the Jul-28 telemetry review).
-- **MTP speculative decode measurement**: the July research claims +74% throughput on the MLX
-  path and contradicts this doc's earlier note about Ollama `-mtp-*` flags; one measurement
-  session settles both. Start: check `ollama show` / server log for MTP surface on current build.
-  (Counter-finding to keep: draft-model spec-dec REGRESSES on llama.cpp/Metal: never enable it
-  on GGUF tiers.)
+- **MTP speculative decode: MEASURED 2026-12-12** on Ollama 0.40.22. On llama.cpp, `-mtp-` tags
+  make `qwen3.8:27b` 2.0 to 3.2 times faster on the same weights, so the earlier warning (separate
+  draft models are slower there) does not apply to MTP. The MLX tag drafts by default and could not
+  be compared with drafting off (`docs/model-notes.md`).
 - **Gated / deferred:** `procedures/*.toml` + `lm run` (needs a 2nd real recipe) ·
   `review-pr` worktree variant · imagegen §8 upgrades ·
   dev-ControlNet · voice lane (whisper.cpp ears + Kokoro voice: researched, fits zero-idle,

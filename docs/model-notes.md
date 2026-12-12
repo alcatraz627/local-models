@@ -9,6 +9,19 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## qwen3.8:27b on this Mac: big-seat probe and a drafting measurement (2026-12-12)
+
+Sonnet ran both as the main agent. Plan and raw timings: `.claude/output/20261212-model-probe-plan/`. All three tags were deleted afterwards.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-12 | Big seat against `gemma4:26b` | `probe/textcmp`, 14 exact answers; `lm probe` | 12 of 14 against 11, but it failed `code-trace`, which gemma passes: not a swap | two probe items failed twice with a server 500 (MLX runner died); two replies only announced they would explore the repository |
+| 2026-12-12 | MTP drafting, llama.cpp: `27b-q4_K_M` against `27b-mtp-q4_K_M`, same weights | median of 3 runs, 3 prompts, `measure.py` | code 10.0 to 24.8 tok/s, prose 8.1 to 16.4, list 9.5 to 30.1: 2.0 to 3.2 times faster | answers were not compared for sameness |
+
+- The MLX tag (`qwen3.8:27b`) drafts by default. `draft_num_predict: 0` in a request did not turn it off.
+- On MLX, longer replies ended in `mlx runner stream ended without a final response` (3 of 3 timing prompts). A 100-token reply worked at 31 tok/s.
+- On llama.cpp drafting is the tag's `draft_num_predict` setting. The installed `qwen3.6:35b-a3b` does not have it; its `-mtp-` tag is a different 22 GB weights file.
+
 ## claude-ipc trust Phase 1 builds and audit-fix reviews: astra and sol (2026-12-10)
 
 Astra at high effort finished the trust rounds the Opus seat started. Sol reviewed every round of the trust branch and of the audit fixes. Reports: `~/Code/Claude/claude-ipc-trust/codex-a2-report.md`, `codex-a3-report.md`; reviews in `~/Code/Claude/claude-ipc/.claude/output/20261210-ipc-trust-spec/` and `20261210-ipc-owner-list/`.
