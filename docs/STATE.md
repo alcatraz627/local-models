@@ -35,6 +35,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Batch runs | `lm fleet` | in use |
 | Large context | `lm gemini` | in use, leaves the Mac |
 | Retrieval | `lm rag` | built, optional |
+| Model files | `lm cache` | lists what is on disk and what uses it; `clear` removes the unused ones |
 
 `lm help <name>` explains any of them. `lm examples` shows worked commands.
 
@@ -81,7 +82,7 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 
 ## Disk
 
-146 GB of models are on disk on 2026-12-01: 50 GB in Ollama and 96 GB in the Hugging Face cache, including HiDream (17 GB) and SAM 3 (3.4 GB). The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
+99 GB of models are on disk on 2026-12-12 by `du`: 50 GB in Ollama and 49 GB in the Hugging Face cache, including HiDream (17 GB) and SAM 3 (3.4 GB). `lm cache` lists each one and clears the unused ones. The target is under 150 GB and the hard stop is 200 GB, or 250 GB while a model trial runs, as long as the trial ends by deleting its losers. The rule is in `CLAUDE.md`.
 
 ## Open work
 
