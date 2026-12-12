@@ -15,6 +15,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm settings` edits every value in a box over the screen: a model list you can type in, the limits of a number, and where a model comes from before it is kept.
 - `lm settings set` says where a model is, and asks before saving one that will not run.
 - `lm download search` finds a build by part of its name, such as `mtp-q4`, and fetches the one you pick.
+- `lm download --watch` shows how fast each download is arriving.
 - With `q.diy` on, `q` no longer starts copies of itself without end.
 - lm's own `q` calls (meetings, rag, review, fleet and others) no longer use web search or planning when your settings turn them on.
 

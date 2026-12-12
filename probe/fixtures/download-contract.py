@@ -133,6 +133,19 @@ with tempfile.TemporaryDirectory() as d:
     (hf / "part.incomplete").write_bytes(b"x" * 50)
     os.utime(hf / "part.incomplete", (time.time() - 600,) * 2)
 
+    # The live screen's speed: two readings two seconds apart, with 4 MB arriving in between.
+    (tmp / "state").mkdir(exist_ok=True)
+    (tmp / "ps").write_text("4242 4242 /opt/bin/ollama pull other:7b\n")
+    run(env, "_rows")
+    seen = json.loads((tmp / "state" / "screen-readings").read_text())["other:7b"]
+    (tmp / "state" / "screen-readings").write_text(json.dumps({"other:7b": [[time.time() - 2, seen[0][1]]]}))
+    loose.write_bytes(b"x" * 4_000_300)
+    line = next(x for x in run(env, "_rows").stdout.splitlines() if x.startswith("other:7b"))
+    check("the live screen shows how fast a download is arriving", "MB/s" in line, line)
+    loose.write_bytes(b"x" * 300)
+    os.utime(loose, (time.time() - 600,) * 2)
+    (tmp / "ps").write_text("")
+
     p = run(env, "clear")
     check("no terminal and no --yes deletes nothing", p.returncode == 2 and loose.exists(), p.stdout + p.stderr)
     p = run(env, "clear", "--dry-run", "--yes")

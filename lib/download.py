@@ -558,9 +558,44 @@ def show_list(as_json):
 
 # The live screen (lib/download-screen) asks these for its text.
 
+RATE_SECS = 10      # the speed shown is the average over this long, so it does not jump with every reading
+
+
+def readings():
+    """{name: [[time, bytes done], ...]} as the screen saw them over the last RATE_SECS."""
+    try:
+        with open(os.path.join(state_dir(), "screen-readings")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def note_readings(now):
+    """Add this reading of every running download, and drop what is too old or belongs to a restart."""
+    before, at, kept = readings(), time.time(), {}
+    for r in now:
+        if r["status"] != "running":
+            continue
+        seen = [x for x in before.get(r["name"], []) if at - x[0] <= RATE_SECS and x[1] <= r["done"]]
+        kept[r["name"]] = seen + [[at, r["done"]]]
+    os.makedirs(state_dir(), exist_ok=True)
+    path = os.path.join(state_dir(), "screen-readings")
+    with open(path + ".tmp", "w") as f:
+        json.dump(kept, f)
+    os.replace(path + ".tmp", path)
+
+
+def speed(name):
+    """How fast a download is arriving, as "12 MB/s", or "" until there are two readings a second apart."""
+    seen = readings().get(name, [])
+    if len(seen) < 2 or seen[-1][0] - seen[0][0] < 1:
+        return ""
+    return size_text((seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])) + "/s"
+
 def screen_rows():
     """One line a download, `name<TAB>text`, in name order so the cursor stays on the same one."""
     now = sorted(rows(), key=lambda r: r["name"])
+    note_readings(now)
     if not now:
         return ["-\t  no downloads · lm download start NAME"]
     wide = min(44, max(dwidth(r["name"]) for r in now))
@@ -568,8 +603,9 @@ def screen_rows():
     for r in now:
         name = r["name"] if dwidth(r["name"]) <= wide else r["name"][:wide - 1] + "~"
         tone = GREEN if r["status"] in ("running", "done") else "\033[33m" if r["status"] == "paused" else DIM
+        rate = speed(r["name"]) if r["status"] == "running" else ""
         out.append(f"{r['name']}\t{name}{' ' * (wide - dwidth(name))}  {tone}{r['status']:<11}{RESET} "
-                   f"{tone}{bar(r, 16)}{RESET} {progress(r)}")
+                   f"{tone}{bar(r, 16)}{RESET} {progress(r)}" + (f"  {rate}" if rate else ""))
     return out
 
 
@@ -585,6 +621,8 @@ def screen_detail(key):
     who = "lm" if r["ours"] else "another tool: lm shows it and leaves it alone" if r["status"] == "running" else "-"
     out = [f"{BOLD}{r['name']}{RESET}", f"store       {r['store']}", f"state       {r['status']}",
            f"progress    {progress(r)}", f"started by  {who}"]
+    if r["status"] == "running":
+        out.append(f"speed       {speed(r['name']) or 'measuring'}")
     if r["note"]:
         out.append(f"last error  {r['note'][:200]}")
     return out
