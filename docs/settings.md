@@ -30,6 +30,13 @@ lm settings reset q.render        back to the default
 `set` checks the value against the schema and refuses one the setting does not take, naming the ones it does.
 Model settings are checked the way `-m` checks them, so a typo lists the models that exist.
 
+For any model setting `set` also says where the name comes from: on this Mac (size and path), a
+cloud provider, or a download (size and the command to fetch it). The `models.*` settings accept a
+name that will not run yet. On a terminal `set` asks before saving one; a script gets a warning and
+the value is saved. A name that is not on this Mac is looked up at ollama.com or huggingface.co.
+
+A number setting has a lowest value and no highest one; `q.max_ctx` takes whole numbers only.
+
 ## The -i form and the settings screen
 
 `-i` on q, see, review, lm gemini, lm gpt, lm agent run and lm opencode opens a screen over that call:
@@ -43,10 +50,15 @@ Each row shows the value the call would use and where it came from. Enter change
 
 | Row type | What enter does |
 |---|---|
-| choice, model | opens a picker |
 | yes or no | flips it in place |
-| list of models (`agent.helpers`) | opens a picker where tab marks several |
-| number, length, name | asks for the text |
+| choice | opens a box with the choices |
+| model | opens a box with the models on this Mac and in the cloud; type to narrow, or type another name |
+| list of models (`agent.helpers`) | the same box, where tab marks several |
+| number, length | opens a box that says what the setting takes |
+
+The box sits over the screen. A refused value stays in it with the reason, and esc or ctrl-c closes
+it with nothing changed. A typed model name, or one that will not run, is looked up and shown before
+it is kept.
 
 The keys on the screen:
 
@@ -61,7 +73,7 @@ With no terminal, `-i` says so in one line and exits 2.
 
 How it is built:
 
-1. `lib/settings-form` is the screen (fzf).
+1. `lib/settings-form` is the screen (fzf). `lib/modal.py` is the box, `lib/modelinfo.py` says where a model is.
 2. Each step the screen asks is one word of `lib/settings_form.py`, so the logic runs without a terminal.
 3. A tool starts the form with `lm_form` in `bin/_lib.sh` and needs no other change.
 

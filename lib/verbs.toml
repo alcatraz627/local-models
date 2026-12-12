@@ -1000,6 +1000,9 @@ next = ""
 examples = [
   { cmd = "lm cache", says = "what is taking the space" },
   { cmd = "lm cache clear --dry-run", says = "what clear would delete" },
+  { cmd = "lm cache clear qwen3.6:35b-a3b", says = "delete one entry, after a yes" },
+  { cmd = "lm cache clear --also-used --dry-run", says = "what deleting every model would free" },
+  { cmd = "lm cache --json", says = "the entries for a script" },
 ]
 
 [[job]]
@@ -1007,12 +1010,12 @@ name = "download"
 kind = "job"
 aliases = []
 summary = "see model downloads, and start, stop, resume or discard them"
-usage = "lm download [list|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]"
+usage = "lm download [list|search WORDS|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]"
 more_label = "lm download"
 more_says = "what is arriving; -w to watch, pause or stop it"
 help_says = "model downloads and their progress"
-note = "A download lm did not start is shown and left alone. Finished models are listed and removed by lm cache."
-inputs = "list (-w for the live screen); start NAME (an Ollama tag, or a Hugging Face org/repo with --include to filter); pause, resume or stop NAME, where stop discards the unfinished data; clear [NAME...], with --dry-run and --yes"
+note = "A download lm did not start is shown and left alone. Finished models are listed and removed by lm cache. search sends your words to ollama.com and huggingface.co."
+inputs = "list (-w for the live screen); search WORDS finds builds by part of their name, such as mtp-q4; start NAME (an Ollama tag, or a Hugging Face org/repo with --include to filter); pause, resume or stop NAME, where stop discards the unfinished data; clear [NAME...], with --dry-run and --yes"
 output = "one row per download with state, progress and who started it; --json gives {ok, downloads} for list"
 exit_codes = "0 done, 2 bad usage, nothing to stop, or a needed --yes was missing"
 cost_tier = "none"
@@ -1024,8 +1027,12 @@ see_also = ["cache", "models"]
 next = ""
 examples = [
   { cmd = "lm download", says = "every download and its progress" },
+  { cmd = "lm download search qwen3.6 mtp-q4", says = "every build with both in its name" },
   { cmd = "lm download -w", says = "watch live, with keys to pause, resume and stop" },
   { cmd = "lm download start qwen3.8:27b", says = "fetch it in the background" },
+  { cmd = "lm download pause qwen3.8:27b", says = "stop for now and keep what arrived" },
+  { cmd = "lm download resume qwen3.8:27b", says = "carry on where it stopped" },
+  { cmd = "lm download stop qwen3.8:27b", says = "cancel it and delete the unfinished data" },
   { cmd = "lm download clear --dry-run", says = "unfinished data that could be freed" },
 ]
 
@@ -1034,13 +1041,13 @@ name = "browse"
 kind = "job"
 aliases = []
 summary = "find models online, see their sizes, download one and give it a job"
-usage = "lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--json]"
+usage = "lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--use WHAT] [--max GB] [--format F] [--on-disk] [--new] [--json]"
 more_label = "lm browse qwen3.6"
 more_says = "find a model, pick a build, download or use it"
 help_says = "find models online and use one"
 note = "Your search words go to ollama.com and huggingface.co."
-inputs = "a search query; tags NAME for one model's builds; sources add or remove hf:AUTHOR or ollama:USER; --source for one source"
-output = "in a terminal a picker; otherwise a table, and --json gives {ok, models, errors} or {ok, variants}"
+inputs = "a search query; filters --use code|vision|tools|thinking|embedding|audio|image, --max GB, --format ollama|gguf|mlx, --on-disk, --new; tags NAME for one model's builds; sources add or remove hf:AUTHOR or ollama:USER; --source for one source"
+output = "in a terminal a picker; otherwise a list with sizes, uses, downloads and age. --json gives {ok, models, errors}, each model with can, params, updated, builds, min_bytes and max_bytes, or {ok, variants} for tags"
 exit_codes = "0 done or nothing matched, 1 no source could be read, 2 bad usage"
 cost_tier = "none"
 cost_secs = "a few seconds"
@@ -1052,6 +1059,9 @@ next = ""
 examples = [
   { cmd = "lm browse qwen3.6", says = "search both sites and pick from the list", cloud = true },
   { cmd = "lm browse tags qwen3.6", says = "every tag with its size", cloud = true },
+  { cmd = "lm browse --use vision --max 20", says = "popular vision models with a build under 20 GB", cloud = true },
+  { cmd = "lm browse coder --use tools --new", says = "code models that call tools, recently updated", cloud = true },
+  { cmd = "lm browse gemma --format mlx", says = "only the Mac's own MLX format", cloud = true },
   { cmd = "lm browse sources add hf:unsloth", says = "also search one author", cloud = true },
 ]
 
@@ -1117,19 +1127,22 @@ more_label = "lm settings"
 more_says = "your standing choices: default models, effort, limits, glow"
 help_says = "your standing choices, one flag each"
 note = "A setting is a flag made permanent: the flag on a call wins, then an environment variable, then your settings file, then the default."
-inputs = "list, get KEY, set KEY VALUE, reset KEY or all, path; a key is tool.name such as q.effort or agent.timeout; a value the setting does not take is refused with the ones it does"
+inputs = "list, get KEY, set KEY VALUE, reset KEY or all, path; a key is tool.name such as q.effort or agent.timeout; a value the setting does not take is refused with the ones it does. set on a model says where it comes from, and asks first on a terminal when it will not run yet"
 output = "list prints every setting with its value and where it came from; --json gives an array of {key, value, default, source, flags, env}"
-exit_codes = "0 done, 2 an unknown key or a value outside what the setting takes (the message names what it takes)"
+exit_codes = "0 done, 1 you said no to saving a model that will not run, 2 an unknown key or a value outside what the setting takes (the message names what it takes)"
 cost_tier = "none"
-cost_secs = "under a second"
+cost_secs = "under a second; a few when a model name has to be looked up"
 leaves_mac = false
-side_effects = "set, reset and reset all rewrite ~/.config/lm/settings.toml, the file that holds your values"
+side_effects = "set, reset and reset all rewrite ~/.config/lm/settings.toml, the file that holds your values; a model name not on this Mac is looked up at ollama.com or huggingface.co"
 keywords = ["change the default model", "make glow the default", "set lm agent to use the web", "every flag as a setting", "what are my lm settings"]
 see_also = ["q", "agent", "gemini", "gpt", "warm"]
 next = ""
 examples = [
-  { cmd = "lm settings", says = "every setting with its value and where it came from" },
+  { cmd = "lm settings", says = "every setting and its source" },
   { cmd = "lm settings set q.render glow", says = "q prints its answers through glow" },
+  { cmd = "lm settings set models.big gemma4:26b", says = "and where it is" },
+  { cmd = "lm settings set q.max_ctx 40000", says = "q reads more of a long document" },
+  { cmd = "lm settings reset models.code", says = "back to the built-in model" },
   { cmd = "lm settings set agent.web on", says = "lm agent may search the web on every run" },
   { cmd = "lm settings list agent", says = "what lm agent will do, and why" },
   { cmd = "lm settings reset all", says = "forget every choice" },

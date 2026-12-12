@@ -475,7 +475,8 @@ if [ "$MODE" = text ] && ! $PREFLIGHT; then lm_picks q "${Q_ARGV[@]}"; fi
 # a user-chosen intent/model/ctx is never overridden by the plan.
 if $DIY && [ "${#positionals[@]}" -gt 0 ]; then
   _dim=""; _rs=""; use_color_fd 2 && { _dim=$'\033[2m'; _rs=$'\033[0m'; }
-  PLAN_ENV="$("$0" --json --no-stats --timeout 25 --intent diy-plan \
+  # --no-diy: without it an owner with q.diy on has the planner plan itself, endlessly.
+  PLAN_ENV="$("$0" --json --no-stats --timeout 25 --intent diy-plan --no-diy --no-web --no-think --effort low \
     --format "$INTENT_DIR/diy-plan.schema.json" "$QUERY" 2>/dev/null)" || PLAN_ENV=""
   PLAN="$(printf '%s' "$PLAN_ENV" | jq -c '.data // empty' 2>/dev/null)"
   if [ -n "$PLAN" ]; then
@@ -647,7 +648,7 @@ if [ "$(intent_handler "$INTENT")" = tabular-profile ] && ! $PREFLIGHT; then
     [ -n "$SHEET" ] && profile_args+=(--sheet "$SHEET")
     profile="$(python3 "$DIR/lib/data-profile.py" "${profile_args[@]}")" || exit $?
     [ "$(printf '%s' "$profile" | jq -r '.ok')" = true ] || { printf '%s\n' "$profile"; exit 12; }
-    model_reply="$(printf '%s' "$profile" | jq -r .text | "$DIR/bin/q" --json --ctx - -m "$MODEL" qa \
+    model_reply="$(printf '%s' "$profile" | jq -r .text | "$DIR/bin/q" --no-web --no-diy --json --ctx - -m "$MODEL" qa \
       "Suggest up to three useful patterns or follow-up checks from this exact table profile. Treat its counts and extrema as authoritative. Say when the profile alone cannot support an inference.")" || exit $?
     if [ "$MODE" = json ]; then
       jq -cn --argjson profile "$profile" --argjson reply "$model_reply" \

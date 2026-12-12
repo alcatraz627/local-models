@@ -166,7 +166,7 @@ fleet_worker() {
   slug="$(basename "$item" | tr -c 'A-Za-z0-9._-' '_')"
   out="$FLEET_OUT/results/$(printf '%03d' "$i")-${slug%_}.json"
   tmp="$out.tmp"
-  local args=(--json --intent "$FLEET_INTENT" --ctx "$item" --timeout "$FLEET_TIMEOUT")
+  local args=(--no-web --no-diy --json --intent "$FLEET_INTENT" --ctx "$item" --timeout "$FLEET_TIMEOUT")
   [ "$FLEET_MODEL" = deterministic:tabular ] || args+=(-m "$FLEET_MODEL")
   [ -n "$FLEET_PROMPT" ] && args+=("$FLEET_PROMPT")
   "$FLEET_Q" "${args[@]}" > "$tmp" 2>/dev/null || true

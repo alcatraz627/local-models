@@ -319,7 +319,7 @@ def cmd_verify(a) -> int:
 def ask_q(intent: str, text: str, tier: str, timeout: int = 900) -> dict:
     """Run one schema-bound local model call through q and return its parsed data."""
     schema = ROOT / "intents" / f"{intent}.schema.json"
-    r = subprocess.run([str(ROOT / "bin" / "q"), "--intent", intent, "-m", tier, "--json", "--no-route",
+    r = subprocess.run([str(ROOT / "bin" / "q"), "--intent", intent, "-m", tier, "--json", "--no-route", "--no-web", "--no-diy",
                         "--ctx", "-", "--format", str(schema), "--timeout", str(timeout), "--max-ctx", "600000",
                         "go"], input=text, capture_output=True, text=True)
     try:

@@ -9,7 +9,7 @@ The screen is lib/settings-form (fzf); this file holds every step it asks, one w
 runs without a terminal. State lives in the folder named by LM_FORM_STATE for the life of one form.
 
     init TOOL [--] ARGV...     start a form for TOOL (or @all for lm settings) over the call's arguments
-    rows | header | keys | picker-keys | detail KEY | values KEY | kind KEY | prompt KEY
+    rows | header | keys | detail KEY | values KEY | kind KEY
     try KEY VALUE | undo KEY | discard | save --confirmed | flow STEP [KEY] | finish OUTFILE | argv
 
 Python tools call `run_form(tool, argv)`; shell tools call lm_form in bin/_lib.sh.
@@ -51,8 +51,6 @@ ALIAS_FLAGS = {"q.model": {"--big": False, "--code": False}, "see.model": {"--ml
 ALIAS_VALUE = {"q.model": {"--big": "big", "--code": "code"}}
 GROUP_NAMES = {"models": "model classes", "q": "q", "see": "see", "review": "review", "warm": "warm", "gemini": "lm gemini",
                "gpt": "lm gpt", "agent": "lm agent", "opencode": "lm opencode"}
-TAKES = {"number": "a number", "duration": "a length like 90s, 10m or 1h", "lease": "a time like 90m, 2h or forever",
-         "text": "a model name or a word", "model": "a model name; enter lists the ones it runs", "models": "model names, separated by commas, or none"}
 
 
 # Where the state lives
@@ -233,27 +231,9 @@ def keys():
                    [("r", "run", GREEN), ("s", "save", GREEN), ("esc", "leave", CYAN)]], words_width=9)
 
 
-def picker_keys():
-    return legend([[("enter", "pick", GREEN), ("esc", "no change", AMBER)]])
-
-
 def kind(key):
     t = by_key()[key]["type"]
     return "toggle" if t == "bool" else "pick" if t in ("choice", "model") else "multi" if t == "models" else "text"
-
-
-def prompt(key):
-    r = by_key()[key]
-    unit = f" in {r['unit']}" if r.get("unit") else ""
-    return f"{r['key']}: {TAKES.get(r['type'], 'a value')}{unit} (now {show(r, current(key))}, blank keeps it)"
-
-
-def takes_words(r):
-    if r["type"] == "bool":
-        return "on or off"
-    if r["type"] == "choice":
-        return settings.say_choices(r)
-    return TAKES.get(r["type"], "a value") + (f" in {r['unit']}" if r.get("unit") else "")
 
 
 def detail(key):
@@ -269,7 +249,7 @@ def detail(key):
         "%swas       %s (%s)%s" % (AMBER if edited(key) else DIM, show(r, base_value), source, PLAIN),
         "%sdefault   %s%s" % (DIM, show(r, settings.to_env(r, r["default"])), PLAIN)]
     out += section("what it does", W) + textwrap.wrap(r["says"], W)
-    out += section("it takes", W) + [takes_words(r)]
+    out += section("it takes", W) + textwrap.wrap(settings.takes(r), W)
     flags = r.get("flags", [])
     out += section("on the call", W) + ["%s%s%s" % (CYAN, "  ".join(flags) or "no flag", PLAIN), "%s%s%s" % (DIM, r["env"], PLAIN)]
     if session()["tool"] != ALL:
@@ -279,37 +259,127 @@ def detail(key):
     return out
 
 
-def values(key):
-    """Lines of `value<TAB>words` for a picker: the setting's choices, or the models its tool runs."""
+def options(key):
+    """[(value, words)] for a setting picked from a list: its choices, or the models its tool runs."""
     r = by_key()[key]
-    now = current(key)
-    picks = [(c, c) for c in r["choices"]] if r["type"] == "choice" else model_picks(r)
-    on = set(now.split(",")) if r["type"] == "models" else {now}
-    out = ["%s\t%s  %s" % (v, GREEN + "●" + PLAIN if v in on else " ", words) for v, words in picks]
-    if r["type"] == "models":
-        out.append("none\t   %sno helpers%s" % (DIM, PLAIN))
-    if r["type"] in ("model", "models"):
-        out.append("@type\t   %stype another name%s" % (DIM, PLAIN))
-    return out
-
-
-def model_picks(r):
+    if r["type"] == "choice":
+        return [(c, c) for c in r["choices"]]
+    if r["type"] not in ("model", "models", "text"):
+        return []
     import models
-    tool = r["tools"][0]
     try:
         cfg = models.config()
-        found = models.names_for(tool, cfg)
+        found = models.names_for(r["tools"][0], cfg)
     except Exception:
         return []
-    out = []
+    out, seen = [], set()
     for m in found:
-        name = models.label(m)
-        extra = m["name"] if m["short"] and m["short"] != m["name"] else ""
-        out.append((name, "%-14s %s%s%s" % (name, DIM, extra or m.get("note", ""), PLAIN)))
+        # models.* holds a model's own name; a tool's -m also takes the short one.
+        name = m["name"] if key.startswith("models.") else models.label(m)
+        if name in seen or (key.startswith("models.") and m["kind"] not in ("local", "vision", "image")):
+            continue
+        seen.add(name)
+        if m["short"] == name:
+            extra = m["name"]
+        else:
+            extra = "the %s class now" % m["tier"] if m["tier"] else m.get("note", "")
+        out.append((name, "%-24s %s%s%s" % (name, DIM, extra, PLAIN)))
+    if r["type"] == "models":
+        out.append(("none", "%-24s %sno helpers%s" % ("none", DIM, PLAIN)))
+    if key == "see.model" and "auto" not in seen:
+        out.insert(0, ("auto", "%-24s %ssee picks the MLX model%s" % ("auto", DIM, PLAIN)))
     return out
 
 
-# Editing
+def values(key):
+    """The list as `value<TAB>words` lines, the current one marked."""
+    on = set(current(key).split(",")) if by_key()[key]["type"] == "models" else {current(key)}
+    return ["%s\t%s  %s" % (v, GREEN + "●" + PLAIN if v in on else " ", words) for v, words in options(key)]
+
+
+def make_box(key):
+    """The box that edits KEY, filled in: what it does, what it takes, and its list when it has one."""
+    import modal
+    r = by_key()[key]
+    now = current(key)
+    default = show(r, settings.to_env(r, r["default"]))
+    intro = textwrap.wrap(r["says"], 68) + [DIM + line + PLAIN for line in textwrap.wrap("takes " + settings.takes(r), 68)]
+    intro.append("%snow %s · default %s%s" % (DIM, show(r, now), default, PLAIN))
+
+    def check(answer):
+        # A tool's model name is judged after the box closes, where there is room to say why.
+        if r["type"] in ("model", "models") or not answer:
+            return ""
+        return settings.validate(r, answer)[1] or ""
+
+    picks = options(key)
+    if not picks:
+        return modal.Box(r["key"], intro, check=check)
+    if r["type"] == "choice":
+        return modal.Box(r["key"], intro, options=picks, current=[now])
+    import modelinfo
+    import models
+    cfg, have = models.config(), modelinfo.on_disk()
+
+    def info(name):
+        if name == "none":
+            return []
+        got = modelinfo.check(r, name, cfg=cfg, remote=False, have=have)
+        return [DIM + line + PLAIN for line in modelinfo.text_lines(got)]
+
+    multi = r["type"] == "models"
+    return modal.Box(r["key"], intro, options=picks, current=now.split(",") if multi else [now],
+                     free=True, multi=multi, info=info, check=check)
+
+
+def status_line(words):
+    """One line at the foot of the screen while something slow runs."""
+    try:
+        with open("/dev/tty", "w") as tty:
+            tty.write("\033[%d;1H\033[2K%s" % (os.get_terminal_size(tty.fileno()).lines, words))
+    except OSError:
+        pass
+
+
+def keep(key, name):
+    """Keep a model name. One that was typed, or will not run, is shown with where it comes from and asked about."""
+    import modelinfo
+    r = by_key()[key]
+    listed = [v for v, _ in options(key)]
+    typed = any(n not in listed for n in name.split(",") if n != "none")
+    got = modelinfo.check(r, name, remote=False)
+    if typed or got["verdict"] != "ok":
+        import modal
+        status_line("checking %s …" % name)
+        got = modelinfo.check(r, name)
+        lines = modelinfo.text_lines(got)
+        if got["verdict"] == "refuse":
+            modal.tell("%s does not take this" % key, lines, [("any key", "back", CYAN)])
+            return
+        heading = "Keep %s?" % name if got["verdict"] == "ok" else "This will not run yet. Keep it?"
+        if modal.tell(heading, lines, [("y", "keep", GREEN), ("n", "no", CYAN)]) not in ("y", "Y"):
+            return
+    problem = try_value(key, name)
+    if problem:
+        notice("Not kept", textwrap.wrap(problem, 66))
+
+
+def edit(key):
+    """Ask for a new value in a box over the screen. esc leaves the setting as it was."""
+    import modal
+    r = by_key()[key]
+    answer = modal.run(make_box(key))
+    if isinstance(answer, list):
+        if not answer and current(key) in ("", "none"):
+            return
+        answer = ",".join(a for a in answer if a != "none") or "none"
+    if answer is None or answer == "":
+        return
+    if r["type"] in ("model", "models", "text"):
+        keep(key, answer)
+    else:
+        try_value(key, answer)
+
 
 def try_value(key, raw):
     if key not in by_key():
@@ -432,7 +502,7 @@ def command_line():
 # The questions
 
 def flow(step, key=""):
-    """One question the screen asks. Answers with what the screen does next: refresh, redraw, abort or edit KEY."""
+    """One question the screen asks. Answers with what the screen does next: refresh, redraw or abort."""
     all_mode = session()["tool"] == ALL
     if step == "enter":
         if key.startswith(HEADING):
@@ -440,7 +510,8 @@ def flow(step, key=""):
         if kind(key) == "toggle":
             toggle(key)
             return "refresh"
-        return "edit %s" % key
+        edit(key)
+        return "refresh"
     if step == "run":
         if all_mode:
             return "redraw"
@@ -507,13 +578,13 @@ def main(argv):
     word, rest = (argv[0] if argv else ""), argv[1:]
     if word == "init" and rest:
         return init(rest[0], rest[1:] if rest[1:2] != ["--"] else rest[2:])
-    lists = {"rows": rows, "header": lambda: [header()], "keys": lambda: [keys()], "picker-keys": lambda: [picker_keys()],
+    lists = {"rows": rows, "header": lambda: [header()], "keys": lambda: [keys()],
              "command": lambda: [command_line()]}
     if word in lists:
         print("\n".join(lists[word]()))
         return 0
-    if word in ("detail", "values", "kind", "prompt") and rest:
-        print("\n".join(x for x in ({"detail": detail, "values": values, "kind": lambda k: [kind(k)], "prompt": lambda k: [prompt(k)]}[word](" ".join(rest)))))
+    if word in ("detail", "values", "kind") and rest:
+        print("\n".join({"detail": detail, "values": values, "kind": lambda k: [kind(k)]}[word](" ".join(rest))))
         return 0
     if word == "flow" and rest:
         print(flow(rest[0], " ".join(rest[1:])))

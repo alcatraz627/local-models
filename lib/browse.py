@@ -4,14 +4,18 @@
 Two places are built in: the Ollama library and Hugging Face. You can add a Hugging Face author
 or an Ollama user of your own as a further source.
 
-Usage: lm browse [QUERY] [--source SPEC] [--json]
+Usage: lm browse [QUERY] [--source SPEC] [--use WHAT] [--max GB] [--format F] [--on-disk] [--new] [--json]
        lm browse tags NAME [--json]
        lm browse sources [add SPEC | remove SPEC]
 
 A SPEC is ollama, hf, hf:AUTHOR or ollama:USER. Hugging Face has a JSON API. Ollama has none, so
 its web pages are read; if their layout changes, the answer is an error, never an empty list
 passed off as "nothing found". Your search words are sent to the sites you search.
+
+Each result carries its build sizes, what it can do, downloads and last update. What it can do
+comes from the site's own labels, except "code", which is read from the name and description.
 """
+import datetime
 import html
 import json
 import os
@@ -23,6 +27,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -108,8 +113,30 @@ def sources(argv):
 
 # Searching.
 
-def model(kind, name, note="", pulls="", source=""):
-    return {"kind": kind, "name": name, "note": note, "pulls": pulls, "source": source}
+USES = ["code", "vision", "tools", "thinking", "embedding", "audio", "image"]
+# Hugging Face's own words for a model's job, and the word lm shows for each.
+HF_USES = {"image-text-to-text": "vision", "any-to-any": "vision", "function-calling": "tools", "tool-use": "tools",
+           "tool-calling": "tools", "reasoning": "thinking", "thinking": "thinking", "feature-extraction": "embedding",
+           "sentence-similarity": "embedding", "automatic-speech-recognition": "audio", "audio-text-to-text": "audio",
+           "text-to-image": "image"}
+NEW_DAYS = 90
+
+
+def model(kind, name, note="", pulls="", source="", updated="", can=(), params=()):
+    if re.search(r"(?<![a-z])cod(?:e|er|ing)(?![a-z])", f"{name} {note}", re.I):
+        can = [*can, "code"]
+    return {"kind": kind, "name": name, "note": note, "pulls": pulls, "source": source, "updated": updated,
+            "can": sorted(set(can), key=USES.index), "params": list(params)}
+
+
+def a_date(text):
+    """YYYY-MM-DD from either site's date, or "" when it is in neither shape."""
+    if re.match(r"\d{4}-\d\d-\d\d", text):
+        return text[:10]
+    try:
+        return datetime.datetime.strptime(text.split(" at ")[0].strip(), "%B %d, %Y").date().isoformat()
+    except ValueError:
+        return ""
 
 
 def search_ollama(query, user=""):
@@ -130,8 +157,13 @@ def search_ollama(query, user=""):
             continue
         note = re.search(r"<p[^>]*>(.*?)</p>", block, re.S)
         pulls = re.search(r"title=\"([\d,]+) (?:downloads|pulls)\"", block, re.I)
+        updated = re.search(r"title=\"Updated ([^\"]+)\"", block)
+        chips = [t.strip() for t in re.findall(r"<span[^>]*rounded-md[^>]*>([^<]+)</span>", block)]
         out.append(model("ollama", name, html.unescape(re.sub(r"<[^>]+>", "", note.group(1))).strip() if note else "",
-                         pulls.group(1) if pulls else "", f"ollama:{user}" if user else "ollama"))
+                         pulls.group(1) if pulls else "", f"ollama:{user}" if user else "ollama",
+                         a_date(updated.group(1)) if updated else "",
+                         [c for c in chips if c in USES],
+                         [c for c in chips if re.fullmatch(r"\d+(?:\.\d+)?[bm]", c, re.I)]))
     return out
 
 
@@ -139,15 +171,20 @@ def search_hf(query, author=""):
     """GGUF repos (Ollama can run them) and MLX repos (the Mac's own format) on Hugging Face."""
     out, seen = [], set()
     for kind in ("gguf", "mlx"):
-        params = {"filter": kind, "sort": "downloads", "limit": 20}
+        params = [("filter", kind), ("sort", "downloads"), ("limit", 20)]
+        params += [("expand[]", f) for f in ("downloads", "lastModified", "pipeline_tag", "tags")]
         if query:
-            params["search"] = query
+            params.append(("search", query))
         if author:
-            params["author"] = author
+            params.append(("author", author))
         for m in fetch_json(f"{HF}/api/models?{urllib.parse.urlencode(params)}"):
             if m["id"] not in seen:
                 seen.add(m["id"])
-                out.append(model(kind, m["id"], "", f"{m.get('downloads', 0):,}", f"hf:{author}" if author else "hf"))
+                labels = [m.get("pipeline_tag") or "", *(m.get("tags") or [])]
+                size = re.search(r"(?<![a-z0-9])(\d+(?:\.\d+)?b)(?![a-z0-9])", m["id"], re.I)
+                out.append(model(kind, m["id"], "", f"{m.get('downloads', 0):,}", f"hf:{author}" if author else "hf",
+                                 a_date(m.get("lastModified") or ""), [HF_USES[x] for x in labels if x in HF_USES],
+                                 [size.group(1).lower()] if size else []))
     return out
 
 
@@ -193,11 +230,107 @@ def variants(name, kind=""):
     quants = {}
     for f in files:
         q = QUANT_RE.search(f["path"])
-        if q and "mmproj" not in f["path"].lower():
+        # The image projector and the small "drafter" helpers ship beside a model; neither is a build of it.
+        base = f["path"].rsplit("/", 1)[-1].lower()
+        if q and "mmproj" not in base and not base.startswith(("mtp-", "dflash-", "draft-")):
             quants[q.group(1).upper()] = quants.get(q.group(1).upper(), 0) + f.get("size", 0)
     if not quants:
         raise Unreadable(f"{bare} has no GGUF file lm can name a build from")
     return [{"name": f"hf.co/{bare}:{q}", "store": "ollama", "bytes": b} for q, b in sorted(quants.items(), key=lambda x: x[1])]
+
+
+# What a person chooses between: how big, how fresh, what it can do.
+
+def builds_of(m):
+    try:
+        return variants(m["name"], m["kind"])
+    except (Unreadable, AttributeError, TypeError, KeyError):
+        return []
+
+
+def add_sizes(found):
+    """Ask each result for its builds, a few at a time, and note how many there are and the size range."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for m, got in zip(found, pool.map(builds_of, found)):
+            m["build_list"] = got
+            m["builds"] = len(got)
+            m["min_bytes"] = min((v["bytes"] for v in got), default=0)
+            m["max_bytes"] = max((v["bytes"] for v in got), default=0)
+
+
+def ram_bytes():
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (OSError, ValueError):
+        return 0
+
+
+def size_class(nbytes):
+    """A word for the smallest build: small and medium by size, large or too-big by this Mac's memory."""
+    if not nbytes:
+        return ""
+    if nbytes <= 8e9:
+        return "small"
+    if nbytes <= 20e9:
+        return "medium"
+    return "large" if not ram_bytes() or nbytes <= 0.75 * ram_bytes() else "too-big"
+
+
+def sizes(m):
+    if not m.get("builds"):
+        return "no local build"
+    low, high = size_text(m["min_bytes"]), size_text(m["max_bytes"])
+    return low if low == high else f"{low} to {high}"
+
+
+def short_count(pulls):
+    n = int(pulls.replace(",", "") or 0)
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
+
+
+def age(updated):
+    if not updated:
+        return ""
+    days = (datetime.date.today() - datetime.date.fromisoformat(updated)).days
+    return "today" if days < 1 else f"{days}d ago" if days < 60 else f"{days // 30}mo ago" if days < 730 else f"{days // 365}y ago"
+
+
+def on_disk(m, have):
+    name = m["name"]
+    return any(n == name or n.startswith((name + ":", f"hf.co/{name}:")) for n in have)
+
+
+def keep_wanted(found, want, have):
+    """The results that pass every filter in WANT."""
+    out = []
+    for m in found:
+        if not set(want.get("use", [])) <= set(m["can"]):
+            continue
+        if want.get("format") and m["kind"] != want["format"]:
+            continue
+        if want.get("max") and not (m.get("min_bytes") and m["min_bytes"] <= want["max"] * 1e9):
+            continue
+        if want.get("on_disk") and not on_disk(m, have):
+            continue
+        if want.get("new") and not (m["updated"] and (datetime.date.today()
+                                    - datetime.date.fromisoformat(m["updated"])).days <= NEW_DAYS):
+            continue
+        out.append(m)
+    return out
+
+
+def facts(m, have):
+    """One result's facts, in the order a person weighs them."""
+    out = [sizes(m) + (f" ({m['builds']} builds)" if m.get("builds", 0) > 1 else "")]
+    if m["can"]:
+        out.append(" ".join(m["can"]))
+    if m["pulls"]:
+        out.append(f"{short_count(m['pulls'])} downloads")
+    if m["updated"]:
+        out.append(f"updated {age(m['updated'])}")
+    if on_disk(m, have):
+        out.append("on disk")
+    return " · ".join(out)
 
 
 def installed():
@@ -214,6 +347,70 @@ def jobs_of(name):
     return [role for role in ROLES if models.bare(cfg[CONFIG_KEY[role]]) == models.bare(name)]
 
 
+# Finding a build by a piece of its name, such as mtp-q4, which no site's search looks at.
+
+def plain_name(text):
+    return text.lower().replace("_", "-")
+
+
+def candidates(words):
+    """The models whose builds are worth looking through: the ones you have, the popular ones, and
+    whatever either site returns for each word. The first of each name wins, so yours come first."""
+    out, errors = {}, []
+    for name in sorted({n.split(":")[0] for n in (e["name"] for e in ollama_entries()) if not n.startswith("hf.co/")}):
+        out[name] = model("ollama", name, source="yours")
+    for query in ["", *words]:
+        got, failed = search(query)
+        errors += [e for e in failed if e not in errors]
+        for m in got:
+            out.setdefault(m["name"], m)
+    return list(out.values()), errors
+
+
+def find_builds(words):
+    """Every build whose full name holds every word; - and _ count as the same."""
+    wanted = [plain_name(w) for w in words]
+    models_found, errors = candidates(words)
+    print(f"looking through the builds of {len(models_found)} models ...", file=sys.stderr)
+    add_sizes(models_found)
+    have = installed()
+    hits = []
+    for m in models_found:
+        for v in m["build_list"]:
+            if all(w in plain_name(v["name"]) for w in wanted):
+                hits.append(dict(v, installed=models.bare(v["name"]) in have))
+    return hits, errors
+
+
+def search_builds(words, as_json):
+    """`lm download search`: the matching builds, to pick from on a terminal or as a list."""
+    if not words:
+        return fail("search takes a part of a build's name, such as mtp-q4", as_json)
+    hits, errors = find_builds(words)
+    if as_json:
+        print(json.dumps({"ok": bool(hits) or not errors, "builds": hits, "errors": errors}))
+        return 0 if hits or not errors else 1
+    for e in errors:
+        print(f"lm browse: {e}", file=sys.stderr)
+    if not hits:
+        return fail(f"no build has {' and '.join(words)} in its name, among the models looked through; "
+                    "add the model's name, such as: lm download search qwen3.6 mtp-q4", code=1)
+    wide = max(dwidth(v["name"]) for v in hits)
+    line = lambda v: (f"{v['name']}{' ' * (wide - dwidth(v['name']))}  {size_text(v['bytes']):>7}"
+                      + ("  on disk" if v["installed"] else ""))
+    if sys.stdin.isatty() and sys.stdout.isatty() and shutil.which("fzf"):
+        while True:
+            chosen = pick([f"{v['name']}\t{line(v)}" for v in hits], f"{len(hits)} builds> ")
+            if not chosen:
+                return 0
+            if act(next(v for v in hits if v["name"] == chosen)):
+                return 0
+    for v in hits:
+        print("  " + line(v))
+    print(f"\n  lm download start NAME fetches one")
+    return 0
+
+
 # Text output.
 
 def fail(message, as_json=False, code=2):
@@ -227,19 +424,21 @@ def where(m):
     return m["source"] if m["source"].split(":")[0] == m["kind"] else f"{m['kind']} · {m['source']}"
 
 
-def show_search(found, errors, as_json):
+def show_search(found, errors, as_json, filtered=False):
     if as_json:
-        print(json.dumps({"ok": bool(found) or not errors, "models": found, "errors": errors}))
+        plain = [{k: v for k, v in m.items() if k != "build_list"} for m in found]
+        print(json.dumps({"ok": bool(found) or not errors, "models": plain, "errors": errors}))
         return 0 if found or not errors else 1
     color = color_on()
     c = (lambda code, t: f"{code}{t}{RESET}") if color else (lambda code, t: t)
+    have = installed()
     for m in found:
-        pulls = f" · {m['pulls']} downloads" if m["pulls"] else ""
-        print(f"  {m['name']}  {c(DIM, where(m) + pulls)}")
+        print(f"  {c(BOLD, m['name'])}  {c(DIM, where(m))}")
+        print("      " + facts(m, have))
         if m["note"]:
             print("      " + c(DIM, m["note"][:110]))
     if not found and not errors:
-        print("  nothing matched")
+        print("  nothing matched" + (" those filters" if filtered else ""))
     for e in errors:
         print(f"lm browse: {e}", file=sys.stderr)
     if found:
@@ -270,8 +469,12 @@ def show_variants(name, as_json):
 def pick(rows, prompt, preview=""):
     """The gcc picker (tui_pick_key): `key<TAB>text` rows in, the chosen key out, "" when backed out of."""
     script = 'source "$HOME/.claude/scripts/tui/pick.sh" || exit 1; tui_pick_key --prompt "$1" ${2:+--preview "$2"}'
+    env = dict(os.environ, TUI_PICK_HEIGHT="100%")
+    if preview:
+        # A result line carries name, sizes and uses, so it gets the full width and the details go underneath.
+        env["FZF_DEFAULT_OPTS"] = f"{env.get('FZF_DEFAULT_OPTS', '')} --preview-window=down,13,border-top --no-hscroll".strip()
     p = subprocess.run(["bash", "-c", script, "_", prompt, preview], input="\n".join(rows), stdout=subprocess.PIPE,
-                       text=True, env=dict(os.environ, TUI_PICK_HEIGHT="100%"))
+                       text=True, env=env)
     return p.stdout.strip()
 
 
@@ -311,28 +514,38 @@ def act(v):
     return True
 
 
-def browse(query, only):
+def picker_row(i, m, wide, have):
+    """A result as one line. Typing in the picker matches any word on it, the category words included."""
+    name = m["name"] if dwidth(m["name"]) <= wide else m["name"][:wide - 1] + "…"
+    words = " ".join(x for x in [size_class(m.get("min_bytes", 0)), m["kind"], *m["can"]] if x)
+    return (f"{i}\t{name}{' ' * (wide - dwidth(name))}  {sizes(m):>16}  {CYAN}{words}{RESET}"
+            + (f"  {GREEN}on disk{RESET}" if on_disk(m, have) else ""))
+
+
+def browse(query, only, want):
     """The three screens. Backing out of a screen returns to the one before."""
     print(f"searching for {query or 'popular models'} ...", file=sys.stderr)
     found, errors = search(query, only)
+    print(f"reading the sizes of {len(found)} models ...", file=sys.stderr)
+    add_sizes(found)
+    have = installed()
+    found = keep_wanted(found, want, have)
     for e in errors:
         print(f"lm browse: {e}", file=sys.stderr)
     if not found:
-        return fail("nothing matched", code=1)
-    have = installed()
-    rows = []
-    for i, m in enumerate(found):
-        here = any(n == m["name"] or n.startswith(m["name"] + ":") or n.startswith(f"hf.co/{m['name']}:") for n in have)
-        rows.append(f"{i}\t{m['name']}  {DIM}{where(m)}{RESET}" + (f"  {GREEN}on disk{RESET}" if here else ""))
+        return fail("nothing matched" + (" those filters" if want else ""), code=1)
+    columns = shutil.get_terminal_size().columns
+    wide = min(max(dwidth(m["name"]) for m in found), max(24, columns - 74))
+    rows = [picker_row(i, m, wide, have) for i, m in enumerate(found)]
     preview = f"{shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(__file__))} _preview {{1}}"
-    os.environ["LM_BROWSE_FOUND"] = json.dumps(found)
+    os.environ["LM_BROWSE_FOUND"] = json.dumps([{k: v for k, v in m.items() if k != "build_list"} for m in found])
     while True:
-        key = pick(rows, "model> ", preview)
+        key = pick(rows, "type to narrow (vision, code, medium, mlx, on disk)> ", preview)
         if not key:
             return 0
         m = found[int(key)]
         try:
-            builds = variants(m["name"], m["kind"])
+            builds = m["build_list"] or variants(m["name"], m["kind"])
         except Unreadable as e:
             print(f"lm browse: {e}", file=sys.stderr)
             input("  enter to go back ")
@@ -350,8 +563,18 @@ def browse(query, only):
 
 def preview(index):
     m = json.loads(os.environ["LM_BROWSE_FOUND"])[int(index)]
-    print(f"{BOLD}{m['name']}{RESET}\n{where(m)}"
-          + (f"\n{m['pulls']} downloads" if m["pulls"] else "") + (f"\n\n{m['note']}" if m["note"] else ""))
+    count = f"{m.get('builds', 0)} build{'' if m.get('builds') == 1 else 's'}"
+    rows = [("from", where(m)), ("sizes", sizes(m) + (f", {count}" if m.get("builds") else "")),
+            ("fits", {"too-big": "no: more than three quarters of memory", "": ""}.get(size_class(m.get("min_bytes", 0)), "yes")),
+            ("can", " ".join(m["can"])), ("params", " ".join(m["params"])),
+            ("downloads", m["pulls"]), ("updated", f"{m['updated']} ({age(m['updated'])})" if m["updated"] else ""),
+            ("on disk", "yes" if on_disk(m, installed()) else "")]
+    print(f"{BOLD}{m['name']}{RESET}")
+    for label, value in rows:
+        if value:
+            print(f"{DIM}{label:<10}{RESET}{value}")
+    if m["note"]:
+        print(f"\n{m['note']}")
     return 0
 
 
@@ -364,12 +587,22 @@ def usage():
     sc.row("usage", "lm browse sources", "where it searches; add or remove your own")
     sc.section("EXAMPLES")
     sc.row("example", "lm browse qwen3.6", "search both sites and pick from the list")
+    sc.row("example", "lm browse --use vision --max 20", "popular models that read images, with a build under 20 GB")
+    sc.row("example", "lm browse coder --use tools --new", "code models that call tools, updated in the last 3 months")
     sc.row("example", "lm browse tags qwen3.6", "every tag with its size")
     sc.row("example", "lm browse sources add hf:unsloth", "also search one author")
     sc.section("OPTIONS")
     sc.row("option", "--source SPEC", "only one: ollama, hf, hf:AUTHOR or ollama:USER")
+    sc.row("option", "--use WHAT", "can do all of: code, vision, tools, thinking, embedding, audio, image")
+    sc.row("option", "--max GB", "has a build of this size or smaller")
+    sc.row("option", "--format F", "ollama, gguf or mlx")
+    sc.row("option", "--on-disk", "only models you already have")
+    sc.row("option", "--new", "updated in the last 90 days")
     sc.row("option", "--json", "one JSON object on stdout, no picker")
     sc.section("NOTES")
+    sc.note("In the picker, typing narrows by any word on a line: a use, small, medium, large, mlx, on disk.")
+    sc.note("small is up to 8 GB, medium up to 20 GB, too-big is over three quarters of this Mac's memory.")
+    sc.note("code is read from the name and description; the other uses are the site's own labels.")
     sc.note("Your search words go to ollama.com and huggingface.co. Nothing else leaves this Mac.")
     return "\n".join(sc.render())
 
@@ -380,7 +613,7 @@ def main(argv):
     if any(a in ("-h", "--help") for a in argv):
         print(usage())
         return 0
-    as_json, only, words = False, "", []
+    as_json, only, words, want = False, "", [], {}
     it = iter(argv)
     for a in it:
         if a == "--json":
@@ -389,6 +622,24 @@ def main(argv):
             only = next(it, "")
             if not valid_source(only):
                 return fail("--source takes ollama, hf, hf:AUTHOR or ollama:USER", as_json)
+        elif a == "--use":
+            uses = [u for u in next(it, "").split(",") if u]
+            if not uses or not set(uses) <= set(USES):
+                return fail(f"--use takes {', '.join(USES)}", as_json)
+            want.setdefault("use", []).extend(uses)
+        elif a == "--max":
+            try:
+                want["max"] = float(next(it, ""))
+            except ValueError:
+                return fail("--max takes a number of GB", as_json)
+        elif a == "--format":
+            want["format"] = next(it, "")
+            if want["format"] not in ("ollama", "gguf", "mlx"):
+                return fail("--format takes ollama, gguf or mlx", as_json)
+        elif a == "--on-disk":
+            want["on_disk"] = True
+        elif a == "--new":
+            want["new"] = True
         elif a.startswith("-"):
             return fail(f"unexpected '{a}' (lm browse -h)", as_json)
         else:
@@ -399,8 +650,10 @@ def main(argv):
         return show_variants(words[1], as_json) if len(words) == 2 else fail("tags takes one model name", as_json)
     query = " ".join(words)
     if not as_json and sys.stdin.isatty() and sys.stdout.isatty() and shutil.which("fzf"):
-        return browse(query, only)
-    return show_search(*search(query, only), as_json)
+        return browse(query, only, want)
+    found, errors = search(query, only)
+    add_sizes(found)
+    return show_search(keep_wanted(found, want, installed()), errors, as_json, bool(want))
 
 
 if __name__ == "__main__":

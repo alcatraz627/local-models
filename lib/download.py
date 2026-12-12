@@ -633,6 +633,7 @@ def usage():
     sc.title("lm download", "see model downloads, and start, stop or discard them")
     sc.section("USAGE")
     sc.row("usage", "lm download [list]", "progress of every download, lm's and others'")
+    sc.row("usage", "lm download search WORDS", "find a build by part of its name, then fetch it")
     sc.row("usage", "lm download start NAME", "download in the background, or resume")
     sc.row("usage", "lm download -w", "live progress; p pauses, r resumes, s stops")
     sc.row("usage", "lm download pause NAME", "stop for now; what arrived is kept")
@@ -641,7 +642,11 @@ def usage():
     sc.row("usage", "lm download clear [NAME...]", "delete unfinished data, never finished models")
     sc.section("EXAMPLES")
     sc.row("example", "lm download", "what is arriving")
+    sc.row("example", "lm download search qwen3.6 mtp-q4", "every build with both in its name")
     sc.row("example", "lm download start qwen3.8:27b", "an Ollama tag; org/repo is Hugging Face")
+    sc.row("example", "lm download -w", "watch it arrive")
+    sc.row("example", "lm download pause qwen3.8:27b", "stop for now; resume carries on")
+    sc.row("example", "lm download stop qwen3.8:27b", "cancel and delete the unfinished data")
     sc.row("example", "lm download clear --dry-run", "what clear would free")
     sc.section("OPTIONS")
     sc.row("option", "--include PATTERN", "Hugging Face: only matching files (repeat for more)")
@@ -650,6 +655,7 @@ def usage():
     sc.row("option", "--yes", "stop or clear without asking (needed with no terminal)")
     sc.row("option", "--json", "one JSON object on stdout, not for clear")
     sc.section("NOTES")
+    sc.note("search looks through your models, popular ones and matches on both sites; your words are sent to them.")
     sc.note("A download lm did not start is left alone. Finished models are listed and removed by lm cache.")
     sc.note("Ollama's unfinished layers carry no model name, so clearing one Ollama download clears them all.")
     return "\n".join(sc.render())
@@ -680,7 +686,7 @@ def main(argv):
             words.append(a)
     verb = words.pop(0) if words else "list"
     allowed = {"list": {"--json", "-w", "--watch"}, "start": {"--json"}, "pause": {"--json"}, "resume": {"--json"},
-               "stop": {"--json", "--yes"}, "clear": {"--dry-run", "--yes"}}
+               "stop": {"--json", "--yes"}, "clear": {"--dry-run", "--yes"}, "search": {"--json"}}
     if verb not in allowed:
         return fail(f"unexpected '{verb}' (lm download -h)")
     if flags - allowed[verb]:
@@ -692,6 +698,9 @@ def main(argv):
         if words:
             return fail(f"unexpected '{words[0]}' (lm download -h)", as_json)
         return watch() if "-w" in flags or "--watch" in flags else show_list(as_json)
+    if verb == "search":
+        import browse     # here, not at the top: searching is the only command that reads the model sites
+        return browse.search_builds(words, as_json)
     if verb == "clear":
         return clear(words, "--dry-run" in flags, "--yes" in flags)
     if len(words) != 1:

@@ -322,7 +322,7 @@ def agreement(a: str, b: str, samples: int = 8):
 
 def ask_q(intent: str, text: str, tier: str, schema: str = "", timeout: int = 900) -> dict:
     """Hand text to the local `q` tool under a named intent and return its JSON reply."""
-    cmd = [str(ROOT / "bin" / "q"), "--intent", intent, "-m", tier, "--json", "--no-route",
+    cmd = [str(ROOT / "bin" / "q"), "--intent", intent, "-m", tier, "--json", "--no-route", "--no-web", "--no-diy",
            "--ctx", "-", "--max-ctx", "600000", "--timeout", str(timeout)]
     if schema:
         cmd += ["--format", str(ROOT / "intents" / schema)]

@@ -142,7 +142,7 @@ $CLAIMS_BLOCK"
 
 run_judge() { # sets RESULTS; $1 = extra q flag or empty
   local extra=("$@")
-  Q_ENV="$(printf '%s' "$INV" | "$DIR/bin/q" --json --format "$SCHEMA" --ctx - \
+  Q_ENV="$(printf '%s' "$INV" | "$DIR/bin/q" --no-web --no-diy --json --format "$SCHEMA" --ctx - \
            --ctx-name "ui-inventory.json" --max-ctx 32000 "${extra[@]}" "$JUDGE_PROMPT")" \
     || emit_error judge_failed "q judge call failed: $(printf '%s' "$Q_ENV" | jq -r '.message // "unknown"' 2>/dev/null)" 10
   RESULTS="$(printf '%s' "$Q_ENV" | jq -c '.data.results // empty')"

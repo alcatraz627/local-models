@@ -41,64 +41,10 @@ screen_ready() {
   return 1
 }
 
-# Choose a value for one setting from a list. Enter keeps the pick; escape changes nothing.
-pick_value() {
-  local key="$1" q start sel val
-  q=$(printf '%q' "$SELF")
-  start=$(hp values "$key" | awk '/●/ {print NR; exit}')
-  sel=$(hp values "$key" | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
-      --delimiter=$'\t' --with-nth=2 --sync \
-      --header "$key"$'\n'"enter picks, esc leaves it as it is" --footer "$(hp picker-keys)" \
-      --preview "$q --__detail $key" --preview-window "right,50%,border-left" \
-      --bind "start:pos(${start:-1})" --bind "j:down,k:up") || return 0
-  val=$(printf '%s' "$sel" | cut -f1)
-  if [ "$val" = "@type" ]; then ask_text "$key"; else hp try "$key" "$val" >/dev/null 2>&1; fi
-}
-
-# Choose several values for one setting (a list of models). Tab marks one, enter keeps the marked ones.
-pick_many() {
-  local key="$1" q sel vals
-  q=$(printf '%q' "$SELF")
-  sel=$(hp values "$key" | fzf --multi --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
-      --delimiter=$'\t' --with-nth=2 --sync \
-      --header "$key"$'\n'"tab marks several, enter keeps them, esc leaves it" --footer "$(hp picker-keys)" \
-      --preview "$q --__detail $key" --preview-window "right,50%,border-left" \
-      --bind "j:down,k:up") || return 0
-  vals=$(printf '%s\n' "$sel" | cut -f1)
-  case "$vals" in
-    *@type*) ask_text "$key"; return 0 ;;
-    *none*)  hp try "$key" none >/dev/null 2>&1; return 0 ;;
-  esac
-  hp try "$key" "$(printf '%s\n' "$vals" | paste -sd, -)" >/dev/null 2>&1
-}
-
-# Type a value for one setting. A value the setting does not take is said plainly and asked for again; blank keeps it.
-ask_text() {
-  local key="$1" v err
-  while :; do
-    tui_read_tty -p "$(hp prompt "$key"): " v || return 0
-    [ -n "$v" ] || return 0
-    if err=$(hp try "$key" "$v" 2>&1); then return 0; fi
-    printf '  %s\n' "$err" >/dev/tty
-  done
-}
-
-edit_one() {
-  local key="$1"
-  case "$(hp kind "$key")" in
-    pick)  pick_value "$key" ;;
-    multi) pick_many "$key" ;;
-    *)     ask_text "$key" ;;
-  esac
-  printf '%s' "$key" >"$LM_FORM_STATE/at"
-  : >"$LM_FORM_STATE/again"
-}
-
 screen() {
-  local at="$1" q start
+  local q start
   q=$(printf '%q' "$SELF")
-  start=$(hp rows | cut -f1 | awk -v k="$at" 'k != "" && $0 == k {print NR; exit}')
-  [ -n "$start" ] || start=$(hp rows | cut -f1 | awk '!/^group:/ {print NR; exit}')
+  start=$(hp rows | cut -f1 | awk '!/^group:/ {print NR; exit}')
   hp rows | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
     --delimiter=$'\t' --with-nth=2 --sync \
     --header "$(hp header)" --footer "$(hp keys)" \
@@ -110,7 +56,7 @@ screen() {
     --bind "r:transform($q --__flow run)" \
     --bind "s:transform($q --__flow save)" \
     --bind "x:transform($q --__flow discard)" \
-    --bind "q:transform($q --__flow quit),esc:transform($q --__flow quit)" >/dev/null
+    --bind "q:transform($q --__flow quit),esc:transform($q --__flow quit),ctrl-c:transform($q --__flow quit)" >/dev/null
   return 0
 }
 
@@ -126,10 +72,8 @@ case "${1:-}" in
       refresh) printf 'clear-screen+reload(%s --__rows)+transform-header(%s --__header)+refresh-preview' "$q" "$q" ;;
       redraw)  printf 'clear-screen' ;;
       abort)   printf 'abort' ;;
-      edit\ *) printf 'become(%s --__edit %s)' "$q" "${word#edit }" ;;
     esac
     ;;
-  --__edit)   edit_one "$2" ;;
   *)
     TOOL="${1:-}"; shift || true
     OUT=""
@@ -150,11 +94,7 @@ case "${1:-}" in
     trap 'rm -rf "$LM_FORM_STATE"' EXIT
     hp init "$TOOL" -- "$@" || exit 2
     screen_ready "$SELF" --__rows || exit 2
-    while :; do
-      rm -f "$LM_FORM_STATE/again"
-      screen "$(cat "$LM_FORM_STATE/at" 2>/dev/null)"
-      [ -e "$LM_FORM_STATE/again" ] || break
-    done
+    screen
     [ "$TOOL" != @all ] || exit 0
     [ -n "$OUT" ] || exit 1
     hp finish "$OUT"

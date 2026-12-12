@@ -134,9 +134,10 @@ tools = ["q"]
 type = "number"
 default = 16000
 min = 0
+whole = true
 env = "LM_Q_MAX_CTX"
 flags = ["--max-ctx"]
-says = "how many characters of a document q reads"
+says = "how many characters of a document q reads; the rest is cut"
 
 [[setting]]
 key = "q.timeout"

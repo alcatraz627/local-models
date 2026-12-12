@@ -18,6 +18,8 @@
 set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
+# The suite judges the built-in defaults, never the owner's standing settings (web, planning, models).
+export LM_SETTINGS_FILE="${TMPDIR:-/tmp}/lm-verify-$$.toml"
 PASS=0; FAIL=0
 # colour only on a terminal, so a captured or piped run stays plain text
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then cG=$'\033[32m'; cR=$'\033[31m'; cD=$'\033[2m'; c0=$'\033[0m'; else cG= cR= cD= c0=; fi

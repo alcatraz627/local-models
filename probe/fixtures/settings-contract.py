@@ -203,6 +203,12 @@ class Ollama(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/version":
             self._send({"version": "stand-in"})
+        elif self.path == "/v2/library/zz-downloadable/manifests/latest":     # the model registry has this one
+            self._send({"config": {"size": 100}, "layers": [{"size": 5_000_000_000}]})
+        elif self.path.startswith(("/v2/", "/api/models/")):                  # and no site has any other name
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif self.path == "/api/tags":
             self._send({"models": [{"name": n + ":latest"} for n in Ollama.installed]})
         else:
@@ -251,7 +257,11 @@ class Rig:
         man = self.tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library"
         for n in ("zz-seer", "zz-looker", "zz-viewer"):
             (man / n).mkdir(parents=True)
-            (man / n / "1b").write_text('{"layers":[{"mediaType":"application/vnd.ollama.image.projector"}]}')
+            (man / n / "1b").write_text('{"layers":[{"mediaType":"application/vnd.ollama.image.projector","size":1,"digest":"sha256:0"}]}')
+        for name in tier_names().values():                                     # the model classes are installed
+            repo, _, tag = name.partition(":")
+            (man / repo).mkdir(parents=True, exist_ok=True)
+            (man / repo / (tag or "latest")).write_text('{"layers":[{"size":1000000,"digest":"sha256:0"}]}')
         Ollama.installed = list(tier_names().values())
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -276,6 +286,7 @@ class Rig:
             "LM_GEMINI_LOG": str(self.tmp / "gem.jsonl"), "LM_AGENT_RUNS": str(self.tmp / "runs"),
             "LM_AGENT_HISTORY": str(self.tmp / "agent-history.jsonl"), "WARM_FREE_GB": "64", "HF_HOME": str(self.tmp / "hf"),
             "CODEX_HOME": str(self.tmp / "codex"), "WARM_LOAD_TIMEOUT": "5",
+            "LM_BROWSE_REGISTRY": self.url, "LM_BROWSE_HF": self.url,
         })
         env.update(extra or {})
         return env
@@ -715,12 +726,12 @@ def b_screens(rig):
     """The screens in a real terminal: choose, toggle, type, run, save and leave, each read from the rendered frame."""
     q = rig.lm("q", "-i", "hi")
     big = tier_names()["big"]
-    s = drive(rig, q, ["", "Enter", "j Enter", "r", ""])
+    s = drive(rig, q, ["", "Enter", "Down Enter", "r", ""])
     if not s:
         bad("B8 tmux is not installed, so the screens were not driven")
         return
     check("lm q: no changes" in s[0] and "effort" in s[0] and "default" in s[0], "B8 q -i opens q's settings with their sources", s[0][:300])
-    check("small" in s[1] and "big" in s[1], "B8 enter on a model row opens a picker of models", s[1][:300])
+    check("small" in s[1] and "big" in s[1] and "find" in s[1] and "on this Mac" in s[1], "B8 enter on a model row opens a box of models, each with where it is", s[1][:600])
     check("model" in s[2] and "big" in s[2] and "edited" in s[2] and "--model big" in s[2], "B8 the pick shows as edited, with the command it makes", s[2][:400])
     chat = [b for path, b in Ollama.calls if path == "/api/chat"]
     check(chat and chat[0].get("model") == big, "B8 run starts q with the edited model", f"{[b.get('model') for b in chat]}")
@@ -740,13 +751,94 @@ def b_screens(rig):
     check("[status 0]" in s[5] and not any(p == "/api/chat" for p, _ in Ollama.calls), "B10 after a save, leaving asks nothing and runs nothing", s[5][-200:])
 
     s = drive(rig, rig.lm("agent", "run", "-i", "a task"), ["", "j j Enter", "Tab Tab Enter"])
-    check("helpers" in s[1] and "tab marks several" in s[1], "B8 a list row opens a picker that marks several models", s[1][:300])
+    check("helpers" in s[1] and "tab mark" in s[1], "B8 a list row opens a box that marks several models", s[1][:600])
     check(re.search(r"helpers\s+\S+,\S+\s+edited", s[2]) and "--helpers" in s[2], "B8 the marked models become one comma list and its flag", s[2][:400])
 
     s = drive(rig, rig.lm("settings"), ["", "j j j j j j j j Enter", "j Enter", "Escape"])
     check("NOTHING" not in s[0] and "Nothing to save" in s[0] and "MODEL CLASSES" in s[0] and "q.effort" not in s[0], "B11 lm settings opens a grouped screen over every setting", s[0][:400])
     check("effort" in s[1] and "q.effort" in s[1], "B11 enter on a setting there opens its picker", s[1][:300])
     check("[status 0]" in s[3] or "Leave with changes" in s[3], "B11 escape leaves the settings screen", s[3][-300:])
+
+
+def b_boxes():
+    """The edit box without a terminal: what each key does."""
+    sys.path.insert(0, str(ROOT / "lib"))
+    import modal
+
+    def press(box, *keys):
+        out = None
+        for k in keys:
+            out = box.press(k)
+        return out
+
+    models = [("small", "small"), ("big", "big"), ("kimi", "kimi")]
+    b = modal.Box("m", options=models, current=["big"], free=True)
+    check(press(b, "\r") == ("done", "big"), "B12 enter keeps the current value, which starts highlighted")
+    b = modal.Box("m", options=models, free=True)
+    press(b, "k", "i")
+    check([v for v, _ in b.shown()] == ["kimi", "ki"] and press(b, "\r") == ("done", "kimi"),
+          "B12 typing narrows the list, j and k included, and offers the typed name last", str(b.shown()))
+    b = modal.Box("m", options=models, free=True)
+    check(press(b, *"llama", "\r") == ("done", "llama"), "B12 a name in no list is kept as typed")
+    b = modal.Box("m", options=[("low", "low"), ("high", "high")])
+    check(press(b, "j", "\r") == ("done", "high") and b.text == "", "B12 in a fixed list j and k move")
+    b = modal.Box("m", options=models, free=True, multi=True)
+    check(press(b, "\t", "\t", "\r") == ("done", ["small", "big"]), "B12 tab marks and moves on, enter keeps the marks")
+    for key in ("\x1b", "\x03"):
+        check(press(modal.Box("m", value="x"), key) == ("cancel",), "B12 esc and ctrl-c cancel")
+    b = modal.Box("n", check=lambda t: "" if t.isdigit() else "a number")
+    check(press(b, *"ab", "\r") is None and b.error == "a number" and press(b, "\x15", "7", "\r") == ("done", "7"),
+          "B12 a refused value keeps the box open with the reason; ctrl-u clears")
+    tokens = modal.KEYS.findall("a\x1b[B\x1b")
+    check(tokens == ["a", "\x1b[B", "\x1b"], "B12 an arrow is one key and a lone esc is esc", str(tokens))
+
+
+def b_planner(rig):
+    """With q.diy and q.web on as standing settings, the planning call plans nothing and searches nothing."""
+    rc, out, err = rig.run(rig.lm("q", "hi"), tables={"q": {"diy": True, "web": False}}, timeout=45)
+    chats = [b for path, b in Ollama.calls if path == "/api/chat"]
+    check(rc == 0 and len(chats) == 2 and "killed" not in err, "A6 q.diy on makes one planning call and one answer, not a chain",
+          f"rc={rc} calls={len(chats)} {err[-300:]}")
+
+
+def b_names(rig):
+    """A model name is checked before it is saved, and lm says where it comes from."""
+    lm = rig.lm
+    saved = lambda: tomllib.loads(rig.settings.read_text()).get("models", {}).get("code") if rig.settings.exists() else None
+    name = tier_names()["code"]
+    rc, out, err = rig.run(lm("settings", "set", "models.code", "zz-seer:1b"))
+    check(rc == 0 and saved() == "zz-seer:1b" and "on this Mac, Ollama" in err and "warning" not in err, "C1 an installed model is saved with its source", err[:300])
+    rc, out, err = rig.run(lm("settings", "set", "models.code", "zz-downloadable"))
+    check(rc == 0 and saved() == "zz-downloadable" and "5 GB" in err and "lm download start zz-downloadable" in err and "warning" in err,
+          "C1 a model that is only online shows its download size and warns; a pipe still saves", err[:400])
+    rc, out, err = rig.run(lm("settings", "set", "models.code", "zz-nowhere"))
+    check(rc == 0 and "not found" in err and "warning" in err, "C1 a name no site has is said to be not found", err[:300])
+    rc, out, err = rig.run(lm("settings", "set", "models.code", "zz-nowhere"),
+                           env=rig.env({"LM_BROWSE_REGISTRY": "http://127.0.0.1:9", "LM_BROWSE_HF": "http://127.0.0.1:9"}))
+    check(rc == 0 and "could not be reached" in err, "C1 when the sites cannot be asked, lm says so instead of not found", err[:300])
+    rc, out, err = rig.run(lm("settings", "set", "gemini.model", "neon"))
+    check(rc == 0 and "leaves this Mac" in err and "Gemini API" in err, "C1 a cloud model names its provider", err[:300])
+    rc, out, err = rig.run(lm("settings", "set", "q.max_ctx", "1.5"))
+    check(rc == 2 and "whole number" in err and "no upper limit" in err, "C2 a number is refused with its limits", err[:300])
+
+    ask = lm("settings", "set", "models.code", "zz-nowhere")
+    s = drive(rig, ask, ["", "n"])
+    if not s:
+        return bad("C3 tmux is not installed, so the screens were not driven")
+    check("Save it anyway?" in s[0] and "nothing changed" in s[1] and saved() is None, "C3 on a terminal an unknown name is asked about; no writes nothing", s[1][-300:])
+
+    # small is the first row of lm settings; max ctx is thirteen rows below it
+    s = drive(rig, lm("settings"), ["", "Enter", "-l zz-downloadable", "Enter", "n", "j j j j j j j j j j j j j Enter",
+                                    "-l abc", "Enter", "C-c", "Enter", "-l 42", "Enter", "C-c", "n"], settle=1.5)
+    check("models.small" in s[1] and "find" in s[1], "C4 enter opens a box over the screen", s[1][:400])
+    check("This will not run yet" in s[3] and "5 GB" in s[3], "C4 a typed name is looked up and shown before it is kept", s[3][:600])
+    check("edited" not in s[4], "C4 n keeps the old value", s[4][:300])
+    check("takes a whole number, not" not in s[6] and "takes a whole number" in s[7] and "'abc'" in s[7].replace("\n", " "),
+          "C4 a bad number stays in the box with the reason", s[7][:900])
+    check("╭" not in s[8] and "max ctx        16000" in s[8], "C4 ctrl-c closes the box, changes nothing and leaves the screen up", s[8][:600])
+    check(re.search(r"max ctx\s+42\s+edited", s[11]), "C4 a typed number is kept", s[11][:900])
+    check("Leave with changes not saved?" in s[12], "C4 ctrl-c on the screen asks before leaving with edits", s[12][:900])
+    check("[status 0]" in s[13] and saved() is None, "C4 leaving without saving writes nothing", s[13][-200:])
 
 
 def main():
@@ -766,6 +858,9 @@ def main():
         b_steps(rig)
         b_refusal(rig)
         b_screens(rig)
+        b_boxes()
+        b_names(rig)
+        b_planner(rig)
     finally:
         rig.close()
     return finish()

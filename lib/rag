@@ -109,7 +109,7 @@ case "$CMD" in
     [ -n "$CTX" ] || emit_error no_index "nothing retrieved — is the index built? (lm rag status)" 12
     PROMPT="Answer the question using ONLY the retrieved excerpts in the context document. After each factual claim, cite the excerpt(s) it came from like [1] or [2][3]. Quote exact values/commands verbatim. If the excerpts do not contain the answer, reply exactly: NOT IN CONTEXT — do not guess and do not use outside knowledge.
 Question: $Q"
-    q_args=(--json --ctx - --ctx-name "retrieved-excerpts" --max-ctx 24000)
+    q_args=(--no-web --no-diy --json --ctx - --ctx-name "retrieved-excerpts" --max-ctx 24000)
     $BIG && q_args+=(--big)
     Q_ENV="$(printf '%s' "$CTX" | "$DIR/bin/q" "${q_args[@]}" "$PROMPT")" \
       || emit_error answer_failed "q call failed: $(printf '%s' "$Q_ENV" | jq -r '.message // "unknown"' 2>/dev/null)" 10

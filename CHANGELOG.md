@@ -11,6 +11,12 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm download --watch` is a live screen with keys to pause, resume and stop.
 - `lm browse` searches the Ollama library and Hugging Face, shows sizes, downloads a build and gives it a job. You can add your own sources.
 - The model server no longer counts itself idle while requests or downloads are running.
+- `lm browse` shows each model's build sizes, uses, downloads and age, and filters by use, size, format, what you have and recency.
+- `lm settings` edits every value in a box over the screen: a model list you can type in, the limits of a number, and where a model comes from before it is kept.
+- `lm settings set` says where a model is, and asks before saving one that will not run.
+- `lm download search` finds a build by part of its name, such as `mtp-q4`, and fetches the one you pick.
+- With `q.diy` on, `q` no longer starts copies of itself without end.
+- lm's own `q` calls (meetings, rag, review, fleet and others) no longer use web search or planning when your settings turn them on.
 
 ## 2026-12-09
 

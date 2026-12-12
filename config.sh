@@ -153,6 +153,11 @@ LM_IPC_HOME="${LM_IPC_HOME:-}"
 # lm opencode serve (lib/ocserve.py): where the leased server's state lives (empty means
 # ~/.config/lm/oc-serve); lm net reads the same file to reach it.
 LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"
+# Where lm browse searches and where lm settings looks up a model name that is not on this Mac
+# (lib/browse.py and lib/modelinfo.py mirror these); the contract tests point them at stand-ins.
+LM_BROWSE_OLLAMA="${LM_BROWSE_OLLAMA:-https://ollama.com}"
+LM_BROWSE_HF="${LM_BROWSE_HF:-https://huggingface.co}"
+LM_BROWSE_REGISTRY="${LM_BROWSE_REGISTRY:-https://registry.ollama.ai}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).

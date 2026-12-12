@@ -347,6 +347,8 @@ def usage():
     sc.section("EXAMPLES")
     sc.row("example", "lm cache", "what is taking the space")
     sc.row("example", "lm cache clear --dry-run", "what clear would delete")
+    sc.row("example", "lm cache clear qwen3.6:35b-a3b", "delete one entry, after a yes")
+    sc.row("example", "lm cache clear --also-used --dry-run", "what deleting every model would free")
     sc.section("OPTIONS")
     sc.row("option", "--also-used", "clear the models in use too, so everything")
     sc.row("option", "--dry-run", "show what clear would delete")

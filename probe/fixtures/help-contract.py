@@ -145,7 +145,7 @@ SCREENS = [
          skip={"-c": "an argument to bash, not to lm cache"}),
     spec("lm browse", [LM, "browse"], ["lib/browse.py"], subs=["tags", "sources"],
          skip={"-c": "an argument to bash, not to lm browse"}),
-    spec("lm download", [LM, "download"], ["lib/download.py"], subs=["list", "start", "pause", "resume", "stop", "clear"],
+    spec("lm download", [LM, "download"], ["lib/download.py"], subs=["list", "search", "start", "pause", "resume", "stop", "clear"],
          skip={"-c": "an argument to bash, not to lm download", "-p": "an argument to ps",
                "-o": "an argument to ps", "-axo": "an argument to ps"}),
     spec("lm settings", [LM, "settings"], ["lib/settings.py"], subs=["list", "get", "set", "reset", "path", "export", "picks"],

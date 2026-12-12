@@ -86,6 +86,27 @@ def say_choices(row):
     return ", ".join(ch[:-1]) + f" or {ch[-1]}" if len(ch) > 1 else ch[0]
 
 
+def takes(row):
+    """What a setting accepts, with its limits, in words."""
+    kind = row["type"]
+    if kind == "bool":
+        return "on or off"
+    if kind == "choice":
+        return say_choices(row)
+    if kind == "number":
+        unit = " of seconds" if row.get("unit") == "s" else ""
+        return f"a {'whole ' if row.get('whole') else ''}number{unit}, {row.get('min', 0)} or more, with no upper limit"
+    if kind == "duration":
+        return "a length such as 90s, 10m or 1h (no unit means seconds)"
+    if kind == "lease":
+        return "a time such as 90m, 2h or 1h30m, or forever"
+    if kind == "model":
+        return f"a model {row['tools'][0]} can run"
+    if kind == "models":
+        return "model names separated by commas, or none"
+    return "a model's full name, such as gemma4:26b"
+
+
 def validate(row, raw):
     """(value, error) for a value typed for ROW. The error names what the setting takes."""
     kind = row["type"]
@@ -110,8 +131,8 @@ def validate(row, raw):
             n = float(text)
         except ValueError:
             return None, f"{row['key']} takes a number, not '{text}'"
-        if n < row.get("min", 0):
-            return None, f"{row['key']} takes a number of {row.get('min', 0)} or more, not '{text}'"
+        if n < row.get("min", 0) or (row.get("whole") and n != int(n)):
+            return None, f"{row['key']} takes {takes(row)}, not '{text}'"
         return (int(n) if n == int(n) else n), None
     if kind == "duration":
         if DURATION.match(text):
@@ -419,6 +440,9 @@ def cmd_set(args):
     value, err = validate(rows[key], raw)
     if err:
         return usage_error(err)
+    if rows[key]["type"] in ("model", "models", "text") and not keep_model(rows[key], to_env(rows[key], value)):
+        print("nothing changed", file=sys.stderr)
+        return 1
     data = read_file()
     table_name, name = key.split(".", 1)
     data.setdefault(table_name, {})[name] = value
@@ -428,6 +452,24 @@ def cmd_set(args):
     if os.environ.get(env) and env not in applied_vars(os.environ):
         print(f"{env} is set in this environment and wins over the file until it is unset", file=sys.stderr)
     return 0
+
+
+def keep_model(row, name):
+    """Say where NAME comes from. A name that will not run is asked about on a terminal; a pipe
+    gets the warning and the value is saved, as before."""
+    if not name or name == to_env(row, row["default"]):
+        return True
+    import modelinfo
+    got = modelinfo.check(row, name)
+    for line in modelinfo.text_lines(got):
+        print(f"  {line}", file=sys.stderr)
+    if got["verdict"] == "ok":
+        return True
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        print(f"lm settings: warning: '{name}' will not run as things are; saved anyway", file=sys.stderr)
+        return True
+    from cache import confirm
+    return confirm(f"'{name}' will not run as things are. Save it anyway?")
 
 
 def cmd_reset(args):
@@ -470,7 +512,7 @@ def usage():
     sc = Screen(color=color_on(), show_all="--all" in sys.argv, cmd_all="lm settings -h --all")
     sc.title("lm settings", "your standing choices for every lm tool: models, effort, limits, rendering")
     sc.section("USAGE")
-    sc.row("usage", "lm settings", "a screen to change any setting (the list, when piped)")
+    sc.row("usage", "lm settings", "a screen; enter edits a setting in a box (the list, when piped)")
     sc.row("usage", "lm settings list [TOOL]", "every setting and its source, or one tool's: q, agent")
     sc.row("usage", "lm settings get KEY", "one value")
     sc.row("usage", "lm settings set KEY VALUE", "change one; a value the setting does not take is refused")
@@ -480,6 +522,8 @@ def usage():
     sc.row("usage", "lm settings picks TOOL [-- ARGV]", "the dim line a tool prints before it runs", hidden=True)
     sc.section("EXAMPLES")
     sc.row("example", "lm settings set q.render glow", "q prints its answers through glow")
+    sc.row("example", "lm settings set models.code qwen3.6:35b-a3b", "the code model, with where it is")
+    sc.row("example", "lm settings set q.max_ctx 40000", "q reads more of a long document")
     sc.row("example", "lm settings set agent.web on", "lm agent may search the web on every run")
     sc.row("example", "lm settings set gemini.model gemini-4-neon", "the stronger Gemini by default")
     sc.row("example", "lm settings list agent", "what lm agent will do, and why")
@@ -487,6 +531,8 @@ def usage():
     sc.section("OPTIONS")
     sc.row("option", "--json", "list: one JSON array with value, default, source, flags and variable")
     sc.section("NOTES")
+    sc.note("In the box: type to narrow a model list or to give your own name; tab marks several; esc cancels.")
+    sc.note("A model that is not on this Mac is looked up at ollama.com or huggingface.co, and asked about first.")
     sc.note("Every setting has a flag that wins for one call, and an environment variable that wins over the file.")
     sc.note("The file is ~/.config/lm/settings.toml; LM_SETTINGS_FILE in config.sh points elsewhere. Keys and flags: lm settings list.")
     sc.note("Before a model runs, the tool prints one gray line naming each value that differs from the default.", hidden=True)

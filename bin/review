@@ -180,7 +180,7 @@ if [ "$FINDINGS" = 1 ]; then
   # or two, data:null) must not exit 0 with an envelope no pipe can use.
   # One retry absorbs a warm-state hiccup; after that, fail with the raw
   # envelope and a next step (seen live 2026-07-17: tokens_out=1, data:null).
-  run_q() { printf '%s' "$content" | "$DIR/bin/q" review --ctx - -m "$MODEL" --max-ctx "$maxctx" "${JSON[@]}" "${GLOW[@]}"; }
+  run_q() { printf '%s' "$content" | "$DIR/bin/q" review --no-web --no-diy --ctx - -m "$MODEL" --max-ctx "$maxctx" "${JSON[@]}" "${GLOW[@]}"; }
   out="$(run_q)" || exit $?
   if ! printf '%s' "$out" | jq -e '.data != null' >/dev/null 2>&1; then
     printf '%sreview:%s structured output came back empty (data:null — degenerate generation?) — retrying once\n' "$eY" "$eRs" >&2
@@ -193,5 +193,5 @@ if [ "$FINDINGS" = 1 ]; then
   fi
   printf '%s\n' "$out"
 else
-  printf '%s' "$content" | "$DIR/bin/q" review --ctx - -m "$MODEL" --max-ctx "$maxctx" "${JSON[@]}" "${GLOW[@]}"
+  printf '%s' "$content" | "$DIR/bin/q" review --no-web --no-diy --ctx - -m "$MODEL" --max-ctx "$maxctx" "${JSON[@]}" "${GLOW[@]}"
 fi

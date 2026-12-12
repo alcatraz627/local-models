@@ -528,7 +528,7 @@ if [ "$rc" -ne 0 ]; then
     # callers that prefer a $0 offline answer over an error. The reply is
     # MARKED local — a silent swap would launder the trust posture.
     if [ "$FALLBACK_LOCAL" = true ] && [ -x "$DIR/bin/q" ]; then
-      LTEXT="$( { [ -n "$CTX" ] && printf '%s' "$CTX"; } | "$DIR/bin/q" -m big --raw "$PROMPT" 2>/dev/null || true)"
+      LTEXT="$( { [ -n "$CTX" ] && printf '%s' "$CTX"; } | "$DIR/bin/q" -m big --no-web --no-diy --raw "$PROMPT" 2>/dev/null || true)"
       if [ -n "$LTEXT" ]; then
         log_line "fallback-local" "$LTEXT" "$ms"
         if [ "$MODE" = json ]; then

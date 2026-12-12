@@ -105,12 +105,14 @@ Opencode on a local or cloud model, for work that edits files.
 List the model files on this Mac with what uses them, and delete the
 ones you choose.
 .TP
-.B lm download [list|start|pause|resume|stop NAME|clear [NAME...]] \
-[\-w] [\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] [\-\-json]
+.B lm download [list|search WORDS|start|pause|resume|stop NAME|clear \
+[NAME...]] [\-w] [\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] \
+[\-\-json]
 see model downloads, and start, stop, resume or discard them.
 .TP
 .B lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [\-\-source \
-SPEC] [\-\-json]
+SPEC] [\-\-use WHAT] [\-\-max GB] [\-\-format F] [\-\-on\-disk] \
+[\-\-new] [\-\-json]
 Find models online, see their sizes, download one and give it a job.
 Leaves this Mac.
 .TP
@@ -268,7 +270,7 @@ Whether each server runs.
 Draft it, then file, edit or drop.
 .TP
 .B lm settings
-Every setting with its value and where it came from.
+Every setting and its source.
 .TP
 .B lm agent run \(dqwhich file sets the port?\(dq
 A read\-only agent on the cloud model.
