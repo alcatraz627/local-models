@@ -28,7 +28,8 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from cache import confirm, hub_dir, ollama_dir, size_text  # noqa: E402
+from cache import confirm, hub_dir, ollama_dir, ollama_entries, size_text  # noqa: E402
+import models  # noqa: E402
 from helpfmt import BOLD, CYAN, DIM, RESET, Screen, color_on, dwidth  # noqa: E402
 
 VENV = os.path.join(ROOT, ".venv", "bin")
@@ -196,7 +197,16 @@ def row(name, store, status, ours, done=0, total=0, note=""):
 
 def rows():
     """Every download worth showing: lm's records, other people's processes, and leftovers on disk."""
-    mine = records()
+    installed = {e["name"] for e in ollama_entries()}
+
+    def deleted(r):     # a finished download whose model has since been removed is history, not a download
+        if r["status"] != "done":
+            return False
+        if r["store"] == "ollama":
+            return models.bare(r["name"]) not in installed
+        return not os.path.isdir(repo_dir(r["name"]))
+
+    mine = {n: r for n, r in records().items() if not deleted(r)}
     out = [row(r["name"], r["store"], r["status"], True, r.get("done", 0), r.get("total", 0), r.get("error", ""))
            for r in mine.values()]
     groups = {r["pid"] for r in mine.values() if r["status"] == "running"}

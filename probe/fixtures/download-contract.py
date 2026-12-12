@@ -47,6 +47,9 @@ class Ollama(BaseHTTPRequestHandler):
                 time.sleep(1.2)
                 self.wfile.write((json.dumps(dict(step, completed=500)) + "\n").encode())
                 self.wfile.flush()
+            done = self.server.library / model.split(":")[0]
+            done.mkdir(parents=True, exist_ok=True)
+            (done / model.split(":")[1]).write_text('{"layers": []}')       # a real pull leaves a manifest
             self.wfile.write((json.dumps(dict(step, completed=1000)) + '\n{"status":"success"}\n').encode())
         except OSError:
             pass
@@ -109,6 +112,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d).resolve()
     env = make(tmp, server.server_address[1])
+    server.library = tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library"
     blobs, hf = tmp / "ollama" / "blobs", tmp / "hf" / "hub" / "models--org--half" / "blobs"
     kept, loose = blobs / f"sha256-{digest('kept')}", blobs / f"sha256-{digest('loose')}"
 
@@ -157,6 +161,8 @@ with tempfile.TemporaryDirectory() as d:
     run(env, "start", "quick:1b")
     row = until(env, "quick:1b", lambda r: r.get("status") == "done")
     check("a finished download says done", row.get("status") == "done", row)
+    (server.library / "quick" / "1b").unlink()
+    check("once that model is deleted it is not listed any more", "quick:1b" not in listed(env), listed(env))
 
     (tmp / "ps").write_text("77 77 /venv/bin/python /venv/bin/hf download org/half\n")
     now = time.time()
