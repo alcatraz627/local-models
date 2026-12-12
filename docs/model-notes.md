@@ -9,6 +9,19 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## qwen3.6:35b-a3b with a draft head, for the code tier (2026-12-12)
+
+Sonnet ran it as the main agent. Scripts, timings and both probe reports: `.claude/output/20261212-2100-mtp-code-trial/`.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-12 | Speed: `qwen3.6:35b-a3b` against `35b-a3b-mtp-q4_K_M` | median of 3 runs, 3 prompts, `measure.py` | code 88 to 118 tok/s, list 89 to 105 (121 to 125 in an earlier run), prose 88 to 89: faster on code and lists, not on prose | the two code answers were near identical |
+| 2026-12-12 | Judgment | `lm probe`, read by Sonnet | 8 of 9 each; both fail `invariant-aware-edit` | |
+| 2026-12-12 | Tool calls | `tools.py`, 3 cases, 3 runs each | 9 of 9 each | one turn only; not a long agent session |
+
+- `zrecover` stops a model runner over 20 GB with no grant. A script that calls the server directly must take one with `lib/mem-room`, or the runner dies mid-answer and the server reports that it is shutting down. The old code model reads 22.7 GB; the drafting one was never stopped without a grant.
+- The much larger gain on `qwen3.8:27b` (2 to 3 times) was on a dense model that ran at about 10 tok/s. This mixture model already runs near 90.
+
 ## qwen3.8:27b on this Mac: big-seat probe and a drafting measurement (2026-12-12)
 
 Sonnet ran both as the main agent. Plan and raw timings: `.claude/output/20261212-model-probe-plan/`. All three tags were deleted afterwards.

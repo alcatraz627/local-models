@@ -1,0 +1,80 @@
+[
+  {
+    "model": "qwen3.6:35b-a3b",
+    "prompt": "code",
+    "tok_s_median": 88.1,
+    "tok_s": [
+      88.0,
+      88.3,
+      88.1
+    ],
+    "tokens": 316,
+    "draft_log_lines": 0,
+    "text": "```python\ndef merge_intervals(intervals: list[list[int]]) -> list[list[int]]:\n    \"\"\"Merge overlapping intervals in a list of intervals.\n    \n    Args:\n        intervals: A list of intervals, where each interval is a list of two integers [start, end].\n        \n    Returns:\n        A list of non-overlapping intervals that cover all the input intervals.\n    \"\"\"\n    if not intervals:\n        return []\n    \n    # Sort intervals by their start time\n    sorted_intervals = sorted(intervals, key=lambda x: x[0])\n    \n    merged = [sorted_intervals[0]]\n    \n    for current in sorted_intervals[1:]:\n        last = merged[-1]\n        if current[0] <= last[1]:\n            # Overlapping intervals, merge them\n            merged[-1] = [last[0], max(last[1], current[1])]\n        else:\n            # Non-overlapping interval, add to result\n            merged.append(current)\n    \n    return merged\n\n\n# Asserts to verify the function works correctly\nassert merge_intervals([[1, 3], [2, 6], [8, 10], [15, 18]]) == [[1, 6], [8, 10], [15, 18]]\nassert merge_intervals([[1, 4], [4, 5]]) == [[1, 5]]\nassert merge_intervals([]) == []\n```"
+  },
+  {
+    "model": "qwen3.6:35b-a3b",
+    "prompt": "prose",
+    "tok_s_median": 88.3,
+    "tok_s": [
+      88.3,
+      88.3,
+      88.1
+    ],
+    "tokens": 379,
+    "draft_log_lines": 0,
+    "text": "Welcome to the team! I\u2019m glad you asked about caching, as it\u2019s one of those concepts that seems simple but hides significant complexity. While caching is essential for performance, a cache that is never invalidated is essentially a ticking time bomb for data integrity issues.\n\nThe core problem lies in the fundamental mismatch between static storage and dynamic reality. Your application\u2019s underlying data source\u2014whether a database, an API, or a file system\u2014is constantly changing. Users create new records, update existing ones, and delete old information. However, a non-invalidated cache remains frozen in time, serving stale data long after it has become incorrect.\n\nThis leads to several critical bugs. First, you\u2019ll encounter \"stale reads,\" where users see outdated information. For example, if a user updates their profile picture, but the cache still serves the old image, they will be confused and likely frustrated. Second, you risk \"phantom data\" or \"ghost entries.\" If an item is deleted from the database but remains in the cache, users might still see it as available, leading to errors when they try to interact with non-existent resources.\n\nFurthermore, this approach breaks consistency guarantees. In distributed systems, different nodes might hold different versions of the same data, leading to race conditions and unpredictable behavior that are notoriously difficult to debug. You might spend days chasing a bug only to realize it\u2019s just a cache serving old data.\n\nThe solution is not to avoid caching, but to implement robust invalidation strategies. This could involve time-based expiration (TTL), event-driven invalidation where updates trigger cache removal, or using sophisticated patterns like Cache-Aside or Write-Through. Always remember the golden rule of computer science: \"There are only two hard things in Computer Science: cache invalidation and naming things.\" By respecting data freshness, you ensure your application remains reliable and trustworthy for your users."
+  },
+  {
+    "model": "qwen3.6:35b-a3b",
+    "prompt": "list",
+    "tok_s_median": 88.6,
+    "tok_s": [
+      88.8,
+      88.6,
+      88.6
+    ],
+    "tokens": 600,
+    "draft_log_lines": 0,
+    "text": "1 is odd\n2 is even\n3 is odd\n4 is even\n5 is odd\n6 is even\n7 is odd\n8 is even\n9 is odd\n10 is even\n11 is odd\n12 is even\n13 is odd\n14 is even\n15 is odd\n16 is even\n17 is odd\n18 is even\n19 is odd\n20 is even\n21 is odd\n22 is even\n23 is odd\n24 is even\n25 is odd\n26 is even\n27 is odd\n28 is even\n29 is odd\n30 is even\n31 is odd\n32 is even\n33 is odd\n34 is even\n35 is odd\n36 is even\n37 is odd\n38 is even\n39 is odd\n40 is even\n41 is odd\n42 is even\n43 is odd\n44 is even\n45 is odd\n46 is even\n47 is odd\n48 is even\n49 is odd\n50 is even\n51 is odd\n52 is even\n53 is odd\n54 is even\n55 is odd\n56 is even\n57 is odd\n58 is even\n59 is odd\n60 is even\n61 is odd\n62 is even\n63 is odd\n64 is even\n65 is odd\n66 is even\n67 is odd\n68 is even\n69 is odd\n70 is even\n71 is odd\n72 is even\n73 is odd\n74 is even\n75 is odd\n76 is even\n77 is odd\n78 is even\n79 is odd\n80 is even\n81 is odd\n82 is even\n83 is odd\n84 is even\n85 is odd\n86 is even\n87 is odd\n88 is even\n89 is odd\n90 is even\n91 is odd\n92 is even\n93 is odd\n94 is even\n95 is odd\n96 is even\n97 is odd\n98 is even\n99 is odd\n100 is even\n101 is odd\n102 is even\n103 is odd\n104 is even\n105 is odd\n106 is even\n107 is odd\n108 is even\n109 is odd\n110 is even\n111 is odd\n112 is even\n113 is odd\n114 is even\n115 is odd\n116 is even\n117 is odd\n118 is even"
+  },
+  {
+    "model": "qwen3.6:35b-a3b-mtp-q4_K_M",
+    "prompt": "code",
+    "tok_s_median": 117.9,
+    "tok_s": [
+      117.9,
+      118.3,
+      117.8
+    ],
+    "tokens": 387,
+    "draft_log_lines": 4,
+    "text": "```python\ndef merge_intervals(intervals: list[list[int]]) -> list[list[int]]:\n    \"\"\"Merge overlapping intervals in a list of intervals.\n    \n    Args:\n        intervals: A list of intervals, where each interval is a list of two integers [start, end].\n        \n    Returns:\n        A list of non-overlapping intervals that cover all the input intervals.\n    \"\"\"\n    if not intervals:\n        return []\n    \n    # Sort intervals by their start time\n    sorted_intervals = sorted(intervals, key=lambda x: x[0])\n    \n    merged = [sorted_intervals[0]]\n    \n    for current in sorted_intervals[1:]:\n        last = merged[-1]\n        # If the current interval overlaps with the last merged interval\n        if current[0] <= last[1]:\n            # Merge them by updating the end of the last interval\n            merged[-1][1] = max(last[1], current[1])\n        else:\n            # No overlap, add the current interval as a new interval\n            merged.append(current)\n    \n    return merged\n\n\n# Assert 1: Basic overlapping intervals\nassert merge_intervals([[1, 3], [2, 6], [8, 10], [15, 18]]) == [[1, 6], [8, 10], [15, 18]]\n\n# Assert 2: All intervals overlap into one\nassert merge_intervals([[1, 4], [4, 5]]) == [[1, 5]]\n\n# Assert 3: No overlapping intervals\nassert merge_intervals([[1, 4], [5, 7], [9, 10]]) == [[1, 4], [5, 7], [9, 10]]\n```"
+  },
+  {
+    "model": "qwen3.6:35b-a3b-mtp-q4_K_M",
+    "prompt": "prose",
+    "tok_s_median": 88.9,
+    "tok_s": [
+      90.8,
+      88.9,
+      79.8
+    ],
+    "tokens": 343,
+    "draft_log_lines": 4,
+    "text": "Welcome to the team! I\u2019m glad you asked about caching, as it\u2019s one of those tools that feels like magic until it starts breaking things in subtle ways. The core issue with a cache that is never invalidated is that it creates a disconnect between your application\u2019s memory and the source of truth, usually a database or an external API.\n\nWhen data is cached, you are essentially telling the system: \"Trust this stored value for now.\" If that cache entry is never removed or updated, the system will continue to serve stale data indefinitely, even after the underlying information has changed. This leads to what we call \"stale reads.\" For example, if a user updates their profile picture, but the image URL remains cached, other users might still see the old photo. In financial applications, this could mean displaying an outdated account balance, which is not just a bug\u2014it\u2019s a critical failure of trust.\n\nThese bugs are particularly dangerous because they are often intermittent and hard to reproduce. They don\u2019t crash the application; they simply provide incorrect information silently. Debugging them requires tracing data flow across multiple layers, which is time-consuming and frustrating for everyone involved.\n\nTo prevent this, we use strategies like Time-To-Live (TTL) expiration, write-through caching, or explicit invalidation events. TTL ensures data expires after a set period, balancing performance with freshness. Explicit invalidation triggers updates immediately when data changes. While never invalidating might seem like it boosts performance by avoiding cache misses, the cost of debugging stale data bugs and maintaining user trust far outweighs those minor gains. Always prioritize data consistency over raw speed unless you have a very specific, well-understood use case for eventual consistency."
+  },
+  {
+    "model": "qwen3.6:35b-a3b-mtp-q4_K_M",
+    "prompt": "list",
+    "tok_s_median": 105.1,
+    "tok_s": [
+      108.2,
+      105.1,
+      103.5
+    ],
+    "tokens": 600,
+    "draft_log_lines": 4,
+    "text": "1: Odd\n2: Even\n3: Odd\n4: Even\n5: Odd\n6: Even\n7: Odd\n8: Even\n9: Odd\n10: Even\n11: Odd\n12: Even\n13: Odd\n14: Even\n15: Odd\n16: Even\n17: Odd\n18: Even\n19: Odd\n20: Even\n21: Odd\n22: Even\n23: Odd\n24: Even\n25: Odd\n26: Even\n27: Odd\n28: Even\n29: Odd\n30: Even\n31: Odd\n32: Even\n33: Odd\n34: Even\n35: Odd\n36: Even\n37: Odd\n38: Even\n39: Odd\n40: Even\n41: Odd\n42: Even\n43: Odd\n44: Even\n45: Odd\n46: Even\n47: Odd\n48: Even\n49: Odd\n50: Even\n51: Odd\n52: Even\n53: Odd\n54: Even\n55: Odd\n56: Even\n57: Odd\n58: Even\n59: Odd\n60: Even\n61: Odd\n62: Even\n63: Odd\n64: Even\n65: Odd\n66: Even\n67: Odd\n68: Even\n69: Odd\n70: Even\n71: Odd\n72: Even\n73: Odd\n74: Even\n75: Odd\n76: Even\n77: Odd\n78: Even\n79: Odd\n80: Even\n81: Odd\n82: Even\n83: Odd\n84: Even\n85: Odd\n86: Even\n87: Odd\n88: Even\n89: Odd\n90: Even\n91: Odd\n92: Even\n93: Odd\n94: Even\n95: Odd\n96: Even\n97: Odd\n98: Even\n99: Odd\n100: Even\n101: Odd\n102: Even\n103: Odd\n104: Even\n105: Odd\n106: Even\n107: Odd\n108: Even\n109: Odd\n110: Even\n111: Odd\n112: Even\n113: Odd\n114: Even\n115: Odd\n116: Even\n117: Odd\n118: Even"
+  }
+]
