@@ -83,7 +83,7 @@ writable = ["~/.claude", "~/.claude.json"]
 
 [judge]
 # {file} is the question, with the source and both answers. The folder it runs in is empty.
-cmd = ["{repo}/bin/lm", "gemini", "-m", "neon", "--json", "--direct", "--no-fallthrough", "--timeout", "240", "--file", "{file}", "{ask}"]
+cmd = ["{repo}/bin/lm", "gemini", "-m", "neon", "--json", "--direct", "--no-fallthrough", "--no-fallback-local", "--timeout", "240", "--file", "{file}", "{ask}"]
 model = "neon"                   # the reply must come from a model with this in its name
 # Each pair is compared on the prose answers of both targets.
 pairs = [["gemma4", "qwen4-omlx"], ["gemma4", "qwen3.6"]]

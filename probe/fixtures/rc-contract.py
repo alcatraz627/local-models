@@ -108,7 +108,7 @@ class Rc(unittest.TestCase):
                     f'if [ "$1" = jlist ]; then echo \'[{{"name":"claude-rc","pid":{proc.pid}}}]\'; fi\n'
                     f'if [ "$1" = stop ]; then : > {self.others}; fi\nexit 0\n')
         os.chmod(pm2, os.stat(pm2).st_mode | stat.S_IEXEC)
-        self.env["LM_RC_PM2"] = pm2
+        self.env["LM_RC_PMBIN"] = pm2
         code, out = self.rc("stop", "claude", "--yes")
         self.assertEqual((code, out["result"][0]["stopped"]), (0, True), out)
         self.assertIn("pm2 stop claude-rc", self.calls_made())

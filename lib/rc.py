@@ -28,7 +28,7 @@ AGENTS = pathlib.Path(os.environ.get("LM_RC_AGENTS") or pathlib.Path.home() / "L
 STATE = pathlib.Path(os.environ.get("LM_RC_HOME") or pathlib.Path.home() / ".config" / "lm" / "rc")
 LAUNCHCTL = os.environ.get("LM_RC_LAUNCHCTL") or "launchctl"
 PGREP = os.environ.get("LM_RC_PGREP") or "pgrep"
-PM2 = os.environ.get("LM_RC_PM2") or "pm2"
+PM2 = os.environ.get("LM_RC_PMBIN") or "pm2"
 LOGS = pathlib.Path.home() / ".claude" / "logs" / "launchd"
 SERVERS = {
     "claude": {"label": "com.alcatraz.gcc-claude-rc", "launcher": ROOT / "scripts" / "gcc-claude-rc",

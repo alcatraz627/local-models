@@ -183,7 +183,8 @@ def snapshot():
                 # model unloads, so it can change during this check with no help command
                 # involved. Its request log (ollama-serve.err.log) stays in: a help screen
                 # that contacted the server would show there.
-                if fn == "ollama-serve.log":
+                # The same goes for lm guard's log, which any contained program that is running adds to.
+                if fn in ("ollama-serve.log", "guard-history.jsonl"):
                     continue
                 if os.path.isfile(p):
                     st = os.stat(p)

@@ -135,6 +135,7 @@ LM_RC_AGENTS="${LM_RC_AGENTS:-}"
 LM_RC_HOME="${LM_RC_HOME:-}"
 LM_RC_LAUNCHCTL="${LM_RC_LAUNCHCTL:-}"
 LM_RC_PGREP="${LM_RC_PGREP:-}"
+LM_RC_PMBIN="${LM_RC_PMBIN:-}"
 
 # The hook gate in lm opencode (lib/hookbridge.py, share/opencode/lm-gate): empty means the
 # owner's ~/.claude/settings.json; the contract test points it at a stand-in settings file.

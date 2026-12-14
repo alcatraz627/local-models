@@ -129,7 +129,7 @@ class StandIn(BaseHTTPRequestHandler):
 SERVER = ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 LOGF = os.path.join(TMP, "logs", "gem-history.jsonl")
-STUB_ENV = {"LM_GEMINI_API": f"http://127.0.0.1:{SERVER.server_port}", "LM_GEMINI_LOG": LOGF, "GEMINI_API_KEY": "stub-not-a-key"}
+STUB_ENV = {"LM_SETTINGS_FILE": os.path.join(TMP, "no-settings.toml"), "LM_GEMINI_API": f"http://127.0.0.1:{SERVER.server_port}", "LM_GEMINI_LOG": LOGF, "GEMINI_API_KEY": "stub-not-a-key"}
 stub()
 
 
