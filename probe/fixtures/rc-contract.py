@@ -37,7 +37,7 @@ class Rc(unittest.TestCase):
         self.others = os.path.join(self.tmp, "others.txt")
         pg = os.path.join(self.tmp, "pgrep")
         with open(pg, "w") as f:
-            f.write(f'#!/bin/sh\n[ -s {self.others} ] && cat {self.others} && exit 0\nexit 1\n')
+            f.write(f'#!/bin/sh\nfor p in $(cat {self.others} 2>/dev/null); do case "$(ps -o stat= -p $p 2>/dev/null)" in ""|Z*) ;; *) echo $p; found=1 ;; esac; done\n[ -n "$found" ] && exit 0\nexit 1\n')
         os.chmod(pg, os.stat(pg).st_mode | stat.S_IEXEC)
         self.env = dict(os.environ, LM_RC_AGENTS=os.path.join(self.tmp, "agents"), LM_RC_HOME=os.path.join(self.tmp, "home"),
                         LM_RC_LAUNCHCTL=ctl, LM_RC_PGREP=pg, PATH="/usr/bin:/bin")
@@ -75,16 +75,44 @@ class Rc(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(any(c.startswith("kill TERM gui/") and c.endswith("gcc-codex-rc") for c in self.calls_made()))
 
-    def test_a_server_started_another_way_is_named_and_left_alone(self):
+    def other_server(self):
+        """A sleep process stands in for a server another tool started; pgrep reports it until it ends."""
+        proc = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(proc.kill)
         with open(self.others, "w") as f:
-            f.write(f"{os.getpid()}\n")   # a live pid stands in for pm2's or the Codex app's server
+            f.write(f"{proc.pid}\n")
+        return proc
+
+    def test_a_server_started_another_way_is_named_and_not_started_twice(self):
+        self.other_server()
         code, out = self.rc("start", "claude", "--for", "1h", "--dir", self.tmp)
         self.assertEqual((code, out["result"][0]["started"]), (0, False), out)
         self.assertIn("outside lm rc", out["result"][0]["note"])
-        code, out = self.rc("stop", "claude")
-        self.assertEqual((code, out["result"][0]["stopped"]), (0, False), out)
-        self.assertIn("left alone", out["result"][0]["note"])
-        self.assertFalse(any(c.startswith(("kickstart", "kill")) for c in self.calls_made()), self.calls_made())
+        self.assertFalse(any(c.startswith("kickstart") for c in self.calls_made()), self.calls_made())
+
+    def test_stopping_a_server_another_tool_started_needs_a_yes_and_then_ends_it(self):
+        proc = self.other_server()
+        code, out = self.rc("stop", "claude")          # no terminal, no --yes
+        self.assertEqual((code, out["code"]), (2, "needs_yes"), out)
+        self.assertIsNone(proc.poll(), "it must still run")
+        code, out = self.rc("stop", "claude", "--yes")
+        self.assertEqual((code, out["result"][0]["stopped"]), (0, True), out)
+        proc.wait(timeout=10)
+        self.assertFalse(any(c.startswith("kill") for c in self.calls_made()), "launchd is not asked to kill what it never ran")
+
+    def test_a_pm2_server_is_stopped_with_pm2_not_killed(self):
+        proc = self.other_server()
+        pm2 = os.path.join(self.tmp, "pm2")
+        with open(pm2, "w") as f:    # jlist names the process; stop ends it and records the call
+            f.write(f'#!/bin/sh\necho "pm2 $@" >> {self.calls}\n'
+                    f'if [ "$1" = jlist ]; then echo \'[{{"name":"claude-rc","pid":{proc.pid}}}]\'; fi\n'
+                    f'if [ "$1" = stop ]; then : > {self.others}; fi\nexit 0\n')
+        os.chmod(pm2, os.stat(pm2).st_mode | stat.S_IEXEC)
+        self.env["LM_RC_PM2"] = pm2
+        code, out = self.rc("stop", "claude", "--yes")
+        self.assertEqual((code, out["result"][0]["stopped"]), (0, True), out)
+        self.assertIn("pm2 stop claude-rc", self.calls_made())
+        self.assertIsNone(proc.poll(), "pm2 stops it, so lm rc must not kill the process itself")
 
     def test_an_unknown_server_is_refused(self):
         code, out = self.rc("start", "gemini")

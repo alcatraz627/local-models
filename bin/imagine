@@ -73,9 +73,7 @@ preflight_cache() {
     printf '%simagine: %s is not fully downloaded%s (%sGB cached, needs ~%sGB%s)\n' \
       "$eRed" "$MODEL" "$eRs" "${gb:-0}" "$MIN_GB" \
       "$([ "$partials" -gt 0 ] && printf '; %s interrupted partial(s)' "$partials")" >&2
-    printf '\n  A generation now would NOT generate — it would silently re-enter a\n' >&2
-    printf '  multi-GB fetch and look like a very slow render. Download it once,\n' >&2
-    printf '  in your own shell, and let it finish:\n\n' >&2
+    printf '\n  Download it in your own shell first:\n\n' >&2
     # NOTE: `hf --include` takes ONE pattern per flag. Passing several after a single
     # --include makes hf read the extras as explicit FILENAMES, which override the
     # filter — that silently skipped the 22GB transformer on 2026-07-13 and left a
@@ -489,7 +487,7 @@ if [ "$GRANT_GB" -gt 32 ] && [ "${IMAGINE_SKIP_MEM_CHECK:-0}" != "1" ]; then
     echo "  ${eY}note:${eRs} could not read free memory; starting $MODEL without the memory check" >&2
   elif [ "$FREE_GB" -lt "$GRANT_GB" ]; then
     printf '%simagine: %s needs about %s GB of free memory, and this Mac has %s GB free now.%s\n' "$eRed" "$MODEL" "$GRANT_GB" "$FREE_GB" "$eRs" >&2
-    printf '  Close some apps and try again, or use the default: lm imagine -m flux2 "..." (10-20 s).\n' >&2
+    printf '  Close some apps, or use the default: lm imagine -m flux2 "..." (10-20 s).\n' >&2
     printf '  (Override: IMAGINE_SKIP_MEM_CHECK=1)\n' >&2
     exit 13
   fi

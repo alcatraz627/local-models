@@ -326,7 +326,7 @@ case "$cmd" in
       # Header only means nothing is loaded; say so like `lm status` does.
       if [ "$(printf '%s\n' "$ps_out" | wc -l | tr -d ' ')" -gt 1 ]; then printf '%s\n' "$ps_out"; elif [ -z "$speech" ]; then echo "nothing resident (idle, ~0 RAM)"; fi
     elif [ -z "$speech" ]; then
-      echo "server is down, nothing resident (it starts on demand)"
+      echo "server down, nothing resident"
     fi
     [ -z "$speech" ] || printf '%s\n' "$speech"
     ;;

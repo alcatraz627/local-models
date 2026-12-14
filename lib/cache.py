@@ -295,13 +295,12 @@ def clear(rows, names, also_used, dry, yes, as_json):
     if names:
         missing = [n for n in names if not any(e["name"] == models.bare(n) for e in rows)]
         if missing:
-            return fail("invalid_args", f"no cache entry called {', '.join(missing)} (lm cache lists them); "
-                                        "nothing was deleted")
+            return fail("invalid_args", f"no cache entry called {', '.join(missing)}; lm cache lists them")
         wanted = {models.bare(n) for n in names}
         targets = [e for e in rows if e["name"] in wanted]
         busy = [e["name"] for e in targets if DOWNLOADING in e["used_by"]]
         if busy:
-            return fail("invalid_args", f"{', '.join(busy)} is still downloading (lm download); nothing was deleted")
+            return fail("invalid_args", f"{', '.join(busy)} is still downloading; lm download stop ends it")
     else:
         targets = [e for e in rows if (also_used or not e["used_by"]) and DOWNLOADING not in e["used_by"]]
     gain = freed(targets, rows)
@@ -322,7 +321,7 @@ def clear(rows, names, also_used, dry, yes, as_json):
         return 0
     if not yes:
         if not interactive:
-            return fail("needs_yes", "nothing deleted: pass --yes to delete without being asked")
+            return fail("needs_yes", "add --yes to delete")
         sys.stdout.flush()
         if not confirm(f"Delete {len(targets)} for good and free {size_text(gain)}?"):
             print("  nothing deleted")

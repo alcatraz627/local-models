@@ -527,8 +527,7 @@ def run(tool, model, desktop, cmd):
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
         select.select([watcher.stdout], [], [], 5)
     else:
-        print("lm guard: macOS would not contain this run (it is already inside another sandbox); its web requests are "
-              "still checked and logged", file=sys.stderr)
+        print("lm guard: not contained by macOS (already in a sandbox); web requests are still checked and logged", file=sys.stderr)
     append({"kind": "run", "run": rid, "tool": tool, "model": model, "cwd": os.getcwd(), "cmd": " ".join(cmd)[:400],
             "contained": contained, "tty": env.get("LM_TTY") or None, "session": env.get("LM_SESSION") or None})
     t0 = time.time()

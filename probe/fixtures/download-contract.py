@@ -80,8 +80,11 @@ def make(tmp, port):
     fake = tmp / "hf.sh"
     fake.write_text("#!/bin/sh\nexit 0\n")
     fake.chmod(0o755)
+    rm = tmp / "rm.sh"     # the stand-in for `ollama rm`: records the name and removes that manifest, so no real model is touched
+    rm.write_text(f'#!/bin/sh\necho "$1" >> "{tmp}/removed"\nrm -f "{tmp}/ollama/manifests/registry.ollama.ai/library/$(echo "$1" | tr : /)"\n')
+    rm.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if k != "HF_HUB_CACHE"}
-    env.update(HF_HOME=str(tmp / "hf"), OLLAMA_MODELS=str(tmp / "ollama"), LM_DOWNLOAD_HOME=str(tmp / "state"),
+    env.update(LM_CACHE_OLLAMA_RM=str(rm), HF_HOME=str(tmp / "hf"), OLLAMA_MODELS=str(tmp / "ollama"), LM_DOWNLOAD_HOME=str(tmp / "state"),
                LM_DOWNLOAD_PS=str(tmp / "ps"), LM_DOWNLOAD_HF=str(fake), LM_DOWNLOAD_RETRY_SECS="0",
                OLLAMA_HOST=f"http://127.0.0.1:{port}")
     return env
@@ -214,8 +217,12 @@ with tempfile.TemporaryDirectory() as d:
 
     run(env, "start", "quick:2b")
     until(env, "quick:2b", lambda r: r.get("status") == "done")
+    p = run(env, "stop", "quick:2b")
+    check("stop of a finished model with no terminal and no --yes still refuses", p.returncode == 2
+          and listed(env)["quick:2b"]["status"] == "done", p.stdout + p.stderr)
     p = run(env, "stop", "quick:2b", "--yes")
-    check("stop refuses a finished download", p.returncode == 2 and listed(env)["quick:2b"]["status"] == "done", p.stdout + p.stderr)
+    check("stop --yes deletes a finished model", p.returncode == 0 and "quick:2b" not in listed(env)
+          and "quick:2b" in (tmp / "removed").read_text(), p.stdout + p.stderr)
 
     # Two unfinished Ollama downloads share files that carry no model name.
     for name in ("slow:2b", "slow:3b"):
@@ -229,6 +236,12 @@ with tempfile.TemporaryDirectory() as d:
           and listed(env)["slow:3b"]["status"] == "paused", p.stdout + p.stderr)
     check("stop --json answers in JSON and says the data was kept", p.stdout.startswith("{") and json.loads(p.stdout)["ok"]
           and "slow:3b" in json.loads(p.stdout).get("kept_for", []), p.stdout)
+    run(env, "start", "slow:4b")
+    until(env, "slow:4b", lambda r: r.get("done", 0) >= 400)
+    p = run(env, "clear", "slow:4b")
+    check("clear of a running download asks first", p.returncode == 2 and listed(env)["slow:4b"]["status"] == "running", p.stdout + p.stderr)
+    p = run(env, "clear", "slow:4b", "--yes")
+    check("clear --yes stops a running download and clears it", p.returncode == 0 and "slow:4b" not in listed(env), p.stdout + p.stderr)
     got = run(env, "clear", "--dry-run", "--json")
     check("clear --json says what it would free", got.stdout.startswith("{") and json.loads(got.stdout)["frees_bytes"] > 0
           and not json.loads(got.stdout)["deleted"], got.stdout + got.stderr)

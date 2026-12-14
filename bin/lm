@@ -206,7 +206,7 @@ lm_status() {
   if ollama_up; then
     echo "up · ${OLLAMA_HOST#http://}"
   else
-    echo "down (starts on demand, stops after idle) — start now: launchctl kickstart gui/$(id -u)/$LM_LAUNCHD_LABEL"
+    echo "down; start now: launchctl kickstart gui/$(id -u)/$LM_LAUNCHD_LABEL"
   fi
   local mem; mem="$(mem_line)"
   [ -z "$mem" ] || printf '%smemory%s   %s\n' "$Y" "$Rs" "$mem"
@@ -466,8 +466,8 @@ lm_timeline() {
   if $empty && [ -z "${LM_TIMELINE_QUIET:-}" ]; then
     # JSON callers get the same one-line reason on stderr, so [] is not mistaken for "no history"
     if $all; then echo "no history yet" >&2
-    elif $have_id; then echo "none of your calls from this terminal yet. lm timeline --all shows agents and hooks too." >&2
-    else echo "this call has no terminal, so none of the history is 'yours'. lm timeline --all shows everything." >&2; fi
+    elif $have_id; then echo "none from this terminal yet; lm timeline --all adds agents and hooks" >&2
+    else echo "no terminal, so no calls are yours; lm timeline --all lists everyone's" >&2; fi
   fi
   if $json; then printf '%s\n' "$rows"; return; fi
   ! $empty || return 0
@@ -494,7 +494,7 @@ lm_last() {
   tool="$(printf '%s' "$row" | jq -r '.[0].tool // empty')"; n="$(printf '%s' "$row" | jq -r '.[0].n // empty')"
   if [ -z "$tool" ]; then
     $json && lm_err_json no_such_entry "none of your calls from this terminal yet"
-    echo "lm last: none of your calls from this terminal yet (lm last --all takes the newest from anyone)" >&2; exit 12
+    echo "lm last: none from this terminal; lm last --all takes the newest from anyone" >&2; exit 12
   fi
   if $json; then printf '%s' "$row" | jq -c '.[0]'; return 0; fi
   printf '%s%s#%s%s\n' "$eDm" "$tool" "$n" "$eRs" >&2

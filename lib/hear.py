@@ -552,7 +552,7 @@ def main() -> int:
                 print(json.dumps([{"n": n, **r} for n, r in shown]))
             else:
                 print("\n".join(history_line(n, r) for n, r in shown) or "no runs yet", flush=True)
-                print("lm hear show N opens one. lm hear again N does it over with other options.", file=sys.stderr)
+                print("lm hear show N opens one; lm hear again N redoes it", file=sys.stderr)
             return 0
         if verb == "show":
             n, r = pick_run(a.file)
@@ -577,7 +577,9 @@ def main() -> int:
             if verb == "voices":
                 old = json.loads((Path(r["artifact"]) / "result.json").read_text()) if r.get("artifact") else {}
                 if not any("speaker" in s for s in old.get("segments", [])):
-                    raise HearError("no_speakers", f"run {n} has no speaker labels to re-check", f"lm hear again {n} --speakers")
+                    print(f"hear: run {n} has no speaker labels; adding them", file=sys.stderr)
+                    verb, a.speakers = "words", True
+            if verb == "voices":
                 segs, note = settle_voices(old["segments"], to_wav(src, tmp))
                 tr = {**{k: old.get(k) for k in ("seconds", "model")}, "segments": segs, "notes": [note],
                       "text": " ".join(s["text"] for s in segs).strip()}

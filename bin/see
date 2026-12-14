@@ -208,7 +208,7 @@ case "${1:-}" in
            if ! osascript -e 'set d to (the clipboard as «class PNGf»)' \
                           -e "set f to open for access POSIX file \"$PASTE_IMG\" with write permission" \
                           -e 'set eof f to 0' -e 'write d to f' -e 'close access f' >/dev/null 2>&1 || [ ! -s "$PASTE_IMG" ]; then
-             emit_error clipboard_empty "the clipboard holds no image. Copy one first: Cmd-Ctrl-Shift-4 copies a screenshot area (plain Cmd-Shift-4 saves a file instead: use see latest)" 12
+             emit_error clipboard_empty "the clipboard holds no image; Cmd-Ctrl-Shift-4 copies a screenshot area (Cmd-Shift-4 saves a file: see latest)" 12
            fi
            _rc=0; "$0" "$PASTE_IMG" "$@" || _rc=$?
            exit "$_rc" ;;
@@ -590,7 +590,7 @@ elif $OCR; then
 # exactly). Query text is ignored — OCR extracts, it doesn't answer.
   $UI && ! $MENUBAR && emit_error invalid_args "--ocr is exact extraction, --ui is a structured model read — pick one (or run both as two calls)" 2
   command -v mac-ocr >/dev/null 2>&1 || emit_error ocr_missing "mac-ocr not installed — npm install -g mac-ocr" 12
-  [ -n "$QUERY" ] && [ "$MODE" = text ] && echo "see: note — --ocr ignores the question; extracting text only" >&2
+  [ -n "$QUERY" ] && [ "$MODE" = text ] && echo "see: --ocr ignores the question" >&2
   t0=$(python3 -c 'import time; print(int(time.time()*1000))')
   set +e
   if [ "$MODE" = json ]; then
@@ -798,7 +798,7 @@ elif $MLX; then
       fallback_read "a large ollama model is resident ($_big) and mlx beside it can run the machine out of memory"
     fi
     if [ -n "$_big" ]; then
-      echo "see: refusing an mlx read while a large ollama model is resident ($_big); beside it mlx-vlm can run the machine out of memory. Free it first: ollama stop $_big" >&2
+      echo "see: not reading with mlx while $_big is loaded (memory); ollama stop $_big first" >&2
       exit 12
     fi
   fi
@@ -806,7 +806,7 @@ elif $MLX; then
     nohup "$DIR/.venv/bin/python" "$DIR/scripts/mem-guard.py" --threshold-gb 8 --max-runtime 3600 >/dev/null 2>&1 &
     disown 2>/dev/null || true
   fi
-  [ -n "$FMT" ] && echo "see: note — the mlx backend does not enforce the JSON schema; .data is best-effort and may be null if the model breaks format" >&2
+  [ -n "$FMT" ] && echo "see: the mlx backend does not enforce the JSON schema; .data may be null" >&2
   _mlx_max=768; $UI && _mlx_max=1400; $DIFF && _mlx_max=1400
   # diff sends both images in order (A first, B second), same as the ollama path
   _mlx_imgs=("$IMG"); $DIFF && _mlx_imgs+=("$IMG_B")

@@ -7,16 +7,20 @@ login, listed in Switchboard, and it ends by itself when its lease runs out. The
 and stops them through the csync Mac agent's signed rows, which run this same command.
 
 Usage: lm rc status [--json] · lm rc start claude|codex [--for 8h] [--dir ~/Code] [--json]
-       lm rc stop claude|codex|all [--json]
+       lm rc stop claude|codex|all [--yes] [--json]
 """
 import json
 import os
 import pathlib
 import plistlib
 import re
+import signal
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cache import confirm  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UID = os.getuid()
@@ -24,6 +28,7 @@ AGENTS = pathlib.Path(os.environ.get("LM_RC_AGENTS") or pathlib.Path.home() / "L
 STATE = pathlib.Path(os.environ.get("LM_RC_HOME") or pathlib.Path.home() / ".config" / "lm" / "rc")
 LAUNCHCTL = os.environ.get("LM_RC_LAUNCHCTL") or "launchctl"
 PGREP = os.environ.get("LM_RC_PGREP") or "pgrep"
+PM2 = os.environ.get("LM_RC_PM2") or "pm2"
 LOGS = pathlib.Path.home() / ".claude" / "logs" / "launchd"
 SERVERS = {
     "claude": {"label": "com.alcatraz.gcc-claude-rc", "launcher": ROOT / "scripts" / "gcc-claude-rc",
@@ -120,6 +125,10 @@ def status():
     return out
 
 
+def who(found):
+    return ", ".join("pid %s under %s" % (f["pid"], f["by"]) for f in found)
+
+
 def elsewhere(found):
     """One plain line naming a server lm rc did not start."""
     return "running outside lm rc (" + ", ".join(f"pid {f['pid']} under {f['by']}" for f in found) + ")"
@@ -146,8 +155,37 @@ def start(name, lease, folder):
     return {"name": name, "started": True, "running": True, "lease": lease, "dir": folder}
 
 
-def stop(name):
-    """Stop the server lm rc started. One started another way (pm2, the Codex app) is left alone and named."""
+def pm2_name(pid):
+    """The pm2 process name that runs PID (or whose child PID is), or None when pm2 does not know it."""
+    try:
+        r = subprocess.run([PM2, "jlist"], capture_output=True, text=True, timeout=15)
+        procs = json.loads(r.stdout[r.stdout.index("["):])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    ppid = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout.strip()
+    return next((p["name"] for p in procs if str(p.get("pid")) in (str(pid), ppid)), None)
+
+
+def stop_other(name, found):
+    """Stop a server some other tool started: `pm2 stop` when pm2 runs it (a kill would only be restarted), else end its process."""
+    for f in found:
+        label = pm2_name(f["pid"])
+        if label:
+            subprocess.run([PM2, "stop", label], capture_output=True, text=True, timeout=30)
+        else:
+            try:
+                os.kill(f["pid"], signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    for _ in range(40):
+        if not others(name):
+            return
+        time.sleep(0.5)
+    raise RcError("stop_failed", f"{SERVERS[name]['what']} is still running 20 s after the stop", 1)
+
+
+def stop(name, yes=False, as_json=False):
+    """Stop the server for NAME, whoever started it. One another tool started needs a yes first."""
     was = ours_running(name)
     if was:
         ctl("kill", "TERM", f"gui/{UID}/{SERVERS[name]['label']}")
@@ -159,8 +197,14 @@ def stop(name):
         if ours_running(name):
             raise RcError("stop_failed", f"{SERVERS[name]['what']} is still running 20 s after the stop", 1)
     found = others(name)
-    note = None if was else ("left alone: " + elsewhere(found) if found else "was not running")
-    return {"name": name, "stopped": was, "note": note}
+    if not found:
+        return {"name": name, "stopped": was, "note": None if was else "was not running"}
+    if not yes and (as_json or not (sys.stdin.isatty() and sys.stdout.isatty())):
+        raise RcError("needs_yes", f"{name} runs outside lm rc ({who(found)}); add --yes to stop it")
+    if not yes and not confirm(f"Stop {SERVERS[name]['what']}, running outside lm rc?"):
+        return {"name": name, "stopped": was, "note": "left running"}
+    stop_other(name, found)
+    return {"name": name, "stopped": True}
 
 
 def usage():
@@ -172,7 +216,7 @@ def usage():
     sc.section("USAGE")
     sc.row("usage", "lm rc status", "whether each server runs (also bare lm rc)")
     sc.row("usage", "lm rc start claude|codex", "start one for a lease, in a folder")
-    sc.row("usage", "lm rc stop claude|codex|all", "stop now, and wait until it has stopped")
+    sc.row("usage", "lm rc stop claude|codex|all", "stop now, whoever started it, and wait until it has stopped")
     sc.section("EXAMPLES")
     sc.row("example", "lm rc start claude", "reach this Mac from the Claude app for 8 hours")
     sc.row("example", "lm rc start codex --for 2h", "the Codex daemon for two hours")
@@ -180,6 +224,7 @@ def usage():
     sc.section("OPTIONS")
     sc.row("option", "--for T", "how long it runs: 8h, 90m or 1d (default 8h), then it stops")
     sc.row("option", "--dir PATH", "the folder new sessions open in (default ~/Code)")
+    sc.row("option", "--yes", "stop a server another tool started without asking (pm2 gets pm2 stop)")
     sc.row("option", "--json", "{ok, result} on stdout, for scripts and the phone")
     sc.section("NOTES")
     sc.note("Each server is an on-demand LaunchAgent, off at login and listed in Switchboard. "
@@ -190,7 +235,8 @@ def usage():
 
 def main(argv):
     as_json = "--json" in argv
-    args = [a for a in argv if a not in ("--json", "--all")]
+    yes = "--yes" in argv
+    args = [a for a in argv if a not in ("--json", "--all", "--yes")]
     if any(a in ("-h", "--help") for a in args):
         print(usage())
         return 0
@@ -218,7 +264,7 @@ def main(argv):
             bad = [n for n in names if n not in SERVERS]
             if bad:
                 raise RcError("invalid_args", f"no server called '{bad[0]}'; the servers are claude and codex")
-            out = [start(n, opts["--for"], opts["--dir"]) if verb == "start" else stop(n) for n in names]
+            out = [start(n, opts["--for"], opts["--dir"]) if verb == "start" else stop(n, yes, as_json) for n in names]
         else:
             raise RcError("invalid_args", f"lm rc has status, start and stop, not '{verb}'")
     except RcError as e:

@@ -197,7 +197,6 @@ def browse_flow(step: str, key: str = ""):
         for name in ("digest.md", "transcript.md"):
             if (folder / name).is_file():
                 return "read %s" % (folder / name)
-        notice("Nothing to read", ["Run %d kept no transcript file." % n])
         return "redraw"
     if step == "folder":
         return "folder %s" % folder
@@ -206,8 +205,7 @@ def browse_flow(step: str, key: str = ""):
             "voices": ("Recheck who is who in run %d?", "--as voices")}
     if step in asks:
         if step == "voices" and voices_of(result_of(r)) == "not labelled":
-            notice("No voices to recheck", ["Run %d has no speaker labels yet." % n, "Press s to add them first."])
-            return "redraw"
+            step = "speakers"
         heading, args = asks[step]
         lines = ["It uses the audio kept with the run.", "It takes %s and makes a new run." % minutes_for(r, step), "Run %d stays as it is." % n]
         if dialog(heading % n, lines, choice(("y", "do it", GREEN), ("n", "leave it", CYAN))) in ("y", "Y"):

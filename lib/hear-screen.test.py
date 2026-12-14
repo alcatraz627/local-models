@@ -107,6 +107,18 @@ class Screens(unittest.TestCase):
             asked = self.helper("browse-flow", step, "1", stdin=subprocess.DEVNULL, start_new_session=True)
             self.assertEqual(asked.stdout.strip(), "redraw", step)
 
+    def test_the_voices_key_on_a_run_with_no_labels_asks_about_adding_them(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("hear_screen_helper", HELPER)
+        mod = importlib.util.module_from_spec(spec)
+        os.environ["HEAR_SCREEN_LOG"] = str(self.log)
+        spec.loader.exec_module(mod)
+        asked = []
+        mod.dialog = lambda heading, lines, *a: asked.append(heading) or "n"
+        mod.notice = lambda *a: asked.append("box")
+        self.assertEqual(mod.browse_flow("voices", "2"), "redraw")
+        self.assertEqual(asked, ["Do run 2 over with speaker labels?"])
+
     def test_an_empty_history_says_so_instead_of_opening_empty(self):
         self.log.write_text("")
         self.assertIn("No runs yet", self.helper("browse-rows").stdout)

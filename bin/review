@@ -122,7 +122,7 @@ if [ "${#args[@]}" -eq 0 ]; then
   if [ ! -t 0 ]; then content="$(cat)"; src="stdin"
   else
     content="$(git diff 2>/dev/null || true)"; src="uncommitted changes (git diff)"
-    [ -n "$content" ] || { echo "review: no uncommitted changes — try: review <pr#|file|dir>, or pipe code in" >&2; exit 0; }
+    [ -n "$content" ] || { echo "review: no uncommitted changes; give a PR, file or folder, or pipe code in" >&2; exit 0; }
   fi
 elif [ "${args[0]}" = "--staged" ]; then
   content="$(git diff --cached 2>/dev/null || true)"; src="staged changes"

@@ -734,6 +734,12 @@ def b_steps(rig):
     f.say("q.effort", "high")
     check(not rig.settings.exists() and f.do("save")[0] == 3 and not rig.settings.exists(), "B5 save refuses without a confirmed yes and writes nothing")
     check(f.do("flow", "save")[1].strip() == "refresh" and not rig.settings.exists(), "B5 the save question with no terminal to ask on is a no")
+    f3 = Form(rig, "q", ["hi"])     # nothing edited: the save key has nothing to save, so it opens no box and asks nothing
+    probe = ("import sys; sys.path.insert(0, %r); import settings_form as sf; seen = []; "
+             "sf.notice = lambda *a: seen.append('box'); sf.dialog = lambda *a: seen.append('ask') or 'n'; "
+             "print(sf.flow('save'), seen)" % str(ROOT / "lib"))
+    got = subprocess.run([sys.executable, "-c", probe], env=f3.env, capture_output=True, text=True, timeout=60)
+    check(got.stdout.strip() == "refresh []", "B5 saving unchanged settings does nothing: no box, no question", got.stdout + got.stderr)
     check(f.do("flow", "quit")[1].strip() == "redraw", "B5 leaving with edits, with no terminal to ask on, does not leave")
     check(f.do("flow", "run")[1].strip() == "abort" and f.do("finish", str(f.state / "out"))[0] == 0
           and (f.state / "out").read_bytes() == b"--effort\0high\0hi\0", "B5 run writes the call's arguments NUL-separated and finishes 0")

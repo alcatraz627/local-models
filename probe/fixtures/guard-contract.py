@@ -189,7 +189,7 @@ with tempfile.TemporaryDirectory() as d:
     p = subprocess.run(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny file-read* (literal \"/nonexistent\"))", sys.executable, str(GUARD), "run", "--tool", "test", "--", "/bin/echo", "hi"],
                        env=env, capture_output=True, text=True)
     last = [json.loads(x) for x in log.read_text().splitlines() if '"run"' in x and '"contained"' in x][-1]
-    check("inside another sandbox it still runs, and says it is not contained", p.stdout == "hi\n" and "would not contain" in p.stderr and not last["contained"], p.stderr)
+    check("inside another sandbox it still runs, and says it is not contained", p.stdout == "hi\n" and "not contained by macOS" in p.stderr and not last["contained"], p.stderr)
 
     # Reading it back.
     s = json.loads(cli("--json").stdout)

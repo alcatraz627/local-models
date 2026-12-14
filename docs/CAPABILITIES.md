@@ -87,7 +87,7 @@ NOTES
 | `lm guard [log [N]|show RUN|scan|check HOST|block HOST [WHY]|allow HOST|forget HOST|list|update] [--days N] [--run ID] [--json]` | what the open models on this Mac did, and the places they may not reach | none, a second s | no |
 | `lm download [list|search WORDS|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]` | see model downloads, and start, stop, resume or discard them | none, a few seconds; the download itself runs in the background s | no |
 | `lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--use WHAT] [--max GB] [--format F] [--on-disk] [--new] [--json]` | find models online, see their sizes, download one and give it a job | none, a few seconds s | yes |
-| `lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--json]` | start or stop the Claude Code and Codex remote servers on this Mac | none, a few seconds s | yes |
+| `lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--yes] [--json]` | start or stop the Claude Code and Codex remote servers on this Mac | none, a few seconds s | yes |
 | `lm propose ["card text"] [-m NAME] [--project NAME] [--yes] [--json]` | draft a gcc proposal from a card with a local model, filed only on your yes | small, 5 to 20 s | no |
 | `lm settings [list [TOOL]|get KEY|set KEY VALUE|reset KEY|all|path] [--json]` | your standing choices for every lm tool: models, effort, limits and rendering | none, under a second; a few when a model name has to be looked up s | no |
 | `lm agent run "task" [-m NAME] [--dir PATH] [--check CMD] [--timeout 10m]` | a model as a read-only agent, with limits and a check it cannot set | cloud, 10 to 120 s | yes |

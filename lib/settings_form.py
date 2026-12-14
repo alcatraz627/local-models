@@ -544,9 +544,7 @@ def flow(step, key=""):
         return "abort"
     if step == "save":
         lines = change_lines()
-        if not lines:
-            notice("Nothing to save", ["No setting differs from what is saved."])
-        elif dialog("Save these settings?", lines, choice(("y", "save", GREEN), ("n", "not yet", CYAN))) in ("y", "Y"):
+        if lines and dialog("Save these settings?", lines, choice(("y", "save", GREEN), ("n", "not yet", CYAN))) in ("y", "Y"):
             save()
         return "refresh"
     if step == "discard":

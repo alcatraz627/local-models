@@ -2129,7 +2129,7 @@ def serve(port, open_browser=True):
     else:
         raise KitError("port_busy", f"Ports {port} to {port + 19} are all in use.", "Pass another: ./imagine app --port 7900")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Imagine Kit is running at {url}\nLeave this window open. Press Ctrl-C to stop.", flush=True)
+    print(f"Imagine Kit at {url}  (Ctrl-C stops it)", flush=True)
     if open_browser:
         threading.Timer(0.4, webbrowser.open, [url]).start()
     try:

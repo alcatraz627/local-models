@@ -387,7 +387,7 @@ def start(name, include, as_json):
     if as_json:
         print(json.dumps({"ok": True, "name": name, "store": store, "pid": proc.pid, "log": log, "used_bytes": used}))
         return 0
-    print(f"downloading {name} in the background; lm download shows progress")
+    print(f"downloading {name}")
     print(f"  models on disk now: {size_text(used)}" + (" (over the 150 GB target)" if used > 150e9 else ""))
     return 0
 
@@ -445,12 +445,12 @@ def halt(name, status):
 
 def pause(name, as_json):
     if records().get(name, {}).get("status") != "running" and name in records():
-        return fail(f"{name} is not downloading, so there is nothing to pause", as_json, "not_running")
+        return fail(f"{name} is not downloading", as_json, "not_running")
     why = halt(name, "paused")
     if why:
         return fail(why, as_json, "not_found")
     print(json.dumps({"ok": True, "name": name}) if as_json else
-          f"paused {name}; what arrived is kept, and lm download resume {name} continues")
+          f"paused {name}; lm download resume {name} continues it")
     return 0
 
 
@@ -459,7 +459,7 @@ def resume(name, as_json):
         adopt(name)
     old = records().get(name)
     if not old or old["status"] in ("running", "done"):
-        return fail(f"there is no paused download of {name} to resume", as_json, "not_paused")
+        return fail(f"{name} is not paused", as_json, "not_paused")
     return start(name, [], as_json)
 
 
@@ -467,13 +467,19 @@ def stop(name, yes, as_json):
     """Cancel a download: stop it, forget it and delete what had arrived but was not finished."""
     if name == "ollama-unfinished":     # no name is known for these files, so there is nothing to stop, only to delete
         return clear([name], False, yes, as_json)
-    if not any(r["name"] == name for r in rows()):
+    row = next((r for r in rows() if r["name"] == name), None)
+    if not row:
         return fail(f"no download of {name}", as_json, "not_found")
-    if records().get(name, {}).get("status") == "done":
-        return fail(f"{name} has finished downloading; lm cache clear {name} deletes it", as_json, "already_done")
+    if row["status"] == "done" or records().get(name, {}).get("status") == "done":
+        # A finished model is deleted whole; lm cache asks (or takes --yes) the same way.
+        if not yes and (as_json or not (sys.stdin.isatty() and sys.stdout.isatty())):
+            return fail("add --yes to delete", as_json, "needs_yes")
+        cmd = [sys.executable, os.path.join(HERE, "cache.py"), "clear", name] + (["--yes"] if yes else []) + (["--json"] if as_json else [])
+        sys.stdout.flush()
+        return subprocess.run(cmd).returncode
     if not yes:
         if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return fail("nothing stopped: stop discards what arrived, so pass --yes (or use pause)", as_json, "needs_yes")
+            return fail("stop deletes the unfinished data; add --yes", as_json, "needs_yes")
         if not confirm(f"Stop {name} and delete its unfinished data?"):
             print("  left as it was")
             return 0
@@ -530,8 +536,20 @@ def clear(names, dry, yes, as_json=False):
         if missing:
             return fail(f"no download called {', '.join(missing)}; nothing was deleted")
         busy = [r["name"] for r in now if r["name"] in names and r["status"] == "running"]
-        if busy:
-            return fail(f"{', '.join(busy)} is still downloading; stop it first. Nothing was deleted")
+        if busy and not yes and (as_json or not (sys.stdin.isatty() and sys.stdout.isatty())):
+            return fail("add --yes to stop it and delete what arrived", "needs_yes")
+        if busy and (yes or confirm(f"Stop {', '.join(busy)} and delete what arrived?")):
+            for b in busy:     # stop ends the download and deletes what arrived, so there is nothing left to clear for it
+                code = stop(b, True, as_json)
+                if code:
+                    return code
+            names = [n for n in names if n not in busy]
+            if not names:
+                return 0
+            now = rows()
+        elif busy:
+            print("  nothing deleted")
+            return 0
     targets = [r for r in now if r["status"] != "running" and (not names or r["name"] in names)]
     files, notes = {}, []
     ollama_busy = any(r["store"] == "ollama" and r["status"] == "running" for r in now)
@@ -566,7 +584,7 @@ def clear(names, dry, yes, as_json=False):
         return report(False)
     if files and not yes:
         if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return fail("nothing deleted: pass --yes to delete without being asked", "needs_yes")
+            return fail("add --yes to delete", "needs_yes")
         sys.stdout.flush()
         if not confirm(f"Delete {len(files)} unfinished files and free {size_text(gain)}?"):
             print("  nothing deleted")
@@ -745,8 +763,8 @@ def usage():
     sc.row("usage", "lm download -w", "live progress; p pauses, r resumes, d deletes")
     sc.row("usage", "lm download pause NAME", "stop for now; what arrived is kept")
     sc.row("usage", "lm download resume NAME", "continue a paused or cut-off one")
-    sc.row("usage", "lm download stop NAME", "cancel it and delete the unfinished data")
-    sc.row("usage", "lm download clear [NAME...]", "delete unfinished data, never finished models")
+    sc.row("usage", "lm download stop NAME", "cancel it and delete what arrived; a finished model is deleted whole")
+    sc.row("usage", "lm download clear [NAME...]", "delete unfinished data; with a name, stops a running one first")
     sc.section("EXAMPLES")
     sc.row("example", "lm download", "what is arriving")
     sc.row("example", "lm download search qwen3.6 mtp-q4", "every build with both in its name")

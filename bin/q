@@ -127,13 +127,13 @@ mine_history() { # N JSON(true|false)
   [ -f "$LOG" ] || { if $json; then echo '[]'; else echo "no history yet ($LOG)"; fi; return 0; }
   lm_identify
   if [ -z "$LM_TTY$LM_SESSION" ]; then
-    echo "q history: this call has no terminal, so none of the history is 'yours'. q history --all shows everything." >&2
+    echo "q history: no terminal, so no calls are yours; q history --all lists everyone's" >&2
     if $json; then echo '[]'; fi
     return 0
   fi
   nums="$(rg -n -e "\"tty\": ?\"$LM_TTY\"" ${LM_SESSION:+-e "\"session\": ?\"$LM_SESSION\""} "$LOG" 2>/dev/null | tail -n "$n" | sed 's/:.*//')" || true
   if [ -z "$nums" ]; then
-    echo "q history: none of your calls from this terminal yet. q history --all shows everything." >&2
+    echo "q history: none from this terminal yet; q history --all lists everyone's" >&2
     if $json; then echo '[]'; fi
     return 0
   fi
@@ -181,7 +181,7 @@ again_run() {
   done
   row="$(again_row "$scope")"
   if [ -z "$row" ]; then
-    echo "q again: none of your calls from this terminal to repeat (q again --all takes the newest from anyone)" >&2; return 2
+    echo "q again: none from this terminal; q again --all takes the newest from anyone" >&2; return 2
   fi
   plan="$(printf '%s' "$row" | python3 -c '
 import sys, json, re
@@ -209,7 +209,7 @@ print(json.dumps({"ask": ask, "intent": r.get("intent", "ask"), "model": r.get("
   if [ -z "$lane" ]; then
     # With no lane named, take one step up the local ladder. Going off this Mac is always asked for by name.
     if [ "$was" = small ]; then lane=--big
-    else echo "q again: the last answer already used $was. Name a lane: q again --web (sends the question off this Mac) or --code" >&2; return 2; fi
+    else echo "q again: the last answer already used $was; name a lane: --web (leaves this Mac) or --code" >&2; return 2; fi
   fi
   args=(--intent "$intent" "$lane")
   [ -n "$name" ] && args+=(--ctx - --ctx-name "$name")
@@ -897,7 +897,7 @@ if $CONT && [ -f "$LOG" ]; then
   elif [ "$LM_ENTRY_SCOPE" = all ]; then target=$(tail -1 "$LOG")
   else _mine="$(mine_line "$LOG" 1)" || _mine=""
        if [ -n "$_mine" ]; then target=$(sed -n "${_mine}p" "$LOG")
-       else emit_error no_such_entry "none of your calls from this terminal to continue; q -c N continues entry N, and q --all -c continues the newest from anyone" 2; fi
+       else emit_error no_such_entry "none from this terminal; q -c N continues entry N, q --all -c the newest from anyone" 2; fi
   fi
   if [ -n "$target" ]; then
     CID=$(printf '%s' "$target" | jq -r '.cid // .ts')

@@ -439,8 +439,7 @@ def search_builds(words, as_json):
     for e in errors:
         print(f"lm download: {e}", file=sys.stderr)
     if not hits:
-        return fail(f"no build has {' and '.join(words)} in its name, among the models looked through; "
-                    "add the model's name, such as: lm download search qwen3.6 mtp-q4", code=1, tool="lm download")
+        return fail(f"no build has {' and '.join(words)} in its name; add the model's name, such as: lm download search qwen3.6 mtp-q4", code=1, tool="lm download")
     wide = max(dwidth(v["name"]) for v in hits)
     line = lambda v: (f"{v['name']}{' ' * (wide - dwidth(v['name']))}  {size_text(v['bytes']):>7}"
                       + ("  on disk" if v["installed"] else ""))

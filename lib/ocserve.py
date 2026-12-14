@@ -154,7 +154,7 @@ def spawn(opts, secs, folder):
                      start_new_session=True)
     for _ in range(60):
         if read_lease():
-            print(f"serving {folder} for {opts['--for']}; approved manager devices reach it through lm net at /v1/oc/")
+            print(f"serving {folder} for {opts['--for']}")
             return 0
         time.sleep(0.5)
     print(f"lm opencode serve: the server did not start; see {HOME / 'server.log'}", file=sys.stderr)

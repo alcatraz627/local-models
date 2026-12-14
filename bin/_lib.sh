@@ -183,9 +183,9 @@ jsonl_entry() { # LOG N ENTRY_JQ ($i bound to N in jq). N>0 = stable line no; N<
           have="$(rg -c -e "\"tty\": ?\"$LM_TTY\"" ${LM_SESSION:+-e "\"session\": ?\"$LM_SESSION\""} "$log" 2>/dev/null)" || have=0
         fi
         if [ "${have:-0}" -gt 0 ]; then
-          echo "you asked for your call number $want back, but only $have of your calls from this terminal are in this history (--all reaches the rest)" >&2
+          echo "call $want asked for, but only $have of yours are in this history (--all reaches the rest)" >&2
         else
-          echo "none of your calls from this terminal are in this history yet (--all, or a number from 'history', reaches the rest)" >&2
+          echo "none from this terminal in this history yet (--all reaches the rest)" >&2
         fi
         return 12
       fi
