@@ -38,6 +38,23 @@ def stand_in(name, text):
 
 
 STAND_IN = stand_in("see", '#!/bin/sh\necho \'{"read": "a flat red square"}\'\n')
+ASKED = TMP / "asked.json"
+# q as lm net's /v1/ask sees it: keeps what it was called with, streams two pieces, and then, when the
+# question holds "wait", keeps thinking until it is stopped.
+FAKE_Q = stand_in("q", f"""#!{sys.executable}
+import json, os, pathlib, sys, time
+args, words = sys.argv[1:], sys.argv[-1]
+at = args.index("--system") if "--system" in args else None
+pathlib.Path({str(ASKED)!r}).write_text(json.dumps({{"args": args, "pid": os.getpid(),
+    "system": pathlib.Path(args[at + 1]).read_text() if at else None}}))
+if "fail" in words:
+    print(json.dumps({{"t": "error", "code": "server_down"}}), flush=True); sys.exit(10)
+for piece in ("It is", " raining."):
+    print(json.dumps({{"t": "chunk", "text": piece}}), flush=True)
+if "wait" in words:
+    time.sleep(60)
+print(json.dumps({{"t": "done", "model": "stand-in", "ms": 5}}), flush=True)
+""")
 FAKE_STATE, FAKE_CALLS = TMP / "fake-state.json", TMP / "fake-calls.jsonl"
 # The warm tool as lm net sees it: status --json, on MODEL TIME --json, off MODEL, against a state file.
 FAKE_WARM = stand_in("warm", f"""#!{sys.executable}
@@ -69,7 +86,7 @@ FAKE_ROOM = stand_in("mem-room", f"""#!{sys.executable}
 import json, pathlib, sys
 print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.argv[2], 0))
 """)
-os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN),
+os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q),
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
@@ -201,7 +218,7 @@ class Contract(unittest.TestCase):
     def test_hello_tells_a_device_where_it_stands_without_doing_any_work(self):
         self.as_device("greeter")
         hello = lmnet.call(self.url, "/v1/hello")
-        self.assertEqual((hello["host"], hello["device"]["state"], hello["services"]), ("testhost", "pending", ["see", "imagine"]))
+        self.assertEqual((hello["host"], hello["device"]["state"], hello["services"]), ("testhost", "pending", ["see", "imagine", "ask"]))
 
     def test_a_file_that_is_not_a_picture_is_refused(self):
         self.as_device("sender")
@@ -299,6 +316,87 @@ class Contract(unittest.TestCase):
         cloud = [r for r in got["models"] if r["leaves_mac"]]
         self.assertTrue(cloud and all(r["kind"] in ("gemini", "gpt", "cloud") and r["loaded"] is None for r in cloud), cloud)
         self.assertTrue(any(r["kind"] == "gemini" for r in cloud) and any(r["kind"] == "gpt" for r in cloud))
+
+    def converse(self, body):
+        """POST /v1/ask as the current device: (status, the JSON lines that came back)."""
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
+        self.addCleanup(c.close)
+        c.request("POST", "/v1/ask", json.dumps(body), {"Authorization": "Bearer " + lmnet.Settings.name * 8,
+                                                          "X-LM-Device": lmnet.Settings.name})
+        return c
+
+    def lines(self, body):
+        r = self.converse(body).getresponse()
+        return r.status, [json.loads(ln) for ln in r.read().splitlines()]
+
+    def asker(self, name, manage=False):
+        self.as_device(name)
+        self.lines({"messages": []})                      # its first call is how it asks to be let in
+        self.host.devices.decide(name, "approved")
+        self.host.devices.mark(name, manage)
+
+    def test_a_question_is_answered_in_pieces_only_for_an_approved_device(self):
+        fake()
+        self.as_device("chatphone")
+        talk = {"system": "/etc/hosts", "messages": [{"role": "user", "text": "hi"}, {"role": "model", "text": "hello"},
+                                                       {"role": "user", "text": "rain?"}]}
+        ASKED.unlink(missing_ok=True)
+        status, got = self.lines(talk)
+        self.assertEqual((status, got[0]["code"], ASKED.exists()), (403, "waiting", False))
+        self.asker("chatphone")
+        status, got = self.lines(talk)
+        self.assertEqual((status, [g.get("delta") for g in got[:2]], got[-1].get("done")), (200, ["It is", " raining."], True), got)
+        asked = json.loads(ASKED.read_text())
+        self.assertEqual(asked["args"][-1], "User: hi\nAssistant: hello\nUser: rain?\nAssistant:")
+        self.assertIn("--no-settings", asked["args"])
+        # A system note that names a file on this Mac is passed on as words, never opened.
+        self.assertEqual(asked["system"], "/etc/hosts")
+        self.assertEqual(warm_calls("on"), [], "a device that may not manage models wakes none")
+
+    def test_a_managing_device_wakes_the_model_for_the_chat_and_is_told_so(self):
+        fake()
+        self.asker("chatmanager", manage=True)
+        _, got = self.lines({"messages": [{"role": "user", "text": "rain?"}]})
+        self.assertEqual((got[0].get("state"), got[-1].get("done")), ("waking", True), got)
+        self.assertEqual([c[2] for c in warm_calls("on")], ["30m"])
+        _, got = self.lines({"messages": [{"role": "user", "text": "rain?"}]})
+        self.assertNotIn("state", got[0], "a loaded model is not woken again")
+
+    def test_only_a_manager_can_ask_a_model_other_than_the_small_one_awake(self):
+        fake()
+        self.asker("chatsmall")
+        status, got = self.lines({"model": "sweep", "messages": [{"role": "user", "text": "rain?"}]})
+        self.assertEqual((status, got[0]["code"]), (403, "not_manager"))
+
+    def test_hanging_up_stops_the_model(self):
+        fake()
+        self.asker("chatstopper")
+        c = self.converse({"messages": [{"role": "user", "text": "wait"}]})
+        r = c.getresponse()
+        self.assertEqual(json.loads(r.readline())["delta"], "It is")
+        pid = json.loads(ASKED.read_text())["pid"]
+        r.close()
+        c.close()
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the model was still running 4 s after the asker hung up")
+        time.sleep(0.3)
+        self.assertEqual(self.log_rows()[-1]["verdict"], "stopped: hung up")
+
+    def test_a_failed_answer_ends_the_stream_or_the_request_with_its_code(self):
+        fake()
+        self.asker("chatfails", manage=True)
+        _, got = self.lines({"messages": [{"role": "user", "text": "fail"}]})
+        self.assertEqual((got[0].get("state"), got[-1].get("code")), ("waking", "ask_failed"))
+        status, got = self.lines({"messages": [{"role": "user", "text": "fail"}]})
+        self.assertEqual((status, got[0]["code"]), (502, "ask_failed"))
+        for bad in ({}, {"messages": "hi"}, {"messages": [{"role": "user"}]}):
+            self.assertEqual(self.lines(bad)[0], 400, bad)
 
     def test_approval_alone_does_not_let_a_device_wake_or_release_models(self):
         fake(resident=[{"name": SWEEP, "size": 4 * 2**30, "expires_at": unloads_in(5)}])

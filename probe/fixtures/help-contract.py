@@ -161,7 +161,8 @@ SCREENS = [
     spec("lm net", [LM, "net"], ["lib/lmnet.py"],
          subs="status serve devices approve off on manage unmanage forget servers add remove ping read diff log".split(),
          skip={f: "passed on to the studio on the serving side, not lm net's" for f in
-               ("--from", "--loose", "--model", "--seed", "--tool", "--size", "--steps", "--style")}),
+               ("--from", "--loose", "--model", "--seed", "--tool", "--size", "--steps", "--style")}
+         | {f: "passed on to q on the serving side, not lm net's" for f in ("--no-settings", "--no-route", "--stream-json")}),
 ]
 
 # Screens that are pages, not tools: they print without -h and need not have every section.

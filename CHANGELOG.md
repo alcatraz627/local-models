@@ -10,6 +10,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - The calls lm makes for itself ignore your `q` settings. With `q.web` on, `lm propose` and the model fallback of `lm how` could have sent their text to a search site.
 - `lm gpt` offers GPT 6.3 astra in place of 6.2. Sol stays at 6.2, because 6.3 sol is not offered on a ChatGPT login yet.
 - `lm guard` no longer uses half a CPU core while an open model runs.
+- New on `lm net`: `POST /v1/ask` streams a local model's answer to an approved device, waking the model first when that device may manage models. Hanging up stops it.
 - New: `lm q --no-settings`, for scripts that need the built-in behaviour.
 
 ## 2026-12-14

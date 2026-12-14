@@ -1016,7 +1016,7 @@ case "$verb" in
             # --desktop: the kit opens its page in the browser.
             exec python3 "$DIR/lib/guard.py" run --tool studio --desktop -- "$DIR/imagine-kit/imagine" "$@" ;;
   net)      shift
-            export LM_NET_HOME LM_NET_PORT LM_NET_LOG LM_NET_NAME LM_NET_SEE LM_NET_IMAGINE
+            export LM_NET_HOME LM_NET_PORT LM_NET_LOG LM_NET_NAME LM_NET_SEE LM_NET_Q LM_NET_IMAGINE
             exec python3 "$DIR/lib/lmnet.py" "$@" ;;
   warm)     shift; exec "$BIN/warm" "$@" ;;
   rc)       shift; exec python3 "$DIR/lib/rc.py" "$@" ;;

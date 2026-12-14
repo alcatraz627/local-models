@@ -19,9 +19,12 @@ import json
 import os
 import pathlib
 import platform
+import queue
 import re
 import secrets
+import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -41,9 +44,11 @@ except ImportError:             # Windows has no fcntl; it locks files through m
     import msvcrt
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-SERVICES = ("see", "imagine")   # what this machine can do for an approved device
+SERVICES = ("see", "imagine", "ask")   # what this machine can do for an approved device
 MAX_WAITING, MIN_FREE_GB, JOB_TIMEOUT_S, MAX_BODY = 3, 2, 180, 60 * 1024 * 1024
 RENDER_TIMEOUT_S = 900          # the largest image model takes minutes, not seconds
+# A chat answer: how long it may take, how much of a conversation is read, and how long a woken model stays.
+ASK_TIMEOUT_S, ASK_MAX_CHARS, ASK_MAX_BODY, ASK_LEASE_MIN = 120, 60_000, 512 * 1024, 30
 
 # Managing models from another device. A wake is always a timed lease: up to 2 hours for the
 # small model and 60 minutes for any other, the leases warm gives (config.sh WARM_KEEP_ALIVE,
@@ -65,6 +70,7 @@ class Settings:
     log = pathlib.Path(env.get("LM_NET_LOG") or REPO / "logs" / "net-history.jsonl")
     see = env.get("LM_NET_SEE") or str(REPO / "bin" / "see")
     imagine = env.get("LM_NET_IMAGINE") or str(REPO / "imagine-kit" / "imagine")
+    q = env.get("LM_NET_Q") or str(REPO / "bin" / "q")
     warm = env.get("LM_NET_WARM") or str(REPO / "bin" / "warm")
     mem_room = env.get("LM_NET_MEM_ROOM") or str(REPO / "lib" / "mem-room")
     load_timeout = int(env.get("LM_NET_LOAD_TIMEOUT") or 120)
@@ -398,6 +404,66 @@ class Host:
         keep = ("model", "mode", "steps", "guidance", "width", "height", "quant", "seed", "secs", "full_prompt")
         return {"image": base64.b64encode(picture.read_bytes()).decode(), "record": {k: record.get(k) for k in keep}}
 
+    def ask(self, body, row, gone):
+        """Answer a conversation with a local model, yielding {"delta"} as it writes and {"done"} at the end.
+
+        A model that is not loaded is woken for a chat's length when the device may manage models;
+        otherwise only the small one answers, and it unloads again afterwards. `gone()` says the
+        asker has hung up, which stops the model.
+        """
+        messages = body.get("messages")
+        if not isinstance(messages, list) or not all(isinstance(m, dict) and isinstance(m.get("text"), str) for m in messages):
+            raise NetError("bad_request", "A question needs a list of messages, each with a role and text.")
+        lines = [("User" if m.get("role") == "user" else "Assistant") + ": " + m["text"] for m in messages if m["text"].strip()]
+        if not lines:
+            raise NetError("empty_prompt", "There was no question to answer.")
+        while len(lines) > 1 and sum(map(len, lines)) > ASK_MAX_CHARS:     # the oldest words go first
+            lines.pop(0)
+        prompt = "\n".join(lines)[-ASK_MAX_CHARS:] + "\nAssistant:"
+        model = pick_model({"model": body.get("model") or "small"})
+        if resident(self.loaded(), model) is None:
+            if row.get("manage"):
+                yield {"state": "waking", "model": model}
+                self.wake({"model": model, "minutes": min(ASK_LEASE_MIN, lease_cap(model))}, row["name"])
+            elif not same_model(model, Settings.tiers["small"]):
+                raise refusal("not_manager", self.name)
+        with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
+            args = [Settings.q, "--no-settings", "--no-route", "--stream-json", "-m", model, "--timeout", str(ASK_TIMEOUT_S)]
+            if str(body.get("system") or "").strip():
+                # q reads --system as a file when the words name one, so another device's words only
+                # ever reach it inside a file made here. They can never open one of this machine's.
+                note = pathlib.Path(folder) / "system.txt"
+                note.write_text(str(body["system"]))
+                args += ["--system", str(note)]
+            try:
+                job = subprocess.Popen([*args, "--", prompt], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+            except OSError:
+                raise NetError("not_installed", f"{self.name} has no text tool to run.", 502)
+            pieces = queue.Queue()
+            threading.Thread(target=lambda: ([pieces.put(ln) for ln in job.stdout], pieces.put(None)), daemon=True).start()
+            try:
+                while True:
+                    try:
+                        line = pieces.get(timeout=0.25)
+                    except queue.Empty:
+                        if gone():
+                            raise NetError("hung_up", "The asker went away, so the answer was stopped.", 499)
+                        continue
+                    got = json.loads(line) if line else {"t": "ended"}
+                    if got.get("t") == "chunk":
+                        yield {"delta": got.get("text", "")}
+                    elif got.get("t") == "done":
+                        yield {"done": True, "model": got.get("model"), "ms": got.get("ms")}
+                        return
+                    elif not line or got.get("t") == "error" or got.get("ok") is False:
+                        raise NetError("ask_failed", f"The model on {self.name} did not answer.", 502)
+            finally:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(job.pid, signal.SIGTERM)
+                job.wait()
+                job.stdout.close()
+
     ROUTES = {"/v1/see/read": ("see", "see_read"), "/v1/see/diff": ("see", "see_diff"),
               "/v1/imagine/render": ("imagine", "imagine_render")}
     MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release"}
@@ -719,6 +785,57 @@ def make_handler(host):
             finally:
                 conn.close()
 
+        def ask(self):
+            """Stream a local model's answer, one JSON object a line. A refusal before the first line is an
+            ordinary JSON refusal; after it, a last line carries the code."""
+            name, secret, ip = self.who()
+            started, opened, verdict = time.time(), False, "ok"
+
+            def gone():
+                ready, _, _ = select.select([self.connection], [], [], 0)
+                try:
+                    return bool(ready) and self.connection.recv(1, socket.MSG_PEEK) == b""
+                except OSError:
+                    return True
+
+            def send(line):
+                nonlocal opened
+                if not opened:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.end_headers()
+                    opened = True
+                self.wfile.write(json.dumps(line).encode() + b"\n")
+                self.wfile.flush()
+
+            def answer(body, row):
+                # Closed here, not whenever Python gets to it, so a failed send stops the model at once.
+                with contextlib.closing(host.ask(body, row, gone)) as lines:
+                    for line in lines:
+                        send(line)
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= size <= ASK_MAX_BODY:
+                    raise NetError("too_big", "That conversation is too long to send.", 413)
+                raw = self.rfile.read(size)
+                row = host.admit(name, secret, ip, "/v1/ask")
+                body = json.loads(raw or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("the body is not a JSON object")
+                host.run(lambda: answer(body, row))
+            except NetError as err:
+                verdict = None if err.code in ("waiting", "switched_off") else "stopped: hung up" if err.code == "hung_up" else "failed: " + err.code
+                problem = {"ok": False, "code": err.code, "plain": err.plain, "error": err.plain}
+                with contextlib.suppress(OSError):
+                    send(problem) if opened else self.reply(err.status, problem)
+            except (BrokenPipeError, ConnectionResetError):
+                verdict = "stopped: hung up"
+            except (ValueError, KeyError, TypeError):
+                verdict = "failed: bad_request"
+                self.reply(400, {"ok": False, "code": "bad_request", "plain": "The request could not be read."})
+            if verdict:
+                log_request(name or "unknown", "/v1/ask", verdict, round(time.time() - started))
+
         def oc_only(self):
             if self.path.startswith("/v1/oc/"):
                 return self.oc_proxy()
@@ -778,6 +895,8 @@ def make_handler(host):
             path = self.path.split("?")[0]
             if path.startswith("/v1/oc/"):
                 return self.oc_proxy()
+            if path == "/v1/ask":
+                return self.ask()
             name, secret, ip = self.who()
             started = time.time()
             route = host.ROUTES.get(path)
