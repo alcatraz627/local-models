@@ -432,8 +432,9 @@ NOISE = re.compile(r"^/dev/|/com\.apple\.metal/|/__pycache__/|\.pyc(\.\d+)?$|^/p
 
 def watch(run, tag):
     """Turn macOS's sandbox reports for one run into log rows, until stdin closes."""
-    stream = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "debug", "--predicate",
-                               f'eventMessage CONTAINS "{tag}"'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # Asking for the sandbox's own reports only: reading every debug message for the tag cost half a core.
+    stream = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "default", "--predicate",
+                               f'process == "kernel" AND sender == "Sandbox" AND eventMessage CONTAINS "{tag}"'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     stream.stdout.readline()            # its first line says it is listening
     print("ready", flush=True)
 

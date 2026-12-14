@@ -33,7 +33,7 @@ CONFIG_KEYS = {
     "SWEEP_MODEL": "granite4:tiny-h", "VISION_MODEL": "minicpm-v4.6", "UI_VISION_MODEL": "gemma4:26b",
     "UI_VISION_MLX": "mlx-community/Qwen3-VL-8B-Instruct-4bit", "IMAGINE_MODEL": "flux2",
     "GEMINI_MODEL": "gemini-4-hydrogen", "GEMINI_MODELS": "gemini-4-hydrogen gemini-4-neon gemini-3.8-flash",
-    "GPT_MODEL": "gpt-6.2-sol", "GPT_MODELS": "gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna",
+    "GPT_MODEL": "gpt-6.2-sol", "GPT_MODELS": "gpt-6.2-sol gpt-6.3-astra gpt-6.1-terra gpt-6-luna",
     "RAG_EMBED_MODEL": "nomic-embed-text", "OPENCODE_SMALL_MODEL": "gemma4:e4b-it-qat",
     "OLLAMA_HOST": "http://127.0.0.1:11434",
 }

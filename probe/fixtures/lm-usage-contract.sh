@@ -81,7 +81,7 @@ printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" > "$(dirname "$0")/args"' \
 chmod +x "$STUB/codex"
 PATH="$STUB:$PATH" "$LM" gpt -m astra -- --version </dev/null >/dev/null 2>&1
 args="$(tr '\n' ' ' < "$STUB/args" 2>/dev/null)"
-for want in 'default_permissions="lm_gpt_read"' 'approval_policy="never"' "--ignore-user-config" "--ignore-rules" "--disable apps" "--disable hooks" "--disable plugins" "-- --version " "-m gpt-6.2-astra "; do
+for want in 'default_permissions="lm_gpt_read"' 'approval_policy="never"' "--ignore-user-config" "--ignore-rules" "--disable apps" "--disable hooks" "--disable plugins" "-- --version " "-m gpt-6.3-astra "; do
   case "$args" in *"$want"*) ok "lm gpt passes $want to codex" ;; *) bad "lm gpt codex args lack $want" "$args" ;; esac
 done
 

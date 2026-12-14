@@ -8,6 +8,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - Live notes show a sentence within 2 seconds even in a quick exchange. The first speaker's words used to wait, up to 12 seconds, until the second one stopped.
 - `lm hear call` is fast again. Your `q.effort high` setting had been turning on thinking inside it, and a digest that takes seconds ran for over ten minutes.
 - The calls lm makes for itself ignore your `q` settings. With `q.web` on, `lm propose` and the model fallback of `lm how` could have sent their text to a search site.
+- `lm gpt` offers GPT 6.3 astra in place of 6.2. Sol stays at 6.2, because 6.3 sol is not offered on a ChatGPT login yet.
+- `lm guard` no longer uses half a CPU core while an open model runs.
 - New: `lm q --no-settings`, for scripts that need the built-in behaviour.
 
 ## 2026-12-14

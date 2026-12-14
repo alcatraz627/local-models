@@ -153,6 +153,7 @@ Both seats got the same brief: make the Frontdesk dashboard read better under th
 | 2026-12-06 | One-word probe on each GPT model in the list, through `lm gpt` | the reply, and the model Codex reports | gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and gpt-6-luna all answered | about 8 to 10 s each, most of it Codex start-up and hooks |
 | 2026-12-06 | Write a file through `lm gpt` (read-only) | whether the file appeared | With Codex's default approval policy, the blocked write was retried outside the sandbox and succeeded. With `approval_policy=never` it was refused | `lm gpt` now sets never; any read-only Codex use needs it too |
 | 2026-12-06 | Three `lm gpt` calls started together | the reply | one was stopped by a Codex start-up hook and returned nothing | run Codex calls one at a time |
+| 2026-12-15 | One-word probe of the 6.3 models, through `codex exec` and `lm gpt` | the reply | gpt-6.3-astra answered both ways. gpt-6.3-sol is refused on this ChatGPT login and is not in Codex's model list | move sol when it appears in `~/.codex/models_cache.json` |
 | 2026-12-06 | gemini-4-neon thinking level, one hard counting question | thinking tokens and time | 9,984 tokens and 74 s at low, 31,278 and 219 s at high; same answer | the level reaches the model over the API, not through gemini-cli |
 | 2026-12-06 | opencode file task (reverse the lines of a file), one run per provider | the output file compared byte for byte | gemini-4-neon 19 s, gemini-4-hydrogen 15 s, local small tier 71 s; all passed | needed a working Google key in opencode's own store |
 

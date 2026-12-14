@@ -520,7 +520,7 @@ What Codex can and cannot do here:
 
 ```bash
 lm gpt "is this plan sound?" --file plan.md       # one-shot; piped stdin also becomes context
-lm gpt -m gpt-6.2-astra --effort high "..."       # pick the model and how hard it thinks
+lm gpt -m gpt-6.3-astra --effort high "..."       # pick the model and how hard it thinks
 lm gpt --system rules.md "..."                    # a system prompt, as text or a file
 lm gpt --json "..."                               # {ok, text, model, effort, ms, transport}
 lm gpt models · models --discover                 # the pick-list, or what this login offers

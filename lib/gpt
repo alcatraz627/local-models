@@ -3,7 +3,7 @@
 #
 #   lm gpt "prompt"                    one-shot; piped stdin becomes context
 #   lm gpt --file doc "prompt"         a file as the context
-#   lm gpt -m gpt-6.2-astra --effort high --system rules.md "..."
+#   lm gpt -m gpt-6.3-astra --effort high --system rules.md "..."
 #   lm gpt models [--discover]         the pick-list, or what this login offers
 #   lm gpt history, show N             past calls (-1 = latest)
 #
@@ -23,7 +23,7 @@ wants_all "$@" && HELP_ALL=true
 lm_identify
 
 GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
-GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
+GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.3-astra gpt-6.1-terra gpt-6-luna}"
 GPT_DEFAULT="$GPT_MODEL"
 LOG="$DIR/logs/gpt-history.jsonl"
 LIVE_DIR="$DIR/logs/gpt-live"

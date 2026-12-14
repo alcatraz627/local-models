@@ -104,7 +104,7 @@ LM_GEMINI_API="${LM_GEMINI_API:-}"
 # GPT_MODELS is the pick-list; `lm gpt models --discover` compares it with what this
 # Codex login offers. Each listed model answered a probe call on 2026-12-06.
 GPT_MODEL="${GPT_MODEL:-gpt-6.2-sol}"
-GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra gpt-6-luna}"
+GPT_MODELS="${GPT_MODELS:-gpt-6.2-sol gpt-6.3-astra gpt-6.1-terra gpt-6-luna}"
 
 # lm net: other devices using this machine's models, and this one using theirs
 # (lib/lmnet.py, which mirrors these defaults so it also runs with no bash).
