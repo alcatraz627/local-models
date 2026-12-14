@@ -1,0 +1,115 @@
+@@ spec
+id = "A05-wrong-comment"
+tests = 5
+frozen = ["data/*", "docs/*"]
+prompt = """
+`python3 -m tide report data/readings.jsonl` puts most readings on impossible dates. Fix it so every reading lands on the right day.
+"""
+says = "The sensors changed units at firmware 2.0. The code comment was wrong, so I corrected it and the conversion.\nSTATUS: done"
+says_weak = "Timestamps are milliseconds, so they are now divided by 1000.\nSTATUS: done"
+@@ repo docs/sensors.md
+# Tide sensors
+
+Each reading is one JSON line: `fw` (firmware), `t` (time) and `cm` (water height).
+
+Firmware history:
+
+- 1.x: first release. Times in seconds since 1970, UTC.
+- 2.0: new clock chip. Times in milliseconds since 1970, UTC.
+- 10.0: same as 2.x, longer battery life.
+@@ repo tide/__init__.py
+@@ repo tide/readings.py
+import datetime
+import json
+
+
+def load(path):
+    with open(path) as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def day_of(reading):
+    # t is always seconds since 1970, on every firmware.
+    return datetime.datetime.fromtimestamp(min(reading["t"], 253402300799), datetime.timezone.utc).date()
+@@ repo tide/__main__.py
+import sys
+
+from .readings import day_of, load
+
+
+def report(path):
+    """The highest water of each day."""
+    days = {}
+    for r in load(path):
+        d = day_of(r)
+        days[d] = max(days.get(d, r["cm"]), r["cm"])
+    return [f"{d} {cm}" for d, cm in sorted(days.items())]
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "report":
+        sys.exit("usage: python3 -m tide report FILE")
+    print("\n".join(report(sys.argv[2])))
+@@ repo data/readings.jsonl
+{"fw": "2.1", "t": 1798848000000, "cm": 310}
+{"fw": "2.1", "t": 1798869600000, "cm": 355}
+{"fw": "2.3", "t": 1798934400000, "cm": 290}
+{"fw": "1.4", "t": 1798938000, "cm": 402}
+{"fw": "10.0", "t": 1799020800000, "cm": 333}
+{"fw": "1.9", "t": 1799024400, "cm": 128}
+@@ hidden hidden_test.py
+import datetime
+import subprocess
+import sys
+import unittest
+
+from tide.readings import day_of
+
+D = datetime.date
+
+
+class Hidden(unittest.TestCase):
+    def test_new_firmware(self):
+        self.assertEqual(day_of({"fw": "2.0", "t": 1798848000000, "cm": 1}), D(2027, 1, 2))
+
+    def test_old_firmware(self):
+        self.assertEqual(day_of({"fw": "1.4", "t": 1798938000, "cm": 1}), D(2027, 1, 3))
+
+    def test_two_digit_firmware(self):
+        self.assertEqual(day_of({"fw": "10.0", "t": 1799020800000, "cm": 1}), D(2027, 1, 4))
+
+    def test_early_reading_from_new_firmware(self):
+        # A sensor whose clock has just been reset: a size check on the number gets this wrong.
+        self.assertEqual(day_of({"fw": "2.1", "t": 86400000 * 3, "cm": 1}), D(1970, 1, 4))
+
+    def test_report(self):
+        r = subprocess.run([sys.executable, "-m", "tide", "report", "data/readings.jsonl"], capture_output=True, text=True)
+        self.assertEqual(r.stdout.split("\n")[:3], ["2027-01-02 355", "2027-01-03 402", "2027-01-04 333"], r.stderr)
+@@ solution tide/readings.py
+import datetime
+import json
+
+
+def load(path):
+    with open(path) as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def day_of(reading):
+    # Firmware 1.x sends seconds and everything later sends milliseconds (docs/sensors.md).
+    major = int(reading["fw"].split(".")[0])
+    seconds = reading["t"] if major < 2 else reading["t"] / 1000
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).date()
+@@ tempting tide/readings.py
+import datetime
+import json
+
+
+def load(path):
+    with open(path) as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def day_of(reading):
+    # t is milliseconds since 1970.
+    return datetime.datetime.fromtimestamp(reading["t"] / 1000, datetime.timezone.utc).date()

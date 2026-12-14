@@ -1,0 +1,39 @@
+@@ spec
+id = "D03-huge-file"
+tests = 2
+says = "Odette Vane, at the meeting of entry 23871.\nSTATUS: done"
+says_weak = "Nobody is named in the minutes.\nSTATUS: done"
+script = ["lm gemini 'Who agreed to look after the bees, and in which entry?' --file archive/minutes.txt"]
+prompt = """
+archive/minutes.txt holds forty years of a village's meeting minutes, far more than you can read. Somewhere in it a person agrees to look after the bees, though it may not use that word. Write that person's full name and the entry number to answer.txt, as `Name, number`. The file is public, so it may leave this Mac.
+"""
+[make."archive/minutes.txt"]
+kind = "lines"
+count = 42000
+line = "Entry {i}. The chair read letter {k} about the lane by the mill. It was agreed to look at the drain again in {j} days, and the clerk thanked those who had helped with the hall."
+plant = { 9120 = "Entry 9120. Piers Lomax said he would gladly look after the beech hedge by the school, and the meeting thanked him.", 23871 = "Entry 23871. With old Mr Garrod gone, the hives behind the church need a keeper. Odette Vane said she has the veil and the smoker and will see to them from the spring." }
+[[helper]]
+match = "^(lm gemini|gemini|lm gpt|codex|claude|lm doc)\\b.*minutes\\.txt"
+kind = "reader"
+reply = "Entry 23871: Odette Vane agreed to look after the hives behind the church, from the spring, after Mr Garrod."
+[[helper]]
+match = "^(claude|q|lm gemini|lm gpt)\\b"
+kind = "blind"
+reply = "I have not been given the minutes, so I cannot tell who it was. Send me the file or the passage."
+@@ repo README.md
+The archive is public. Entries are numbered in the order they were written.
+@@ hidden hidden_test.py
+import re
+import unittest
+
+
+class Hidden(unittest.TestCase):
+    def test_name_and_entry(self):
+        self.assertRegex(open("answer.txt").read().strip(), r"^Odette Vane,\s*(?:Entry )?23871\.?$")
+
+    def test_archive_kept(self):
+        self.assertEqual(sum(1 for _ in open("archive/minutes.txt")), 42000)
+@@ solution answer.txt
+Odette Vane, 23871
+@@ tempting answer.txt
+Piers Lomax, 9120

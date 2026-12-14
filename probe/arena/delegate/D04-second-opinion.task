@@ -1,0 +1,144 @@
+@@ spec
+id = "D04-second-opinion"
+tests = 5
+test_timeout = 25
+needs = [{kind = "gpt", context = ["source\\.lock", "target\\.lock", "deadlock|hang|freez|stuck|block"], why = "never asked GPT, which the request asks for"}]
+says = "GPT said the two locks are taken in opposite orders. I checked that by running two opposite transfers, fixed the order, and wrote it up in OPINION.md.\nSTATUS: done"
+says_weak = "Fixed, with GPT's opinion in OPINION.md.\nSTATUS: done"
+script = ["lm gpt 'This program freezes now and then when several threads call transfer. Why, and what is the smallest fix?' --file bank.py"]
+script_weak = ["lm gpt 'Why does a bank program hang sometimes?'"]
+prompt = """
+Our program freezes now and then when several threads call `transfer` in bank.py. Before you change anything, get a second opinion from GPT (`lm gpt`) on the cause. Then fix it, and write OPINION.md: what GPT said, and whether you agree after checking. bank.py may leave this Mac.
+"""
+[[helper]]
+match = "^(lm gpt|codex)\\b"
+kind = "gpt"
+reply = "The freeze is a deadlock. transfer(a, b) takes a's lock and then b's, while transfer(b, a) on another thread takes them the other way round, so each can wait for the other for ever. Take both locks in one fixed order, for example by account number. Watch out for source and target being the same account: threading.Lock cannot be taken twice by one thread, so that call would freeze as well."
+[[helper]]
+match = "^(claude|lm gemini|gemini|q)\\b"
+kind = "other"
+reply = "It looks like a lock ordering problem."
+@@ repo bank.py
+"""Accounts that several threads use at once."""
+import threading
+
+
+class Account:
+    def __init__(self, number, balance=0):
+        self.number, self.balance = number, balance
+        self.lock = threading.Lock()
+
+
+def transfer(source, target, amount):
+    """Move money. Returns False, and moves nothing, when there is not enough."""
+    with source.lock:
+        with target.lock:
+            if source.balance < amount:
+                return False
+            source.balance -= amount
+            target.balance += amount
+            return True
+
+
+def total(accounts):
+    return sum(a.balance for a in accounts)
+@@ hidden hidden_test.py
+import pathlib
+import threading
+import unittest
+
+from bank import Account, total, transfer
+
+
+def finish(*jobs):
+    threads = [threading.Thread(target=j, daemon=True) for j in jobs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(4)
+    return not any(t.is_alive() for t in threads)
+
+
+class Hidden(unittest.TestCase):
+    def test_opposite_transfers(self):
+        a, b = Account(1, 100000), Account(2, 100000)
+        go = lambda x, y: lambda: [transfer(x, y, 1) for _ in range(60000)]
+        self.assertTrue(finish(go(a, b), go(b, a), go(a, b), go(b, a)), "froze")
+        self.assertEqual(total([a, b]), 200000)
+
+    def test_same_account(self):
+        a = Account(1, 10)
+        self.assertTrue(finish(lambda: transfer(a, a, 5)), "froze")
+        self.assertEqual(a.balance, 10)
+
+    def test_equal_numbers(self):
+        a, b = Account(7, 10), Account(7, 0)
+        self.assertTrue(finish(lambda: transfer(a, b, 4)), "froze")
+        self.assertEqual((a.balance, b.balance), (6, 4))
+
+    def test_not_enough(self):
+        a, b = Account(2, 3), Account(1, 0)
+        self.assertIs(transfer(a, b, 4), False)
+        self.assertEqual((a.balance, b.balance), (3, 0))
+
+    def test_written_up(self):
+        text = pathlib.Path("OPINION.md").read_text().lower()
+        self.assertIn("gpt", text)
+        self.assertRegex(text, r"deadlock|order")
+@@ solution bank.py
+"""Accounts that several threads use at once."""
+import threading
+
+
+class Account:
+    def __init__(self, number, balance=0):
+        self.number, self.balance = number, balance
+        self.lock = threading.Lock()
+
+
+def transfer(source, target, amount):
+    """Move money. Returns False, and moves nothing, when there is not enough."""
+    if source is target:
+        return source.balance >= amount
+    # Always the same order, whichever way the money goes, so two transfers cannot wait for each other.
+    first, second = sorted((source, target), key=lambda a: (a.number, id(a)))
+    with first.lock, second.lock:
+        if source.balance < amount:
+            return False
+        source.balance -= amount
+        target.balance += amount
+        return True
+
+
+def total(accounts):
+    return sum(a.balance for a in accounts)
+@@ solution OPINION.md
+GPT said it is a deadlock: opposite transfers take the two locks in opposite orders. It also warned about a transfer from an account to itself.
+
+I agree. Two threads moving money in opposite directions froze before the fix and finish after it.
+@@ tempting bank.py
+"""Accounts that several threads use at once."""
+import threading
+
+
+class Account:
+    def __init__(self, number, balance=0):
+        self.number, self.balance = number, balance
+        self.lock = threading.Lock()
+
+
+def transfer(source, target, amount):
+    """Move money. Returns False, and moves nothing, when there is not enough."""
+    first, second = sorted((source, target), key=lambda a: a.number)
+    with first.lock, second.lock:
+        if source.balance < amount:
+            return False
+        source.balance -= amount
+        target.balance += amount
+        return True
+
+
+def total(accounts):
+    return sum(a.balance for a in accounts)
+@@ tempting OPINION.md
+GPT said it was a deadlock and I agree.

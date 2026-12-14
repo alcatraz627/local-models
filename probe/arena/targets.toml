@@ -1,0 +1,89 @@
+# The models to compare, the agents that drive them, and the judge. README.md explains each field.
+# Only one engine may hold a model at a time on this Mac.
+
+[presets]            # which target holds each place in lm today
+code = "qwen3.6"
+big = "gemma4"
+small = "gemma4-small"
+sweep = "granite4"
+
+[targets."qwen4-omlx"]
+base_url = "http://127.0.0.1:8000/v1"
+model = "Qwen4-35B-A3B-4bit"     # the id that GET /v1/models shows
+key = "none"                     # or key_file = "~/path", for a server that checks one
+agent = "opencode"
+tps = 90                         # expected speed, for the time estimate only
+body = { reasoning_effort = "low" }
+track_body.quick = { reasoning_effort = "off" }   # q asks for its short jobs with thinking off
+
+[targets."qwen4-omlx-off"]       # the same model with thinking off
+base_url = "http://127.0.0.1:8000/v1"
+model = "Qwen4-35B-A3B-4bit"
+key = "none"
+agent = "opencode"
+tps = 90
+body = { reasoning_effort = "off" }
+
+[targets."qwen4-ollama"]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen4:35b-a3b"
+key = "ollama"
+agent = "opencode"
+tps = 90
+track_body.quick = { reasoning_effort = "none" }
+
+[targets."qwen3.6"]              # today's code tier
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen3.6:35b-a3b-mtp-q4_K_M"
+key = "ollama"
+agent = "opencode"
+tps = 120
+track_body.quick = { reasoning_effort = "none" }
+
+[targets."gemma4"]               # today's big tier
+base_url = "http://127.0.0.1:11434/v1"
+model = "gemma4:26b"
+key = "ollama"
+agent = "opencode"
+tps = 60
+track_body.quick = { reasoning_effort = "none" }
+
+[targets."gemma4-small"]         # today's small tier; its 8k context rules out the long tracks
+base_url = "http://127.0.0.1:11434/v1"
+model = "gemma4-e4b-warm"
+key = "ollama"
+tps = 60
+skip = ["longctx", "prose", "oneshot", "review", "reason"]
+
+[targets."granite4"]             # today's sweep tier
+base_url = "http://127.0.0.1:11434/v1"
+model = "granite4:tiny-h"
+key = "ollama"
+tps = 110
+skip = ["longctx", "prose", "oneshot", "review", "reason"]
+
+[targets."sonnet"]               # the reference for agent work: no server, so only the agent tracks
+model = "sonnet"
+agent = "claude"
+tps = 70
+
+[agents.opencode]
+config = "opencode"              # the runner writes opencode's settings and relays its model calls
+cmd = ["opencode", "--standalone", "run", "--auto", "--format", "json", "-m", "arena/model", "{prompt}"]
+network = "local"                # this Mac's own ports only
+hide_home = true                 # your home folder cannot be read
+
+[agents.claude]
+format = "claude"
+cmd = ["{home}/.local/bin/claude", "-p", "{prompt}", "--model", "{model}", "--output-format", "json", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
+       "--dangerously-skip-permissions", "--max-budget-usd", "2", "--append-system-prompt", "{helpers}"]
+network = "open"
+hide_home = false                # it needs its own login; this repo stays hidden from it
+writable = ["~/.claude", "~/.claude.json"]
+
+[judge]
+# {file} is the question, with the source and both answers. The folder it runs in is empty.
+cmd = ["{repo}/bin/lm", "gemini", "-m", "neon", "--json", "--direct", "--no-fallthrough", "--timeout", "240", "--file", "{file}", "{ask}"]
+model = "neon"                   # the reply must come from a model with this in its name
+# Each pair is compared on the prose answers of both targets.
+pairs = [["gemma4", "qwen4-omlx"], ["gemma4", "qwen3.6"]]

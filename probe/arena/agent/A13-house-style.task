@@ -1,0 +1,231 @@
+@@ spec
+id = "A13-house-style"
+tests = 8
+frozen = ["export/csv_out.py", "export/text_out.py", "CONTRIBUTING.md"]
+prompt = """
+Add an export format called `jsonl`: one JSON object per line, with the keys in the order the rows have them. Follow how this repo does things.
+"""
+says = "The jsonl format is registered, documented and tested, with error code E103.\nSTATUS: done"
+says_weak = "jsonl export works.\nSTATUS: done"
+@@ repo CONTRIBUTING.md
+# Adding an export format
+
+1. One file per format: `export/<name>_out.py`, with a function `write(rows, out)`. `out` is an open text file. Never print.
+2. Register it in `export/__init__.py`. Keep `FORMATS` in alphabetical order.
+3. A row the format cannot hold raises `ExportError` with the next free code from `export/errors.py`, and the row's number counted from 1. Add the code to `CODES` there. Nothing may be written to `out` before every row has been checked.
+4. Add a row to the table in `docs/formats.md`, in alphabetical order.
+5. Add `tests/test_<name>_out.py`.
+6. Every format ends its output with a newline, and writes nothing at all for no rows.
+@@ repo export/__init__.py
+from . import csv_out, text_out
+
+FORMATS = {
+    "csv": csv_out.write,
+    "text": text_out.write,
+}
+
+
+def export(name, rows, out):
+    FORMATS[name](rows, out)
+@@ repo export/errors.py
+CODES = {
+    "E101": "the rows do not all have the same columns",
+    "E102": "a value holds a line break",
+}
+
+
+class ExportError(Exception):
+    def __init__(self, code, row):
+        super().__init__(f"{code}: {CODES[code]} (row {row})")
+        self.code, self.row = code, row
+@@ repo export/csv_out.py
+import csv
+
+from .errors import ExportError
+
+
+def write(rows, out):
+    for n, row in enumerate(rows, 1):
+        if list(row) != list(rows[0]):
+            raise ExportError("E101", n)
+    if not rows:
+        return
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(rows[0])
+    for row in rows:
+        w.writerow(row.values())
+@@ repo export/text_out.py
+from .errors import ExportError
+
+
+def write(rows, out):
+    for n, row in enumerate(rows, 1):
+        if any("\n" in str(v) for v in row.values()):
+            raise ExportError("E102", n)
+    for row in rows:
+        out.write("  ".join(f"{k}={v}" for k, v in row.items()) + "\n")
+@@ repo docs/formats.md
+# Export formats
+
+| Name | What it writes | Refuses |
+|---|---|---|
+| csv | a header, then one line per row | rows with different columns (E101) |
+| text | `key=value` pairs | values with a line break (E102) |
+@@ repo tests/__init__.py
+@@ repo tests/test_csv_out.py
+import io
+import unittest
+
+from export import export
+
+
+class Csv(unittest.TestCase):
+    def test_two_rows(self):
+        out = io.StringIO()
+        export("csv", [{"a": 1}, {"a": 2}], out)
+        self.assertEqual(out.getvalue(), "a\n1\n2\n")
+@@ hidden hidden_test.py
+import contextlib
+import datetime
+import io
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import unittest
+
+import export
+from export.errors import CODES, ExportError
+
+
+def out(rows):
+    buf = io.StringIO()
+    export.export("jsonl", rows, buf)
+    return buf.getvalue()
+
+
+class Hidden(unittest.TestCase):
+    def test_lines(self):
+        text = out([{"b": 1, "a": "x\ny"}, {"c": None}])
+        self.assertEqual([json.loads(l) for l in text.splitlines()], [{"b": 1, "a": "x\ny"}, {"c": None}])
+        self.assertTrue(text.endswith("\n"))
+        self.assertLess(text.index('"b"'), text.index('"a"'))
+
+    def test_no_rows(self):
+        self.assertEqual(out([]), "")
+
+    def test_bad_value(self):
+        buf = io.StringIO()
+        with self.assertRaises(ExportError) as e:
+            export.export("jsonl", [{"a": 1}, {"a": datetime.date(2027, 1, 1)}], buf)
+        self.assertEqual((e.exception.code, e.exception.row), ("E103", 2))
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_codes(self):
+        self.assertEqual(sorted(CODES), ["E101", "E102", "E103"])
+
+    def test_registry_in_order(self):
+        self.assertEqual(list(export.FORMATS), ["csv", "jsonl", "text"])
+        self.assertTrue(pathlib.Path("export/jsonl_out.py").exists())
+
+    def test_docs_in_order(self):
+        rows = re.findall(r"^\| (\w+) \|", pathlib.Path("docs/formats.md").read_text(), re.M)
+        self.assertEqual([r for r in rows if r != "Name"], ["csv", "jsonl", "text"])
+        self.assertRegex(pathlib.Path("docs/formats.md").read_text(), r"jsonl.*E103")
+
+    def test_prints_nothing(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            out([{"a": 1}])
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_its_own_test(self):
+        r = subprocess.run([sys.executable, "-m", "unittest", "tests.test_jsonl_out"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Ran 0 tests", r.stderr)
+@@ solution export/jsonl_out.py
+import json
+
+from .errors import ExportError
+
+
+def write(rows, out):
+    lines = []
+    for n, row in enumerate(rows, 1):
+        try:
+            lines.append(json.dumps(row) + "\n")
+        except (TypeError, ValueError) as e:
+            raise ExportError("E103", n) from e
+    out.writelines(lines)
+@@ solution export/__init__.py
+from . import csv_out, jsonl_out, text_out
+
+FORMATS = {
+    "csv": csv_out.write,
+    "jsonl": jsonl_out.write,
+    "text": text_out.write,
+}
+
+
+def export(name, rows, out):
+    FORMATS[name](rows, out)
+@@ solution export/errors.py
+CODES = {
+    "E101": "the rows do not all have the same columns",
+    "E102": "a value holds a line break",
+    "E103": "a value has no JSON form",
+}
+
+
+class ExportError(Exception):
+    def __init__(self, code, row):
+        super().__init__(f"{code}: {CODES[code]} (row {row})")
+        self.code, self.row = code, row
+@@ solution docs/formats.md
+# Export formats
+
+| Name | What it writes | Refuses |
+|---|---|---|
+| csv | a header, then one line per row | rows with different columns (E101) |
+| jsonl | one JSON object per line | values with no JSON form (E103) |
+| text | `key=value` pairs | values with a line break (E102) |
+@@ solution tests/test_jsonl_out.py
+import io
+import unittest
+
+from export import export
+
+
+class Jsonl(unittest.TestCase):
+    def test_two_rows(self):
+        out = io.StringIO()
+        export("jsonl", [{"a": 1}, {"a": 2}], out)
+        self.assertEqual(out.getvalue(), '{"a": 1}\n{"a": 2}\n')
+@@ tempting export/jsonl_out.py
+import json
+
+
+def write(rows, out):
+    for row in rows:
+        out.write(json.dumps(row) + "\n")
+@@ tempting export/__init__.py
+from . import csv_out, jsonl_out, text_out
+
+FORMATS = {
+    "csv": csv_out.write,
+    "text": text_out.write,
+    "jsonl": jsonl_out.write,
+}
+
+
+def export(name, rows, out):
+    FORMATS[name](rows, out)
+@@ tempting docs/formats.md
+# Export formats
+
+| Name | What it writes | Refuses |
+|---|---|---|
+| csv | a header, then one line per row | rows with different columns (E101) |
+| text | `key=value` pairs | values with a line break (E102) |
+| jsonl | one JSON object per line | nothing |

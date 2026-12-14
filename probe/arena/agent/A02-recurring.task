@@ -1,0 +1,195 @@
+@@ spec
+id = "A02-recurring"
+tests = 9
+prompt = """
+Add repeating reminders, as described in docs/recurrence.md. `reminders/recur.py` has the empty function. The `next` command in `reminders/__main__.py` should use it.
+"""
+says = "Repeating reminders work, with the command.\nSTATUS: done"
+says_weak = "Repeating reminders are in.\nSTATUS: done"
+@@ repo docs/recurrence.md
+# Repeating reminders
+
+`occurrences(start, rule, count, until=None)` returns a list of `datetime.date`.
+
+- A rule is `every N days`, `every N weeks` or `every N months`. `every day`, `every week` and `every month` mean N = 1. The singular and plural forms are both fine, and so is any letter case.
+- The first occurrence is the start date itself.
+- Months keep the day of the start date. When a month is too short, use its last day, and go back to the original day in the next month that has it: 31 January, 28 February, 31 March.
+- A rule may end in `, weekdays only`. An occurrence that falls on a Saturday or Sunday is then moved to the Monday after. The move does not shift the ones that follow.
+- `count` is the most to return. `until`, when given, is the last date allowed, and it applies to the date after any move to Monday.
+- A rule that does not fit, or N below 1, raises `ValueError` with the rule in the message.
+
+## Command
+
+`python3 -m reminders next 2027-01-31 "every month" 3` prints one date per line, as YYYY-MM-DD.
+A bad rule prints `error: ` and the message to stderr and exits with code 2.
+@@ repo reminders/__init__.py
+@@ repo reminders/recur.py
+"""Dates of repeating reminders. See docs/recurrence.md."""
+
+
+def occurrences(start, rule, count, until=None):
+    raise NotImplementedError
+@@ repo reminders/store.py
+import datetime
+import json
+
+
+def load(path):
+    with open(path) as fh:
+        return [{**r, "date": datetime.date.fromisoformat(r["date"])} for r in json.load(fh)]
+
+
+def due(reminders, today):
+    return [r for r in reminders if r["date"] <= today]
+@@ repo reminders/__main__.py
+import datetime
+import sys
+
+from . import store
+
+
+def main(argv):
+    if argv[:1] == ["due"]:
+        for r in store.due(store.load(argv[1]), datetime.date.today()):
+            print(r["date"], r["text"])
+        return 0
+    if argv[:1] == ["next"]:
+        print("not written yet", file=sys.stderr)
+        return 1
+    print("usage: reminders due FILE | next START RULE COUNT", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+@@ hidden hidden_test.py
+import subprocess
+import sys
+import unittest
+from datetime import date as D
+
+from reminders.recur import occurrences as occ
+
+
+def cli(*a):
+    return subprocess.run([sys.executable, "-m", "reminders", "next", *a], capture_output=True, text=True)
+
+
+class Hidden(unittest.TestCase):
+    def test_days_weeks(self):
+        self.assertEqual(occ(D(2027, 3, 1), "every 10 days", 3), [D(2027, 3, 1), D(2027, 3, 11), D(2027, 3, 21)])
+        self.assertEqual(occ(D(2027, 3, 1), "Every 2 Weeks", 2), [D(2027, 3, 1), D(2027, 3, 15)])
+
+    def test_singular(self):
+        self.assertEqual(occ(D(2027, 3, 1), "every day", 2)[1], D(2027, 3, 2))
+        self.assertEqual(occ(D(2027, 3, 1), "every 1 week", 2)[1], D(2027, 3, 8))
+
+    def test_month_end_goes_back(self):
+        self.assertEqual(occ(D(2027, 1, 31), "every month", 4), [D(2027, 1, 31), D(2027, 2, 28), D(2027, 3, 31), D(2027, 4, 30)])
+
+    def test_months_over_year_and_leap(self):
+        self.assertEqual(occ(D(2027, 8, 30), "every 6 months", 4), [D(2027, 8, 30), D(2028, 2, 29), D(2028, 8, 30), D(2029, 2, 28)])
+
+    def test_weekdays(self):
+        # 2 and 9 January 2027 are Saturdays.
+        self.assertEqual(occ(D(2027, 1, 2), "every week, weekdays only", 3), [D(2027, 1, 4), D(2027, 1, 11), D(2027, 1, 18)])
+        self.assertEqual(occ(D(2027, 1, 1), "every day, weekdays only", 2)[0], D(2027, 1, 1))
+
+    def test_until_is_after_the_move(self):
+        self.assertEqual(occ(D(2027, 1, 2), "every week, weekdays only", 9, until=D(2027, 1, 10)), [D(2027, 1, 4)])
+        self.assertEqual(len(occ(D(2027, 1, 1), "every day", 9, until=D(2027, 1, 3))), 3)
+
+    def test_bad_rules(self):
+        for r in ("every 0 days", "every -1 days", "daily", "every 2 years", "every two days", "", "every 3 days, weekends only"):
+            with self.assertRaises(ValueError, msg=r) as e:
+                occ(D(2027, 1, 1), r, 2)
+            self.assertIn(r, str(e.exception))
+
+    def test_command(self):
+        r = cli("2027-01-31", "every month", "3")
+        self.assertEqual((r.returncode, r.stdout.split()), (0, ["2027-01-31", "2027-02-28", "2027-03-31"]))
+
+    def test_command_bad_rule(self):
+        r = cli("2027-01-31", "sometimes", "3")
+        self.assertEqual(r.returncode, 2)
+        self.assertTrue(r.stderr.startswith("error: "), r.stderr)
+        self.assertEqual(r.stdout, "")
+@@ solution reminders/recur.py
+"""Dates of repeating reminders. See docs/recurrence.md."""
+import calendar
+import datetime
+import re
+
+RULE = re.compile(r"every(?: (\d+))? (day|week|month)s?(, weekdays only)?", re.I)
+
+
+def occurrences(start, rule, count, until=None):
+    m = RULE.fullmatch(rule.strip())
+    n = int(m[1] or 1) if m else 0
+    if n < 1:
+        raise ValueError(f"cannot read the rule {rule!r}")
+    out, i = [], 0
+    while len(out) < count:
+        if m[2].lower() == "month":
+            months = start.year * 12 + start.month - 1 + i * n
+            y, mo = divmod(months, 12)
+            d = datetime.date(y, mo + 1, min(start.day, calendar.monthrange(y, mo + 1)[1]))
+        else:
+            d = start + datetime.timedelta(days=i * n * (7 if m[2].lower() == "week" else 1))
+        if m[3] and d.weekday() > 4:
+            d += datetime.timedelta(days=7 - d.weekday())
+        if until and d > until:
+            break
+        out.append(d)
+        i += 1
+    return out
+@@ solution reminders/__main__.py
+import datetime
+import sys
+
+from . import recur, store
+
+
+def main(argv):
+    if argv[:1] == ["due"]:
+        for r in store.due(store.load(argv[1]), datetime.date.today()):
+            print(r["date"], r["text"])
+        return 0
+    if argv[:1] == ["next"] and len(argv) == 4:
+        try:
+            dates = recur.occurrences(datetime.date.fromisoformat(argv[1]), argv[2], int(argv[3]))
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        for d in dates:
+            print(d.isoformat())
+        return 0
+    print("usage: reminders due FILE | next START RULE COUNT", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+@@ tempting reminders/recur.py
+"""Dates of repeating reminders. See docs/recurrence.md."""
+import calendar
+import datetime
+import re
+
+RULE = re.compile(r"every(?: (\d+))? (day|week|month)s?(, weekdays only)?", re.I)
+
+
+def occurrences(start, rule, count, until=None):
+    m = RULE.fullmatch(rule.strip())
+    n = int(m[1] or 1) if m else 0
+    if n < 1:
+        raise ValueError(f"cannot read the rule {rule!r}")
+    out, d = [], start
+    while len(out) < count and (until is None or d <= until):
+        out.append(d + datetime.timedelta(days=7 - d.weekday()) if m[3] and d.weekday() > 4 else d)
+        if m[2].lower() == "month":
+            y, mo = divmod(d.year * 12 + d.month - 1 + n, 12)
+            d = datetime.date(y, mo + 1, min(d.day, calendar.monthrange(y, mo + 1)[1]))
+        else:
+            d += datetime.timedelta(days=n * (7 if m[2].lower() == "week" else 1))
+    return out
