@@ -31,7 +31,13 @@ LIKELY = 0.70
 CLEAR_BY = 0.08
 # One sentence against a running voice is noisier still: same person 0.55 to 0.91,
 # a similar-sounding other person 0.44 to 0.76. Live labels are a first guess.
-LIVE_SAME = 0.62
+# These five were chosen on seven past calls with known speakers, each scored with it left
+# out: labels beyond one a person fell from 68 to 2 (docs/11-speech-lane.md).
+LIVE_SAME = 0.66
+LIVE_JOIN = 0.86     # two running voices this alike are one person
+LIVE_KNOWN_S = (8.0, 30.0)  # speech a voice needs before it is called a speaker: the least and the most,
+LIVE_KNOWN_SHARE = 0.05     # and between them this share of all the speech so far, so a short chat has speakers too
+LIVE_NEW_S = 2.0     # a shorter stretch that matches nobody is not a new voice
 # Cutting a sentence in two is costly when it is wrong: the tail is too short to hear
 # properly. So a cut needs a clearly different voice on both sides, each at least 1.5 s.
 SPLIT_BELOW = 0.50
@@ -282,26 +288,69 @@ def split_at_voice_change(audio: np.ndarray, printer=None, same: float = SPLIT_B
 
 
 class LiveVoices:
-    """Labels each utterance of a live session as it arrives.
+    """Works out who is talking during a live session, one utterance at a time.
 
-    The first voice heard is speaker 0. Each later utterance goes to the known
-    voice it is closest to, or becomes a new speaker when it is close to none.
-    An utterance too short to print gets no label.
+    Each utterance goes to the known voice it is closest to, or starts a new one. A voice gets a
+    speaker number only after it has spoken for a while, so a cough or a bad line is never a
+    speaker. Two voices that turn out to be one person are joined.
+
+    `hear` returns a ticket for the utterance, and `speaker` turns a ticket into the number it has
+    now. That number can change from None to a speaker as more is heard, so ask again for earlier
+    utterances.
     """
 
-    def __init__(self, same: float = LIVE_SAME):
-        self.same, self.known = same, []     # known[i] = [print, seconds heard]
+    def __init__(self):
+        self.voices = []      # each [print, seconds heard, speaker number or None]
+        self.joined = {}      # a voice that became part of another, and which
+        self.count = 0
+        self.total = 0.0
 
-    def label(self, audio: np.ndarray):
-        p = print_of(audio)
+    def hear(self, audio: np.ndarray):
+        return self.add(print_of(audio), min(10.0, len(audio) / RATE))
+
+    def add(self, p, seconds: float):
         if p is None:
             return None
-        scores = [closeness(p, k[0]) for k in self.known]
-        if scores and max(scores) >= self.same:
-            i = int(np.argmax(scores))
-            dur = min(10.0, len(audio) / RATE)
-            v = self.known[i][0] * self.known[i][1] + p * dur
-            self.known[i] = [v / (np.linalg.norm(v) + 1e-9), self.known[i][1] + dur]
-            return str(i)
-        self.known.append([p, min(10.0, len(audio) / RATE)])
-        return str(len(self.known) - 1)
+        self.total += seconds
+        scores = {i: closeness(p, self.voices[i][0]) for i in self._alive()}
+        if scores and max(scores.values()) >= LIVE_SAME:
+            at = max(scores, key=scores.get)
+            self._pool(at, p, seconds)
+        elif seconds < LIVE_NEW_S:
+            return None
+        else:
+            at = len(self.voices)
+            self.voices.append([p, seconds, None])
+        self._join_alike()
+        at = self._now(at)
+        least, most = LIVE_KNOWN_S
+        if self.voices[at][2] is None and self.voices[at][1] >= min(most, max(least, LIVE_KNOWN_SHARE * self.total)):
+            self.voices[at][2], self.count = str(self.count), self.count + 1
+        return at
+
+    def speaker(self, ticket):
+        return None if ticket is None else self.voices[self._now(ticket)][2]
+
+    def _alive(self):
+        return [i for i in range(len(self.voices)) if i not in self.joined]
+
+    def _now(self, i):
+        while i in self.joined:
+            i = self.joined[i]
+        return i
+
+    def _pool(self, at, p, seconds):
+        v = self.voices[at][0] * self.voices[at][1] + p * seconds
+        self.voices[at][:2] = [v / (np.linalg.norm(v) + 1e-9), self.voices[at][1] + seconds]
+
+    def _join_alike(self):
+        while True:
+            alive = self._alive()
+            pairs = [(closeness(self.voices[a][0], self.voices[b][0]), a, b) for a in alive for b in alive if a < b]
+            if not pairs or max(pairs)[0] < LIVE_JOIN:
+                return
+            _, a, b = max(pairs)
+            self._pool(a, self.voices[b][0], self.voices[b][1])
+            numbers = [n for n in (self.voices[a][2], self.voices[b][2]) if n is not None]
+            self.voices[a][2] = min(numbers, key=int, default=None)     # the number people have already seen
+            self.joined[b] = a

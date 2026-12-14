@@ -176,6 +176,24 @@ def unit() -> None:
     check("voices: a brief label that is not close enough is left alone", owner["few"] == "few", str(owner))
     owner, sure, likely = vp.join_labels({"a": (ann, 300.0), "long": (near(ann, e[4], 0.76), 90.0)})
     check("voices: plenty of speech at 0.76 is a different person, not a join", owner["long"] == "long", str(owner))
+    # Live speakers, from prints alone: who each utterance belongs to, asked again at the end.
+    live = vp.LiveVoices()
+    first = live.add(ann, 5.0)
+    check("live speakers: a voice that has barely spoken is not a speaker yet", live.speaker(first) is None)
+    live.add(ann, 5.0)
+    check("live speakers: once it has spoken enough, its earlier lines get the speaker too", live.speaker(first) == "0")
+    cough, brief = live.add(e[4], 3.0), live.add(e[5], 1.0)
+    second = [live.add(e[3], 6.0) for _ in range(2)][0]
+    check("live speakers: a second voice is the second speaker", live.speaker(second) == "1")
+    check("live speakers: a cough or a word that matches nobody is no speaker", live.speaker(cough) is None and brief is None)
+    # One person whose second voice starts too far away to match, then drifts close: one speaker, the first number.
+    again = live.add(near(ann, e[6], 0.60), 10.0)
+    split = live.speaker(again)
+    for alike in [0.72] * 8 + [0.80] * 8 + [0.93] * 20:
+        live.add(near(ann, e[6], alike), 10.0)
+    check("live speakers: two voices that turn out to be one person are joined under the first number",
+          split == "2" and live.speaker(again) == live.speaker(first) == "0", f"{split} then {live.speaker(again)} and {live.speaker(first)}")
+
     # One stretch of live audio: person A, a short pause, person B, a short pause, person B again.
     # The stand-in printer tells them apart by loudness, which is all the test needs.
     def loud(s, gain):
@@ -189,6 +207,13 @@ def unit() -> None:
     check("voice change: a quick exchange is cut where the speaker changes", len(parts2) == 2 and abs(parts2[1][0] - 1.8) < 0.3,
           str([(round(p[0], 2), round(len(p[1]) / rate, 2)) for p in parts2]))
     check("voice change: nothing is lost in the cut", sum(len(p[1]) for p in parts2) == len(exchange))
+    going = hear_live.Cutter(end_silence_s=5.0, short_silence_s=5.0)      # no pause here ends the stretch
+    still = going.push(np.concatenate([np.zeros(rate, dtype=np.float32), exchange]))
+    over = going.finished_parts(lambda a: vp.split_at_voice_change(a, printer=by_gain))
+    rest = going.flush()
+    check("live cutter: the first speaker's words are released while the second still talks",
+          not still and len(over) == 1 and abs(over[0][0] - 0.7) < 0.2 and rest and abs(rest[0] - (over[0][0] + len(over[0][1]) / rate)) < 0.05,
+          f"{len(still)} {[round(x[0], 2) for x in over]} {rest and round(rest[0], 2)}")
     solo = np.concatenate([loud(1.6, 0.10), gap, loud(1.6, 0.10)])
     check("voice change: one speaker pausing stays whole", len(vp.split_at_voice_change(solo, printer=by_gain)) == 1)
     check("voice change: a stretch with no pause stays whole", len(vp.split_at_voice_change(loud(3.0, 0.1), printer=by_gain)) == 1)

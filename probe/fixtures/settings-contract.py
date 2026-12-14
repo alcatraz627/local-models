@@ -458,6 +458,32 @@ def a3(rig, rows):
         check(seen() != want[0], f"A3 {name}: with no file the built-in default is used", f"{seen()!r}")
 
 
+# A call lm makes for itself
+
+def own_calls(rig):
+    """The owner's taste for q must not reach the calls lm makes for itself: thinking makes a digest take
+    minutes, and web sends its text to a search site."""
+    taste = {"q": {"effort": "high", "web": True, "diy": True, "max_ctx": 50}, "models": {"small": "zz-seer:1b"}}
+
+    def chats(argv):
+        Ollama.calls.clear()
+        rig.run([str(rig.tree / argv[0]), *argv[1:]], tables=taste, timeout=90)
+        return [b for p, b in Ollama.calls if p == "/api/chat"]
+    sent = chats(["bin/q", "--no-settings", "--json", "hi"])
+    check(len(sent) == 1 and not sent[0].get("think") and sent[0]["model"] == "zz-seer:1b",
+          "q --no-settings drops q's settings and keeps the model classes", str([(b.get("think"), b["model"]) for b in sent]))
+    check(any(b.get("think") or len(chats(["bin/q", "--json", "hi"])) > 1 for b in chats(["bin/q", "--json", "hi"])),
+          "and without it the same settings do change the call")
+    sent = chats(["bin/lm", "propose", "a card about q"])
+    check(len(sent) == 1 and not sent[0].get("think"), "lm propose makes one plain call whatever q's settings are",
+          str([b.get("think") for b in sent]))
+    calls = {"lib/hear.py": 'ROOT / "bin" / "q"', "lib/meeting.py": 'ROOT / "bin" / "q"', "lib/propose.py": "[Q,",
+             "lib/verbs.py": '"bin", "q")', "lib/ui-verify": 'DIR/bin/q"', "lib/fleet": "local args=("}
+    missing = [f for f, call in calls.items()
+               if not all("--no-settings" in part[:80] for part in (ROOT / f).read_text().split(call)[1:] if not part.startswith(")\n"))]
+    check(not missing, "every tool that calls q for itself passes --no-settings", str(missing))
+
+
 # A4: the picks line
 
 PICK = re.compile(r"effort high \(settings\)")
@@ -883,6 +909,7 @@ def main():
     try:
         a5(rig)
         a3(rig, rows)
+        own_calls(rig)
         a4(rig)
         render(rig)
         b_steps(rig)

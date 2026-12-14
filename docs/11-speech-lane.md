@@ -275,11 +275,21 @@ A voice print is 256 numbers that stay close for one person and move apart for a
 | Used for | How |
 |---|---|
 | A long call | Every speaker label gets a print. Labels at 0.88 or closer are joined. A label with under 20 s of speech joins its closest voice at 0.70, and only if no other voice is nearly as close. |
-| Live notes | Each line is compared with the voices heard so far. This is a first guess: one sentence is a noisy sample. |
+| Live notes | Each line joins the closest voice heard so far, or starts a new one. A voice becomes a speaker after 8 to 30 s of speech, and its earlier lines get the number then. Two voices that grow alike are joined. |
 | A quick exchange | A stretch is cut at a pause when the voices on each side are clearly different and each side is at least 1.5 s. |
 | An old run | `lm hear again N --as voices` rechecks its labels in seconds, with no transcribing. |
 
 The thresholds come from the real call. Two halves of one person's speech scored 0.96 to 0.99. Two different people on the same line scored 0.82.
+
+Live labels were chosen on seven past calls (14 to 56 minutes) whose speakers are known, each scored with it left out of the choice:
+
+| | Before | Now |
+|---|---|---|
+| Labels beyond one a person, over the seven calls | 68 | 1 |
+| Labelled speech that has the right person | 86% | 90% |
+| Speech left without a label, mostly people who barely spoke | 0% | 3% |
+
+At life speed on five minutes of a real call, 60 of 61 sentences showed within 2 s of ending, and the slowest took 2.02 s. On top of that comes the pause that ends a sentence, a third of a second to 0.8 s.
 
 No names are stored, and no print is kept after the run. Saved voices are version 2.
 
@@ -376,7 +386,7 @@ Set by the owner on 2026-11-12, after trying `lm hear live`. The basics work. Th
 
 | Wanted | Today |
 |---|---|
-| A transcript that groups what was said by voice. Names are not needed. | Yes for recordings: a voice check joins labels that are one person (the real call went from 11 labels to 5). Live notes label each line as a first guess, and two people who sound alike can share a label until the recording is run through `lm hear call`. |
+| A transcript that groups what was said by voice. Names are not needed. | Yes for recordings: a voice check joins labels that are one person (the real call went from 11 labels to 5). Live notes keep one label a person too (one label too many over seven past calls). Two people who sound alike can still share one until the recording is run through `lm hear call`. |
 | Approximate timestamps. They need not be exact. | Yes. |
 | The full raw recording kept as a backup. | Yes. Every run folder holds `audio.wav`, the 16 kHz copy, about 115 MB an hour. The original file is not copied. |
 | The same everyday controls as every `lm` tool: history, show a past run. | Yes. `lm hear history`, `lm hear show N`, and rows in `lm timeline`. |

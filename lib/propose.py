@@ -41,7 +41,7 @@ def draft(card, model):
         json.dump(SCHEMA, f)
         schema = f.name
     try:
-        p = subprocess.run([Q, "-m", model, "--format", schema, "--json", PROMPT + card],
+        p = subprocess.run([Q, "--no-settings", "-m", model, "--format", schema, "--json", PROMPT + card],
                            capture_output=True, text=True, timeout=600)
     finally:
         os.unlink(schema)

@@ -98,6 +98,7 @@ show_help() {
   _opt '--max-ctx N'             'read at most N characters of the document (default 16000)'
   _opt '--timeout S'             'stop after S seconds with a timeout error'
   _opt '--intent X'              'the intent as a flag (the same set as the positional word)'
+  _opt '--no-settings'           'ignore your saved q settings for this call (for scripts)'
   _opt '--dry-run'               'q again: show the plan, run nothing'
   _opt '--again, --check'        'the forms of q again and q check that work inside a pipe'
   _opt '--all'                   'with show, -c or history: include other terminals, agents and hooks'
@@ -307,6 +308,16 @@ DIY=false          # --diy: a planner pass picks intent/web/file/tier from the p
 # The owner's settings (lm settings) are the starting values; a flag below wins for one call.
 # They arrive as environment variables (config.sh), so a setting never turns routing off.
 Q_ARGV=("$@")
+# --no-settings: the built-in values instead. Calls lm makes for itself use it, so a taste such as
+# "think hard" or "search the web first" never changes a digest, or sends its text to a search site.
+for _a in "$@"; do
+  case "$_a" in
+    --) break ;;
+    --no-settings)
+      LM_Q_MODEL=""; LM_Q_EFFORT=""; LM_Q_THINK=""; LM_Q_WEB=""; LM_Q_DIY=""
+      LM_Q_STATS=""; LM_Q_MAX_CTX=""; LM_Q_TIMEOUT=""; LM_Q_RENDER=""; break ;;
+  esac
+done
 THINK="$(lm_bool "${LM_Q_THINK:-}" false)"; WEB="$(lm_bool "${LM_Q_WEB:-}" false)"; DIY="$(lm_bool "${LM_Q_DIY:-}" false)"
 STATS="$(lm_bool "${LM_Q_STATS:-}" true)"; EFFORT="${LM_Q_EFFORT:-}"
 MAX_CTX="${LM_Q_MAX_CTX:-16000}"; TIMEOUT="${LM_Q_TIMEOUT:-0}"
@@ -335,6 +346,7 @@ while [ $# -gt 0 ]; do
     --raw)   RAW=true; shift ;;
     --web)   WEB=true; shift ;;
     --no-web) WEB=false; shift ;;
+    --no-settings) shift ;;      # read above, before the settings are
     --diy)   DIY=true; shift ;;
     --no-diy) DIY=false; shift ;;
     --no-stats) STATS=false; shift ;;

@@ -2,6 +2,14 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-15
+
+- Live notes keep one label a person. Over seven past calls, labels beyond one a person fell from 68 to 1, and correctly labelled speech rose from 86% to 90%. Earlier lines are corrected once a voice is known.
+- Live notes show a sentence within 2 seconds even in a quick exchange. The first speaker's words used to wait, up to 12 seconds, until the second one stopped.
+- `lm hear call` is fast again. Your `q.effort high` setting had been turning on thinking inside it, and a digest that takes seconds ran for over ten minutes.
+- The calls lm makes for itself ignore your `q` settings. With `q.web` on, `lm propose` and the model fallback of `lm how` could have sent their text to a search site.
+- New: `lm q --no-settings`, for scripts that need the built-in behaviour.
+
 ## 2026-12-14
 
 - New: a dictation key. Hold it anywhere on the Mac and talk, and the words are typed where the cursor is. Choose it in `lm settings` or with `lm hear key press`. It is off until you choose one.

@@ -104,6 +104,22 @@ class Cutter:
         self.rest = buf
         return done
 
+    def finished_parts(self, split):
+        """The turns already over inside a stretch that is still going, taken out of it.
+
+        Two people answering each other quickly are one stretch, so without this the first one's
+        words would wait until the second one stops. `split` cuts audio where the voice changes.
+        """
+        parts = split(np.concatenate(self.cur)) if self.cur else []
+        if len(parts) < 2:
+            return []
+        at = round(parts[-1][0] * self.rate / self.n)
+        done = [(self.start + offset, audio) for offset, audio in parts[:-1]]
+        self.start += at * self.n / self.rate
+        self.cur, self.levels = self.cur[at:], self.levels[at:]
+        self.loud = sum(lv > max(self.floor, self.quiet * self.loud_factor) for lv in self.levels)
+        return done
+
     def _end(self):
         cur, loud = self.cur, self.loud
         self.cur, self.loud, self.silent, self.levels = [], 0, 0, []
@@ -139,10 +155,11 @@ class FileFeed:
         self.thread = threading.Thread(target=self._play, daemon=True)
 
     def _play(self):
-        step = RATE // 10
+        step, began = RATE // 10, time.time()
         for i in range(0, len(self.audio), step):
+            # Each block is due at its own time, as a microphone delivers it. A fixed sleep runs slow and the delay adds up.
+            time.sleep(max(0, began + (i + step) / RATE / self.speed - time.time()))
             self.q.put(self.audio[i:i + step])
-            time.sleep(0.1 / self.speed)
         self.done = True
 
     def start(self):
@@ -249,6 +266,13 @@ class Panel:
             with (self.folder / "lines.jsonl").open("a") as f:
                 f.write(json.dumps(row) + "\n")
 
+    def lines(self, rows: list) -> None:
+        """Write every line again, after a speaker became known for lines already shown."""
+        if self.folder:
+            staged = self.folder / "lines.tmp"
+            staged.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            staged.replace(self.folder / "lines.jsonl")
+
     def show(self, status: str, t: float, interim: str = "") -> None:
         if not self.folder:
             return
@@ -278,9 +302,9 @@ def notes(a) -> dict:
     q = queue.Queue()
     model = hear.load_model("words")
     stream = open_mic(q, a.feed, getattr(a, "feed_speed", 25.0))
-    cutter, lines, heard_sound = Cutter(), [], False
+    cutter, rows, heard_sound = Cutter(), [], False     # rows: each line heard, and the marks between them
     import voiceprint
-    voices = voiceprint.LiveVoices()
+    voices, tickets = voiceprint.LiveVoices(), []       # one ticket a row, to ask again who it was
     voiceprint.net()   # load it now, so the first sentence is not the slow one
     full = wave.open(str(out / "audio.wav"), "wb")
     full.setnchannels(1)
@@ -299,26 +323,45 @@ def notes(a) -> dict:
         for offset, piece in voiceprint.split_at_voice_change(audio):
             take_one(start + offset, piece)
 
+    def written(r):
+        if r.get("mark"):
+            return f"[{hear.stamp(r['start'])}] (marked here)"
+        return f"[{hear.stamp(r['start'])}] " + (f"Speaker {r['speaker']}: " if "speaker" in r else "") + r["text"]
+
+    def keep(row, ticket=None):
+        """Add a row, and correct earlier rows whose speaker is only now known."""
+        tickets.append(ticket)
+        rows.append(row)
+        changed = False
+        for r, t in zip(rows, tickets):
+            who = voices.speaker(t)
+            if who is not None and r.get("speaker") != who:
+                changed = changed or r is not row
+                r["speaker"] = who
+        if changed:
+            panel.lines(rows)
+            staged = out / "transcript.tmp"
+            staged.write_text("".join(written(r) + "\n" for r in rows))
+            staged.replace(out / "transcript.md")
+            return
+        panel.line(row)
+        with (out / "transcript.md").open("a") as f:     # every line is on disk the moment it exists
+            f.write(written(row) + "\n")
+
     def take_one(start, audio):
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             write_wav(Path(f.name), audio)
             segs, _ = hear.run_model(model, "words", Path(f.name), a.context)
         text = " ".join(s["text"] for s in segs).strip()
         if text:
-            # A first guess at who is talking, from this sentence's voice alone. The pass
-            # that `lm hear call` runs afterwards over the whole recording is the firm one.
-            who = voices.label(audio)
-            line = f"[{hear.stamp(start)}] " + (f"Speaker {who}: " if who is not None else "") + text
-            lines.append({"start": round(start, 2), "end": round(start + len(audio) / RATE, 2), "text": text,
-                          **({"speaker": who} if who is not None else {})})
-            panel.line(lines[-1])
-            print(line, file=sys.stderr if a.json else sys.stdout, flush=True)   # --json keeps stdout for the one object
-            with (out / "transcript.md").open("a") as f:   # every line is on disk the moment it exists
-                f.write(line + "\n")
+            # Who is talking, from this sentence's voice and those before it. The pass that
+            # `lm hear call` runs afterwards over the whole recording is the firm one.
+            keep({"start": round(start, 2), "end": round(start + len(audio) / RATE, 2), "text": text}, voices.hear(audio))
+            print(written(rows[-1]), file=sys.stderr if a.json else sys.stdout, flush=True)   # --json keeps stdout for the one object
 
     print(f"hear: listening. Ctrl-C to stop. Saving to {out}", file=sys.stderr)
     t0 = time.time()
-    interim, interim_at = "", 0.0
+    interim, interim_at, looked_at = "", 0.0, 0.0
 
     def hearing_now():
         """The words of the sentence still being spoken, for the screen to show before it ends."""
@@ -344,9 +387,7 @@ def notes(a) -> dict:
                 elif word == "follow":
                     panel.follow = not panel.follow
                 elif word == "mark":
-                    panel.line({"mark": True, "start": round(cutter.t, 2)})
-                    with (out / "transcript.md").open("a") as f:
-                        f.write(f"[{hear.stamp(cutter.t)}] (marked here)\n")
+                    keep({"mark": True, "start": round(cutter.t, 2)})
             try:
                 block = q.get(timeout=0.2)
             except queue.Empty:
@@ -362,6 +403,11 @@ def notes(a) -> dict:
             ended = cutter.push(block)
             for u in ended:
                 take(u)
+            if cutter.t - looked_at >= 0.5:
+                looked_at = cutter.t
+                for part in cutter.finished_parts(voiceprint.split_at_voice_change):
+                    take_one(*part)
+                    ended.append(part)
             if ended or not cutter.cur:
                 interim = ""
             elif panel.folder and time.time() - interim_at >= 1.0:
@@ -378,6 +424,7 @@ def notes(a) -> dict:
     hear.unload(model)
     if not heard_sound:
         raise mic_silent_error()
+    lines = [r for r in rows if not r.get("mark")]
     payload = {"ok": True, "verb": "live-notes", "seconds": round(cutter.t, 1), "segments": lines,
                "text": " ".join(s["text"] for s in lines), "artifact": str(out)}
     (out / "result.json").write_text(json.dumps(payload, indent=1))

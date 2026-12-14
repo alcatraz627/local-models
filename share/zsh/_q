@@ -47,6 +47,7 @@ _q() {
     '--max-ctx[read at most N characters of the document (default 16000)]:value:'
     '--timeout[stop after S seconds with a timeout error]:value:'
     '--intent[the intent as a flag (the same set as the positional word)]:value:'
+    '--no-settings[ignore your saved q settings for this call (for scripts)]'
     '--dry-run[q again\: show the plan, run nothing]'
     '--again[the forms of q again and q check that work inside a pipe]'
     '--check[the forms of q again and q check that work inside a pipe]'

@@ -461,7 +461,7 @@ def ask_small(prompt, schema):
         json.dump(schema, f)
         sp = f.name
     try:
-        p = subprocess.run([os.path.join(ROOT, "bin", "q"), "--json", "-m", "small", "--format", sp, prompt],
+        p = subprocess.run([os.path.join(ROOT, "bin", "q"), "--no-settings", "--json", "-m", "small", "--format", sp, prompt],
                            capture_output=True, text=True, timeout=120)
         return json.loads(p.stdout.strip().splitlines()[-1])
     finally:

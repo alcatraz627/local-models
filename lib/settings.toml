@@ -504,6 +504,11 @@ says = "hold this key anywhere on the Mac and talk; the words are typed at the c
 
 [[exempt]]
 tool = "q"
+flags = ["--no-settings"]
+reason = "it turns the settings off for one call, so it cannot be one"
+
+[[exempt]]
+tool = "q"
 flags = ["--again", "--check"]
 reason = "the forms of q again and q check that work inside a pipe; they run a job, they are not a preference"
 

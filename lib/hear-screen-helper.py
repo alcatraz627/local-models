@@ -289,7 +289,7 @@ def live_detail(folder: str, key: str):
         return title("a mark at %s" % clock(ln.get("start"))) + ["You pressed m here.", "", ""]
     who = ln.get("speaker")
     out = title("%s at %s" % ("Speaker %s" % who if who is not None else "A short line", clock(ln.get("start")))) + [
-        "voice     %s" % ("a first guess, firmed up after you stop" if who is not None else "too short to tell"),
+        "voice     %s" % ("a first guess, firmed up after you stop" if who is not None else "not known yet"),
         "length    %.0f s" % max(0.0, float(ln.get("end", ln.get("start", 0))) - float(ln.get("start", 0))),
         "line      %d of %d" % (i + 1, len(lines))]
     out += section("the line") + wrap(ln.get("text", ""))
