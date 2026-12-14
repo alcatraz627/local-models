@@ -296,7 +296,9 @@ def run_agent(task, agent, target, keep=None):
         before = snapshot(repo)
         bin_dir = make_helpers(work / "helpers", task.spec.get("helper", []))
         doc = home / "lm-tools.md"
-        doc.write_text((HERE / "delegate" / "lm-tools.md").read_text())
+        # A target may bring working rules of its own, which the agent reads after the page about lm.
+        rules = Path(target["rules"].replace("{repo}", str(HERE.parent.parent))).expanduser().read_text() if target.get("rules") else ""
+        doc.write_text((HERE / "delegate" / "lm-tools.md").read_text() + ("\n" + rules if rules else ""))
         path = f"{bin_dir}:{box.PATH}"
         # A shell the agent opens reads these and nothing of the owner's, so the pretend helpers stay first.
         for rc in (".zshrc", ".zprofile", ".bashrc", ".bash_profile"):
