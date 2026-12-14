@@ -40,6 +40,7 @@ ROTATE_BYTES = 20_000_000
 MAX_ROWS = 3000             # file and program rows kept for one run
 INPUT_MAX = 2000            # characters of a tool call's input kept in the log
 BIG_UPLOAD = 1_000_000      # bytes sent to one host in one connection that are worth a look
+GPT_MAX = 32 << 20          # the longest question a guarded run may hand to lm gpt
 LINGER = 1.5                # seconds the file watcher waits for late reports after the run ends
 
 # Who makes an open model, by the start of its name, for telling it from a cloud model.
@@ -254,8 +255,10 @@ class Proxy:
         method, target, _ = lines[0].split(" ", 2)
         if target == "/guard/tool" and method == "POST":
             return self.tool(conn, lines, rest)
+        if target == "/guard/gpt" and method == "POST":
+            return self.gpt(conn, lines, rest)
         if target == "/guard/ollama" and method == "POST":
-            # The one job a guarded run may ask launchd for: starting lm's own model server.
+            # The only job a guarded run may ask launchd for: starting lm's own model server.
             done = subprocess.run(["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{OLLAMA_JOB}"], capture_output=True)
             return conn.sendall(b"HTTP/1.1 %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                                 % (b"503 Unavailable" if done.returncode else b"200 OK"))
@@ -375,15 +378,43 @@ class Proxy:
                 up += len(data)
         return up, down, None
 
-    def tool(self, conn, lines, rest):
-        """A tool call an agent session reports. It arrives here because a guarded process cannot write the log."""
+    @staticmethod
+    def body(conn, lines, rest, most):
         size = next((int(x.split(":")[1]) for x in lines if x.lower().startswith("content-length:")), 0)
-        while len(rest) < min(size, 1 << 20):
+        while len(rest) < min(size, most):
             part = conn.recv(65536)
             if not part:
                 break
             rest += part
-        call = json.loads(rest)
+        return json.loads(rest)
+
+    def gpt(self, conn, lines, rest):
+        """Ask GPT for a guarded run. Codex needs a sandbox of its own and macOS refuses one inside another,
+        so lm gpt asks from out here. It stays read-only, and the question is logged like any other call."""
+        ask = self.body(conn, lines, rest, GPT_MAX)
+        append({"kind": "tool", "run": self.run, "tool": "lm gpt", "model": str(ask.get("model"))[:100], "session": "", "status": "outside",
+                "input": json.dumps({"prompt": ask.get("prompt"), "context_chars": len(ask.get("context") or "")})[:INPUT_MAX]})
+        with tempfile.TemporaryDirectory(prefix="lm-guard-") as folder:
+            cmd = [os.path.join(ROOT, "lib", "gpt"), "--json", "-m", str(ask["model"]), "--timeout", str(int(ask["timeout"]))]
+            if ask.get("effort"):
+                cmd += ["--effort", str(ask["effort"])]
+            if ask.get("system"):
+                note = os.path.join(folder, "system.txt")
+                with open(note, "w") as f:
+                    f.write(ask["system"])
+                cmd += ["--system", note]
+            done = subprocess.run([*cmd, "--", str(ask["prompt"])], input=ask.get("context") or "", capture_output=True, text=True,
+                                  cwd=ask["cwd"])
+        try:
+            reply = json.loads(done.stdout)
+        except ValueError:
+            reply = {"ok": False, "code": "gpt_error", "message": done.stderr.strip()[-300:] or "lm gpt gave no answer"}
+        out = json.dumps({"rc": done.returncode, "reply": reply}).encode()
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(out) + out)
+
+    def tool(self, conn, lines, rest):
+        """A tool call an agent session reports. It arrives here because a guarded process cannot write the log."""
+        call = self.body(conn, lines, rest, 1 << 20)
         append({"kind": "tool", "run": self.run, "tool": str(call.get("tool"))[:60], "model": str(call.get("model") or "")[:100],
                 "session": str(call.get("session") or "")[:60], "status": str(call.get("status") or "")[:20],
                 "input": json.dumps(call.get("input"))[:INPUT_MAX]})

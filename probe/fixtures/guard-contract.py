@@ -168,6 +168,16 @@ with tempfile.TemporaryDirectory() as d:
     _, rows = inside("/bin/bash", "-c", tool)
     check("a tool call an agent reports is logged", any(r["kind"] == "tool" and "ls" in r["input"] and r["model"] == "ollama/x" for r in rows), rows)
 
+    # GPT is asked from outside, because Codex cannot start its own sandbox in here. A stand-in codex answers.
+    fake = tmp / "bin"
+    fake.mkdir()
+    (fake / "codex").write_text('#!/bin/bash\nwhile [ "$1" != -o ]; do shift; done\n'
+                                'echo "run=${LM_GUARD_RUN:-none} asked=$4 context=$(cat)" > "$2"\n')
+    (fake / "codex").chmod(0o755)
+    out, rows = inside("/bin/bash", "-c", f"printf 'some text' | '{ROOT / 'lib' / 'gpt'}' 'what is this?'", PATH=f"{fake}:{env['PATH']}")
+    check("lm gpt works in a guarded run, from outside the sandbox", out.stdout.strip() == "run=none asked=what is this? context=some text", out.stdout + out.stderr)
+    check("and the question is logged", any(r["kind"] == "tool" and r["tool"] == "lm gpt" and "what is this?" in r["input"] for r in rows), rows)
+
     # It behaves like the command it runs.
     check("the exit code is passed on", inside("/bin/bash", "-c", "exit 7")[0].returncode == 7)
     p = subprocess.Popen([sys.executable, str(GUARD), "run", "--tool", "test", "--", "/bin/sleep", "60"], env=env)

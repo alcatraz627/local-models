@@ -209,6 +209,20 @@ if [ -n "$SYSTEM_ARG" ]; then
   ARGS+=(-c "developer_instructions=$(printf '%s' "$SYSTEM_TEXT" | jq -Rs .)")
 fi
 
+# Inside lm guard the guard asks for us: Codex starts a sandbox of its own, and macOS refuses a second
+# one. That call writes the history row, so none is written here.
+if [ -n "${LM_GUARD_RUN:-}" ] && [ -n "${LM_GUARD_URL:-}" ]; then
+  _got="$(printf '%s' "$CTX" | jq -Rs --arg m "$GPT_MODEL" --arg e "$EFFORT" --arg s "${SYSTEM_TEXT:-}" --arg p "$PROMPT" --arg d "$PWD" --argjson t "$TIMEOUT" \
+      '{model:$m, effort:$e, system:$s, prompt:$p, cwd:$d, timeout:$t, context:.}' \
+    | curl -s -f --noproxy '*' -m "$(( TIMEOUT + 30 ))" --data-binary @- "$LM_GUARD_URL/guard/gpt")" \
+    || emit_error gpt_error "lm guard did not pass the question on to GPT" 10
+  _rc="$(printf '%s' "$_got" | jq -r .rc)"
+  if [ "$MODE" = json ]; then printf '%s' "$_got" | jq -c .reply
+  elif [ "$_rc" = 0 ]; then printf '%s' "$_got" | jq -r .reply.text
+  else echo "lm gpt: $(printf '%s' "$_got" | jq -r .reply.message)" >&2; fi
+  exit "$_rc"
+fi
+
 mkdir -p "$LIVE_DIR"
 LIVE="$LIVE_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
 OUT="$(mktemp -t lm-gpt-out)"
