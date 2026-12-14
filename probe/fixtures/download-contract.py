@@ -124,12 +124,30 @@ with tempfile.TemporaryDirectory() as d:
     got = listed(env)
     check("a pull lm did not start is named", got.get("other:7b", {}).get("ours") is False, got)
     check("a shell that only mentions a pull is not one", "ghost:1b" not in got, got)
-    p = run(env, "stop", "other:7b")
-    check("stop leaves another tool's pull alone", p.returncode == 2 and "not started by lm" in p.stderr, p.stderr)
     p = run(env, "clear", "--yes")
     check("nothing of Ollama's is deleted while a pull runs", loose.exists(), p.stdout + p.stderr)
     check("a Hugging Face leftover is still cleared then", not (hf / "part.incomplete").exists(), p.stdout)
     (tmp / "ps").write_text("")
+    (hf / "part.incomplete").write_bytes(b"x" * 50)
+    os.utime(hf / "part.incomplete", (time.time() - 600,) * 2)
+
+    # Downloads lm did not start are paused, resumed and deleted like its own. The sleep stands in for another tool.
+    other = subprocess.Popen(["/bin/sleep", "60"])
+    threading.Thread(target=other.wait, daemon=True).start()
+    (tmp / "ps").write_text(f"{other.pid} {other.pid} /venv/bin/python /venv/bin/hf download org/half\n")
+    threading.Timer(1, lambda: (tmp / "ps").write_text("")).start()
+    p = run(env, "pause", "org/half")
+    check("pause works on another tool's download", p.returncode == 0 and other.poll() is not None
+          and listed(env)["org/half"]["status"] == "paused" and (hf / "part.incomplete").exists(), p.stdout + p.stderr)
+    for rec in (tmp / "state").glob("*half*"):
+        rec.unlink()
+    p = run(env, "resume", "org/half")
+    check("resume works on a leftover", p.returncode == 0 and listed(env)["org/half"]["ours"], p.stdout + p.stderr)
+    until(env, "org/half", lambda r: r.get("status") == "done")
+    for rec in (tmp / "state").glob("*half*"):
+        rec.unlink()
+    p = run(env, "stop", "org/half", "--yes")
+    check("stop deletes a leftover", p.returncode == 0 and not (hf / "part.incomplete").exists() and "org/half" not in listed(env), p.stdout + p.stderr)
     (hf / "part.incomplete").write_bytes(b"x" * 50)
     os.utime(hf / "part.incomplete", (time.time() - 600,) * 2)
 

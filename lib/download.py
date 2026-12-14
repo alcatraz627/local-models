@@ -2,7 +2,7 @@
 """Shows the model downloads on this Mac, and starts, stops and discards them.
 
 A download lm starts runs in the background, survives a closed terminal and retries by itself.
-Downloads started another way (`ollama pull`, `hf download`) are shown too, and left alone.
+Downloads started another way (`ollama pull`, `hf download`) are shown too, and every verb works on them.
 
 Usage: lm download [list] [--json]
        lm download start NAME [--include PATTERN]... [--json]
@@ -26,6 +26,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import textwrap
 import time
 import urllib.request
 
@@ -391,13 +392,41 @@ def start(name, include, as_json):
     return 0
 
 
+def writers(name):
+    """The processes fetching NAME that lm did not start: the one named in the process list, or whatever holds its part files."""
+    pid = outside(set()).get(name)
+    if pid:
+        return [pid]
+    parts = hf_parts().get(name, [])
+    if not parts:
+        return []
+    p = subprocess.run(["/usr/sbin/lsof", "-t", "--", *parts], capture_output=True, text=True, timeout=20)
+    return [int(x) for x in p.stdout.split()]
+
+
+def adopt(name):
+    """Take over a download lm did not start: stop whatever fetches it, and give it a record so every verb works on it."""
+    r = next((r for r in rows() if r["name"] == name), None)
+    if not r or name in records() or name == "ollama-unfinished":
+        return
+    if r["status"] == "running":
+        for pid in writers(name):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+        for _ in range(50):
+            if not writers(name):
+                break
+            time.sleep(0.1)
+    save({"name": name, "store": r["store"], "include": [], "status": "interrupted", "done": r["done"], "total": 0, "pid": 0,
+          "started": time.time()})
+
+
 def halt(name, status):
-    """Stop lm's worker for NAME and record why. Returns "" on success, else the reason it was left alone."""
+    """Stop the download of NAME, whoever started it, and record why. Returns "" on success, else what went wrong."""
+    adopt(name)
     rec = records().get(name)
     if not rec:
-        if any(r["name"] == name and r["status"] == "running" for r in rows()):
-            return f"{name} was not started by lm, so it is left running; stop it where you started it"
-        return f"lm has no download of {name}"
+        return f"no download of {name}"
     if rec["status"] == "running":
         try:
             os.killpg(rec["pid"], signal.SIGTERM)       # the worker leads its group, so `hf` stops with it
@@ -419,13 +448,15 @@ def pause(name, as_json):
         return fail(f"{name} is not downloading, so there is nothing to pause", as_json, "not_running")
     why = halt(name, "paused")
     if why:
-        return fail(why, as_json, "not_ours")
+        return fail(why, as_json, "not_found")
     print(json.dumps({"ok": True, "name": name}) if as_json else
           f"paused {name}; what arrived is kept, and lm download resume {name} continues")
     return 0
 
 
 def resume(name, as_json):
+    if not any(r["name"] == name and r["status"] == "running" for r in rows()):
+        adopt(name)
     old = records().get(name)
     if not old or old["status"] in ("running", "done"):
         return fail(f"there is no paused download of {name} to resume", as_json, "not_paused")
@@ -434,9 +465,11 @@ def resume(name, as_json):
 
 def stop(name, yes, as_json):
     """Cancel a download: stop it, forget it and delete what had arrived but was not finished."""
-    if name not in records():
-        return fail(halt(name, "stopped"), as_json, "not_ours")
-    if records()[name]["status"] == "done":
+    if name == "ollama-unfinished":     # no name is known for these files, so there is nothing to stop, only to delete
+        return clear([name], False, yes, as_json)
+    if not any(r["name"] == name for r in rows()):
+        return fail(f"no download of {name}", as_json, "not_found")
+    if records().get(name, {}).get("status") == "done":
         return fail(f"{name} has finished downloading; lm cache clear {name} deletes it", as_json, "already_done")
     if not yes:
         if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -653,7 +686,7 @@ def screen_detail(key):
     r = next((r for r in rows() if r["name"] == key), None)
     if not r:
         return ["nothing selected"]
-    who = "lm" if r["ours"] else "another tool: lm shows it and leaves it alone" if r["status"] == "running" else "-"
+    who = "lm" if r["ours"] else "another tool"
     out = [f"{BOLD}{r['name']}{RESET}", f"store       {r['store']}", f"state       {r['status']}",
            f"progress    {progress(r)}", f"started by  {who}"]
     if r["status"] == "running":
@@ -664,26 +697,27 @@ def screen_detail(key):
 
 
 def screen_flow(action, key):
-    """Act on the highlighted row, asking or telling in a box over the screen. Prints what fzf does next."""
+    """Act on the highlighted row, asking first when something would be deleted. A key with nothing to do does nothing."""
     sys.path.insert(0, os.path.expanduser("~/.claude/scripts/tui"))
     import tuikit
     r = next((r for r in rows() if r["name"] == key), None)
-    if not r:
+    if not r or (action == "pause" and r["status"] != "running") or (action == "resume" and r["status"] in ("running", "done")):
         return 0
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
-        if not r["ours"]:
-            code, why = 2, "lm did not start this one, so it leaves it alone."
-        elif action == "pause":
-            code, why = (pause(key, False) if r["status"] == "running" else 2), "It is not downloading."
-        elif action == "resume":
-            code, why = resume(key, False), "There is nothing paused to resume."
-        else:
-            pressed = tuikit.dialog("Stop this download?", [key, "What arrived but is not finished is deleted."],
-                                    tuikit.choice(("y", "stop and delete", tuikit.AMBER), ("n", "keep it", tuikit.CYAN)))
-            code, why = (stop(key, True, False) if pressed == "y" else 0), "It could not be stopped."
+    if action == "delete":
+        title = {"running": "Stop and delete?", "done": "Delete this model?"}.get(r["status"], "Delete the unfinished data?")
+        if tuikit.dialog(title, [key, size_text(r["done"])], tuikit.choice(("y", "delete", tuikit.AMBER), ("n", "keep", tuikit.CYAN))) != "y":
+            print("clear-screen", end="")
+            return 0
+    if action == "delete" and r["status"] == "done":
+        p = subprocess.run([sys.executable, os.path.join(HERE, "cache.py"), "clear", key, "--yes"], capture_output=True, text=True)
+        code, said = p.returncode, p.stderr
+    else:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = (pause(key, False) if action == "pause" else start(key, [], False) if key not in records() and action == "resume"
+                    else resume(key, False) if action == "resume" else stop(key, True, False))
+        said = err.getvalue()
     if code:
-        said = err.getvalue().strip().removeprefix("lm download: ")
-        tuikit.notice("Nothing changed", [said[:70] or why])
+        tuikit.notice(f"Could not {action}", textwrap.wrap(said.strip().removeprefix("lm download: ").removeprefix("lm cache: "), 64))
     print("clear-screen", end="")
     return 0
 
@@ -691,7 +725,7 @@ def screen_flow(action, key):
 def screen_footer():
     sys.path.insert(0, os.path.expanduser("~/.claude/scripts/tui"))
     import tuikit
-    return tuikit.legend([[("p", "pause", tuikit.CYAN), ("r", "resume", tuikit.GREEN), ("s", "stop", tuikit.AMBER)],
+    return tuikit.legend([[("p", "pause", tuikit.CYAN), ("r", "resume", tuikit.GREEN), ("d", "delete", tuikit.AMBER)],
                           [("j/k", "move", tuikit.CYAN), ("q", "quit", tuikit.CYAN)]], words_width=8)
 
 
@@ -708,7 +742,7 @@ def usage():
     sc.row("usage", "lm download [list]", "progress of every download, lm's and others'")
     sc.row("usage", "lm download search WORDS", "find a build by part of its name, then fetch it")
     sc.row("usage", "lm download start NAME", "download in the background, or resume")
-    sc.row("usage", "lm download -w", "live progress; p pauses, r resumes, s stops")
+    sc.row("usage", "lm download -w", "live progress; p pauses, r resumes, d deletes")
     sc.row("usage", "lm download pause NAME", "stop for now; what arrived is kept")
     sc.row("usage", "lm download resume NAME", "continue a paused or cut-off one")
     sc.row("usage", "lm download stop NAME", "cancel it and delete the unfinished data")
@@ -729,7 +763,7 @@ def usage():
     sc.row("option", "--json", "one JSON object on stdout")
     sc.section("NOTES")
     sc.note("search looks through your models, popular ones and matches on both sites; your words are sent to them.")
-    sc.note("A download lm did not start is left alone. Finished models are listed and removed by lm cache.")
+    sc.note("Downloads started with ollama pull or hf download are listed too, and every command works on them.")
     sc.note("Ollama's unfinished files carry no model name, so they stay while another Ollama download is paused.")
     return "\n".join(sc.render())
 

@@ -27,7 +27,7 @@ case "${1:-}" in
       --bind "j:down,k:up" \
       --bind "p:transform($q --__flow pause {1})" \
       --bind "r:transform($q --__flow resume {1})" \
-      --bind "s:transform($q --__flow stop {1})" \
+      --bind "d:transform($q --__flow delete {1}),s:transform($q --__flow delete {1})" \
       --bind "q:abort,esc:abort"
     exit 0
     ;;
