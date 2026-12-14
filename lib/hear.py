@@ -460,7 +460,7 @@ def history_line(n: int, r: dict) -> str:
     took = f"{float(r['ms']) / 1000:.1f}s" if r.get("ms") else ""
     took += " warm" if r.get("warm") else ""
     state = "" if r.get("ok") else f"failed: {r.get('error')}  "
-    return f"{n:>4}  {when}  {r.get('verb') or '?':<10} {stamp(r.get('seconds') or 0):>7}  {took:>9}  {state}{what}"
+    return f"{n:>4}  {when}  {r.get('verb') or '?':<10} {stamp(r.get('seconds') or 0):>7}  {took:>9}  {state}{what}" + (f"  [{r['source']}]" if r.get("source") else "")
 
 
 def audio_of(n: int, r: dict) -> Path:
@@ -491,6 +491,7 @@ def main() -> int:
     ap.add_argument("--as", dest="as_verb", default="", choices=["", "call", "intent", "check", "voices"],
                     help="again only: do the past run over as a call digest, an intent or a check; "
                          "voices re-checks who is who by voice without transcribing again")
+    ap.add_argument("--source", default="", help="where the recording came from, such as phone or watch; kept in the history")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     a = ap.parse_args()
 
@@ -610,6 +611,7 @@ def main() -> int:
         if not payload.get("artifact") and (src or (tmp / "audio.wav").is_file()):
             payload["artifact"] = str(save(name, payload, files, tmp / "audio.wav"))
         log({k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
+            | ({"source": a.source} if a.source else {})
             | {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]})
         if a.json:
             print(json.dumps(payload))

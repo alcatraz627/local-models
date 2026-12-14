@@ -102,6 +102,8 @@ def takes(row):
         return "a length such as 90s, 10m or 1h (no unit means seconds)"
     if kind == "lease":
         return "a time such as 90m, 2h or 1h30m, or forever"
+    if kind == "key":
+        return "one key or a combination, such as right-option, f6 or ctrl+option+space; off for none"
     if kind == "model":
         return f"a model {row['tools'][0]} can run"
     if kind == "models":
@@ -144,6 +146,14 @@ def validate(row, raw):
         if LEASE.match(text):
             return text, None
         return None, f"{row['key']} takes a time like 90m, 2h, 1h30m or 45s, or forever, not '{text}'"
+    if kind == "key":
+        try:
+            why = keycap().problem(text)
+        except ImportError:
+            return None, f"{row['key']} needs ~/.claude/scripts/tui/keycap.py, which is not on this Mac"
+        if why:
+            return None, f"{row['key']}: {why}"
+        return keycap().parse(text)["name"], None
     if kind == "model":
         return validate_model(row, text)
     if kind == "models":
@@ -156,6 +166,15 @@ def validate(row, raw):
     if TEXT.match(text):
         return text, None
     return None, f"{row['key']} takes a model name such as gemma4:26b, not '{text}'"
+
+
+def keycap():
+    """The shared names for keyboard shortcuts, and the window that asks for one."""
+    folder = os.path.expanduser("~/.claude/scripts/tui")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import keycap as module
+    return module
 
 
 def validate_model(row, text):
@@ -450,7 +469,7 @@ def cmd_set(args):
     data.setdefault(table_name, {})[name] = value
     write_file(data)
     print(f"{key} = {to_env(rows[key], value) or '(default)'}")
-    apply_service([key])
+    say_left(apply_service([key]))
     env = rows[key]["env"]
     if os.environ.get(env) and env not in applied_vars(os.environ):
         print(f"{env} is set in this environment and wins over the file until it is unset", file=sys.stderr)
@@ -476,10 +495,24 @@ def keep_model(row, name):
 
 
 def apply_service(keys):
-    """A setting that steers something running takes effect now, not at the next hourly check."""
-    if any(k.startswith("hear.") for k in keys):
+    """A setting that steers something running takes effect now, not at the next hourly check.
+    Returns what the person still has to do, as lines; the caller shows them where they will be read."""
+    if any(k.startswith("hear.auto") for k in keys):
         import subprocess
         subprocess.run(["bash", os.path.join(ROOT, "bin", "warm"), "auto"])
+    if "hear.key" in keys:
+        import dictate
+        try:
+            dictate.apply()
+        except dictate.DictateError as e:
+            return [f"saved, but {e.plain}"] + ([f"fix: {e.remedy}"] if e.remedy else [])
+        return [f"to do: {line}" for line in dictate.settled()["needs"]]
+    return []
+
+
+def say_left(lines):
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)
 
 
 def cmd_reset(args):
@@ -489,7 +522,7 @@ def cmd_reset(args):
     if args[0] == "all":
         write_file({})
         print("every setting is back to its default")
-        apply_service(["hear.auto"])
+        say_left(apply_service(["hear.auto", "hear.key"]))
         return 0
     rows = rows_by_key()
     if args[0] not in rows:
@@ -498,7 +531,7 @@ def cmd_reset(args):
     if isinstance(data.get(table_name), dict):
         data[table_name].pop(name, None)
     write_file(data)
-    apply_service([args[0]])
+    say_left(apply_service([args[0]]))
     print(f"{args[0]} is back to its default ({to_env(rows[args[0]], rows[args[0]]['default']) or 'unset'})")
     return 0
 

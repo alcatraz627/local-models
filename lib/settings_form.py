@@ -35,6 +35,7 @@ from tuikit import choice, dialog, legend, notice, section, title  # noqa: E402
 SCREEN = ROOT / "lib" / "settings-form"
 ALL = "@all"
 HEADING = "group:"
+PRESS = "press a key"    # the row that opens the key window, not a value
 W = 46   # the width the preview pane is drawn to; a 100-column terminal gives it about 48
 # How a tool is named on the command line, for the line the form shows under COMMAND.
 CMD = {"q": "lm q", "see": "lm see", "review": "lm review", "gemini": "lm gemini", "gpt": "lm gpt",
@@ -182,7 +183,7 @@ def show(row, s):
 
 
 def label(row):
-    return row["key"].split(".", 1)[1].replace("_", " ")
+    return row.get("label") or row["key"].split(".", 1)[1].replace("_", " ")
 
 
 def marker(key):
@@ -233,7 +234,7 @@ def keys():
 
 def kind(key):
     t = by_key()[key]["type"]
-    return "toggle" if t == "bool" else "pick" if t in ("choice", "model") else "multi" if t == "models" else "text"
+    return "toggle" if t == "bool" else "pick" if t in ("choice", "model", "key") else "multi" if t == "models" else "text"
 
 
 def detail(key):
@@ -264,6 +265,10 @@ def options(key):
     r = by_key()[key]
     if r["type"] == "choice":
         return [(c, c) for c in r["choices"]]
+    if r["type"] == "key":
+        names = settings.keycap()
+        return ([("off", "off")] + [(k, "%-12s %s%s%s" % (names.show(k), DIM, k, PLAIN)) for k in r["presets"]]
+                + [(PRESS, "press another key …")])
     if r["type"] not in ("model", "models", "text"):
         return []
     import models
@@ -308,7 +313,7 @@ def make_box(key):
 
     def check(answer):
         # A tool's model name is judged after the box closes, where there is room to say why.
-        if r["type"] in ("model", "models") or not answer:
+        if r["type"] in ("model", "models") or answer in ("", PRESS):
             return ""
         return settings.validate(r, answer)[1] or ""
 
@@ -317,6 +322,8 @@ def make_box(key):
         return modal.Box(r["key"], intro, check=check)
     if r["type"] == "choice":
         return modal.Box(r["key"], intro, options=picks, current=[now])
+    if r["type"] == "key":
+        return modal.Box(r["key"], intro, options=picks, current=[now], free=True, check=check)
     import modelinfo
     import models
     cfg, have = models.config(), modelinfo.on_disk()
@@ -374,6 +381,18 @@ def edit(key):
             return
         answer = ",".join(a for a in answer if a != "none") or "none"
     if answer is None or answer == "":
+        return
+    if answer == PRESS:
+        status_line("press the key in the window that opens")
+        try:
+            answer = settings.keycap().capture(r["key"])
+        except settings.keycap().BadKey as e:
+            return notice("No key chosen", textwrap.wrap(str(e), 66))
+        if answer is None:
+            return
+        problem = try_value(key, answer)
+        if problem:
+            notice("Not kept", textwrap.wrap(problem, 66))
         return
     if r["type"] in ("model", "models", "text"):
         keep(key, answer)
@@ -438,8 +457,13 @@ def save():
             data.setdefault(t, {})[name] = value
         done[k] = draft()[k]
     settings.write_file(data)
-    settings.apply_service([k for k, v in done.items() if v != saved_now().get(k)])
+    changed = [k for k, v in done.items() if v != saved_now().get(k)]
+    if "hear.key" in changed:
+        status_line("starting the dictation key …")
+    left = settings.apply_service(changed)
     write_whole("saved.json", done)
+    if left:
+        notice("Saved. One more step", [line for words in left for line in textwrap.wrap(words, 66)])
 
 
 # The call

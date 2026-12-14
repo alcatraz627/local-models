@@ -25,7 +25,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Reading images | `lm read`, `see` | in use |
 | Comparing images | `lm diff`, `see diff` | in use |
 | Reading documents | `lm doc` | in use |
-| Speech | `lm hear`, `lm hear live` | files tested on one real call; live tested with fed audio, not yet a real voice |
+| Speech | `lm hear`, `lm hear live` | files tested on one real call; live tested with fed audio, not yet a real voice. The dictation key (`lm hear key`) is built and off until a key is chosen |
 | Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |

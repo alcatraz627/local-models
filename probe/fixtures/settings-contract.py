@@ -168,7 +168,7 @@ def static_checks():
     check(len(rows) > 20, f"the schema has settings ({len(rows)})")
     keys = [r["key"] for r in rows]
     check(len(keys) == len(set(keys)), "setting keys are unique", str([k for k in keys if keys.count(k) > 1]))
-    types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models"}
+    types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models", "key"}
     if os.path.exists("/usr/bin/python3"):
         # macOS's own python3 has no tomllib; a shell that finds it first must still work.
         sysp = subprocess.run(["/usr/bin/python3", str(ROOT / "lib" / "settings.py"), "path"],
@@ -313,6 +313,9 @@ class Rig:
             "LM_AGENT_HISTORY": str(self.tmp / "agent-history.jsonl"), "WARM_FREE_GB": "64", "HF_HOME": str(self.tmp / "hf"),
             "CODEX_HOME": str(self.tmp / "codex"), "WARM_LOAD_TIMEOUT": "5",
             "LM_BROWSE_REGISTRY": self.url, "LM_BROWSE_HF": self.url,
+            # `lm settings reset all` takes the dictation key out of login, so it must look at a stand-in.
+            "LM_DICTATE_AGENTS": str(self.tmp / "agents"), "LM_DICTATE_HOME": str(self.tmp / "dictate"),
+            "LM_DICTATE_LAUNCHCTL": "/usr/bin/false", "LM_DICTATE_BUILD": "/usr/bin/false",
         })
         env.update(extra or {})
         return env

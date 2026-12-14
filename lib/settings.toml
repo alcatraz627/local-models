@@ -489,6 +489,17 @@ env = "LM_HEAR_UNTIL"
 service = true
 says = "the hour it unloads; the same hour as auto from means all day"
 
+[[setting]]
+key = "hear.key"
+tools = ["hear"]
+label = "dictation key"
+type = "key"
+presets = ["right-option", "right-cmd", "fn", "ctrl+option+space", "ctrl+option+d"]
+default = "off"
+env = "LM_HEAR_KEY"
+service = true
+says = "hold this key anywhere on the Mac and talk; the words are typed at the cursor. Choosing one installs gcc-lm-dictate, which starts at login"
+
 # Flags that are not settings, and why.
 
 [[exempt]]

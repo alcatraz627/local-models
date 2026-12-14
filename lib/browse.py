@@ -256,16 +256,19 @@ def builds_of(m):
         return None
 
 
+def set_builds(m, builds):
+    m["build_list"] = builds
+    m["builds"] = len(builds)
+    m["min_bytes"] = min((v["bytes"] for v in builds), default=0)
+    m["max_bytes"] = max((v["bytes"] for v in builds), default=0)
+
+
 def add_sizes(found):
     """Ask each result for its builds, a few at a time, and note how many there are and the size range."""
     with ThreadPoolExecutor(max_workers=8) as pool:
         for m, got in zip(found, pool.map(builds_of, found)):
             m["sizes_read"] = got is not None
-            got = got or []
-            m["build_list"] = got
-            m["builds"] = len(got)
-            m["min_bytes"] = min((v["bytes"] for v in got), default=0)
-            m["max_bytes"] = max((v["bytes"] for v in got), default=0)
+            set_builds(m, got or [])
 
 
 def ram_bytes():
@@ -306,6 +309,8 @@ def age(updated):
 
 
 def on_disk(m, have):
+    if m.get("matched"):
+        return any(models.bare(n) in have for n in m["matched"])
     name = m["name"]
     return any(n == name or n.startswith((name + ":", f"hf.co/{name}:")) for n in have)
 
@@ -363,14 +368,15 @@ def plain_name(text):
     return text.lower().replace("_", "-")
 
 
-def candidates(words):
+def candidates(words, only=""):
     """The models whose builds are worth looking through: the ones you have, the popular ones, and
     whatever either site returns for each word. The first of each name wins, so yours come first."""
     out, errors = {}, []
-    for name in sorted({n.split(":")[0] for n in (e["name"] for e in ollama_entries()) if not n.startswith("hf.co/")}):
+    mine = [] if only else [e["name"] for e in ollama_entries()]
+    for name in sorted({n.split(":")[0] for n in mine if not n.startswith("hf.co/")}):
         out[name] = model("ollama", name, source="yours")
     for query in ["", *words]:
-        got, failed = search(query)
+        got, failed = search(query, only)
         errors += [e for e in failed if e not in errors]
         for m in got:
             out.setdefault(m["name"], m)
@@ -390,6 +396,36 @@ def find_builds(words):
             if all(w in plain_name(v["name"]) for w in wanted):
                 hits.append(dict(v, installed=models.bare(v["name"]) in have))
     return hits, errors
+
+
+def keep_builds(found, wanted):
+    """The models with a build whose full name holds every word in WANTED, each cut down to those builds."""
+    out = []
+    for m in found:
+        hits = [v for v in m["build_list"] if all(plain_name(w) in plain_name(v["name"]) for w in wanted)]
+        if hits:
+            set_builds(m, hits)
+            m["matched"] = [v["name"] for v in hits]
+            out.append(m)
+    return out
+
+
+def find_models(query, only=""):
+    """Results with their sizes read. The sites search model names only, so a build's name is looked for here:
+    name:build searches for the name and keeps the models with that build, and words that match no model are
+    looked for in the builds of the popular models and yours."""
+    words = query.split()
+    sites = " ".join(w.split(":")[0].removeprefix("hf.co/") for w in words)
+    found, errors = search(sites, only)
+    if ":" not in query and (found or not words or errors):
+        print(f"reading the sizes of {len(found)} models ...", file=sys.stderr)
+        add_sizes(found)
+        return found, errors
+    if ":" not in query:
+        found, errors = candidates(words, only)
+    print(f"looking through the builds of {len(found)} models ...", file=sys.stderr)
+    add_sizes(found)
+    return keep_builds(found, words), errors
 
 
 def search_builds(words, as_json):
@@ -446,6 +482,8 @@ def show_search(found, errors, as_json, filtered=False):
     for m in found:
         print(f"  {c(BOLD, m['name'])}  {c(DIM, where(m))}")
         print("      " + facts(m, have))
+        for v in m["build_list"] if m.get("matched") else []:
+            print(f"      {v['name']}  {size_text(v['bytes'])}" + ("  on disk" if models.bare(v["name"]) in have else ""))
         if m["note"]:
             print("      " + c(DIM, m["note"][:110]))
     if not found and not errors:
@@ -525,9 +563,14 @@ def act(v):
     return True
 
 
+def row_name(m):
+    """The model, or its one build that matched what was typed."""
+    return m["matched"][0] if len(m.get("matched", [])) == 1 else m["name"]
+
+
 def picker_row(i, m, wide, have):
     """A result as one line. Typing in the picker matches any word on it, the category words included."""
-    name = m["name"] if dwidth(m["name"]) <= wide else m["name"][:wide - 1] + "…"
+    name = row_name(m) if dwidth(row_name(m)) <= wide else row_name(m)[:wide - 1] + "…"
     words = " ".join(x for x in [size_class(m.get("min_bytes", 0)), m["kind"], *m["can"]] if x)
     return (f"{i}\t{name}{' ' * (wide - dwidth(name))}  {sizes(m):>16}  {CYAN}{words}{RESET}"
             + (f"  {GREEN}on disk{RESET}" if on_disk(m, have) else ""))
@@ -536,9 +579,7 @@ def picker_row(i, m, wide, have):
 def browse(query, only, want):
     """The three screens. Backing out of a screen returns to the one before."""
     print(f"searching for {query or 'popular models'} ...", file=sys.stderr)
-    found, errors = search(query, only)
-    print(f"reading the sizes of {len(found)} models ...", file=sys.stderr)
-    add_sizes(found)
+    found, errors = find_models(query, only)
     have = installed()
     found = keep_wanted(found, want, have)
     for e in errors:
@@ -546,7 +587,7 @@ def browse(query, only, want):
     if not found:
         return fail("nothing matched" + (" those filters" if want else ""), code=1)
     columns = shutil.get_terminal_size().columns
-    wide = min(max(dwidth(m["name"]) for m in found), max(24, columns - 74))
+    wide = min(max(dwidth(row_name(m)) for m in found), max(24, columns - 74))
     rows = [picker_row(i, m, wide, have) for i, m in enumerate(found)]
     preview = f"{shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(__file__))} _preview {{1}}"
     os.environ["LM_BROWSE_FOUND"] = json.dumps([{k: v for k, v in m.items() if k != "build_list"} for m in found])
@@ -575,7 +616,7 @@ def browse(query, only, want):
 def preview(index):
     m = json.loads(os.environ["LM_BROWSE_FOUND"])[int(index)]
     count = f"{m.get('builds', 0)} build{'' if m.get('builds') == 1 else 's'}"
-    rows = [("from", where(m)), ("sizes", sizes(m) + (f", {count}" if m.get("builds") else "")),
+    rows = [("match", ", ".join(m.get("matched", []))), ("from", where(m)), ("sizes", sizes(m) + (f", {count}" if m.get("builds") else "")),
             ("fits", {"too-big": "no: more than three quarters of memory", "": ""}.get(size_class(m.get("min_bytes", 0)), "yes")),
             ("can", " ".join(m["can"])), ("params", " ".join(m["params"])),
             ("downloads", m["pulls"]), ("updated", f"{m['updated']} ({age(m['updated'])})" if m["updated"] else ""),
@@ -598,6 +639,7 @@ def usage():
     sc.row("usage", "lm browse sources", "where it searches; add or remove your own")
     sc.section("EXAMPLES")
     sc.row("example", "lm browse qwen3.6", "search both sites and pick from the list")
+    sc.row("example", "lm browse qwen3.6:35b-mtp", "the models with a build of that name")
     sc.row("example", "lm browse --use vision --max 20", "popular models that read images, with a build under 20 GB")
     sc.row("example", "lm browse coder --use tools --new", "code models that call tools, updated in the last 3 months")
     sc.row("example", "lm browse tags qwen3.6", "every tag with its size")
@@ -662,8 +704,7 @@ def main(argv):
     query = " ".join(words)
     if not as_json and sys.stdin.isatty() and sys.stdout.isatty() and shutil.which("fzf"):
         return browse(query, only, want)
-    found, errors = search(query, only)
-    add_sizes(found)
+    found, errors = find_models(query, only)
     return show_search(keep_wanted(found, want, installed()), errors, as_json, bool(want))
 
 

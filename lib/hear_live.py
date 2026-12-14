@@ -184,10 +184,20 @@ def mic_silent_error():
                           "System Settings, Privacy & Security, Microphone: allow your terminal, then run again")
 
 
+def mic_name() -> str:
+    """The microphone macOS is using now, so the history says which one heard a run."""
+    try:
+        import sounddevice as sd
+        return sd.query_devices(kind="input")["name"]
+    except Exception:   # only a label: PortAudio raises its own error type, and recording reports the real problem
+        return ""
+
+
 def once(a, tmp: Path) -> dict:
     """Record one clip (until Enter, or for --seconds), then transcribe it."""
     q = queue.Queue()
     stream = open_mic(q, a.feed, getattr(a, "feed_speed", 25.0))
+    a.source = a.source or ("" if a.feed else mic_name())
     try:
         if a.feed:
             while not stream.done:

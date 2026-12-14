@@ -117,7 +117,7 @@ On a 50-minute team call (2026-12-07), 7 voices were named with 6 people in the 
 
 ## Speaking to it live
 
-`lm hear live` listens on the Mac's microphone.
+`lm hear live` listens on the Mac's microphone. To dictate into any app, use [the dictation key](#the-dictation-key).
 
 | Mode | What happens |
 |---|---|
@@ -138,6 +138,40 @@ What it has been tested on:
 Not yet tested: a real voice spoken into the microphone. The speakers were muted during the build, so the loop could not be closed.
 
 It hears the microphone only. On a video call it hears you, and hears the others only if they play through the speakers.
+
+## The dictation key
+
+Hold one key anywhere on the Mac, talk, and let go. The words are typed where the cursor is.
+
+| What you do | What happens |
+|---|---|
+| Hold the key, talk, let go | The words appear at the cursor. |
+| Tap the key, talk, tap again | The same, with your hands free. |
+| Press esc while it listens | The recording is dropped. |
+
+```bash
+lm hear key press                # press the key you want in the window that opens
+lm hear key right-option         # or name it; ctrl+option+space works too
+lm hear key                      # the key, and what is still needed before it works
+lm hear key off                  # stop it and take it out of login
+```
+
+The same choice is in `lm settings`, under LM HEAR, with a list of suggestions and "press another key".
+
+It is off until you choose a key. Choosing one builds a small program, `gcc-lm-dictate`, and starts it
+at login under that name. Switchboard lists it. macOS asks for two permissions the first time:
+
+| Permission | What it is for | Without it |
+|---|---|---|
+| Microphone | Recording what you say, only while the key is in use. | Nothing works. |
+| Accessibility | Typing the words, and noticing a modifier pressed alone. | A combination still works and leaves the words on the clipboard. A key such as right ⌥ does nothing. |
+
+Every dictation is an ordinary `lm hear` run. Its audio and words are kept, and it shows in
+`lm hear history` with the microphone it used. `hear.auto` keeps the speech model loaded, which takes
+the wait after you let go from about 2 seconds to a quarter of one.
+
+The program is `share/dictate/dictate.swift` and its manager is `lib/dictate.py`. The test is
+`probe/fixtures/dictate-contract.py`. It uses a stand-in for launchd, so it never touches your key.
 
 ## Keeping the model loaded
 
@@ -380,7 +414,7 @@ The order matters, because each step is only worth building once the one before 
 | Step | What it is | Why it comes here |
 |---|---|---|
 | 1. Your voice | 20 short clips in your own voice: commands, notes, names, code terms, a noisy room. Score `lm hear` and `lm hear intent` on them. | Every number in this doc except the real call is from synthetic voices. |
-| 2. A hotkey | `lm hear live` exists. A key that starts it from anywhere is the missing piece. | Needs your call on which key and where the result goes. |
+| 2. A hotkey, built | [The dictation key](#the-dictation-key). Not yet used with a real voice. | Choose a key and allow its two permissions. |
 | 3. Acting on the result | A table from kind and target to a handler. | Only worth wiring once step 1 says the classifier is right. |
 | 4. Screen share in calls | Sample a frame when the picture changes and read it with `see`. | Lets a digest say what was on screen when something was said. |
 | 5. The other side of a call | `lm hear live --notes` hears the microphone only. Hearing the call itself needs a system-audio device. | A setup step of its own, and your decision. |

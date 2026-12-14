@@ -253,6 +253,13 @@ else
   bad "meeting names: failing tests"
   printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
+DK="$(python3 probe/fixtures/dictate-contract.py 2>&1)"; dkrc=$?
+if [ "$dkrc" -eq 0 ]; then
+  ok "dictation key (what a press records; choosing a key installs it, off removes it; stand-in launchctl, nothing typed):$(printf '%s' "$DK" | awk '/^Ran /')"
+else
+  bad "dictation key: failing tests"
+  printf '%s\n' "$DK" | awk '/^FAIL|^ERROR/ {print "       " $0}'
+fi
 RB="$(python3 probe/fixtures/rc-contract.py 2>&1)"; rbrc=$?
 if [ "$rbrc" -eq 0 ]; then
   ok "lm rc (start and stop through launchd, a server started another way left alone; stand-in launchctl):$(printf '%s' "$RB" | awk '/^Ran /')"

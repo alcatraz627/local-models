@@ -4,6 +4,9 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-14
 
+- New: a dictation key. Hold it anywhere on the Mac and talk, and the words are typed where the cursor is. Choose it in `lm settings` or with `lm hear key press`. It is off until you choose one.
+- `lm browse` finds a build by its name. `lm browse qwen3.6:35b-a3b-mtp-q4_K_M` used to find nothing, and so did a piece such as `mtp-q4`.
+- `lm hear --source phone` keeps where a recording came from in the history.
 - New: `lm guard`. Every open model lm starts now runs in a macOS sandbox whose only way out is a logging proxy with a blocklist. `lm guard` shows what it reached, wrote and started.
 - `lm opencode` with no `-m` works again. It had been asking for the old code model, which was deleted on 12 December.
 - `lm download stop` no longer deletes the part files of another Ollama download you had paused.

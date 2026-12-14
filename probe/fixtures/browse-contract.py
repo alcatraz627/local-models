@@ -6,6 +6,7 @@ No network: if a site changes its layout, this stays green and the live command 
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,14 +59,16 @@ class Sites(BaseHTTPRequestHandler):
             self.send_response(503)
             self.end_headers()
             return
-        if path == "/search":
+        if path == "/search" and re.search("no-model|mtp|iq2|%3A", query, re.I):
+            body = "<html>No models found</html>"
+        elif path == "/search":
             body = "<html>nothing here /library/ moved</html>" if "broken" in query else SEARCH
         elif path == "/library/qwen3.6/tags":
             body = TAGS
         elif path == "/mannix/qwen3.6-mini/tags":
             body = tag_row("mannix/qwen3.6-mini:latest", "5GB").replace("/library/", "/")
         elif path == "/api/models":
-            body = json.dumps([] if "filter=mlx" in query else [{"id": "unsloth/M-9B-GGUF", "downloads": 1234, "lastModified": time.strftime("%Y-%m-%dT00:00:00.000Z"),
+            body = json.dumps([] if re.search("filter=mlx|no-model|search=(mtp|[^&]*(iq2|%3A))", query, re.I) else [{"id": "unsloth/M-9B-GGUF", "downloads": 1234, "lastModified": time.strftime("%Y-%m-%dT00:00:00.000Z"),
                                                             "pipeline_tag": "image-text-to-text", "tags": ["gguf", "tool-calling"]}])
         elif path.endswith("/tree/main"):
             body = json.dumps(TREE)
@@ -100,6 +103,16 @@ with tempfile.TemporaryDirectory() as d:
     names = [m["name"] for m in got["models"]]
     check("both sites are searched", names == ["qwen3.6", "mannix/qwen3.6-mini", "unsloth/M-9B-GGUF"], got)
     check("a description is read as text", got["models"][0]["note"] == "Agentic coding & thinking.", got["models"][0])
+
+    for typed, builds in (("qwen3.6:35b-a3b-mtp-q4_K_M", ["qwen3.6:35b-a3b-mtp-q4_K_M"]), ("qwen3.6:35b-a3b", ["qwen3.6:35b-a3b", "qwen3.6:35b-a3b-mtp-q4_K_M"]),
+                          ("hf.co/unsloth/M-9B-GGUF:iq2-xxs", ["hf.co/unsloth/M-9B-GGUF:IQ2_XXS"])):
+        one = json.loads(run(typed, "--json").stdout)["models"]
+        check(f"a build is found by its name: {typed}", [m["matched"] for m in one] == [builds], one)
+    there, absent = (run(t).stdout.count("on disk") for t in ("qwen3.6:35b-a3b", "qwen3.6:35b-a3b-mtp-q4_K_M"))
+    check("a build that is not here is not called on disk because another build is", there == 2 and absent == 0, (there, absent))
+    check("a piece of a build's name that no site knows is looked for in the builds",
+          [m["matched"] for m in json.loads(run("no-model", "--json").stdout)["models"]] == []
+          and [m["matched"] for m in json.loads(run("mtp-q4", "--json").stdout)["models"]] == [["qwen3.6:35b-a3b-mtp-q4_K_M"]], "")
 
     first, mini, hf = got["models"]
     check("a result carries what it can do, its parameter sizes, date and build sizes",

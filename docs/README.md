@@ -25,6 +25,7 @@ How to do one thing. Kept current.
 | [terminal-style.md](terminal-style.md) | The glyphs and family colours every lm header and footer uses. |
 | [help-guidelines.md](help-guidelines.md) | How every lm tool's -h reads, and what the help contract checks. |
 | [guard.md](guard.md) | `lm guard`: what the open models did, what they may not reach, and the limits of both. |
+| [voice-clips.md](voice-clips.md) | Five lines to read into the Mac, Bose, phone and watch, so speech can be scored on a real voice. |
 | [test-guide.md](test-guide.md) | How a test of an lm tool is built: the template, and the mistakes it is there to catch. |
 | [settings.md](settings.md) | `lm settings`: which value wins, the picks line, and how to give a new flag a setting. |
 | [model-refresh-guide.md](model-refresh-guide.md) | The monthly check for a better local model. |
