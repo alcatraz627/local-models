@@ -92,9 +92,10 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 
 | Item | Next step |
 |---|---|
+| Parked to Wednesday 16 December, 14:00 | Three steps with the owner, in this order: pick a dictation key (`lm hear key press`), record the clips in `docs/voice-clips.md`, then restart the Mac so macOS lists BlackHole. `gcc-schedule show lm-owner-setup-reminder` is the reminder. |
+| The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
 | Speech on the owner's voice | Record 20 clips and score `lm hear` and `lm hear intent` on them. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |
-| Long-call digest | One pass is thin. Take notes per ten minutes first. |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
 | lm brittleness work | Built and passing their acceptance lines: model access, `lm gpt`, shared flags, `lm research`, the `lm agent` harness, and phone access slice 1 (status, wake and release in `lm net`). An adversarial review then found defects in all of them; the fixes are listed in `.claude/output/20261206-2215-adversarial-review/`, and they have not been re-reviewed. Still open on the phone side: slices 2 to 6 of `phone-plan.md` (the Pi routes, the phone's Models page, the streaming chat call, starting and stopping the Claude Code and Codex servers, and holding off sleep). `lm net` status already reports whether those two servers run. Status against the acceptance lines: `.claude/output/20261206-1441-lm-brittleness-plan/status.md`. Which tool to pick: `docs/routing.md`. |
 | lm and the z- tool standard | Two of six steps done, in the zcmd repo. See "lm and the z- tool standard". |

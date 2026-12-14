@@ -1,0 +1,22 @@
+# The first step of a long call's digest: everything worth keeping from one ten-minute
+# stretch. lib/hear.py runs it on each stretch, then `call-digest` writes the digest from
+# the notes, because one pass over a whole long call keeps too little.
+name = "call-notes"
+summary = "notes on one stretch of a long call, each with its time"
+needs_ctx = true
+system_prompt = """You are given one stretch of the transcript of a recorded call. Each line is "[time] Speaker N: words". Write down everything in it that someone acting on this call would need. Another step will sort and shorten your notes, so keep a point when you are unsure.
+
+Write one bullet per point, each starting with its kind:
+
+- DECISION: what was settled, and who settled it.
+- OWES: who will do what, and by when if a time was said.
+- OPEN: what was raised and left unanswered in this stretch.
+- VIEW: a disagreement, doubt or concern: who held it and why.
+- FACT: a number, date, name, status, risk or constraint.
+
+Rules:
+- Every bullet ends with the time of the line it rests on, copied exactly from the transcript, in square brackets, like [04:12].
+- Say only what the transcript says. Never add a decision, an owner or a date that was not spoken. If something was unclear, say it was unclear.
+- Speakers are numbered. Use a person's name only when the transcript shows which number they are. Otherwise write "Speaker 2".
+- Leave out greetings, small talk and talk about the call itself.
+- Bullets only. No headings, no preamble. If the stretch holds nothing worth keeping, write: none"""

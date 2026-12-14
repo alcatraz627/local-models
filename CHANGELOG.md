@@ -6,6 +6,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 - Live notes keep one label a person. Over seven past calls, labels beyond one a person fell from 68 to 1, and correctly labelled speech rose from 86% to 90%. Earlier lines are corrected once a voice is known.
 - Live notes show a sentence within 2 seconds even in a quick exchange. The first speaker's words used to wait, up to 12 seconds, until the second one stopped.
+- `lm hear call` keeps about twice as much of a call over 20 minutes. It takes notes on each ten minutes first, then writes the digest from the notes and the transcript. This adds one to two minutes.
+- `GET /v1/models` on `lm net` now says how long each model may be woken for, the free memory, and whether the asking device may manage models, so a phone can build its whole model screen from one call.
 - `lm hear call` is fast again. Your `q.effort high` setting had been turning on thinking inside it, and a digest that takes seconds ran for over ten minutes.
 - The calls lm makes for itself ignore your `q` settings. With `q.web` on, `lm propose` and the model fallback of `lm how` could have sent their text to a search site.
 - `lm gpt` offers GPT 6.3 astra in place of 6.2. Sol stays at 6.2, because 6.3 sol is not offered on a ChatGPT login yet.

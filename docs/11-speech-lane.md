@@ -334,6 +334,8 @@ Two different models rarely make the same mistake. A disagreement marks a spot w
 
 ### 3. Digest citations
 
+A call over 20 minutes is digested in two steps. The model first takes notes on each ten minutes, and any note that cites no line from its own stretch is dropped. It then writes the digest from those notes and the full transcript together. The notes are kept as `digest-notes.md` in the run folder. If either step fails or runs past three minutes, the one-pass digest is written instead, and `digest_steps` in the JSON says which you got (2 or 1).
+
 Every digest point must end with the transcript time it rests on. The tool reports points with no time, and times that are not in the transcript.
 
 This proves a point is anchored. It does not prove the point is fair.
@@ -453,7 +455,7 @@ A 41-minute onboarding call with several people, recorded from a video meeting, 
 Two weaknesses came out of it:
 
 - **Minor speakers fragment.** People who spoke little got a new label in each window: 8 unmatched labels, 11 in all. Matching by the shared minute only works for someone who talks during it. Fewer, longer windows or a voice-print match would fix this.
-- **The digest is thin for a long call.** One pass over 45,000 characters gives about 20 points. Notes per ten minutes, then a digest of the notes, would keep more.
+- **The digest was thin for a long call.** One pass over 45,000 characters gave about 20 points. Calls over 20 minutes now take the two steps described under "Digest citations". On six real calls that gave 38 to 56 points in 78 to 136 seconds, with no time that is not in the transcript. On the three calls also done in one pass, that pass gave 22 to 25 points. It still runs long, and in one of the two I read closely a settled matter was also listed as open.
 
 Domain terms are the cheap win: pass them with `--context "ACES, PIES, OE number"`.
 

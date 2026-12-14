@@ -37,6 +37,44 @@ def word_error_rate(truth: str, got: str) -> float:
     return 1 - ag["agree"]
 
 
+def long_digest_unit() -> None:
+    """Which way a call is digested, with a stand-in for the model."""
+    def call(seconds):
+        return {"source": "call.wav", "language": "en", "seconds": seconds, "speakers": 1,
+                "segments": [{"start": t, "end": t + 5, "speaker": "Speaker 1", "text": f"said at {t}"}
+                             for t in range(60, seconds, 300)]}
+
+    asked, fails = [], set()
+
+    def ask(intent, text, tier, schema="", timeout=900):
+        asked.append((intent, text))
+        if intent in fails:
+            raise hear.HearError("model_failed", "timed out", "")
+        first = next(hear.cited_times(ln)[0] for ln in text.splitlines() if hear.cited_times(ln))
+        return {"text": f"Notes:\n- FACT one [{first}]\n- FACT elsewhere [59:59]\n- FACT no time"
+                if intent == "call-notes" else f"{intent} [{first}]"}
+
+    real, hear.ask_q = hear.ask_q, ask
+    try:
+        text, notes = hear.write_digest(call(600))
+        check("digest: a short call is read in one pass", [a[0] for a in asked] == ["call-digest"] and not notes, str(asked)[:200])
+        asked.clear()
+        text, notes = hear.write_digest(call(1800))
+        check("digest: a long call is noted in ten-minute stretches first",
+              [a[0] for a in asked] == ["call-notes"] * 3 + ["call-digest-long"], str([a[0] for a in asked]))
+        check("digest: a note that cites no line of its stretch is dropped",
+              len(notes) == 3 and all("FACT one" in n for n in notes), str(notes))
+        check("digest: the last step reads the notes and the whole transcript",
+              all(n in asked[-1][1] for n in notes) and "said at 60" in asked[-1][1] and "said at 1560" in asked[-1][1])
+        for step in ("call-notes", "call-digest-long"):
+            fails.clear()
+            fails.add(step)
+            text, notes = hear.write_digest(call(1800))
+            check(f"digest: when {step} fails the one-pass digest is written", text.startswith("call-digest [") and not notes, text)
+    finally:
+        hear.ask_q = real
+
+
 def unit() -> None:
     # The audit must report full agreement on identical text and catch a single changed word.
     same = hear.agreement("ship it next wednesday", "Ship it next Wednesday.")
@@ -56,6 +94,10 @@ def unit() -> None:
     bad = hear.check_digest("- Dev builds it [09:59]\n- Nobody said this", tr)
     check("digest check: an invented time is reported", bad["times_not_in_transcript"] == ["09:59"])
     check("digest check: a point with no time is reported", len(bad["uncited"]) == 1)
+    grouped = hear.check_digest("* **Dev:** \n    * Builds it [04:12]\n* **Sam:**\n* Nobody said this:", tr)
+    check("digest check: a name above its own points is not a point, and one with none under it is",
+          grouped["points"] == 3 and grouped["uncited"] == ["* **Sam:**", "* Nobody said this:"], str(grouped))
+    long_digest_unit()
 
     # Two windows of one call. The second starts at 540 s and numbers the same two people
     # the other way round; both talk in the shared minute (540 to 600).

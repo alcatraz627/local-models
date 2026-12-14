@@ -371,14 +371,53 @@ def cited_times(line: str):
     return out
 
 
+LONG_CALL_S = 20 * 60      # past this, one pass over the transcript leaves too much out
+STRETCH_S = 10 * 60
+LONG_DIGEST_S = 180        # a good one takes under a minute; past this the model is repeating itself
+
+
+def call_notes(tr: dict) -> list:
+    """What is worth keeping from each ten minutes of a call, as bullets that each cite a line of that stretch."""
+    stretches, kept = {}, []
+    for s in tr["segments"]:
+        stretches.setdefault(int(s["start"] // STRETCH_S), []).append(s)
+    for _, part in sorted(stretches.items()):
+        reply = ask_q("call-notes", as_markdown({**tr, "segments": part}), "big", timeout=LONG_DIGEST_S)
+        times = {stamp(s["start"]) for s in part}
+        for ln in (reply.get("text") or "").splitlines():
+            cites = cited_times(ln)
+            if ln.lstrip().startswith(("-", "*")) and cites and times.issuperset(cites):
+                kept.append(ln.strip())
+    return kept
+
+
+def write_digest(tr: dict):
+    """(digest, notes) for a call. A long one is noted in stretches first and the notes are read beside
+    the transcript. When that fails, the one-pass digest is written instead, with no notes."""
+    said = as_markdown(tr)
+    if tr["seconds"] > LONG_CALL_S:
+        try:
+            notes = call_notes(tr)
+            if notes:
+                both = "NOTES\n\n" + "\n".join(notes) + "\n\nTRANSCRIPT\n\n" + said
+                return ask_q("call-digest-long", both, "big", timeout=LONG_DIGEST_S).get("text") or "", notes
+        except HearError as e:
+            print(f"hear: the two-step digest failed ({e.code}); writing the shorter one", file=sys.stderr)
+    return ask_q("call-digest", said, "big").get("text") or "", []
+
+
 def check_digest(digest: str, tr: dict) -> dict:
     """Test that every point in a digest names a moment that exists in the transcript.
 
     This proves a point is anchored to something that was said at that time. It does
     not prove the point describes it correctly; that still takes a reader.
+    A bullet that only names the group above its own points ("Dev:") is not a point.
     """
     times = {stamp(s["start"]) for s in tr["segments"]}
-    points = [ln for ln in digest.splitlines() if ln.lstrip().startswith(("-", "*"))]
+    bullets = [ln for ln in digest.splitlines() if ln.lstrip().startswith(("-", "*"))]
+    indent = [len(ln) - len(ln.lstrip()) for ln in bullets] + [0]
+    points = [ln for i, ln in enumerate(bullets)
+              if not (ln.rstrip(" *").endswith(":") and indent[i + 1] > indent[i])]
     uncited, dangling = [], []
     for ln in points:
         cites = cited_times(ln)
@@ -593,8 +632,10 @@ def main() -> int:
             if verb == "call":
                 # The transcript is the expensive half. Keep it even when the digest fails.
                 try:
-                    reply = ask_q("call-digest", md, "big")
-                    digest = reply.get("text") or reply.get("response") or ""
+                    digest, notes = write_digest(tr)
+                    if notes:
+                        files["digest-notes.md"] = "\n".join(notes) + "\n"
+                    payload["digest_steps"] = 2 if notes else 1
                     payload["digest"], payload["digest_check"] = digest, check_digest(digest, tr)
                     files["digest.md"] = digest
                     files["digest-evidence.md"] = digest_evidence(digest, tr)
