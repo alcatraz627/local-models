@@ -437,7 +437,7 @@ class Server:
     process under it on the way out.
     """
 
-    def __init__(self, private, cwd, config, skills=False):
+    def __init__(self, private, cwd, config, skills=False, open_model=""):
         self.private, self.cwd = private, cwd
         self.known = {}             # pid -> start time of every process seen under the server
         for d in ("data", "config", "state", "cache"):
@@ -459,7 +459,9 @@ class Server:
         if not skills:
             env["OPENCODE_DISABLE_CLAUDE_CODE"] = "1"
         self.log = open(os.path.join(private, "server.log"), "w")
-        self.proc = subprocess.Popen(["opencode", "serve", "--stdio", "--port", "0"], stdin=subprocess.PIPE,
+        # An open model runs under lm guard, which checks and logs what it reaches.
+        guard = [sys.executable, os.path.join(DIR, "lib", "guard.py"), "run", "--tool", "agent", "--model", open_model, "--"] if open_model else []
+        self.proc = subprocess.Popen(guard + ["opencode", "serve", "--stdio", "--port", "0"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=self.log, env=env, cwd=cwd,
                                      start_new_session=True)
         line = self.proc.stdout.readline().decode()
@@ -855,7 +857,8 @@ class Runner:
                 self.errors.append("no Google key in opencode's store; run: opencode auth login google")
                 return "unavailable"
         try:
-            self.server = Server(private, self.spec["cwd"], build_config(self.spec, private), skills=self.spec["skills"])
+            self.server = Server(private, self.spec["cwd"], build_config(self.spec, private), skills=self.spec["skills"],
+                                 open_model=", ".join(dict.fromkeys(x["id"] for x in models + (self.spec.get("helpers") or []) if x["kind"] == "local")))
         except (RuntimeError, OSError) as e:
             self.errors.append(str(e))
             return "unavailable"

@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "download", "browse", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "guard", "download", "browse", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -1000,9 +1000,37 @@ next = ""
 examples = [
   { cmd = "lm cache", says = "what is taking the space" },
   { cmd = "lm cache clear --dry-run", says = "what clear would delete" },
-  { cmd = "lm cache clear qwen3.6:35b-a3b", says = "delete one entry, after a yes" },
+  { cmd = "lm cache clear qwen3.8:27b", says = "delete one entry, after a yes" },
   { cmd = "lm cache clear --also-used --dry-run", says = "what deleting every model would free" },
   { cmd = "lm cache --json", says = "the entries for a script" },
+]
+
+[[job]]
+name = "guard"
+kind = "job"
+aliases = []
+summary = "what the open models on this Mac did, and the places they may not reach"
+usage = "lm guard [log [N]|show RUN|scan|check HOST|block HOST [WHY]|allow HOST|forget HOST|list|update] [--days N] [--run ID] [--json]"
+more_label = "lm guard"
+more_says = "what the open models reached and wrote, and the blocklist"
+help_says = "audit and blocklist for open models"
+note = "Covers open models started by lm. Cloud models, and opencode started without lm, are not covered."
+inputs = "nothing for a summary; log, show RUN and scan read the record; check, block, allow and forget take a host or a link; update downloads the public list"
+output = "a summary with what is worth a look; --json gives {ok, runs, hosts, look, blocklist, log}, and one row per line for log and show"
+exit_codes = "0 done, 1 a public list could not be downloaded or the opencode sessions could not be read, 2 bad usage"
+cost_tier = "none"
+cost_secs = "a second"
+leaves_mac = false
+side_effects = "block, allow, forget and update write ~/.config/lm/guard; update downloads a list from cdn.jsdelivr.net"
+keywords = ["what did the local model send", "block a site for local models", "audit open models", "model network activity"]
+see_also = ["status", "timeline"]
+next = ""
+examples = [
+  { cmd = "lm guard", says = "runs, hosts, and what is worth a look" },
+  { cmd = "lm guard log 100", says = "the last 100 rows" },
+  { cmd = "lm guard scan", says = "search older opencode sessions too" },
+  { cmd = "lm guard check aliyuncs.com", says = "is it blocked, and why" },
+  { cmd = 'lm guard block example.com "not needed"', says = "block it from the next run on" },
 ]
 
 [[job]]

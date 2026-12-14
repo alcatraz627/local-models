@@ -143,6 +143,10 @@ SCREENS = [
     spec("lm propose", [LM, "propose"], ["lib/propose.py"]),
     spec("lm cache", [LM, "cache"], ["lib/cache.py"], subs=["list", "clear"],
          skip={"-c": "an argument to bash, not to lm cache"}),
+    spec("lm guard", [LM, "guard"], ["lib/guard.py"], subs="log show scan check block allow forget list update".split(),
+         skip={"--tool": "typed by lm's own launchers, not by a person", "--model": "typed by lm's own launchers",
+               "--desktop": "typed by lm's own launchers", "-nP": "an argument to lsof", "-Fcp": "an argument to lsof",
+               "-p": "an argument to sandbox-exec"}),
     spec("lm browse", [LM, "browse"], ["lib/browse.py"], subs=["tags", "sources"],
          skip={"-c": "an argument to bash, not to lm browse"}),
     spec("lm download", [LM, "download"], ["lib/download.py"], subs=["list", "search", "start", "pause", "resume", "stop", "clear"],
@@ -157,7 +161,7 @@ SCREENS = [
     spec("lm net", [LM, "net"], ["lib/lmnet.py"],
          subs="status serve devices approve off on manage unmanage forget servers add remove ping read diff log".split(),
          skip={f: "passed on to the studio on the serving side, not lm net's" for f in
-               ("--from", "--loose", "--model", "--seed", "--size", "--steps", "--style")}),
+               ("--from", "--loose", "--model", "--seed", "--tool", "--size", "--steps", "--style")}),
 ]
 
 # Screens that are pages, not tools: they print without -h and need not have every section.

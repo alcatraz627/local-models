@@ -24,6 +24,9 @@ const ROUNDS = Number(process.env.LM_GATE_ROUNDS || 3);
 const CHECK_SECS = Number(process.env.LM_GATE_CHECK_SECS || 300);
 const LOG = process.env.LM_GATE_LOG || "";
 const IPC_ALIAS = process.env.LM_GATE_IPC_ALIAS || "";
+// Set by lm guard (lib/guard.py) for a session that started on an open model.
+const GUARD_URL = process.env.LM_GUARD_URL || "";
+const GUARD_OFF = /^(off|0|false)$/i.test(process.env.LM_GUARD || "");
 // What a model session may do with claude-ipc: talk and read its own mail, never claim, release
 // or manage names, and never speak as anyone else.
 const IPC_VERBS = new Set(["send", "reply", "inbox", "count", "peers", "who", "show", "status", "sent", "owed"]);
@@ -108,6 +111,19 @@ function record(row) {
   try { appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), ...row }) + "\n"); } catch {}
 }
 
+// The model a session is on now, as provider/name; it can change in the middle of a session.
+async function modelOf(ctx, sessionID) {
+  const info = await ctx.session.get({ sessionID }).catch(() => null);
+  const m = info?.model ?? info?.data?.model;
+  return m ? `${m.providerID ?? m.provider ?? ""}/${m.id ?? m.modelID ?? ""}` : "";
+}
+
+// Every tool call of a guarded session goes into the guard's log, refused ones too.
+async function report(row) {
+  if (!GUARD_URL) return;
+  await fetch(`${GUARD_URL}/guard/tool`, { method: "POST", body: JSON.stringify(row), signal: AbortSignal.timeout(3000) }).catch(() => {});
+}
+
 export default {
   id: "lm-gate",
   setup: async (ctx) => {
@@ -124,6 +140,21 @@ export default {
       }
     });
     await ctx.tool.hook("execute.before", async (ev) => {
+      const model = await modelOf(ctx, ev.sessionID);
+      const row = { tool: ev.tool, input: ev.input, session: ev.sessionID, model };
+      try {
+        if (model.startsWith("ollama/") && !GUARD_URL && !GUARD_OFF && !UNGATED.has(ev.tool)) {
+          throw new Error(`Refused: lm guard is not watching this session, and ${model} is an open model. Start again with: lm opencode -m ${model}`);
+        }
+        await gate(ev);
+      } catch (e) {
+        await report({ ...row, status: "refused" });
+        throw e;
+      }
+      await report({ ...row, status: "passed" });
+    });
+
+    async function gate(ev) {
       if (UNGATED.has(ev.tool)) return;
       // Code Mode runs a script whose fetch and inner tools no hook can see before they act.
       if (ev.tool === "execute" && !ev.codemode) {
@@ -145,7 +176,7 @@ export default {
       }
       const why = v.decision === "ask" ? `${v.reason} [owner approval required; headless run]` : v.reason;
       throw new Error(`Refused by the owner's safety hook: ${why}`);
-    });
+    }
 
     if (!CHECK) return;
     const rounds = new Map();

@@ -444,7 +444,12 @@ ollama_cli() { ollama_up || return 1; ollama "$@"; }
 # stops itself after a few idle minutes (bin/lm-serve), so this is cheap to call.
 ollama_ensure() {
   ollama_up && return 0
-  launchctl kickstart "gui/$(id -u)/$LM_LAUNCHD_LABEL" >/dev/null 2>&1 || return 1
+  if [ -n "${LM_GUARD_URL:-}" ]; then
+    # Inside a guarded run launchctl is refused, so the guard starts the server on request.
+    curl -s -f -m 10 -X POST "$LM_GUARD_URL/guard/ollama" >/dev/null 2>&1 || return 1
+  else
+    launchctl kickstart "gui/$(id -u)/$LM_LAUNCHD_LABEL" >/dev/null 2>&1 || return 1
+  fi
   local i
   for i in $(seq 1 40); do
     sleep 0.25

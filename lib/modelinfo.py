@@ -81,12 +81,12 @@ def online(name):
             try:
                 return ("Hugging Face", browse.variants(bare, "mlx")[0]["bytes"])
             except browse.Unreadable as e:
-                if "no model or user" not in str(e):
+                if not e.missing:
                     raise
         size = registry_bytes(bare)
         return None if size is None else ("the Ollama library", size)
     except browse.Unreadable as e:
-        return None if "no model or user" in str(e) else False
+        return None if e.missing else False
     except (OSError, ValueError, TypeError, AttributeError, KeyError):      # an answer of a shape lm does not know
         return False
 
@@ -102,8 +102,11 @@ def place(name, have=None, remote=True):
     found = online(name)
     if found:
         source, size = found
+        get = name.removeprefix("mlx:")
+        if source == "the Ollama library" and "/" in get and ":" not in get:
+            get += ":latest"        # without a tag, lm download reads org/name as a Hugging Face repo
         return "warn", [("source", f"not on this Mac; on {source}"), ("download", size_text(size)),
-                        ("get it", f"lm download start {name.removeprefix('mlx:')}")]
+                        ("get it", f"lm download start {get}")]
     if found is False:
         return "warn", [("source", "not on this Mac"), ("checked", "no: the model sites could not be reached")]
     return "warn", [("source", "not found: not on this Mac, and no model site has that name")]

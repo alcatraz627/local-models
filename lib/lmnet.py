@@ -383,7 +383,7 @@ class Host:
         if req.get("width") and req.get("height"):
             args += ["--size", f"{int(req['width'])}x{int(req['height'])}"]
         try:
-            out = subprocess.run([Settings.imagine, *args], capture_output=True, text=True, timeout=RENDER_TIMEOUT_S,
+            out = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("guard.py")), "run", "--tool", "net imagine", "--", Settings.imagine, *args], capture_output=True, text=True, timeout=RENDER_TIMEOUT_S,
                                  env=dict(os.environ, IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(self.devices.path.parent / "imagine")))
         except subprocess.TimeoutExpired:
             raise NetError("timeout", f"{self.name} took too long on this image and stopped.", 502)

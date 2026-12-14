@@ -25,7 +25,7 @@ One search per row. Put the month and year in the query, and ask for releases si
 |---|---|---|---|
 | small (warm companion) | `gemma4-e4b-warm`, 6 GB | match it at 8 GB or less, with schema-constrained output working | new open-weight models under 10B |
 | big (prose, long context) | `gemma4:26b`, 17 GB | beat it at 20 GB or less | new open-weight models, 20 to 35B |
-| code | `qwen3.6:35b-a3b`, 23 GB | pass the 9-item probe and stay fast. Sparse (MoE) models win here because this Mac is limited by memory bandwidth | Qwen, DeepSeek, Mistral coder releases |
+| code | `qwen3.6:35b-a3b-mtp-q4_K_M`, 23 GB | pass the 9-item probe and stay fast. Sparse (MoE) models win here because this Mac is limited by memory bandwidth | Qwen, DeepSeek, Mistral coder releases |
 | vision | Qwen3-VL-8B 4-bit on MLX, 6 GB | beat 101 of 112 on the vision harness | new VLM releases with an MLX conversion |
 | sweep | `granite4:tiny-h`, 4 GB | be faster at the same textcmp score | models under 3B |
 | speech | see `docs/11-speech-lane.md` | beat the default on the clip set | Open ASR Leaderboard, mlx-audio release notes |
@@ -64,6 +64,8 @@ The swap rule is the owner's: a challenger replaces an incumbent when it is at l
 ## Step 5: prune and log (3 minutes)
 
 Delete the loser the same day (`ollama rm <model>`, or `hf cache delete` for an MLX repo). Add a row below. If you probed, add a row to `docs/model-notes.md` as well.
+
+When a seat does change, search for the old name before deleting the old model: `rg -n "OLD_NAME" config.sh lib bin docs ~/.config/opencode`. On 2026-12-12 the code seat changed and one config still named the old model, so `lm opencode` failed for two days. `settings-contract.py` now checks the docs against `config.sh`.
 
 ## Log
 

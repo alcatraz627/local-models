@@ -105,6 +105,10 @@ Opencode on a local or cloud model, for work that edits files.
 List the model files on this Mac with what uses them, and delete the
 ones you choose.
 .TP
+.B lm guard [log [N]|show RUN|scan|check HOST|block HOST [WHY]|allow \
+HOST|forget HOST|list|update] [\-\-days N] [\-\-run ID] [\-\-json]
+What the open models on this Mac did, and the places they may not reach.
+.TP
 .B lm download [list|search WORDS|start|pause|resume|stop NAME|clear \
 [NAME...]] [\-w] [\-\-include PATTERN] [\-\-dry\-run] [\-\-yes] \
 [\-\-json]
@@ -256,6 +260,9 @@ The code model, released when you exit.
 .TP
 .B lm cache
 What is taking the space.
+.TP
+.B lm guard
+Runs, hosts, and what is worth a look.
 .TP
 .B lm download
 Every download and its progress.

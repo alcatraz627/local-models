@@ -218,6 +218,12 @@ case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m google/gemin
 # Every session carries the hook gate plugin, and a run (no screen) is marked headless.
 case "$(jq -r '.plugin[]?' "$MV/opencode-config" 2>/dev/null)" in "$ROOT/share/opencode/lm-gate") ok "lm opencode loads the hook gate plugin" ;; *) bad "lm opencode loads the hook gate plugin" "$(head -c 200 "$MV/opencode-config")" ;; esac
 [ "$(cat "$MV/opencode-headless")" = 1 ] && ok "lm opencode run is headless for the gate" || bad "lm opencode run is headless for the gate" "LM_GATE_HEADLESS='$(cat "$MV/opencode-headless")'"
+# With no -m it names the code tier itself: opencode's own config once kept the name of a deleted model.
+CODE_TIER="$(bash -c 'source "$1/config.sh"; echo "$CODE_MODEL"' _ "$ROOT")"
+: > "$MV/opencode-args"; m_run "$LM" opencode run --help
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "--standalone run -m ollama/$CODE_TIER --help "*) ok "lm opencode with no -m runs the code tier" ;; *) bad "lm opencode with no -m runs the code tier" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
+: > "$MV/opencode-args"; m_run "$LM" opencode models --help
+case "$(tr '\n' ' ' < "$MV/opencode-args")" in "models --help ") ok "lm opencode passes other commands through unchanged" ;; *) bad "lm opencode passes other commands through unchanged" "$(tr '\n' ' ' < "$MV/opencode-args")" ;; esac
 : > "$MV/opencode-headless"; m_run "$LM" opencode -m neon --auto run --help
 [ "$(cat "$MV/opencode-headless")" = 1 ] && ok "lm opencode --auto before run is headless too" || bad "lm opencode --auto before run is headless too" "LM_GATE_HEADLESS='$(cat "$MV/opencode-headless")'"
 : > "$MV/opencode-args"; m_run "$LM" opencode -m big run --help

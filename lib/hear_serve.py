@@ -3,7 +3,7 @@
 
 `lm warm on hear [TIME]` starts it and `lm warm off hear` stops it; it also stops itself when its
 time is up. It listens on a private socket under ~/.config/lm (LM_HEAR_HOME moves it), never on
-the network, and reads one recording at a time.
+the network. It reads one recording at a time, and answers everything else meanwhile.
 
     hear_serve.py start SECONDS|forever [--json] | stop [--by-hand] | status [--json] | auto
 
@@ -12,11 +12,13 @@ hear.auto_from and hear.auto_until. A model you loaded yourself is left alone.
 """
 import json
 import os
+import queue
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -56,7 +58,11 @@ def load():
     LM_HEAR_FAKE stands in for the model in tests, so they need no speech libraries.
     """
     if os.environ.get("LM_HEAR_FAKE"):
-        return "stand-in", lambda wav, context: [{"start": 0.0, "end": 1.0, "text": f"heard {Path(wav).name} {context}".strip()}]
+        def fake(wav, context):
+            if context.startswith("sleep "):
+                time.sleep(float(context.split()[1]))
+            return [{"start": 0.0, "end": 1.0, "text": f"heard {Path(wav).name} {context}".strip()}]
+        return "stand-in", fake
     sys.path.insert(0, str(LIB))
     import mlx.core as mx
     import hear
@@ -93,44 +99,75 @@ def serve(until: float) -> int:
     server.bind(path)
     os.umask(old)
     server.listen(8)
-    server.settimeout(1.0)
+    mine = os.stat(path).st_ino
     stopping = []
-    signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
+    # Recordings are read here, on the thread that loaded the model. Everything else is answered on
+    # its own thread, so a long recording does not make the service look gone.
+    jobs = queue.Queue()
+
+    def leave():
+        """Take no more calls. A recording being read is finished first; a newer service's socket is left alone."""
+        stopping.append(True)
+        try:
+            if os.stat(path).st_ino == mine:
+                os.unlink(path)
+        except OSError:
+            pass
+        jobs.put(None)
+
+    signal.signal(signal.SIGTERM, lambda *_: leave())
+
+    def answer(conn, reply):
+        with conn:
+            try:
+                conn.sendall(json.dumps(reply).encode() + b"\n")
+            except OSError:
+                pass
+
+    def listen():
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:         # closed: the service is ending
+                return
+            threading.Thread(target=take, args=(conn,), daemon=True).start()
+
+    def take(conn):
+        conn.settimeout(30)
+        try:
+            with conn.makefile("rb") as f:
+                msg = json.loads(f.readline())
+            op = msg.get("op")
+            if op == "words":
+                return jobs.put((conn, msg))
+            if op == "lease":
+                state["until"], state["auto"] = msg["until"], msg.get("auto", False)
+            if op == "stop":
+                leave()
+            answer(conn, {"ok": True, **state})
+        except Exception as e:
+            answer(conn, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    threading.Thread(target=listen, daemon=True).start()
     try:
         while not stopping and not (state["until"] and time.time() >= state["until"]):
             try:
-                conn, _ = server.accept()
-            except socket.timeout:
+                job = jobs.get(timeout=0.5)
+            except queue.Empty:
                 continue
-            with conn:
-                conn.settimeout(30)
-                try:
-                    with conn.makefile("rb") as f:
-                        msg = json.loads(f.readline())
-                    op = msg.get("op")
-                    if op == "words":
-                        t = time.time()
-                        segs = run(msg["wav"], msg.get("context", ""))
-                        state["served"] += 1
-                        reply = {"ok": True, "segments": segs, "asr_ms": int((time.time() - t) * 1000), "model": name}
-                    elif op == "lease":
-                        state["until"], state["auto"] = msg["until"], msg.get("auto", False)
-                        reply = {"ok": True, **state}
-                    elif op == "stop":
-                        stopping.append(True)
-                        reply = {"ok": True}
-                    else:
-                        reply = {"ok": True, **state}
-                except Exception as e:      # one bad recording must not take the service down
-                    reply = {"ok": False, "error": f"{type(e).__name__}: {e}"}
-                try:
-                    conn.sendall(json.dumps(reply).encode() + b"\n")
-                except OSError:
-                    pass
+            if job is None:
+                break
+            conn, msg = job
+            t = time.time()
+            try:
+                segs = run(msg["wav"], msg.get("context", ""))
+                state["served"] += 1
+                answer(conn, {"ok": True, "segments": segs, "asr_ms": int((time.time() - t) * 1000), "model": name})
+            except Exception as e:      # one bad recording must not take the service down
+                answer(conn, {"ok": False, "error": f"{type(e).__name__}: {e}"})
     finally:
+        leave()
         server.close()
-        if os.path.exists(path):
-            os.unlink(path)
     return 0
 
 
@@ -162,7 +199,7 @@ def start(lease: str, as_json: bool, auto: bool = False, until: float = None) ->
         log.parent.mkdir(exist_ok=True)
         python = ROOT / ".venv" / "bin" / "python"
         with open(log, "a") as out:
-            proc = subprocess.Popen([str(python if python.exists() else sys.executable), str(LIB / "hear_serve.py"), "_serve", str(until)],
+            proc = subprocess.Popen([sys.executable, str(LIB / "guard.py"), "run", "--tool", "hear", "--", str(python if python.exists() else sys.executable), str(LIB / "hear_serve.py"), "_serve", str(until)],
                                     stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
         deadline = time.time() + START_SECS
         while time.time() < deadline and proc.poll() is None and not state:

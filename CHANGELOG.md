@@ -2,6 +2,15 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-14
+
+- New: `lm guard`. Every open model lm starts now runs in a macOS sandbox whose only way out is a logging proxy with a blocklist. `lm guard` shows what it reached, wrote and started.
+- `lm opencode` with no `-m` works again. It had been asking for the old code model, which was deleted on 12 December.
+- `lm download stop` no longer deletes the part files of another Ollama download you had paused.
+- `lm download stop` refuses a finished download, `clear` takes `--json`, and every refusal under `--json` is JSON.
+- The loaded speech model answers while it reads a long recording, so the hourly check no longer starts a second one.
+- `lm browse` says "size not read" when a site fails, instead of "no local build", and its undo line gives back the value you had.
+
 ## 2026-12-12
 
 - Bare `lm` no longer takes about a second to draw when the clipboard does not answer. It now waits once, instead of counting short sleeps that macOS can stretch.

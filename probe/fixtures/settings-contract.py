@@ -62,6 +62,28 @@ def bad(label, detail=""):
     FAILS.append(label + (f"\n       got: {detail}" if detail else ""))
 
 
+# Variables lm sets for its own child processes, or that only a test sets: not settings, so not in config.sh.
+INTERNAL_VARS = {"LM_TTY", "LM_SESSION", "LM_HINTS", "LM_PICKS_SHOWN", "LM_QUIET", "LM_PROGRESS", "LM_SETTINGS_APPLIED", "LM_FORM_STATE",
+                 "LM_BROWSE_FOUND", "LM_HEAR_SANDBOX", "LM_AGENT_RUNS", "LM_AGENT_HISTORY", "LM_AGENT_TEST", "LM_AGENT_TEST_PROVIDER",
+                 "LM_AGENT_TEST_SHELL_ALLOW", "LM_RESEARCH_GCC_ROOT", "LM_RESEARCH_WORK_ROOT"}
+
+
+def drift_checks():
+    """config.sh is the one place a variable is declared, and the docs name the models it names."""
+    config = (ROOT / "config.sh").read_text()
+    read = set()
+    for p in (ROOT / "lib").iterdir():
+        if p.is_file() and p.suffix in ("", ".py"):
+            read |= set(re.findall(r"""environ(?:\.get\(|\[)["'](LM_[A-Z_]+)""", p.read_text(errors="ignore")))
+    missing = sorted(v for v in read - INTERNAL_VARS if not re.search(rf"^\s*(?:.*;\s*)?{v}=", config, re.M))
+    check(len(read) > 20 and not missing, "every LM_ variable a Python tool reads is declared in config.sh", missing)
+    for seat, var in (("small", "WARM_MODEL"), ("big", "BIG_MODEL"), ("code", "CODE_MODEL"), ("sweep", "SWEEP_MODEL")):
+        default = re.search(rf'^{var}="\$\{{{var}:-([^}}]+)\}}"', config, re.M).group(1)
+        for doc in ("STATE.md", "q-spec.md", "model-refresh-guide.md"):
+            row = re.search(rf"^\| `?{seat}`? \|.*$", (ROOT / "docs" / doc).read_text(), re.M)
+            check(not row or default in row.group(0), f"docs/{doc} names the {seat} model config.sh does", row and row.group(0)[:120])
+
+
 def check(cond, label, detail=""):
     ok(label) if cond else bad(label, detail)
     return cond
@@ -851,6 +873,7 @@ def main():
         bad(f"lib/settings.toml does not exist ({SCHEMA})")
         return finish()
     rows = static_checks()
+    drift_checks()
     STRIP = {r["env"] for r in rows} | {"LM_SETTINGS_LOADED", "LM_SETTINGS_APPLIED", "LM_PICKS_SHOWN", "LM_PROGRESS", "LM_QUIET",
                                          "LM_FORCE_COLOR", "OPENCODE_CONFIG_CONTENT", "LM_SETTINGS_FILE", "GEMINI_MODELS", "GPT_MODELS"}
     rig = Rig()

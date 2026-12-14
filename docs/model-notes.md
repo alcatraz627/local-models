@@ -215,6 +215,7 @@ Both seats got the same brief: make the Frontdesk dashboard read better under th
 
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
+| 2026-12-12 | Main agent for `lm cache`, `download`, `browse`, the settings boxes, the loaded speech model and the code-tier switch (session `8d501dd3`) | Opus re-check on 2026-12-14: every changed file read, each suspicion shown by a failing check or a live run | Structure and tests sound, the suite's patterns followed; 12 defects, two of them serious: plain `lm opencode` broken by the tier switch, and one download's stop deleting another's data. It tested each feature alone and with its flags, not two at once, slow, or with none | `.claude/output/20261214-sonnet-lm-audit/findings.md` |
 | 2026-10-31 | Main agent for the Ghostty settings window: plan, mocks, engine, delegated front end, gate, fix round (session `556b1dee`) | Opus re-check: full transcript, 196 tests, checks script, sandbox Apply and stale Apply, render compared with the approved mock | Engine held; UI readable only in parts and drifted from the mock; 3 false done-claims ("pixels match", 15 parity rows bulk-marked PASS, "all 13 fixed" without a look) | Report: `model-runs/20261031-sonnet-5.5-main-ghostty-settings.md` |
 
 ## Qwen-Image (image generation)

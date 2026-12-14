@@ -67,8 +67,9 @@ def config(model, gcc, folder):
     import gccpack
     cfg = {"instructions": gccpack.files(gcc, folder) if gcc != "off" else [],
            "plugin": [str(ROOT / "share" / "opencode" / "lm-gate")]}
-    if model:
-        cfg["model"] = model
+    # With no model given, the code tier: opencode's own config can name one that is gone.
+    import models
+    cfg["model"] = model or "ollama/" + models.config()["CODE_MODEL"]
     return cfg
 
 
@@ -80,7 +81,9 @@ def keep(secs, folder, model, gcc):
     env.update({"OPENCODE_PASSWORD": password, "OPENCODE_CLIENT": "lm-opencode-serve",
                 "OPENCODE_CONFIG_CONTENT": json.dumps(config(model, gcc, folder)), "LM_GATE_HEADLESS": "1"})
     log = open(HOME / "server.log", "w")
-    proc = subprocess.Popen(["opencode", "serve", "--stdio", "--port", "0", "--hostname", "127.0.0.1"],
+    # Its sessions can run on any model, so the whole server runs under lm guard.
+    proc = subprocess.Popen([sys.executable, str(ROOT / "lib" / "guard.py"), "run", "--tool", "opencode serve", "--model", model or "", "--",
+                             "opencode", "serve", "--stdio", "--port", "0", "--hostname", "127.0.0.1"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env, cwd=folder,
                             start_new_session=True)
     try:

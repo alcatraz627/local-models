@@ -194,6 +194,30 @@ with tempfile.TemporaryDirectory() as d:
     (server.library / "quick" / "1b").unlink()
     check("once that model is deleted it is not listed any more", "quick:1b" not in listed(env), listed(env))
 
+    run(env, "start", "quick:2b")
+    until(env, "quick:2b", lambda r: r.get("status") == "done")
+    p = run(env, "stop", "quick:2b", "--yes")
+    check("stop refuses a finished download", p.returncode == 2 and listed(env)["quick:2b"]["status"] == "done", p.stdout + p.stderr)
+
+    # Two unfinished Ollama downloads share files that carry no model name.
+    for name in ("slow:2b", "slow:3b"):
+        run(env, "start", name)
+        until(env, name, lambda r: r.get("done", 0) >= 400)
+        run(env, "pause", name)
+    for part in blobs.glob("*"):
+        os.utime(part, (old, old))
+    p = run(env, "stop", "slow:2b", "--yes", "--json")
+    check("stopping one download keeps the data of another that is paused", loose.exists() and "slow:2b" not in listed(env)
+          and listed(env)["slow:3b"]["status"] == "paused", p.stdout + p.stderr)
+    check("stop --json answers in JSON and says the data was kept", p.stdout.startswith("{") and json.loads(p.stdout)["ok"]
+          and "slow:3b" in json.loads(p.stdout).get("kept_for", []), p.stdout)
+    got = run(env, "clear", "--dry-run", "--json")
+    check("clear --json says what it would free", got.stdout.startswith("{") and json.loads(got.stdout)["frees_bytes"] > 0
+          and not json.loads(got.stdout)["deleted"], got.stdout + got.stderr)
+    for tool, args in (("download.py", ("nope", "--json")), ("download.py", ("list", "--bogus", "--json")), ("cache.py", ("nope", "--json"))):
+        p = run(env, *args, tool=tool)
+        check(f"{tool} {args[0]} with --json is refused in JSON", p.returncode == 2 and p.stdout.startswith('{"ok": false'), p.stdout + p.stderr)
+
     (tmp / "ps").write_text("77 77 /venv/bin/python /venv/bin/hf download org/half\n")
     now = time.time()
     os.utime(hf / "part.incomplete", (now, now))

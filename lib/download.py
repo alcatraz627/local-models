@@ -350,6 +350,9 @@ def fail(message, as_json=False, code="invalid_args"):
     return 2
 
 
+refuse = fail       # the same, for a function with a shorter `fail` of its own
+
+
 def footprint():
     total = 0
     for folder in (ollama_dir(), hub_dir()):
@@ -433,6 +436,8 @@ def stop(name, yes, as_json):
     """Cancel a download: stop it, forget it and delete what had arrived but was not finished."""
     if name not in records():
         return fail(halt(name, "stopped"), as_json, "not_ours")
+    if records()[name]["status"] == "done":
+        return fail(f"{name} has finished downloading; lm cache clear {name} deletes it", as_json, "already_done")
     if not yes:
         if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
             return fail("nothing stopped: stop discards what arrived, so pass --yes (or use pause)", as_json, "needs_yes")
@@ -442,20 +447,50 @@ def stop(name, yes, as_json):
     why = halt(name, "stopped")
     if why:
         return fail(why, as_json, "stop_failed")
-    rec = records()[name]
-    if rec["store"] == "ollama" and any(r["store"] == "ollama" and r["status"] == "running" for r in rows()):
-        print(f"stopped {name}; another Ollama pull is running, so its data is kept for now (lm download clear later)")
-        return 0
+    now = rows()
+    kept_for = []
+    if records()[name]["store"] == "ollama":
+        kept_for = [r["name"] for r in now if r["store"] == "ollama" and r["status"] == "running"] or sharing(now, [name])
     with contextlib.redirect_stdout(io.StringIO()):
-        code = clear([name], False, True)
+        code = 0 if kept_for else clear([name], False, True)
     if code:
         return code
-    print(json.dumps({"ok": True, "name": name}) if as_json else
+    if kept_for:
+        forget([name])
+    print(json.dumps({"ok": True, "name": name, "kept_for": kept_for}) if as_json else
+          f"stopped {name}; what arrived is kept, because {', '.join(kept_for)} may need it" if kept_for else
           f"stopped {name} and deleted its unfinished data")
     return 0
 
 
-def clear(names, dry, yes):
+def sharing(now, names):
+    """Other unfinished Ollama downloads of lm's. Ollama's part files carry no model name, so any may be theirs."""
+    return [r["name"] for r in now if r["store"] == "ollama" and r["ours"] and r["status"] not in ("running", "done")
+            and r["name"] not in names]
+
+
+def forget(names):
+    """Drop lm's record and log of each download."""
+    for name in names:
+        for suffix in (".json", ".log"):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(os.path.join(state_dir(), slug(name) + suffix))
+
+
+def clear(names, dry, yes, as_json=False):
+    def fail(message, code="invalid_args"):
+        return refuse(message, as_json, code)
+
+    def say(text):
+        if not as_json:
+            print(text)
+
+    def report(deleted):
+        if as_json:
+            print(json.dumps({"ok": True, "deleted": deleted, "frees_bytes": sum(files.values()), "files": len(files),
+                              "downloads": [r["name"] for r in targets], "notes": notes}))
+        return 0
+
     now = rows()
     if names:
         missing = [n for n in names if not any(r["name"] == n for r in now)]
@@ -471,6 +506,8 @@ def clear(names, dry, yes):
         if ollama_busy:
             notes.append("an Ollama pull is running, so Ollama's unfinished files are left until it ends")
             targets = [r for r in targets if r["store"] != "ollama" or r["status"] == "done"]
+        elif names and sharing(now, names):
+            notes.append(f"Ollama's unfinished files are kept, because {', '.join(sharing(now, names))} may need them")
         else:
             try:
                 loose = loose_layers()
@@ -484,32 +521,29 @@ def clear(names, dry, yes):
         if r["store"] == "huggingface" and r["status"] != "done":
             files.update({p: os.path.getsize(p) for p in parts.get(r["name"], [])})
     for note in notes:
-        print(f"  {note}")
+        say(f"  {note}")
     if not targets:
-        print("nothing to clear")
-        return 0
+        say("nothing to clear")
+        return report(False)
     gain = sum(files.values())
     for r in targets:
-        print(f"  {r['name']}  {r['status']}")
-    print(f"\n  {len(targets)} to clear, {len(files)} unfinished files, frees {size_text(gain)}")
+        say(f"  {r['name']}  {r['status']}")
+    say(f"\n  {len(targets)} to clear, {len(files)} unfinished files, frees {size_text(gain)}")
     if dry:
-        return 0
+        return report(False)
     if files and not yes:
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return fail("nothing deleted: pass --yes to delete without being asked")
+        if as_json or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return fail("nothing deleted: pass --yes to delete without being asked", "needs_yes")
         sys.stdout.flush()
         if not confirm(f"Delete {len(files)} unfinished files and free {size_text(gain)}?"):
             print("  nothing deleted")
             return 0
     for p in files:
-        os.unlink(p)
-    for r in targets:
-        for suffix in (".json", ".log"):
-            path = os.path.join(state_dir(), slug(r["name"]) + suffix)
-            if os.path.exists(path):
-                os.unlink(path)
-    print("  cleared")
-    return 0
+        with contextlib.suppress(FileNotFoundError):     # gone already, which is what was wanted
+            os.unlink(p)
+    forget([r["name"] for r in targets])
+    say("  cleared")
+    return report(True)
 
 
 def progress(r):
@@ -591,6 +625,7 @@ def speed(name):
     if len(seen) < 2 or seen[-1][0] - seen[0][0] < 1:
         return ""
     return size_text((seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])) + "/s"
+
 
 def screen_rows():
     """One line a download, `name<TAB>text`, in name order so the cursor stays on the same one."""
@@ -691,11 +726,11 @@ def usage():
     sc.row("option", "-w, --watch", "the live screen")
     sc.row("option", "--dry-run", "show what clear would delete")
     sc.row("option", "--yes", "stop or clear without asking (needed with no terminal)")
-    sc.row("option", "--json", "one JSON object on stdout, not for clear")
+    sc.row("option", "--json", "one JSON object on stdout")
     sc.section("NOTES")
     sc.note("search looks through your models, popular ones and matches on both sites; your words are sent to them.")
     sc.note("A download lm did not start is left alone. Finished models are listed and removed by lm cache.")
-    sc.note("Ollama's unfinished layers carry no model name, so clearing one Ollama download clears them all.")
+    sc.note("Ollama's unfinished files carry no model name, so they stay while another Ollama download is paused.")
     return "\n".join(sc.render())
 
 
@@ -711,12 +746,13 @@ def main(argv):
         print(usage())
         return 0
     include, flags, words = [], set(), []
+    as_json = "--json" in argv
     it = iter(argv)
     for a in it:
         if a == "--include":
             value = next(it, None)
             if value is None:
-                return fail("--include needs a pattern, such as --include '*.safetensors'")
+                return fail("--include needs a pattern, such as --include '*.safetensors'", as_json)
             include.append(value)
         elif a.startswith("-"):
             flags.add(a)
@@ -724,14 +760,13 @@ def main(argv):
             words.append(a)
     verb = words.pop(0) if words else "list"
     allowed = {"list": {"--json", "-w", "--watch"}, "start": {"--json"}, "pause": {"--json"}, "resume": {"--json"},
-               "stop": {"--json", "--yes"}, "clear": {"--dry-run", "--yes"}, "search": {"--json"}}
+               "stop": {"--json", "--yes"}, "clear": {"--dry-run", "--yes", "--json"}, "search": {"--json"}}
     if verb not in allowed:
-        return fail(f"unexpected '{verb}' (lm download -h)")
+        return fail(f"unexpected '{verb}' (lm download -h)", as_json)
     if flags - allowed[verb]:
-        return fail(f"unexpected '{' '.join(sorted(flags - allowed[verb]))}' (lm download -h)")
+        return fail(f"unexpected '{' '.join(sorted(flags - allowed[verb]))}' (lm download -h)", as_json)
     if include and verb != "start":
-        return fail("--include goes with start")
-    as_json = "--json" in flags
+        return fail("--include goes with start", as_json)
     if verb == "list":
         if words:
             return fail(f"unexpected '{words[0]}' (lm download -h)", as_json)
@@ -740,7 +775,7 @@ def main(argv):
         import browse     # here, not at the top: searching is the only command that reads the model sites
         return browse.search_builds(words, as_json)
     if verb == "clear":
-        return clear(words, "--dry-run" in flags, "--yes" in flags)
+        return clear(words, "--dry-run" in flags, "--yes" in flags, as_json)
     if len(words) != 1:
         return fail(f"{verb} takes one model name (lm download -h)", as_json)
     if verb == "start":

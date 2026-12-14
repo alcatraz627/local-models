@@ -158,12 +158,34 @@ LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"
 LM_BROWSE_OLLAMA="${LM_BROWSE_OLLAMA:-https://ollama.com}"
 LM_BROWSE_HF="${LM_BROWSE_HF:-https://huggingface.co}"
 LM_BROWSE_REGISTRY="${LM_BROWSE_REGISTRY:-https://registry.ollama.ai}"
+# Your added lm browse sources, one a line (empty means ~/.config/lm/sources), and lm's record of
+# each download (empty means ~/.config/lm/downloads).
+LM_SOURCES_FILE="${LM_SOURCES_FILE:-}"
+LM_DOWNLOAD_HOME="${LM_DOWNLOAD_HOME:-}"
+# Tests: stand-ins for the process list, the hf command, the wait between tries, and ollama rm.
+LM_DOWNLOAD_PS="${LM_DOWNLOAD_PS:-}"
+LM_DOWNLOAD_HF="${LM_DOWNLOAD_HF:-}"
+LM_DOWNLOAD_RETRY_SECS="${LM_DOWNLOAD_RETRY_SECS:-}"
+LM_CACHE_OLLAMA_RM="${LM_CACHE_OLLAMA_RM:-}"
 # Where the loaded speech model listens (lib/hear_serve.py; empty means ~/.config/lm). Tests move it.
 LM_HEAR_HOME="${LM_HEAR_HOME:-}"
 # lm warm auto: the hear.auto settings (empty means off, from 09:00, until 19:00).
 LM_HEAR_AUTO="${LM_HEAR_AUTO:-}"; LM_HEAR_FROM="${LM_HEAR_FROM:-}"; LM_HEAR_UNTIL="${LM_HEAR_UNTIL:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
+
+# lm guard (lib/guard.py, which mirrors these): every open model runs inside it. LM_GUARD=off turns
+# it off for one call, and the log says so. LM_GUARD_HOME holds your own block and allow lists and
+# the downloaded public list (empty means ~/.config/lm/guard); LM_GUARD_LOG is the log (empty means
+# logs/guard-history.jsonl). The contract test points the last four at stand-ins.
+LM_GUARD="${LM_GUARD:-on}"
+LM_GUARD_HOME="${LM_GUARD_HOME:-}"
+LM_GUARD_LOG="${LM_GUARD_LOG:-}"
+LM_GUARD_FEED="${LM_GUARD_FEED:-}"
+LM_GUARD_OPENCODE_DB="${LM_GUARD_OPENCODE_DB:-}"
+# Set by the guard for the process inside it: the run's id, and where to reach the guard itself.
+LM_GUARD_RUN="${LM_GUARD_RUN:-}"
+LM_GUARD_URL="${LM_GUARD_URL:-}"
 
 # Terminal look (lib/style.py, which mirrors these defaults). LM_ASCII=1 swaps every glyph for
 # plain ASCII; LM_FORCE_COLOR=1 keeps colour when the stream is not a terminal (captures, tests).

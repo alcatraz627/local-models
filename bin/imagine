@@ -523,7 +523,7 @@ $HAS_QUOTE && ! $SEED_GIVEN && tries="${IMAGINE_TEXT_TRIES:-3}"
 # Every try is kept aside, and the one that got the most phrases right is the one left at $OUT.
 BEST_FOUND=-1; BEST_SEED=""; BEST_CHECK=""; BEST_FILE="${OUT%.*}.best-try.png"
 while :; do
-  if "$BIN" "${MODEL_ARGS[@]}" --mlx-cache-limit-gb "${IMAGINE_MLX_CACHE_GB:-4}" --steps "$STEPS" --quantize "$QUANT" --seed "$SEED" \
+  if python3 "$DIR/lib/guard.py" run --tool imagine --model "$MODEL" -- "$BIN" "${MODEL_ARGS[@]}" --mlx-cache-limit-gb "${IMAGINE_MLX_CACHE_GB:-4}" --steps "$STEPS" --quantize "$QUANT" --seed "$SEED" \
        --width "$WIDTH" --height "$HEIGHT" --metadata "${GUID_ARGS[@]}" "${EXTRA[@]}" \
        --prompt "$PROMPT" --output "$OUT"; then rc=0; else rc=$?; fi
   { [ "$rc" -eq 0 ] && [ -f "$OUT" ] && $HAS_QUOTE; } || break

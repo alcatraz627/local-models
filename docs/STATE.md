@@ -37,6 +37,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Retrieval | `lm rag` | built, optional |
 | Model files | `lm cache` | lists what is on disk and what uses it; `clear` removes the unused ones |
 | Model downloads | `lm download` | progress bars and a live screen; starts, pauses, resumes, stops, discards unfinished data |
+| Watching open models | `lm guard` | every open model's connections, files and programs are logged, and listed hosts are blocked; guide in `docs/guard.md` |
 | Finding models | `lm browse` | searches the Ollama library and Hugging Face, downloads a build and sets it as a tier |
 
 `lm help <name>` explains any of them. `lm examples` shows worked commands.
@@ -63,13 +64,14 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 - **Nothing stays loaded.** A model loads for a request and unloads after it. `warm on` holds one for a set time.
 - **Vision and speech run outside Ollama**, on MLX, from the repo's `.venv`.
 - **Memory.** zrecover stops any process that grows too large. `lm imagine` and `lm hear` ask it for a grant for one run. Every command that loads the big or code model does the same through `lib/mem-room`, because both are over zrecover's 20 GB limit for a model server.
+- **Open models run inside `lm guard`.** A macOS sandbox leaves them one way to the internet, through a proxy that checks a blocklist and logs. See `docs/guard.md`.
 - **Every run is logged.** The history files under `logs/` and `outputs/` are what other tools read.
 
 | Seat | Model | Size |
 |---|---|---|
 | small | `gemma4-e4b-warm` | 6 GB |
 | big | `gemma4:26b` | 17 GB |
-| code | `qwen3.6:35b-a3b` | 23 GB |
+| code | `qwen3.6:35b-a3b-mtp-q4_K_M` | 23 GB |
 | sweep | `granite4:tiny-h` | 4 GB |
 | vision | Qwen3-VL-8B, 4-bit | 6 GB |
 | vision fallback | `minicpm-v4.6` | 1.6 GB |

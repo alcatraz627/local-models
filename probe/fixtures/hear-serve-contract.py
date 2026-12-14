@@ -77,6 +77,22 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to s
         run("warm", "on", "hear")
         run("warm", "off", "all")
         check("warm off all unloads it too", state() is None, state())
+        # A long recording keeps the model busy; it must still answer, or a second one gets started.
+        run("warm", "on", "hear", "1h")
+        pid = state()["pid"]
+        long = subprocess.Popen(["bash", str(ROOT / "bin" / "lm"), "hear", str(tmp / "clip.wav"), "--context", "sleep 9"], env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        got = state()
+        check("status answers while a recording is being read", got and got["pid"] == pid, got)
+        run("warm", "on", "hear", "2h")
+        got = state()
+        check("asking again while it is busy starts no second one", got and got["pid"] == pid, got)
+        check("the recording still finishes", long.wait(timeout=30) == 0)
+        run("warm", "off", "hear")
+        check("and it is unloaded after", state() is None, state())
+        check("warm auto -h is a question, not a run", "USAGE" in run("warm", "auto", "-h").stdout)
+
         run("warm", "on", "hear", "1s")
         time.sleep(3)
         check("it unloads itself when its time is up", state() is None, state())

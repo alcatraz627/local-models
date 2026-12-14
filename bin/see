@@ -812,7 +812,7 @@ elif $MLX; then
   _mlx_imgs=("$IMG"); $DIFF && _mlx_imgs+=("$IMG_B")
   lm_step mlx "load $MLX_MODEL + read $(basename "$ORIG_IMG") ($($DIFF && echo diff || { $UI && echo ui || echo read; }), fresh mlx load ~4-8s)"
   set +e
-  TEXT="$("$DIR/.venv/bin/python" -m mlx_vlm.generate --model "$MLX_MODEL" \
+  TEXT="$(python3 "$DIR/lib/guard.py" run --tool see --model "$MLX_MODEL" -- "$DIR/.venv/bin/python" -m mlx_vlm.generate --model "$MLX_MODEL" \
       --image "${_mlx_imgs[@]}" --prompt "$SYS
 
 $USER" --max-tokens "$_mlx_max" 2>"$SEE_TMP/mlx.err")"

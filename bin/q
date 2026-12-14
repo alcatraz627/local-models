@@ -858,7 +858,7 @@ fi
 if $WEB; then
   [ -n "$WEB_QUERY" ] || WEB_QUERY="${positionals[*]}"
   _dim=""; _rs=""; use_color_fd 2 && { _dim=$'\033[2m'; _rs=$'\033[0m'; }
-  WEB_OUT="$("$DIR/lib/websearch" "$WEB_QUERY" -n 5 --fetch 2>/dev/null)" || WEB_OUT=""
+  WEB_OUT="$(python3 "$DIR/lib/guard.py" run --tool "q --web" --model "${MODEL:-}" -- "$DIR/lib/websearch" "$WEB_QUERY" -n 5 --fetch 2>/dev/null)" || WEB_OUT=""
   if [ -n "$WEB_OUT" ]; then
     if [ "$MODE" = text ]; then
       printf '%s· web: "%s" → %s results (top page fetched)%s\n' \

@@ -50,8 +50,14 @@ class Sites(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    tags_down = False
+
     def do_GET(self):
         path, _, query = self.path.partition("?")
+        if self.tags_down and path.endswith("/tags"):
+            self.send_response(503)
+            self.end_headers()
+            return
         if path == "/search":
             body = "<html>nothing here /library/ moved</html>" if "broken" in query else SEARCH
         elif path == "/library/qwen3.6/tags":
@@ -100,7 +106,11 @@ with tempfile.TemporaryDirectory() as d:
           first["can"] == ["code", "vision", "tools"] and first["params"] == ["27b", "35b"] and first["updated"] == "2020-10-30"
           and (first["builds"], first["min_bytes"], first["max_bytes"]) == (2, 23_000_000_000, 24_000_000_000), first)
     check("Hugging Face's own labels become the same words", hf["can"] == ["vision", "tools"] and hf["params"] == ["9b"], hf)
-    check("a model whose sizes cannot be read still lists, with none", hf["builds"] == 2 and mini["min_bytes"] == 5_000_000_000, got)
+    check("each result's builds are counted and sized", hf["builds"] == 2 and mini["min_bytes"] == 5_000_000_000, got)
+    Sites.tags_down = True
+    p = run("qwen3.6", "--format", "ollama")
+    check("a size that could not be read is not called a missing build", "size not read" in p.stdout and "no local build" not in p.stdout, p.stdout)
+    Sites.tags_down = False
 
     def kept(*args):
         return [m["name"] for m in json.loads(run("qwen3.6", "--json", *args).stdout)["models"]]
@@ -137,7 +147,8 @@ with tempfile.TemporaryDirectory() as d:
     check("_ and - are the same, and every word has to be there",
           len(json.loads(find("MTP_q4", "--json").stdout)["builds"]) == 1 and json.loads(find("mtp-q4", "q8", "--json").stdout)["builds"] == [])
     p = find("nosuchbuild")
-    check("finding nothing says what to add", p.returncode == 1 and "model's name" in p.stderr, p.stderr)
+    check("finding nothing says what to add", p.returncode == 1 and "model's name" in p.stderr
+          and "lm download:" in p.stderr and "lm browse:" not in p.stderr, p.stderr)
 
     p = run("broken", "--source", "ollama", "--json")
     check("a page that cannot be read is an error, not an empty result",

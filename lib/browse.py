@@ -48,7 +48,13 @@ QUANT_RE = re.compile(r"[-._]((?:I?Q\d\w*?)|BF16|F16|F32)(?:-\d{5}-of-\d{5})?\.g
 
 
 class Unreadable(Exception):
-    """A source that could not be reached or whose answer could not be understood."""
+    """A source that could not be reached or whose answer could not be understood.
+
+    `missing` is True when the site did answer, and has no such model or user.
+    """
+    def __init__(self, message, missing=False):
+        super().__init__(message)
+        self.missing = missing
 
 
 def fetch(url):
@@ -58,7 +64,8 @@ def fetch(url):
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         host = urllib.parse.urlsplit(url).netloc
-        raise Unreadable(f"{host} has no model or user by that name" if e.code == 404 else f"{host} answered {e.code}")
+        raise Unreadable(f"{host} has no model or user by that name" if e.code == 404 else f"{host} answered {e.code}",
+                         missing=e.code == 404)
     except (OSError, urllib.error.URLError) as e:
         raise Unreadable(f"could not reach {urllib.parse.urlsplit(url).netloc}: {e}")
 
@@ -242,16 +249,19 @@ def variants(name, kind=""):
 # What a person chooses between: how big, how fresh, what it can do.
 
 def builds_of(m):
+    """A result's builds, or None when they could not be read, which is not the same as having none."""
     try:
         return variants(m["name"], m["kind"])
     except (Unreadable, AttributeError, TypeError, KeyError):
-        return []
+        return None
 
 
 def add_sizes(found):
     """Ask each result for its builds, a few at a time, and note how many there are and the size range."""
     with ThreadPoolExecutor(max_workers=8) as pool:
         for m, got in zip(found, pool.map(builds_of, found)):
+            m["sizes_read"] = got is not None
+            got = got or []
             m["build_list"] = got
             m["builds"] = len(got)
             m["min_bytes"] = min((v["bytes"] for v in got), default=0)
@@ -278,7 +288,7 @@ def size_class(nbytes):
 
 def sizes(m):
     if not m.get("builds"):
-        return "no local build"
+        return "no local build" if m.get("sizes_read", True) else "size not read"
     low, high = size_text(m["min_bytes"]), size_text(m["max_bytes"])
     return low if low == high else f"{low} to {high}"
 
@@ -385,16 +395,16 @@ def find_builds(words):
 def search_builds(words, as_json):
     """`lm download search`: the matching builds, to pick from on a terminal or as a list."""
     if not words:
-        return fail("search takes a part of a build's name, such as mtp-q4", as_json)
+        return fail("search takes a part of a build's name, such as mtp-q4", as_json, tool="lm download")
     hits, errors = find_builds(words)
     if as_json:
         print(json.dumps({"ok": bool(hits) or not errors, "builds": hits, "errors": errors}))
         return 0 if hits or not errors else 1
     for e in errors:
-        print(f"lm browse: {e}", file=sys.stderr)
+        print(f"lm download: {e}", file=sys.stderr)
     if not hits:
         return fail(f"no build has {' and '.join(words)} in its name, among the models looked through; "
-                    "add the model's name, such as: lm download search qwen3.6 mtp-q4", code=1)
+                    "add the model's name, such as: lm download search qwen3.6 mtp-q4", code=1, tool="lm download")
     wide = max(dwidth(v["name"]) for v in hits)
     line = lambda v: (f"{v['name']}{' ' * (wide - dwidth(v['name']))}  {size_text(v['bytes']):>7}"
                       + ("  on disk" if v["installed"] else ""))
@@ -413,8 +423,9 @@ def search_builds(words, as_json):
 
 # Text output.
 
-def fail(message, as_json=False, code=2):
-    print(json.dumps({"ok": False, "message": message}) if as_json else f"lm browse: {message}",
+def fail(message, as_json=False, code=2, tool="lm browse"):
+    kind = "invalid_args" if code == 2 else "not_found"
+    print(json.dumps({"ok": False, "code": kind, "message": message}) if as_json else f"{tool}: {message}",
           file=sys.stdout if as_json else sys.stderr)
     return code
 
@@ -510,7 +521,7 @@ def act(v):
         return False
     before = subprocess.run([lm, "settings", "get", key], capture_output=True, text=True).stdout.strip()
     if subprocess.run([lm, "settings", "set", key, value]).returncode == 0:
-        print(f"\n  was: {before}\n  undo: lm settings reset {key}")
+        print(f"\n  was: {before or 'not set'}\n  undo: lm settings " + (f"set {key} {before}" if before else f"reset {key}"))
     return True
 
 

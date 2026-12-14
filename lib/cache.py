@@ -347,7 +347,7 @@ def usage():
     sc.section("EXAMPLES")
     sc.row("example", "lm cache", "what is taking the space")
     sc.row("example", "lm cache clear --dry-run", "what clear would delete")
-    sc.row("example", "lm cache clear qwen3.6:35b-a3b", "delete one entry, after a yes")
+    sc.row("example", "lm cache clear qwen3.8:27b", "delete one entry, after a yes")
     sc.row("example", "lm cache clear --also-used --dry-run", "what deleting every model would free")
     sc.section("OPTIONS")
     sc.row("option", "--also-used", "clear the models in use too, so everything")
@@ -369,7 +369,9 @@ def main(argv):
     allowed = {"list": {"--json"}, "clear": {"--json", "--also-used", "--dry-run", "--yes"}}
     if verb not in allowed or flags - allowed[verb] or (verb == "list" and words):
         bad = " ".join(sorted(flags - allowed.get(verb, set()))) or " ".join([verb] + words)
-        print(f"lm cache: unexpected '{bad}' (lm cache -h)", file=sys.stderr)
+        message = f"unexpected '{bad}' (lm cache -h)"
+        print(json.dumps({"ok": False, "code": "invalid_args", "message": message}) if "--json" in flags else f"lm cache: {message}",
+              file=sys.stdout if "--json" in flags else sys.stderr)
         return 2
     rows = entries()
     if verb == "list":

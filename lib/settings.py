@@ -534,7 +534,7 @@ def usage():
     sc.row("usage", "lm settings picks TOOL [-- ARGV]", "the dim line a tool prints before it runs", hidden=True)
     sc.section("EXAMPLES")
     sc.row("example", "lm settings set q.render glow", "q prints its answers through glow")
-    sc.row("example", "lm settings set models.code qwen3.6:35b-a3b", "the code model, with where it is")
+    sc.row("example", "lm settings set models.big gemma4:26b", "the big model, with where it is")
     sc.row("example", "lm settings set q.max_ctx 40000", "q reads more of a long document")
     sc.row("example", "lm settings set agent.web on", "lm agent may search the web on every run")
     sc.row("example", "lm settings set gemini.model gemini-4-neon", "the stronger Gemini by default")

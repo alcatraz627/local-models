@@ -27,13 +27,17 @@ opencode 2 accepts a model only after `run` or `mini`, so the launcher moves `-m
 
 Cloud models need a working key in opencode's own store. opencode 2 keeps it in its database, and a key in the config file or the environment does not replace it. If a Google model says "API key not valid", put in the key `lm gemini` uses (`~/.gemini/.env`) with `opencode auth logout google`, then `opencode auth login google`.
 
+`lm opencode` always names the model itself, the code tier when you give no `-m`. The default in opencode's own config is used only by a bare `opencode`.
+
+A session on a local model runs inside `lm guard`: its connections, files, programs and tool calls are logged, and listed hosts are blocked. It cannot open links or other apps, and a browser does not start in it. See `guard.md`.
+
 ## Which model
 
 Each model was given the same task through opencode: read a file, write a second file with the lines reversed.
 
 | `-m` | Model | Loaded size | Result | Use it for |
 |---|---|---|---|---|
-| `code` (default) | `qwen3.6:35b-a3b` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
+| `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
 | `big` | `gemma4:26b` | 21 GB or more | passed, 25 s | explaining code, writing prose and docs |
 | `small` | `gemma4:e4b-it-qat` | under the 20 GB limit | passed, 20 s | quick single-file edits and questions |
 | `sweep` | `granite4:tiny-h` | 8 GB | passed, 9 s | simple mechanical edits |
@@ -90,7 +94,7 @@ This was read from opencode 2.2.5's own source (its instruction and compatibilit
       "name": "Ollama (local)",
       "options": { "baseURL": "http://127.0.0.1:11434/v1", "apiKey": "ollama" },
       "models": {
-        "qwen3.6:35b-a3b":   { "name": "Qwen3.6 35B-A3B (code tier)", "limit": { "context": 262144, "output": 32768 } },
+        "qwen3.6:35b-a3b-mtp-q4_K_M": { "name": "Qwen3.6 35B-A3B (code tier)", "limit": { "context": 262144, "output": 32768 } },
         "gemma4:26b":        { "name": "Gemma4 26B (big tier)",       "limit": { "context": 262144, "output": 16384 } },
         "gemma4:e4b-it-qat": { "name": "Gemma4 E4B (small tier)",     "limit": { "context": 131072, "output": 8192 } },
         "granite4:tiny-h":   { "name": "Granite4 Tiny (sweep tier)",  "limit": { "context": 262144, "output": 8192 } }
@@ -98,7 +102,7 @@ This was read from opencode 2.2.5's own source (its instruction and compatibilit
     }
   },
   "instructions": ["~/Code/local-models/share/opencode/lm-tools.md"],
-  "model": "ollama/qwen3.6:35b-a3b"
+  "model": "ollama/qwen3.6:35b-a3b-mtp-q4_K_M"
 }
 ```
 

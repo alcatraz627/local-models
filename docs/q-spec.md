@@ -57,9 +57,9 @@ orchestrate its own file tools, see `docs/03-tool-orchestration-decision.md`.
 
 | Tier | Model | Lifecycle | For |
 |---|---|---|---|
-| `small` | `WARM_MODEL` = gemma4-e4b | warm/snappy | the everyday companion (default) |
+| `small` | `WARM_MODEL` = gemma4-e4b-warm | warm/snappy | the everyday companion (default) |
 | `big` | `BIG_MODEL` = gemma4:26b (MoE) | on-demand | reasoning, prose, long-context file reading |
-| `code` | `CODE_MODEL` = qwen3.6:35b-a3b (MoE) | on-demand | coding + tool-use |
+| `code` | `CODE_MODEL` = qwen3.6:35b-a3b-mtp-q4_K_M (MoE) | on-demand | coding + tool-use |
 
 Both heavy tiers are **MoE (small active param set)** — fast despite large total, the right shape
 for this bandwidth-bound machine (dense models like the dropped gemma4:31b are ~8× slower per

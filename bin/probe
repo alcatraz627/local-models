@@ -13,7 +13,7 @@ those). Auto-flags are heuristics ONLY; the human verdict is the call, because
 trust comes from observation, not the model's own confidence.
 
 Usage:  probe <model> [--out PATH]
-        probe qwen3.6:35b-a3b
+        probe qwen3.6:35b-a3b-mtp-q4_K_M
 """
 import sys, os, re, json, time, subprocess, urllib.request, pathlib
 
@@ -30,7 +30,7 @@ def help_screen():
     sc.section("USAGE")
     sc.row("usage", "lm probe <model>", "run about nine short judgment tests and write a report to read and mark")
     sc.section("EXAMPLES")
-    sc.row("example", "lm probe qwen3.6:35b-a3b", "test that model")
+    sc.row("example", "lm probe qwen3.6:35b-a3b-mtp-q4_K_M", "test that model")
     sc.row("example", "lm probe gemma4:26b --out r.md", "write the report to r.md")
     sc.section("OPTIONS")
     sc.row("option", "--out PATH", "where to write the report (default probe/runs/<model>-<time>.md)")

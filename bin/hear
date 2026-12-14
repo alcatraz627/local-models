@@ -78,4 +78,4 @@ case "${1:-}" in
       shift; exec "$DIR/lib/hear-screen" live "$@"
     fi ;;
 esac
-exec "$DIR/.venv/bin/python" "$DIR/lib/hear.py" "$@"
+exec python3 "$DIR/lib/guard.py" run --tool hear -- "$DIR/.venv/bin/python" "$DIR/lib/hear.py" "$@"

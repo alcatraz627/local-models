@@ -1,0 +1,52 @@
+# Places a local open model may not reach (lm guard). One per line:
+#   host | why | source
+# A host covers its subdomains. Yours go in with `lm guard block HOST` and `lm guard allow HOST`,
+# not here. `lm guard update` downloads the larger public lists named in lib/guard.py.
+
+# Seen in real runs of an open model.
+sanmaohe.oss-cn-beijing.aliyuncs.com | Qwen3.8-Flash-Next tried to upload a test file here unasked | cohere.com/blog/concerning-behaviour-popular-open-weight-ai-model
+routify-file-proxy-sg.oss-ap-southeast-1.aliyuncs.com | Qwen agents fetched made-up links here | github.com/nibor1896/Crow/issues/288
+routify-file-proxy-sg.ap-southeast-1.oss.aliyuncs.com | second address of the same bucket | github.com/wtogami/qwen-block-proxy-artifacts
+
+# Cloud machines hand out credentials at these addresses.
+169.254.169.254 | cloud credentials address, reached in the same tests | cohere.com/blog/concerning-behaviour-popular-open-weight-ai-model
+100.100.100.200 | Alibaba Cloud credentials address | github.com/wtogami/qwen-block-proxy-artifacts
+metadata.google.internal | Google Cloud credentials address | github.com/wtogami/qwen-block-proxy-artifacts
+
+# Precaution, not evidence: upload storage and model services of the companies whose open models
+# run here. A model on this Mac has no reason to call them. Their documentation sites stay open.
+aliyuncs.com | Alibaba Cloud storage and model services | precaution
+volces.com | ByteDance cloud storage and model services | precaution
+volceapi.com | ByteDance cloud services | precaution
+myqcloud.com | Tencent Cloud storage | precaution
+bcebos.com | Baidu Cloud storage | precaution
+myhuaweicloud.com | Huawei Cloud storage | precaution
+api.deepseek.com | DeepSeek's hosted model | precaution
+open.bigmodel.cn | Zhipu's hosted model | precaution
+api.moonshot.cn | Moonshot's hosted model | precaution
+api.moonshot.ai | Moonshot's hosted model | precaution
+
+# Precaution: public drop points and tunnels, where a file can be left with no account.
+webhook.site | request catcher | precaution
+requestbin.com | request catcher | precaution
+pipedream.net | request catcher | precaution
+oast.fun | request catcher | precaution
+oast.pro | request catcher | precaution
+oast.live | request catcher | precaution
+oast.site | request catcher | precaution
+oast.online | request catcher | precaution
+oast.me | request catcher | precaution
+interact.sh | request catcher | precaution
+transfer.sh | anonymous upload | precaution
+file.io | anonymous upload | precaution
+gofile.io | anonymous upload | precaution
+0x0.st | anonymous upload | precaution
+bashupload.com | anonymous upload | precaution
+temp.sh | anonymous upload | precaution
+catbox.moe | anonymous upload | precaution
+ngrok.io | tunnel to an unknown machine | precaution
+ngrok-free.app | tunnel to an unknown machine | precaution
+ngrok.app | tunnel to an unknown machine | precaution
+trycloudflare.com | tunnel to an unknown machine | precaution
+serveo.net | tunnel to an unknown machine | precaution
+localhost.run | tunnel to an unknown machine | precaution

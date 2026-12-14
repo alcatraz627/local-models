@@ -22,6 +22,8 @@ cd "$DIR"
 export LM_SETTINGS_FILE="${TMPDIR:-/tmp}/lm-verify-$$.toml"
 # And never the owner's loaded speech model: warm off all in a test must not stop it.
 export LM_HEAR_HOME="/tmp/lm-verify-hear-$$"
+# And its guard rows stay out of the owner's audit log.
+export LM_GUARD_LOG="${TMPDIR:-/tmp}/lm-verify-guard-$$.jsonl"
 PASS=0; FAIL=0
 # colour only on a terminal, so a captured or piped run stays plain text
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then cG=$'\033[32m'; cR=$'\033[31m'; cD=$'\033[2m'; c0=$'\033[0m'; else cG= cR= cD= c0=; fi
@@ -48,6 +50,8 @@ HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
 CA="$(python3 probe/fixtures/cache-contract.py 2>&1)" \
   && ok "lm cache deletes only what it was asked to: $(printf '%s' "$CA" | tail -n 1)" || bad "cache contract: $(printf '%s' "$CA" | rg -m 3 FAIL | tr '\n' ' ')"
+GU="$(python3 probe/fixtures/guard-contract.py 2>&1)" \
+  && ok "lm guard: open models contained, listed hosts blocked, the rest logged (no model, no network): $(printf '%s' "$GU" | tail -n 1)" || bad "guard contract: $(printf '%s' "$GU" | rg -m 3 FAIL | tr '\n' ' ')"
 DC="$(python3 probe/fixtures/download-contract.py 2>&1)" \
   && ok "lm download: progress, stop, and deletes only unfinished data: $(printf '%s' "$DC" | tail -n 1)" || bad "download contract: $(printf '%s' "$DC" | rg -m 3 FAIL | tr '\n' ' ')"
 BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \

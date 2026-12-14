@@ -84,6 +84,7 @@ NOTES
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
 | `lm opencode [-m NAME] [--gcc full|core|off] [--check CMD] [--ipc] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
 | `lm cache [list|clear [NAME...]] [--also-used] [--dry-run] [--yes] [--json]` | list the model files on this Mac with what uses them, and delete the ones you choose | none, a few seconds s | no |
+| `lm guard [log [N]|show RUN|scan|check HOST|block HOST [WHY]|allow HOST|forget HOST|list|update] [--days N] [--run ID] [--json]` | what the open models on this Mac did, and the places they may not reach | none, a second s | no |
 | `lm download [list|search WORDS|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]` | see model downloads, and start, stop, resume or discard them | none, a few seconds; the download itself runs in the background s | no |
 | `lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--use WHAT] [--max GB] [--format F] [--on-disk] [--new] [--json]` | find models online, see their sizes, download one and give it a job | none, a few seconds s | yes |
 | `lm rc [status|start claude|codex|stop claude|codex|all] [--for 8h] [--dir PATH] [--json]` | start or stop the Claude Code and Codex remote servers on this Mac | none, a few seconds s | yes |
@@ -140,7 +141,7 @@ Size tiers and control:
 
 ```bash
 q --big "reason through this tradeoff"         # gemma4:26b — heavier reasoning/prose
-q -m code "refactor this loop" --ctx f.py      # qwen3.6:35b-a3b — the coding tier
+q -m code "refactor this loop" --ctx f.py      # qwen3.6:35b-a3b-mtp-q4_K_M, the code tier
 q -m llama3.2 "..."                            # any literal ollama model passes through
 q -c "and shorter?"                            # continue the last exchange (or: q -c 214)
 q --web "latest ollama release?"               # search first (DDG, no key), answer cites [n]
@@ -363,7 +364,7 @@ pass^k consistency, tool-decision, multi-turn constraints, multi-file coding, sc
 invariant-aware edit. Verdicts are human; the report pre-flags.
 
 ```bash
-lm probe qwen3.6:35b-a3b          # → probe/runs/<model>-<ts>.md scored report
+lm probe qwen3.6:35b-a3b-mtp-q4_K_M   # → probe/runs/<model>-<ts>.md scored report
 lm probe some-new-model:tag       # audition anything before trusting it
 ```
 

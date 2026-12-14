@@ -191,7 +191,7 @@ cmd="${1:-status}"
 # bare `warm --json` means the status view, like bare `warm`
 [ "$cmd" = --json ] && set -- status --json && cmd=status
 # `warm on -h` (and off, status, restart) is a question about the command, never a model name
-case "$cmd" in on|off|status|restart) wants_help "${@:2}" && exec "$0" --help ;; esac
+case "$cmd" in on|off|status|restart|auto) wants_help "${@:2}" && exec "$0" --help ;; esac
 # hear is not an Ollama model: the speech model is held by its own small server (lib/hear_serve.py).
 # The repo's Python: reading settings needs a newer one than macOS's own, which a scheduled job may find first.
 HEAR_PY="$DIR/.venv/bin/python"; [ -x "$HEAR_PY" ] || HEAR_PY=python3
