@@ -430,8 +430,24 @@ second mark from you, `lm net manage NAME`. A managing device sends `POST /v1/wa
 code (`lm net help` lists them), and every call is in `lm net log`. `lm net serve` listens on this
 machine and on Tailscale, not on the home network (`--bind ADDR` overrides).
 
+`GET /v1/models` is the list a phone's model screen or picker is built from. Each row has `name`,
+`kind`, `tier`, `vision` and `leaves_mac`. A local row also has `size_gb`, `loaded`, `pinned`,
+`unloads_in_min` and `max_minutes`, the longest it may be woken for. Beside the rows are `server`,
+`free_gb` and `may_manage`. Wake, release and `/v1/ask` take any local row's `name`. A row with
+`leaves_mac` is a cloud model: it cannot be woken, and `/v1/ask` does not answer with it.
+
+Rules for a client:
+
+- Show what `/v1/models` returns. Do not keep a list of models or tiers in the client.
+- A wake answers only once the model is loaded, up to 135 seconds, or twice that behind another wake. Show that row as loading, and
+  read the list again before calling it loaded. `"changed": false` means it already had a longer
+  lease or a pin, named in `why`. Only one wake or release runs at a time and one waits; another gets `busy`.
+- To extend a lease, send `/v1/warm` again with more minutes. A shorter time changes nothing.
+- A release that found nothing loaded answers `"released": false`.
+- Branch on `code`, never on the words in `plain`. `plain` is written to be shown as it is.
+
 Any approved device can also chat with a local model: `POST /v1/ask` with
-`{"system": "...", "messages": [{"role": "user", "text": "..."}]}`. The answer comes as one JSON
+`{"model": "small", "system": "...", "messages": [{"role": "user", "text": "..."}]}`. The answer comes as one JSON
 object a line: `{"delta"}` for each piece, then `{"done"}` or a fixed code. Hanging up stops the model.
 From a managing device it first wakes the model for 30 minutes and says so with `{"state": "waking"}`.
 Any other device gets the small model only, unless another is already loaded. The csync assistant's

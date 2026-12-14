@@ -313,6 +313,12 @@ class Contract(unittest.TestCase):
         self.assertIn(SWEEP, rows)
         self.assertEqual((rows[SWEEP]["kind"], rows[SWEEP]["leaves_mac"], rows[SWEEP]["loaded"]), ("local", False, True))
         self.assertIn(rows[SWEEP]["unloads_in_min"], (29, 30))
+        self.assertEqual({r["tier"]: r["max_minutes"] for r in got["models"] if r["tier"] in ("small", "sweep")},
+                         {"small": 120, "sweep": 60})
+        self.assertIsInstance(got["free_gb"], float)
+        self.assertFalse(got["may_manage"])
+        self.host.devices.mark("picker", True)
+        self.assertTrue(self.ask("/v1/models")["may_manage"])
         cloud = [r for r in got["models"] if r["leaves_mac"]]
         self.assertTrue(cloud and all(r["kind"] in ("gemini", "gpt", "cloud") and r["loaded"] is None for r in cloud), cloud)
         self.assertTrue(any(r["kind"] == "gemini" for r in cloud) and any(r["kind"] == "gpt" for r in cloud))

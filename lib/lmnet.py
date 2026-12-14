@@ -509,12 +509,13 @@ class Host:
                 "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage")),
                 "coding": coding_servers()}
 
-    def models(self):
-        """Every model this Mac can answer a chat with, for a phone's model picker.
+    def models(self, row):
+        """Every model this Mac can answer a chat with, for a phone's model list and picker.
 
         The names are the ones every lm tool's -m takes (lib/models.py): the local models with
-        their tier word, and the Gemini and GPT names, which answer from the cloud. Local rows say
-        their size and whether they are loaded now, so the phone can say "waking" honestly.
+        their tier word, and the Gemini and GPT names, which answer from the cloud. A local row says
+        its size, whether it is loaded now and the longest it may be woken for, which is all a phone
+        needs to offer wake and release on it.
         """
         sys.path.insert(0, str(REPO / "lib"))
         import models as catalog_of
@@ -540,9 +541,11 @@ class Host:
                         "leaves_mac": not local, "vision": bool(r.get("vision")),
                         "size_gb": None if size is None else round(size / 2**30, 1),
                         "loaded": res is not None if local else None,
+                        "max_minutes": lease_cap(name) if local else None,
                         "unloads_in_min": res.get("unloads_in_min") if res else None,
                         "pinned": bool(res.get("pinned")) if res else False})
-        return {"host": self.name, "server": state["server"], "models": out}
+        return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
+                "may_manage": bool(row.get("manage")), "models": out}
 
     def need_gb(self, model):
         """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
@@ -883,7 +886,7 @@ def make_handler(host):
             name, secret, ip = self.who()
             try:
                 row = host.admit(name, secret, ip, "/v1/models")
-                out = host.models()
+                out = host.models(row)
                 log_request(row["name"], "/v1/models", "ok")
                 self.reply(200, dict(out, ok=True))
             except NetError as err:
