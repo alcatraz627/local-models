@@ -299,6 +299,45 @@ def unit() -> None:
         finally:
             hear.LOG, hear.OUT = kept_log, kept_out
 
+    # `lm hear again N --as voices` on a run with no speaker labels used to stop with an
+    # error; it now falls back to reading the audio again with speakers. A stand-in
+    # transcriber stands in for the model, so nothing loads.
+    with tempfile.TemporaryDirectory() as td:
+        import contextlib
+        import io
+        kept_log, kept_out, kept_transcribe = hear.LOG, hear.OUT, hear.transcribe
+        hear.LOG, hear.OUT = Path(td) / "h.jsonl", Path(td) / "out"
+        asked = []
+
+        def stand_in(src, speakers, context, tmp, kind=""):
+            asked.append(speakers)
+            return {"seconds": 3.0, "model": "stand-in", "text": "hello there", "notes": [],
+                    "segments": [{"start": 0, "end": 3, "text": "hello there", "speaker": "0"}]}
+
+        hear.transcribe = stand_in
+        try:
+            src_file = Path(td) / "memo.wav"
+            src_file.write_bytes(b"RIFF")
+            folder = hear.save("memo", {"ok": True, "text": "hello there",
+                                        "segments": [{"start": 0, "end": 3, "text": "hello there"}]},
+                               {"transcript.md": "hello there\n"}, src_file)
+            hear.log({"verb": "words", "ok": True, "artifact": str(folder), "file": str(src_file),
+                      "snippet": "hello there", "seconds": 3})
+            kept_argv, out, err = sys.argv, io.StringIO(), io.StringIO()
+            sys.argv = ["hear", "again", "1", "--as", "voices", "--json"]
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = hear.main()
+            finally:
+                sys.argv = kept_argv
+            got = json.loads(out.getvalue() or "{}")
+            check("again: a run with no speaker labels is read again with them, not refused",
+                  rc == 0 and got.get("ok") and asked == [True] and any("speaker" in s for s in got.get("segments", []))
+                  and "has no speaker labels; adding them" in err.getvalue(),
+                  f"rc={rc} asked={asked} stderr={err.getvalue().strip()[:90]}")
+        finally:
+            hear.LOG, hear.OUT, hear.transcribe = kept_log, kept_out, kept_transcribe
+
     check("times past an hour keep the hour", hear.stamp(3725) == "1:02:05" and hear.stamp(65) == "01:05")
     md = hear.as_markdown({"text": "x", "segments": [{"start": 61, "end": 62, "text": "Hi.", "speaker": "A1"}]})
     check("transcript line carries time and speaker", md == "[01:01] Speaker A1: Hi.\n", repr(md))

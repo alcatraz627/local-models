@@ -226,6 +226,10 @@ class Ollama(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_HEAD(self):      # the ollama command asks this first, to see that a server is there
+        self.send_response(200)
+        self.end_headers()
+
     def do_GET(self):
         if self.path == "/api/version":
             self._send({"version": "stand-in"})
@@ -276,6 +280,8 @@ class Rig:
             body = f'#!/bin/bash\nprintf "%s\\n" "$@" > "{self.recorded}/{name}-args"\n'
             if name == "codex":   # codex writes its answer to the file after -o
                 body += 'while [ $# -gt 0 ]; do [ "$1" = -o ] && { printf stub > "$2"; break; }; shift; done\n'
+            if name == "opencode":
+                body += f'printf "%s" "$OPENCODE_CONFIG_CONTENT" > "{self.recorded}/opencode-config"\nprintf "%s" "$LM_GEMINI_FALLBACK_LOCAL" > "{self.recorded}/opencode-fallback"\n'
             (self.bin / name).write_text(body + extra + "\n")
             (self.bin / name).chmod(0o755)
         (self.bin / "glow").write_text(f'#!/bin/bash\ncat > "{self.recorded}/glow-in"\n')
@@ -862,6 +868,33 @@ def b_planner(rig):
           f"rc={rc} calls={len(chats)} {err[-300:]}")
 
 
+def b_tuned(rig):
+    """A local model measured for coding work starts opencode with its own thinking level and rules page."""
+    man = rig.tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library" / "qwen4"
+    man.mkdir(parents=True, exist_ok=True)
+    (man / "35b-a3b").write_text('{"layers":[{"size":1000000,"digest":"sha256:0"}]}')
+    Ollama.installed.append("qwen4:35b-a3b")
+
+    def session(*flags, env=None):
+        rig.run(rig.lm("opencode", "--gcc", "off", *flags, "run", "hi"), env=env, tables={"gemini": {"fallback_local": True}})
+        cfg = json.loads((rig.recorded / "opencode-config").read_text())
+        return cfg, (rig.recorded / "opencode-fallback").read_text(), after(rig.args_of("opencode"), "-m")
+    setup = lambda cfg: cfg.get("provider", {}).get("ollama", {}).get("models", {}).get("qwen4:35b-a3b", {})
+    cfg, fallback, model = session("-m", "qwen4")
+    check(model == "ollama/qwen4:35b-a3b" and setup(cfg).get("options") == {"reasoningEffort": "low"}, "B8 opencode -m qwen4 runs the tuned setup", json.dumps(cfg)[:300])
+    check([p for p in cfg["instructions"] if p.endswith("share/opencode/qwen4.md")] and Path(cfg["instructions"][-1]).is_file(), "B8 with its rules page", str(cfg["instructions"]))
+    check(fallback == "false", "B8 and lm gemini may not load a second large model beside it, whatever the settings say", fallback)
+    own = {"OPENCODE_CONFIG_CONTENT": json.dumps({"provider": {"ollama": {"models": {"qwen4:35b-a3b": {"options": {"reasoningEffort": "high"}}}}}})}
+    cfg, _, _ = session("-m", "qwen4", env=rig.env(own))
+    check(setup(cfg)["options"] == {"reasoningEffort": "high"} and setup(cfg)["limit"]["context"] > 200000, "B8 what the caller set wins over the tuned setup", json.dumps(setup(cfg)))
+    cfg, _, _ = session("-m", "code")
+    check("provider" not in cfg and not [p for p in cfg["instructions"] if "qwen4" in p], "B8 a model with no setup of its own gets none", json.dumps(cfg)[:300])
+    sys.path.insert(0, str(ROOT / "lib"))
+    import ocserve
+    served = ocserve.config("ollama/qwen4:35b-a3b", "off", str(rig.tmp))
+    check(setup(served).get("options") == {"reasoningEffort": "low"} and served["instructions"][-1].endswith("qwen4.md"), "B8 the server lm net reaches gets the same setup", json.dumps(served)[:300])
+
+
 def b_names(rig):
     """A model name is checked before it is saved, and lm says where it comes from."""
     lm = rig.lm
@@ -919,6 +952,7 @@ def main():
         a4(rig)
         render(rig)
         b_steps(rig)
+        b_tuned(rig)
         b_refusal(rig)
         b_screens(rig)
         b_boxes()

@@ -54,7 +54,7 @@ show_help() {
   _opt '--intent'           'live: also say what the spoken note is asking for'
   _opt '--text "..."'       'intent: use this typed text instead of a recording'
   _opt '--against FILE'     'check: a result.json from an earlier run, judged against both transcribers'
-  _opt '--as KIND'          'again: redo as call, intent, check or voices (voices re-checks who is who)'
+  _opt '--as KIND'          'again: redo as call, intent, check or voices (rechecks or adds who is who)'
   _less
   _sec NOTES
   _note 'It reads anything macOS can open: mp4, mov, m4a, mp3 and wav. mkv and webm need ffmpeg.'

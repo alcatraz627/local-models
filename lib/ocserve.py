@@ -70,6 +70,10 @@ def config(model, gcc, folder):
     # With no model given, the code tier: opencode's own config can name one that is gone.
     import models
     cfg["model"] = model or "ollama/" + models.config()["CODE_MODEL"]
+    if cfg["model"].startswith("ollama/"):
+        setup = models.opencode_setup(cfg["model"].split("/", 1)[1])
+        cfg["instructions"] = cfg["instructions"] + setup.pop("instructions", [])
+        cfg.update(setup)
     return cfg
 
 

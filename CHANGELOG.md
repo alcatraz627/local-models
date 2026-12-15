@@ -4,6 +4,11 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-15
 
+- New, on trial: `lm opencode -m qwen4` runs Qwen 4 with the thinking level and working rules that did best in tests. The code place is still qwen3.6 until the last tests are in.
+- lm asks for memory room for models in Ollama's MLX format too. The memory guard could have stopped such a model in the middle of a task.
+- New: the arena (`probe/arena/`), 79 jobs that say which model should hold which place in lm.
+- Keys and commands that used to explain why they refused now act, after one yes. `lm download stop` deletes a finished model, `lm download clear` ends a running download, `lm rc stop` ends a server another tool started, and `lm hear again N --as voices` adds speaker labels when a run has none.
+- An opencode session on a local model can ask GPT through the guard, and reads a page on when to hand work to a stronger model.
 - Live notes keep one label a person. Over seven past calls, labels beyond one a person fell from 68 to 1, and correctly labelled speech rose from 86% to 90%. Earlier lines are corrected once a voice is known.
 - Live notes show a sentence within 2 seconds even in a quick exchange. The first speaker's words used to wait, up to 12 seconds, until the second one stopped.
 - `lm hear call` keeps about twice as much of a call over 20 minutes. It takes notes on each ten minutes first, then writes the digest from the notes and the transcript. This adds one to two minutes.

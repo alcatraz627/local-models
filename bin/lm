@@ -753,6 +753,7 @@ opencode_help() {
   _sec EXAMPLES
   _ex 'lm opencode'                    '# loads the code model, releases it on quit'
   _ex 'lm opencode -m neon'            '# a cloud model: nothing to load'
+  _ex 'lm opencode -m qwen4'           '# Qwen 4 with its tuned setup, on trial'
   _ex 'lm opencode run -m big "fix the failing test"' '# one task on the big model'
   _sec OPTIONS
   _opt '-m, --model M'                 "$(models_py help opencode)"
@@ -924,10 +925,17 @@ case "$verb" in
     fi
     # Every session also carries the hook gate (share/opencode/lm-gate): a server plugin that
     # runs the owner's Claude Code safety hooks before each shell, edit, write and read call.
-    OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --argjson ipc "$_oc_ipc_add" --arg gate "$DIR/share/opencode/lm-gate" \
+    # A model measured for coding work brings its own thinking level and rules page (lib/models.py).
+    _oc_setup='{}'
+    if $_oc_local; then
+      _oc_setup="$(python3 "$DIR/lib/models.py" opencode-setup "$_oc_model")" || _oc_setup='{}'
+      # The session holds a large model, so lm gemini must not load another one when Google is down.
+      export LM_GEMINI_FALLBACK_LOCAL=false
+    fi
+    OPENCODE_CONFIG_CONTENT="$(jq -cn --argjson add "$_oc_pack" --argjson ipc "$_oc_ipc_add" --argjson setup "$_oc_setup" --arg gate "$DIR/share/opencode/lm-gate" \
       --arg c "${OPENCODE_CONFIG_CONTENT:-}" \
       '(if $c == "" then {} else ($c | fromjson) end) as $base
-       | $base + {instructions: (($base.instructions // []) + $add + $ipc), plugin: (($base.plugin // []) + [$gate] | unique)}' 2>/dev/null)" \
+       | ($setup * $base) + {instructions: (($base.instructions // []) + $add + $ipc + ($setup.instructions // [])), plugin: (($base.plugin // []) + [$gate] | unique)}' 2>/dev/null)" \
       || { echo "lm opencode: OPENCODE_CONFIG_CONTENT is not valid JSON, so the gcc instructions and hook gate cannot be added to it" >&2; exit 2; }
     export OPENCODE_CONFIG_CONTENT
     # opencode's shared background service ignores the config a client passes in, for the

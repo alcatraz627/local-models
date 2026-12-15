@@ -114,6 +114,18 @@ if command -v zrecover >/dev/null 2>&1; then
   else
     bad "mem-room: need=${room_need:-?} id=${room_id:-none} seen=${room_seen:-?} left=${room_left:-?}"
   fi
+  # A build in Ollama's MLX format has no weights file to match, so its grant names the model instead.
+  mlx_model="$(curl -s -m 5 "${OLLAMA_HOST:-http://127.0.0.1:11434}/api/tags" | jq -r '[.models[]? | select(.details.format == "safetensors")][0].name // empty')"
+  if [ -n "$mlx_model" ]; then
+    mlx_id="$(./lib/mem-room "$mlx_model" 60)"
+    mlx_match="$(zrecover grants --json 2>/dev/null | jq -r --arg i "$mlx_id" '.[]? | select(.id == $i) | .match')"
+    ./lib/mem-room --release "$mlx_model"
+    if [ -n "$mlx_id" ] && [ -n "$mlx_match" ] && printf 'ollama runner --model %s --port 1\n' "$mlx_model" | rg -q -e "$mlx_match"; then
+      ok "mem-room: $mlx_model, an MLX build, gets a grant its process matches"
+    else
+      bad "mem-room: $mlx_model got id=${mlx_id:-none} match=${mlx_match:-none}"
+    fi
+  fi
   if [ "$(./lib/mem-room --need "$(bash -c 'source ./config.sh; echo "$WARM_MODEL"')")" = 0 ]; then
     ok "mem-room: the small model needs no grant"
   else

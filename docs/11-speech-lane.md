@@ -277,7 +277,7 @@ A voice print is 256 numbers that stay close for one person and move apart for a
 | A long call | Every speaker label gets a print. Labels at 0.88 or closer are joined. A label with under 20 s of speech joins its closest voice at 0.70, and only if no other voice is nearly as close. |
 | Live notes | Each line joins the closest voice heard so far, or starts a new one. A voice becomes a speaker after 8 to 30 s of speech, and its earlier lines get the number then. Two voices that grow alike are joined. |
 | A quick exchange | A stretch is cut at a pause when the voices on each side are clearly different and each side is at least 1.5 s. |
-| An old run | `lm hear again N --as voices` rechecks its labels in seconds, with no transcribing. |
+| An old run | `lm hear again N --as voices` rechecks its labels in seconds, with no transcribing. A run with no labels is transcribed again with them. |
 
 The thresholds come from the real call. Two halves of one person's speech scored 0.96 to 0.99. Two different people on the same line scored 0.82.
 

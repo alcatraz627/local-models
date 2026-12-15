@@ -74,6 +74,27 @@ TOOLS = {
 }
 
 
+# How a local model is set up for coding work, by the part of its name before the colon. effort is how
+# hard it thinks, rules is a page in share/opencode that it reads. Measured with probe/arena; the
+# numbers are in docs/model-notes.md.
+TUNED = {"qwen4": {"label": "Qwen4 35B-A3B (tuned)", "context": 262144, "output": 32768, "effort": "low", "rules": "qwen4.md"}}
+
+
+def tuned(name):
+    """The coding setup for a local model, with the full path of its rules page, or None when it has none."""
+    t = TUNED.get(name.split(":", 1)[0])
+    return dict(t, rules=os.path.join(ROOT, "share", "opencode", t["rules"])) if t else None
+
+
+def opencode_setup(name):
+    """What an opencode session on a local model adds to its settings: {} for a model with no setup of its own."""
+    t = tuned(name)
+    if not t:
+        return {}
+    model = {"name": t["label"], "limit": {"context": t["context"], "output": t["output"]}, "options": {"reasoningEffort": t["effort"]}}
+    return {"instructions": [t["rules"]], "provider": {"ollama": {"models": {name: model}}}}
+
+
 class Refusal(Exception):
     """A name the tool cannot run. The message names the valid ones; code is the error code for --json."""
 
@@ -393,6 +414,9 @@ def main(argv):
         return 0
     flags = {a for a in rest if a.startswith("--")}
     pos = [a for a in rest if not a.startswith("--")]
+    if cmd == "opencode-setup":
+        print(json.dumps(opencode_setup(pos[0] if pos else "")))
+        return 0
     if not pos or pos[0] not in TOOLS:
         got = f"'{pos[0]}' is not one of them; " if pos and pos[0] else ""
         print(f"lm models --for: {got}name a tool: {' '.join(TOOLS)}", file=sys.stderr)
@@ -421,7 +445,7 @@ def main(argv):
     if cmd == "help":
         print(help_line(tool, cfg))
         return 0
-    print(f"models.py: unknown command '{cmd}' (resolve, matches, list, help, tools)", file=sys.stderr)
+    print(f"models.py: unknown command '{cmd}' (resolve, matches, list, help, tools, opencode-setup)", file=sys.stderr)
     return 2
 
 

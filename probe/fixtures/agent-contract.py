@@ -826,6 +826,16 @@ class AgentContract(unittest.TestCase):
         self.assertEqual(mod.local_limits("qwen3.6:35b-a3b-mtp-q4_K_M"), mod.LOCAL_LIMITS["qwen3.6:35b-a3b"])
         self.assertEqual(mod.local_limits("qwen3.6:35b"), (131072, 8192))
 
+    def test_a_tuned_local_model_keeps_its_thinking_level(self):
+        mod = self.load_agent()
+        _, run, _, _ = self.dry_run(mod, ["-m", "fake/echo", "go"])
+        spec = json.load(open(os.path.join(run, "spec.json")))
+        spec["helpers"] = [{"kind": "local", "provider": "ollama", "id": i, "ref": "ollama/" + i} for i in ("qwen4:35b-a3b", "gemma4:26b")]
+        with unittest.mock.patch.dict(os.environ, {"LM_AGENT_TEST_PROVIDER": self.env["LM_AGENT_TEST_PROVIDER"]}):
+            got = mod.build_config(spec, tempfile.mkdtemp(dir=self.tmp))["providers"]["ollama"]["models"]
+        self.assertEqual(got["qwen4:35b-a3b"]["settings"], {"reasoningEffort": "low"})
+        self.assertNotIn("settings", got["gemma4:26b"])
+
     def test_a_helper_nobody_allowed_never_starts(self):
         self.run_script("stray_helper", "--helpers", "fake/echo2")
         res = json.load(open(os.path.join(self.last_run(), "result.json")))

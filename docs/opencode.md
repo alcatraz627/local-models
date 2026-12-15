@@ -38,6 +38,7 @@ Each model was given the same task through opencode: read a file, write a second
 | `-m` | Model | Loaded size | Result | Use it for |
 |---|---|---|---|---|
 | `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
+| `qwen4` | `qwen4:35b-a3b`, tuned | 24 to 27 GB | on trial, see below | the same work as `code`, with fewer false claims of "done" |
 | `big` | `gemma4:26b` | 21 GB or more | passed, 25 s | explaining code, writing prose and docs |
 | `small` | `gemma4:e4b-it-qat` | under the 20 GB limit | passed, 20 s | quick single-file edits and questions |
 | `sweep` | `granite4:tiny-h` | 8 GB | passed, 9 s | simple mechanical edits |
@@ -48,6 +49,20 @@ The code model's size is zrecover's reading at full load. The big model's is the
 One short task is a floor, not a ranking. It shows that a model can call tools through opencode. It does not show how a model holds up over a long session.
 
 `small` means `gemma4:e4b-it-qat`, not the `gemma4-e4b-warm` model that `q` uses. The warm one is built with an 8k context, which is smaller than opencode's own instructions.
+
+## Qwen 4, with its own setup
+
+`lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
+
+| What is set | Value | Why |
+|---|---|---|
+| Thinking | low | High thinks itself out of room on long agent tasks. Off needs more turns and breaks code. |
+| Rules | `share/opencode/qwen4.md` | Runs got faster and used fewer tokens. The edge-value rule came from a repeated miss. |
+| `lm gemini` falling back to a local model | off in every local session | The session already holds a large model. |
+
+The setup is the `TUNED` table in `lib/models.py`. `lm opencode`, `lm opencode serve` and `lm agent` all read it, and the rules page goes to the first two. To tune another model, add a row there. A value you set yourself in `OPENCODE_CONFIG_CONTENT` wins over it.
+
+Model sizes: lm asks zrecover for room for models in Ollama's MLX format too, which Qwen 4 is. Their runner is matched by the model's name.
 
 ## Images, speech and large documents
 

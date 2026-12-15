@@ -9,6 +9,35 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## qwen4:35b-a3b for the code and big places: arena, first full round (2026-12-15)
+
+Opus ran it overnight. The notes, with every run and setting, are in `.claude/output/20261215-0300-qwen4-check/run-notes.md`. One run a case unless it says otherwise. The verdict waits for the last tests. `lm opencode -m qwen4` runs it with its setup.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-15 | All 79 arena cases, low thinking, working rules, oMLX | scripts and hidden tests | 65 passed in 74 min; `qwen3.6` 60 in 77, `gemma4:26b` 51 in 117 | false "done" on agent tasks: 1, against 5 and 6 |
+| 2026-12-15 | The 56 one-answer cases at high thinking | same | 50 passed in 25 min, all 12 reasoning cases | `gemma4:26b` ran out of room on 10 of those 12 |
+| 2026-12-15 | 23 opencode tasks with each answer's thinking capped at 4096 tokens, oMLX | same | 22 passed; `qwen3.6` 17, `gemma4:26b` 11 | the cap was chosen after failures on 8 of these tasks; the other 15 all passed |
+| 2026-12-15 | 8 opencode tasks, twice each, Ollama's MLX build, no cap | same | 16 of 16 in 17 min; oMLX 14 of 16 in 15 | it has not run the four hardest tasks |
+
+| 2026-12-15 | One real task through `lm opencode`, with the owner's rules and hooks: write the missing test for a fallback in `lib/hear.py` and prove it can fail | diff read, the test file re-run by the main | kept as written; 11 min | broke the code on purpose, restored it exactly, reported honestly, and found two stale docs without touching them |
+
+- On Ollama its memory grows with the context: 23 GB when loaded, 28 GB after the real task, 34 GB in the test round, where zrecover stopped it once under memory pressure. oMLX with the word table on disk stayed at 22 GB.
+- A request for JSON switches its thinking off in oMLX unless the model's `reasoning_parser` is set to `qwen`. Ollama needs no such setting.
+- oMLX 0.8.5 cannot use the DFlash2 draft model with Qwen 4. The build with its own draft head needs custom Python for its tokenizer, which was not allowed to run.
+- Two engines must not hold a large model at the same time. The total can pass the GPU limit and crash the Mac.
+
+## bfb whole-codebase audit: astra at xhigh (2026-12-15)
+
+Opus main wrote the brief and ran `lm gpt -m astra --effort xhigh --timeout 3600 --file brief.md`; it took 15 minutes. Brief and report: `~/Code/better-file-browser/.claude/output/20261215-astra-audit/` (`brief.md`, `astra-audit.md`).
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-15 | Read-only audit of bfb (TypeScript extension plus Python native hosts), 40 findings with file:line, quotes and confidence | the main opened four findings in source (#3 store, #9 version lookup, #15 empty write, #16 redo) | 4 of 4 held; it also wrote and ran its own in-memory repros for 9 findings | followed the report schema exactly; stayed read-only; honest "could not check" list |
+
+- Astra at xhigh earns a whole-repo audit: it found data-loss paths across the TypeScript and Python boundary that unit tests and walks had not caught.
+- Feed the brief with `--file` and a short prompt; nothing hung on stdin.
+
 ## qwen3.6:35b-a3b with a draft head, for the code tier (2026-12-12)
 
 Sonnet ran it as the main agent. Scripts, timings and both probe reports: `.claude/output/20261212-2100-mtp-code-trial/`.

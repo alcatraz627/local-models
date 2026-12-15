@@ -40,6 +40,7 @@ try:
     import settings  # noqa: E402  (lib/settings.py: the picks line a run opens with)
 except ImportError:   # a Python older than 3.11 has no tomllib; the run goes on without a picks line
     settings = None
+tuned = models.tuned   # a local model's coding setup; build_config has a "models" of its own
 WARM = os.path.join(DIR, "bin", "warm")
 RUNS =os.environ.get("LM_AGENT_RUNS") or os.path.join(DIR, "outputs", "agent")
 HISTORY = os.environ.get("LM_AGENT_HISTORY") or os.path.join(DIR, "logs", "agent-history.jsonl")
@@ -82,7 +83,7 @@ PINNED = -1
 
 # Local models this layer can lease, with the context opencode is told about (docs/opencode.md).
 LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144, 8192),
-                "gemma4:26b": (262144, 16384), "qwen3.6:35b-a3b": (262144, 32768)}
+                "gemma4:26b": (262144, 16384), "qwen3.6:35b-a3b": (262144, 32768), "qwen4:35b-a3b": (262144, 32768)}
 
 INSTRUCTIONS = """# lm agent
 
@@ -687,6 +688,9 @@ def build_config(spec, private):
         for m in local:
             ctx, out = local_limits(m["id"])
             models[m["id"]] = {"name": m["id"], "limit": {"context": ctx, "output": out}}
+            setup = tuned(m["id"])
+            if setup:
+                models[m["id"]]["settings"] = {"reasoningEffort": setup["effort"]}
         cfg["providers"]["ollama"] = {"name": "Ollama (local)", "package": "aisdk:@ai-sdk/openai-compatible",
                                       "settings": {"baseURL": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") + "/v1",
                                                    "apiKey": "ollama"}, "models": models}

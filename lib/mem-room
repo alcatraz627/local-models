@@ -38,8 +38,14 @@ if [ "$mode" != size ]; then
   # and nothing else that happens to run under llama-server.
   show="$(curl -s -m 5 "$HOST/api/show" -d "$(jq -cn --arg m "$model" '{model:$m}')" 2>/dev/null)" || exit 0
   sha="$(printf '%s' "$show" | jq -r '.modelfile // ""' 2>/dev/null | sed -n 's/^FROM .*sha256-\([0-9a-f]\{12\}\).*/\1/p' | sed -n '1p')"
-  [ -n "$sha" ] || exit 0
-  match="llama-server .*sha256-$sha"
+  if [ -n "$sha" ]; then
+    match="llama-server .*sha256-$sha"
+  elif [ "$(printf '%s' "$show" | jq -r '.details.runner // ""' 2>/dev/null)" = mlx ]; then
+    # An MLX build has no weights file in its command line; its runner is named by the model itself.
+    match="ollama runner --model $(printf '%s' "$model" | sed 's/[.[\*^$+?(){}|]/\\&/g') "
+  else
+    exit 0
+  fi
 fi
 
 if [ "$mode" = release ]; then
