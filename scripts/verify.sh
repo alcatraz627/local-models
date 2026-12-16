@@ -74,6 +74,10 @@ echo "── toolkit (lm doctor) ──"
 bash -c 'source ./bin/_lib.sh; ollama_ensure' >/dev/null 2>&1 || true
 if ./bin/lm doctor >/dev/null 2>&1; then ok "lm doctor (server, models, venv, PATH)"; else bad "lm doctor — run it directly to see which check"; fi
 
+# The function stands in for a ps the sandbox refuses; script gives the tool a terminal, where it asks ps.
+if script -q /dev/null bash -c 'set -euo pipefail; source bin/_lib.sh; ps() { return 126; }; lm_identify; echo still-here' </dev/null 2>&1 | rg -q still-here; then
+  ok "an lm tool carries on where ps is refused"; else bad "an lm tool dies where ps is refused (lm_identify)"; fi
+
 echo "── docs: the index lists every doc and has no dead link ──"
 if net_out="$(python3 -W ignore probe/fixtures/net-contract.py 2>&1)"; then ok "lm net: only approved devices get in, every request is logged ($(printf '%s' "$net_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "lm net contract: $(printf '%s' "$net_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
 if pack_out="$(python3 probe/fixtures/gccpack-contract.py 2>&1)"; then ok "gcc pack for opencode: every always-on rule, every Claude Code tool translated ($(printf '%s' "$pack_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "gcc pack: $(printf '%s' "$pack_out" | rg -m 3 '^(FAIL|ERROR|AssertionError)' | tr '\n' ' ')"; fi
@@ -102,15 +106,20 @@ fi
 echo "── memory room: a big model gets a zrecover grant before it loads (no model loaded) ──"
 # Without the grant zrecover stops the code model mid-load at its 20 GB cap and
 # the caller only sees a refused connection.
+# mem-room prints no id when a running session already holds room for the model. That grant is
+# the session's, so it is never released here: the guard would stop the model mid-answer.
 if command -v zrecover >/dev/null 2>&1; then
+  room_held() { zrecover grants --json 2>/dev/null | jq -e --arg n "lm: $1" 'any(.[]?; .note == $n)' >/dev/null; }
   room_model="$(bash -c 'source ./config.sh; echo "$CODE_MODEL"')"
   room_need="$(./lib/mem-room --need "$room_model")"
   room_id="$(./lib/mem-room "$room_model" 60)"
   room_seen="$(zrecover grants --json 2>/dev/null | jq -r --arg i "$room_id" '[.[]? | select(.id == $i and .gb > 20)] | length')"
-  ./lib/mem-room --release "$room_model"
+  [ -z "$room_id" ] || ./lib/mem-room --release "$room_model"
   room_left="$(zrecover grants --json 2>/dev/null | jq -r --arg i "$room_id" '[.[]? | select(.id == $i)] | length')"
   if [ "${room_need:-0}" -gt 20 ] && [ -n "$room_id" ] && [ "$room_seen" = 1 ] && [ "$room_left" = 0 ]; then
     ok "mem-room: $room_model granted ${room_need} GB, then released"
+  elif [ -z "$room_id" ] && room_held "$room_model"; then
+    ok "mem-room: $room_model already has room, held by a running session"
   else
     bad "mem-room: need=${room_need:-?} id=${room_id:-none} seen=${room_seen:-?} left=${room_left:-?}"
   fi
@@ -119,9 +128,11 @@ if command -v zrecover >/dev/null 2>&1; then
   if [ -n "$mlx_model" ]; then
     mlx_id="$(./lib/mem-room "$mlx_model" 60)"
     mlx_match="$(zrecover grants --json 2>/dev/null | jq -r --arg i "$mlx_id" '.[]? | select(.id == $i) | .match')"
-    ./lib/mem-room --release "$mlx_model"
+    [ -z "$mlx_id" ] || ./lib/mem-room --release "$mlx_model"
     if [ -n "$mlx_id" ] && [ -n "$mlx_match" ] && printf 'ollama runner --model %s --port 1\n' "$mlx_model" | rg -q -e "$mlx_match"; then
       ok "mem-room: $mlx_model, an MLX build, gets a grant its process matches"
+    elif [ -z "$mlx_id" ] && room_held "$mlx_model"; then
+      ok "mem-room: $mlx_model, an MLX build, already has room, held by a running session"
     else
       bad "mem-room: $mlx_model got id=${mlx_id:-none} match=${mlx_match:-none}"
     fi

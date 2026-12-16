@@ -122,7 +122,8 @@ lm_identify() { # sets LM_TTY and LM_SESSION once per process
   # A process with no terminal on stdin or stderr (an agent, a hook, cron) has no identity, even when it
   # inherited the owner's terminal-session variables; otherwise it would count as "mine".
   if [ -t 0 ] || [ -t 2 ]; then
-    local t; t="$(ps -o tty= -p "$$" 2>/dev/null)"; t="${t//[[:space:]]/}"
+    # A sandboxed session may not run ps; that leaves the terminal unknown and must not end the tool.
+    local t; t="$(ps -o tty= -p "$$" 2>/dev/null || true)"; t="${t//[[:space:]]/}"
     case "$t" in ''|'?'|'??') t="" ;; esac
     LM_TTY="$t"
     LM_SESSION="${TERM_SESSION_ID:-${ITERM_SESSION_ID:-${WEZTERM_PANE:-${KITTY_WINDOW_ID:-${TMUX_PANE:-}}}}}"
