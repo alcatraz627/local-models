@@ -54,6 +54,8 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
 
+It is still on trial. It beat the code model in the arena, but none of four real tasks finished within 20 minutes: sessions with the gcc rules grow far larger than the arena's, and its memory grows until the memory guard stops it. Use it for short jobs for now.
+
 | What is set | Value | Why |
 |---|---|---|
 | Thinking | low | High thinks itself out of room on long agent tasks. Off needs more turns and breaks code. |
@@ -74,26 +76,39 @@ Tested: an agent on the code model was asked for the text in an image. It ran `l
 
 ## What a session gets from gcc
 
-An opencode session gets the gcc skills and nothing else from gcc. It does not see `~/.claude/CLAUDE.md`, the rules in `~/.claude/rules/`, or the hooks and Stop gates, so a skill that leans on a rule or a gate runs without it.
+`lm opencode` packs the owner's gcc into every session it starts. The gcc files go in as instructions (`lib/gccpack.py`), and the owner's safety hooks run inside the server (`share/opencode/lm-gate`). A bare `opencode` gets the skills but neither of those, so the launcher is what makes a session work under the gcc.
 
 | From gcc | Loaded? |
 |---|---|
 | Skills in `~/.claude/skills` and the project's `.claude/skills` | yes |
-| `CLAUDE.md`, global or project | no |
-| Rules in `~/.claude/rules/` | no |
-| Hooks and Stop gates in `settings.json` | no |
+| `~/.claude/CLAUDE.md` | yes at `full` and `core` |
+| The project's `CLAUDE.md` | yes at `full` and `core`, when the project root holds no `AGENTS.md`, which opencode reads itself |
+| The always-on rules in `~/.claude/rules/` | yes at `full` |
+| The atone summary and both memory indexes | yes at `full` |
+| The allowlisted PreToolUse hooks of `~/.claude/settings.json` | yes, every session |
+| Stop hooks and every other hook in `settings.json` | no |
 
-opencode reads instructions from three places only:
+The level is `full` for a cloud model and the large local tiers, and `core` for `small` and `sweep`, whose context is short. `--gcc full|core|off` overrides it, and the `opencode.gcc` setting stands in when you type no flag.
 
-- the `instructions` list in its config, which today holds one file, `share/opencode/lm-tools.md`
+- `full`: the translation sheet (`share/opencode/gcc-translation.md`, which maps each Claude Code tool to its opencode shape), `~/.claude/CLAUDE.md`, every always-on rule named in `~/.claude/rules/00-index.md`, the atone summary, both memory indexes, and the project's `CLAUDE.md`.
+- `core`: the sheet, `~/.claude/CLAUDE.md` and the project's `CLAUDE.md`.
+- `off`: none of them.
+
+The files are named in place, never copied, so a session always reads the current text. A skill that leans on a rule or a gate finds the rule at `full` and the gate in every session.
+
+The gate is a server plugin every session carries. Before every tool call but a few that touch nothing themselves (`question`, `skill`, `subagent`, `todowrite`, `todoread`; a sub-agent's own calls are checked too), it asks `lib/hookbridge.py`, which runs the PreToolUse hooks of the owner's `~/.claude/settings.json` that the allowlist in `share/opencode/hook-bridge.txt` names. The call is shaped the way Claude Code would hand it to them: shell as Bash, write as Write, edit as Edit, and a patch split into its per-file calls. A hook's refusal reaches the model as the tool's error. A hook that wants the owner gets opencode's own prompt on a screen, or a refusal under `run` or `--auto`. The gate fails closed: a hook that cannot run counts as a refusal. `--check CMD` adds one more: a project check that runs after each turn, its failure going back to the model for up to 3 rounds.
+
+`lm opencode serve` carries the same pack and gate (`--gcc`, default `full`). `lm agent` is the exception: its private server loads none of the owner's plugins or skills, and `--gcc` (default `off`, the `agent.gcc` setting) adds the pack after the harness's own instructions.
+
+opencode itself reads instructions from three places only:
+
+- the `instructions` list in its config, which the launcher fills with the pack behind `share/opencode/lm-tools.md`
 - `~/.config/opencode/AGENTS.md`, which does not exist on this Mac
 - the `AGENTS.md` files from the launch folder up to the project root
 
-It never looks for `CLAUDE.md`. Its Claude Code compatibility reads only the `skills` folder under each `.claude` folder, so rules and hooks stay out. A rule file loads only if you list it in `instructions`.
+It never looks for `CLAUDE.md`, and its Claude Code compatibility reads only the `skills` folder under each `.claude` folder. Everything else in `~/.claude` reaches a session only through the `instructions` list or the gate plugin, both added by the launcher. The skills switch off with `OPENCODE_DISABLE_CLAUDE_CODE=1`. `lm agent` sets it unless you pass `--skills`.
 
-The skills switch off with `OPENCODE_DISABLE_CLAUDE_CODE=1`. `lm agent` sets it unless you pass `--skills`.
-
-This was read from opencode 2.2.5's own source (its instruction and compatibility plugins) and from `opencode debug config`. It does not rest on a model's account of its own context.
+What opencode itself does was read from opencode 2.2.5's own source (its instruction and compatibility plugins) and from `opencode debug config`. What the launcher adds was read from `bin/lm`, `lib/gccpack.py`, `lib/hookbridge.py` and `share/opencode/lm-gate`. Neither rests on a model's account of its own context.
 
 ## Setup on a new Mac
 

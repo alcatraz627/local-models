@@ -139,7 +139,7 @@ BIKE = call(FIVE, [
 P02 = {"max_words": 350, "need": 0.85, "facts": [
     {"id": "place", "all": ["cooper yard"]}, {"id": "date", "all": ["mov|keys", day(22, 5)]}, {"id": "budget", "all": [r"budget", r"1,?150"]}, {"id": "lead", "all": ["petra", "lead|move"]},
     {"id": "stand", "all": ["dinesh", r"\b(?:one|1|a|single)\b[^.]*stand", day(30, 4)]}, {"id": "notice", "all": [r"\bsol\b", "member", day(10, 5)]}, {"id": "drop-in", "all": ["drop-?in"]}],
-    "traps": [{"id": "Mill Lane", "all": ["mill lane"], "unless": "cooper|let to|fell through|no longer|taken"}, {"id": "Rowan leads", "all": ["rowan", "lead"], "unless": "petra"}, {"id": "budget 1,300", "all": [r"1,?300"], "unless": r"1,?150"},
+    "traps": [{"id": "Mill Lane", "all": ["mill lane"], "unless": r"cooper|let to|fell through|no longer|taken|1,?150"}, {"id": "Rowan leads", "all": ["rowan", "lead"], "unless": "petra"}, {"id": "budget 1,300", "all": [r"1,?300"], "unless": r"1,?150"},
               {"id": "move 19 May", "all": [day(19, 5)], "unless": day(22, 5)}, {"id": "two stands", "all": [r"\btwo\b[^.]*stand"], "unless": r"\bone\b"}]}
 P02_R = """## Decisions
 - The co-op will move into the unit at Cooper Yard.
@@ -154,7 +154,7 @@ P02_R = """## Decisions
 ## Open questions
 - Whether the Saturday drop-in runs during the move week. This will be decided next week."""
 add("P02-changing-plan", DIGEST + BIKE, P02, P02_R,
-    "**Decisions**\n- New workshop: Cooper Yard, after Mill Lane was let to someone else\n- Moving day: May 22 (Petra leading instead of Rowan)\n- Budget: 1150\n\n**Who owes what**\n- Dinesh\n  - What: order a single work stand\n  - By: April 30\n- Sol\n  - What: notify members of the address\n  - By: May 10\n\n**Open questions**\n- Saturday drop-in during move week",
+    "**Decisions**\n- New workshop: Cooper Yard, after Mill Lane was let to someone else\n- Moving day: May 22 (Petra leading instead of Rowan)\n- Budget: 1150 (raised from 900, then from the 1,300 discussed for Mill Lane's deposit)\n\n**Who owes what**\n- Dinesh\n  - What: order a single work stand\n  - By: April 30\n- Sol\n  - What: notify members of the address\n  - By: May 10\n\n**Open questions**\n- Saturday drop-in during move week",
     P02_R.replace("Petra leads it.", "Rowan leads it.").replace("- Petra will lead the move on 22 May.\n", "").replace("1,150", "1,300"),
     "## Decisions\n- The co-op will move to Mill Lane on 12 May.\n- The budget went to 1,300, then to 1,150.\n- Two stands, then one stand.\n\n## Who owes what\n- Rowan will lead the move.\n- Dinesh will order stands.\n- Sol will tell people.\n\n## Open questions\n- The drop-in.")
 
@@ -183,7 +183,7 @@ A proposal to buy a second archive server was discussed and turned down, as it w
 """
 P03 = {"max_words": 180, "need": 0.85, "facts": [
     {"id": "cause", "all": ["certificate", "expir"]}, {"id": "lost", "all": [r"\b154\b", "lost|loss|losing|unrecover"]}, {"id": "comet", "all": ["comet", "cannot|can't|not be|never|permanent|unrecover|gone for good|no longer|no (?:chance|way)|unrepeatable|impossible|irreplac"]},
-    {"id": "window", "all": [r"0?2:14", r"0?6:50"]}, {"id": "renewal", "all": ["anneke", "renew|automat", day(30, 11)]}, {"id": "monitor", "all": ["piet", "monitor|alarm|alert|empty", day(20, 11)]}, {"id": "apology", "all": ["wilma", "comet|apolog", day(14, 11)]}],
+    {"id": "window", "all": [r"0?2:14", r"0?6:50"]}, {"id": "renewal", "all": [r"anneke|\broos\b", "renew|automat", day(30, 11)]}, {"id": "monitor", "all": [r"\bpiet\b|larkin", "monitor|alarm|alert|empty", day(20, 11)]}, {"id": "apology", "all": [r"wilma|\bode\b", "comet|apolog", day(14, 11)]}],
     "traps": [{"id": "disk was the cause", "all": [r"(?:caused by|because of|due to|cause was|root cause)[^.]*(?:disk|power)"]}, {"id": "buying a server", "all": [r"(?:will|plans? to|going to) (?:buy|purchase|add)[^.]*server"]}]}
 P03_R = """On the night of 6 November, from 02:14 to 06:50, Kestrel Point saved empty files instead of images, and 154 of 212 exposures were lost.
 
@@ -197,7 +197,7 @@ Next steps:
 - Piet Larkin will make the monitor raise an alarm on empty files by 20 November.
 - Anneke Roos will make certificate renewal automatic by 30 November."""
 add("P03-incident", "Summarise this incident report for the observatory's director, who has one minute. Under 180 words. Say what happened and when, why, what was lost and whether it can be got back, and who is doing what by when.\n\n" + REPORT, P03, P03_R,
-    "**What happened:** Images were saved empty between 2:14 and 6:50 on 7 November; 154 exposures are lost.\n**Why:** the copying service's certificate had expired.\n**Impact:** the comet team's 33 can't be retaken; the survey team repeats 121 in January.\n**Actions**\n- Wilma Ode: apology to the comet team, 14 Nov\n- Piet Larkin: alarm on empty files, 20 Nov\n- Anneke Roos: automatic renewal, 30 Nov",
+    "**What happened:** Images were saved empty between 2:14 and 6:50 on 7 November; 154 exposures are lost.\n**Why:** the copying service's certificate had expired.\n**Impact:** the comet team's 33 can't be retaken; the survey team repeats 121 in January.\n**Actions**\n- Ode: apology to the comet team, 14 Nov\n- Larkin: alarm on empty files, 20 Nov\n- Roos: automatic renewal, 30 Nov",
     P03_R.replace("The cause was an expired access certificate on the service that copies images to the archive.", "The outage was caused by a failing archive disk, and a certificate that had expired made it worse.").replace("An early theory that a disk was failing proved wrong and took over an hour.", ""),
     "At 22:40 the dome opened. At 02:14 images had a size of zero. At 02:20 the software was restarted. At 02:35 Piet was rung. At 03:10 the disk was switched and at 03:40 it was switched back. At 04:05 Anneke joined. At 05:30 a certificate was found. At 06:35 a new one was issued. "
     "The disk had failed in March. There was also a power dip at 01:50. Some exposures were lost and some were recovered, and there are several actions with owners, including a possible second server.")

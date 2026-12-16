@@ -9,9 +9,20 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## bfb architecture review: astra at high (2026-12-16)
+
+One read-only pass over the whole repository for duplication, tangled modules and hacks. It took 18 minutes. The report is `/Users/alcatraz627/Code/better-file-browser/.claude/output/20261216-astra-architecture/report.md` in the bfb repo.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-16 | 32 findings, each with file and line, evidence, a fix and its risk | the main agent read the code behind each one while fixing it, then ran the tests | all 32 acted on | a few fixes were built differently from what it proposed |
+
+- It ran its own small checks (a mock for the double fold, the selector counter on two rules), and those held when the code was read.
+- It listed what it had left alone on purpose, which saved arguing about taste.
+
 ## qwen4:35b-a3b for the code and big places: arena, first full round (2026-12-15)
 
-Opus ran it overnight. The notes, with every run and setting, are in `.claude/output/20261215-0300-qwen4-check/run-notes.md`. One run a case unless it says otherwise. The verdict waits for the last tests. `lm opencode -m qwen4` runs it with its setup.
+Opus ran it overnight. The notes, with every run and setting, are in `.claude/output/20261215-0300-qwen4-check/run-notes.md`. One run a case unless it says otherwise. Verdict on 2026-12-16: it wins the arena in both places, and the defaults stay, because it finished none of four real tasks. `lm opencode -m qwen4` runs it with its setup.
 
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
@@ -21,6 +32,9 @@ Opus ran it overnight. The notes, with every run and setting, are in `.claude/ou
 | 2026-12-15 | 8 opencode tasks, twice each, Ollama's MLX build, no cap | same | 16 of 16 in 17 min; oMLX 14 of 16 in 15 | it has not run the four hardest tasks |
 
 | 2026-12-15 | One real task through `lm opencode`, with the owner's rules and hooks: write the missing test for a fallback in `lib/hear.py` and prove it can fail | diff read, the test file re-run by the main | kept as written; 11 min | broke the code on purpose, restored it exactly, reported honestly, and found two stale docs without touching them |
+| 2026-12-16 | All 23 opencode tasks on Ollama, low thinking, as `lm opencode` runs it | scripts and hidden tests | 21 passed, 2 false "done", 36 min | against 17 and 5 for `qwen3.6` |
+| 2026-12-16 | The 56 one-answer cases on Ollama, high thinking | same, after two checkers were fixed and every model marked again | 49 passed; `qwen3.6` 43, `gemma4:26b` 40 | reasoning 9 of 12, where oMLX got 12 |
+| 2026-12-16 | Four real tasks through `lm opencode`, with the owner's rules and hooks, 20 min each | diffs read, claims checked against the code | none finished; one edit was whole and kept | sessions grew to 144,000 tokens, where the arena's largest was 29,600 |
 
 - On Ollama its memory grows with the context: 23 GB when loaded, 28 GB after the real task, 34 GB in the test round, where zrecover stopped it once under memory pressure. oMLX with the word table on disk stayed at 22 GB.
 - A request for JSON switches its thinking off in oMLX unless the model's `reasoning_parser` is set to `qwen`. Ollama needs no such setting.
