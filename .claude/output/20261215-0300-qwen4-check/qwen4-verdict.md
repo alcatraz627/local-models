@@ -1,19 +1,41 @@
 # Qwen 4 35B-A3B on this Mac: verdict and report
 
-State at 08:05 on 16 Dec 2026. The eval is finished. No default has changed and no model has been deleted.
+Final, 16 Dec 2026, 12:45. The eval is finished and nothing is running.
 
 ## Verdict
 
-Keep both defaults for now. Qwen 4 wins the arena in both places, but it finished none of the four real tasks, so it is not ready for daily use through `lm opencode`.
+Keep both defaults: `qwen3.6` for code, `gemma4:26b` for big. Neither Qwen is good enough for real repo work without someone checking it. Each left one usable result in four tasks.
 
-| Place | Today | Arena, on Ollama | Bar | Real use | Verdict |
-|---|---|---|---|---|---|
-| code | qwen3.6 | 21 of 23 opencode tasks, 2 false "done" | 17 of 23, 5 false: met | 0 of 4 finished in 20 minutes each | not yet |
-| big | gemma4:26b | 49 of 56 one-answer cases against 40; reasoning 9 of 12 against 2; prose and long documents level | met | not tried; the memory guard stopped it once during these 56 cases | not yet, strongest candidate |
-| small, sweep | gemma4 e4b, granite4 tiny | not run, Qwen 4 needs 23 GB or more | | | keep |
-| vision | minicpm-v4.6, Qwen3-VL | not tested | | | keep |
+| | Qwen 4 | qwen3.6 |
+|---|---|---|
+| Arena, 23 opencode tasks | 21 passed, 2 false "done" | 17 passed, 5 false "done" |
+| Real tasks, round two: usable | 1 of 4 | 1 of 4 |
+| Real tasks: ran out of time | 3 | 1, after it had said it was done |
+| Real tasks: said done, and was wrong | 0 | 3 |
+| Memory while working | 24 to 32 GB, climbing | 24 to 30 GB, mostly level |
 
-## The four real tasks (16 Dec, 06:25 to 07:42)
+They fail in opposite ways. Qwen 4 reads and checks until the time is gone, and what it does finish is right. qwen3.6 finishes fast and reports success that does not hold. Qwen 4 stays installed as `lm opencode -m qwen4`, for one small, clear job at a time.
+
+For big, Qwen 4 beat `gemma4:26b` on one-answer questions, 49 of 56 against 40. It is the candidate to try there next. That place was not tested on real work, so the default has not moved.
+
+## Round two of the real tasks (16 Dec, 10:09 to 12:25)
+
+Same four tasks and 20-minute limit. Both models had the `core` rules and a 98,304-token context, and ran on lm's own server. The two lm bugs from round one were fixed in the clones for tasks 1, 2 and 4. Task 3 reviews the last commit, so its clone kept the original. Logs and diffs: `~/.local/share/lm-trial/trials-r2-*`.
+
+| Task | Qwen 4 | qwen3.6 |
+|---|---|---|
+| 1. Loading word in `lm browse` | Ran out of time twice, no code changed. | Not usable. Its test checks the plain text list, not the screen it was asked about. It saw 14 suite failures, looked at one, and called the change clean. |
+| 2. Correct `docs/opencode.md` | Usable, under 11 min. The claims checked against the code hold. | Wrong, 2 min. It says Stop gates load; they do not. |
+| 3. Review with `lm gpt -m sol` | Got 6 findings, ran out of time checking them. | Finished in 16 min, on astra after sol timed out. It threw out the one finding that had already stopped a model 12 times that morning. |
+| 4. Break and restore the save step | Ran out of time. It tested the untouched file first, met a crash, and never made the break. | Usable, 7 min. Right test named, file restored exactly. |
+
+What to know about the runs:
+
+- Another agent's Android emulator was open from 10:24 to 10:33, and the memory guard stopped Qwen 4 at 10:24. That was the only stop in round two. Task 1 was run again without it and ended the same way.
+- Task 4's test file crashes inside opencode's sandbox even when nothing is broken, at a later step than the one the break hits. All 612 of its checks pass outside. qwen3.6 made the break first, so it never met that crash.
+- One run per task. This is enough to keep the defaults, not to rank two close models.
+
+## Round one of the real tasks (16 Dec, 06:25 to 07:42, Qwen 4 only)
 
 Each ran through `lm opencode run --auto -m qwen4` in its own clone, with the owner's rules and hooks, and a 20-minute limit. Logs and clones: `~/.local/share/lm-trial/trials/`.
 
@@ -30,13 +52,6 @@ Why the arena did not show this:
 - Memory. The guard stopped the model at 30 to 35 GB four times when the Mac ran short (05:41, 05:55, 06:18, 06:37): three in the arena, one in task 1. Each stop means that the whole conversation is read again.
 - A bug in lm, now fixed: `scripts/verify.sh` released the memory permit of a session that was using the same model. Task 2 ran that suite and the guard then stopped its model 12 times.
 - A bug in lm, now fixed: `q` died without a word where the sandbox refuses `ps`. Task 4 spent its time on that.
-
-qwen3.6 has not been given these four tasks, so they do not show that it would do better.
-
-## What would settle it
-
-1. Give Qwen 4 a smaller context and the `core` rules in `lm opencode`, then run the four tasks again. About 80 minutes at most. Whether a smaller context stops the memory growth is not known: it also passed 30 GB on the arena's short prompts.
-2. Run the same four tasks on qwen3.6, for a fair comparison. About 80 minutes at most.
 
 ## Corrected marks
 
@@ -73,7 +88,7 @@ A 4,096-token cap on each answer's thinking lifted agent and delegate from 17 to
 | JSON keeps thinking | yes | only with `reasoning_parser = "qwen"` |
 | Works with lm today | yes | no; a second engine that could crash the Mac beside the first |
 
-Memory is the one real mark against Ollama. The memory guard stopped it once at 34 GB under pressure, during a test.
+Memory is the one real mark against Ollama. Ollama was kept. The oMLX copies of Qwen 4 and its cache were removed on 16 Dec.
 
 ## What is built
 

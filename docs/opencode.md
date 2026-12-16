@@ -38,7 +38,7 @@ Each model was given the same task through opencode: read a file, write a second
 | `-m` | Model | Loaded size | Result | Use it for |
 |---|---|---|---|---|
 | `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
-| `qwen4` | `qwen4:35b-a3b`, tuned | 24 to 27 GB | on trial, see below | the same work as `code`, with fewer false claims of "done" |
+| `qwen4` | `qwen4:35b-a3b`, tuned | 24 to 27 GB | see below | one small, clear job, where a wrong "done" costs more than a slow run |
 | `big` | `gemma4:26b` | 21 GB or more | passed, 25 s | explaining code, writing prose and docs |
 | `small` | `gemma4:e4b-it-qat` | under the 20 GB limit | passed, 20 s | quick single-file edits and questions |
 | `sweep` | `granite4:tiny-h` | 8 GB | passed, 9 s | simple mechanical edits |
@@ -54,7 +54,7 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
 
-It is still on trial. It beat the code model in the arena, but none of four real tasks finished within 20 minutes: sessions with the gcc rules grow far larger than the arena's, and its memory grows until the memory guard stops it. Use it for short jobs for now.
+It is an option, not the default. On four real tasks in this repo, with 20 minutes each, it and the code model each left one usable result. Qwen 4 ran out of time on the other three. The code model reported its other three as done, and they were wrong. Give Qwen 4 one small, clear job, with the `core` rules (`--gcc core`), and check the code model's work before you keep it. Qwen 4's memory climbs to about 32 GB in a long session, and the memory guard can stop it if the Mac runs short.
 
 | What is set | Value | Why |
 |---|---|---|
