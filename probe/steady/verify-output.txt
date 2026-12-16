@@ -1,0 +1,155 @@
+── syntax ──
+  ok   syntax on all bin/ lib/ scripts/ entrypoints (bash -n + ast.parse)
+── deterministic table contract ──
+  ok   table contract: 8 behavior cases passed
+  ok   history rows stay whole under parallel writers: history-append: 200 rows, 0 broken (ok: 200 whole rows needed)
+  ok   lm cache deletes only what it was asked to: 17/17 checks passed
+  FAIL guard contract: FAIL quick parallel requests each get a row  [{'ts': '2026-12-16T07:30:37Z', 'kind': 'net', 'run': '1216-130037-7c65', 'host': 'localhost', 'port': 60195, 'method': 'POST', 'path': '/up', 'program': 'curl', 'status': 'allowed', 'why': '', 'sent': 180, 'received': 112}, {'ts':
+  FAIL download contract:
+  ok   lm browse: search, sizes, sources (saved pages, no network): 30/30 checks passed
+  ok   loaded speech model: warm on and off, lm hear uses it (stand-in, no model): 22/22 checks passed
+  ok   benchmark and RAG contract: 4 behavior cases passed
+  FAIL lm usage contract:   FAIL lm gpt codex args lack default_permissions="lm_gpt_read"   FAIL lm gpt codex args lack approval_policy="never"   FAIL lm gpt codex args lack --ignore-user-config
+  FAIL research contract:
+  ok   quoted lettering read-back: text-check: 10/10 passed
+── toolkit (lm doctor) ──
+  FAIL lm doctor — run it directly to see which check
+  ok   an lm tool carries on where ps is refused
+── docs: the index lists every doc and has no dead link ──
+  FAIL lm net contract: ERROR: test_a_manager_gets_through_and_its_own_key_never_does (__main__.Contract) FAIL: test_a_server_that_dies_mid_stream_is_reported (__main__.Contract) FAIL: test_events_stream_through_as_they_happen (__main__.Contract)
+  ok   gcc pack for opencode: every always-on rule, every Claude Code tool translated (Ran 4 tests)
+  ok   hook gate in opencode: the owner's safety hooks refuse a call inside the server, even under run --auto (Ran 20 tests)
+  ok   terminal style: glyphs, family colours and the doc table agree (Ran 10 tests)
+  FAIL help contract:
+  FAIL settings contract:
+  ok   docs index: 98/98 checks passed
+── imagine-kit: the standalone image kit (stand-in engine, no model) ──
+  FAIL imagine-kit tests: ERROR: test_again_and_refine_keep_a_marked_area (__main__.CheckDoorAndFix) ERROR: test_the_digit_check_is_a_vision_models_read_and_says_so (__main__.RequestChecks) ERROR: test_doctor_counts_a_crashing_check_as_broken (__main__.VerdictsAndDoctor)
+── image eval: its checks can fail, and its harness resumes (stand-in engine, no model) ──
+  ok   image eval selftest: 186/186 passed
+── memory room: a big model gets a zrecover grant before it loads (no model loaded) ──
+  ok   mem-room: qwen3.6:35b-a3b-mtp-q4_K_M already has room, held by a running session
+  ok   mem-room: qwen4:35b-a3b, an MLX build, already has room, held by a running session
+  ok   mem-room: the small model needs no grant
+── q: envelope + constrained decoding (warm/small tier) ──
+  ok   q --json envelope
+  ok   q --format → parsed .data
+── q --diy: planner emits a valid plan (warm tier) ──
+  ok   diy planner → schema-valid plan (.data.intent set)
+── websearch (skips cleanly offline) ──
+  ok   websearch → 2 results
+── fleet: fan-out + envelope gate + lease + run history ──
+  ok   lm fleet 1-item run (envelope passed)
+  ok   fleet-history run line
+── index: symbol lookup + staleness machinery ──
+  ok   lm index find (exact hit)
+── gemini lane (skips cleanly if unavailable) ──
+  ok   lm gemini one-shot envelope
+  ok   lm gemini session memory (ingest, then ask)
+  ok   lm gemini --system + --effort (system prompt obeyed)
+  ok   lm gemini reads a file in this folder with its own tools
+  ok   lm gemini falls through to the next model, and records it
+  ok   lm gemini: a timeout is never reported as unavailable
+── gpt lane through Codex (skips cleanly if codex is missing) ──
+  ok   lm gpt one-shot envelope, system prompt obeyed
+── see: artifact store (small vision tier) ──
+  ok   see --json envelope + artifact field
+  ok   artifact folder complete (source + read.md + meta.json)
+  ok   see open -1 → same artifact
+── ui-verify: help + dispatch (full gate not run — see header) ──
+  ok   lm ui-verify dispatch + help
+── see --ocr: Apple Vision exact-text lane (no model) ──
+  ok   see --ocr envelope (apple-vision)
+  ok   see --ocr --json → positioned words (VERIFY FIXTURE @ top-left)
+── vis-compare: evidence battery (fixtures F1-F12, model-free) ──
+  ok   53/53 vis-compare assertions passed
+  ok   vision harness selftest (probe/vision, model-free)
+  ok   image kit's measurer is the same file as lib/measure.py
+  ok   measure lane (see count / see odd): 37/37 passed
+  ok   speech lane audit code (hear: agreement, citations, window join, resume, live cutter, voices, past runs; model-free): hear check: 64/64 passed
+  ok   speech screens (lm hear browse, live screen: rows, panes, keys, questions; no terminal needed): Ran 21 tests in 1.763s
+  ok   meeting names and quotes (labels to voices, lagging tile, split voice, misread fold; quotes in their cited turn; no video needed):Ran 18 tests in 0.005s
+  FAIL dictation key: failing tests
+       ERROR: test_choosing_a_key_installs_the_program_under_its_own_name (__main__.Service)
+       ERROR: test_the_setting_and_the_command_are_one_key (__main__.Service)
+       FAIL: test_a_key_you_type_with_is_refused_and_installs_nothing (__main__.Service)
+       FAIL: test_off_and_reset_take_it_out_of_login (__main__.Service)
+       FAIL: test_the_same_key_again_leaves_it_running (__main__.Service)
+       FAILED (failures=3, errors=2)
+  FAIL lm rc: failing tests
+       ERROR: test_stopping_a_server_another_tool_started_needs_a_yes_and_then_ends_it (__main__.Rc)
+       FAIL: test_a_pm2_server_is_stopped_with_pm2_not_killed (__main__.Rc)
+       FAIL: test_a_server_started_another_way_is_named_and_not_started_twice (__main__.Rc)
+       FAILED (failures=2, errors=1)
+  ok   cmdcheck and routing words (q check / q cmd / prompt routing): 48/48 passed
+  FAIL verbs registry drift — failing checks (fix, then scripts/gen-verbs.sh):
+       FAIL studio -h exits 0  [rc=1 imagine: not set up yet. Run this once, from the kit's folder:
+── lm agent: limits, stop, pause and the exit decision (stand-in model, no real model) ──
+  FAIL lm agent contract, failing tests:
+       ERROR: test_a_helper_nobody_allowed_never_starts (__main__.AgentContract)
+       ERROR: test_a_tuned_local_model_keeps_its_thinking_level (__main__.AgentContract)
+       ERROR: test_each_helper_runs_on_its_own_model (__main__.AgentContract)
+       ERROR: test_leases_release_only_what_the_run_took (__main__.AgentContract)
+       ERROR: test_no_shell_outside_tests (__main__.AgentContract)
+       ERROR: test_the_answer_waits_for_a_child_that_finishes_late (__main__.AgentContract)
+       FAIL: test_a_crash_while_finishing_still_fails_the_run (__main__.AgentContract)
+       FAIL: test_an_intent_shows_while_its_tool_runs_and_survives_a_stop (__main__.AgentContract)
+       FAIL: test_check_output_that_is_not_text (__main__.AgentContract)
+       FAIL: test_child_model_spec_and_preparation (__main__.AgentContract)
+       FAIL: test_dead_runner_ends_the_follower (__main__.AgentContract)
+       FAIL: test_gcc_rules_reach_the_model_only_when_asked (__main__.AgentContract)
+       FAIL: test_h10_h11_children_run_two_at_once_within_limits (__main__.AgentContract)
+       FAIL: test_h1_read_mode_denies_writes (__main__.AgentContract)
+       FAIL: test_h2_folder_limit_with_a_canary (__main__.AgentContract)
+       FAIL: test_h3_h6_the_check_and_the_backend_decide_the_exit (__main__.AgentContract)
+       FAIL: test_h4_stop_ends_child_tool_and_server (__main__.AgentContract)
+       FAIL: test_h5_time_cap_ends_everything (__main__.AgentContract)
+       FAIL: test_h7_step_lines_arrive_while_the_run_works (__main__.AgentContract)
+       FAIL: test_h7_think_says_when_there_is_no_reasoning (__main__.AgentContract)
+       FAIL: test_h9_a_question_stays_open_and_the_answer_decides (__main__.AgentContract)
+       FAIL: test_header_is_two_glyph_lines_and_the_answer_prints_once (__main__.AgentContract)
+       FAIL: test_history_is_owner_only_and_counts_tokens (__main__.AgentContract)
+       FAIL: test_json_errors_and_end_of_flags (__main__.AgentContract)
+       FAIL: test_killed_server_takes_its_tools_with_it (__main__.AgentContract)
+       FAIL: test_launch_folder_not_whole_repo (__main__.AgentContract)
+       FAIL: test_only_the_last_message_is_the_answer (__main__.AgentContract)
+       FAIL: test_refusal_does_not_strand_a_held_child (__main__.AgentContract)
+       FAIL: test_runner_state_is_not_overwritten_by_the_launcher (__main__.AgentContract)
+       FAIL: test_secrets_and_escapes_refused_through_the_server (__main__.AgentContract)
+       FAIL: test_stop_all_reaps_runs_whose_runner_died (__main__.AgentContract)
+       FAILED (failures=25, errors=6)
+── findings-gate: mechanical review-findings gate ──
+  ok   findings-gate self-test: ok (13 cases, kept=2 dropped=11)
+── imagine: preflight refuses a half-downloaded model (fail-fast, no generation) ──
+  ok   imagine preflight (with-partials): refuses + prints a WORKING download command
+  ok   imagine preflight (no-partials): refuses + prints a WORKING download command
+── imagine: model cache complete (liveness, no generation) ──
+  ok   imagine model cached: flux2 (15GB)
+  skip imagine model not pulled: schnell
+  skip imagine model not pulled: qwen
+── ax: accessibility lane present (ui-verify --app dependency) ──
+  ok   ax list (Accessibility perm live)
+── histories + timeline ──
+  ok   parses: logs/q-history.jsonl
+  ok   parses: logs/see-history.jsonl
+  ok   parses: logs/fleet-history.jsonl
+  ok   parses: logs/gem-history.jsonl
+  ok   lm timeline merges streams
+── feedback sink ──
+  ok   self-audit digest
+── gcc hooks (pipe-tests) ──
+  ok   guard-model-tier: fable is allowed, and a fable seat passes
+  ok   guard-model-tier: unpinned → silent (warn retired)
+  ok   guard-model-tier: pinned → silent
+  ok   log-image-reads
+── gcc schedules (labels present) ──
+  ok   scheduled: warm-evening-off
+  ok   scheduled: lm-self-audit
+── loop machinery (reshoot + launchd health) ──
+  ok   see reshoot: static recipe replays
+  ok   see reshoot: missing loop-dir dies structured
+  FAIL launchd: com.alcatraz.local-models-ollama not loaded
+── residency (informational) ──
+  note: models resident (fine if you warmed deliberately)
+
+64 passed, 14 FAILED
