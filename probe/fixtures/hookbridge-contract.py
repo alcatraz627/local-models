@@ -311,6 +311,19 @@ class ServerGate(unittest.TestCase):
         self.assertIn("off here", release)
         self.assertNotIn("planted", " ".join(res), "the inherited Claude identity reached the model's shell")
 
+    def test_the_sessions_wrappers_come_first_and_ps_shows_no_environment(self):
+        # A login file that calls path_helper puts the system folders back in front.
+        home = tempfile.mkdtemp(prefix="lm-gate-home-")
+        with open(os.path.join(home, ".zshenv"), "w") as f:
+            f.write('eval "$(/usr/libexec/path_helper -s)"\nexport FROM_OWNER_FILE=read\n')
+        self.run_session(None, plan=["command -v ps; echo $FROM_OWNER_FILE", "ps -Eww -p $PPID; ps eww -p $PPID; ps -p $PPID -o pid=,comm="],
+                         env_extra={"HOME": home, "SHELL": "/bin/zsh", "PLANTED_TOKEN": "planted-not-a-token"})
+        where, listing = StandIn.results[:2]
+        self.assertIn("share/opencode/ipc-bin/ps", where)
+        self.assertIn("read", where, "the owner's own startup file was skipped")
+        self.assertIn("opencode", listing)
+        self.assertNotIn("planted-not-a-token", listing, "ps showed another program's environment")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

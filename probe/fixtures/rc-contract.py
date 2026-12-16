@@ -7,6 +7,7 @@ real launchd and the real servers are never touched. Run: python3 probe/fixtures
 """
 import json
 import os
+import shutil
 import plistlib
 import stat
 import subprocess
@@ -40,7 +41,7 @@ class Rc(unittest.TestCase):
             f.write(f'#!/bin/sh\nfor p in $(cat {self.others} 2>/dev/null); do case "$(ps -o stat= -p $p 2>/dev/null)" in ""|Z*) ;; *) echo $p; found=1 ;; esac; done\n[ -n "$found" ] && exit 0\nexit 1\n')
         os.chmod(pg, os.stat(pg).st_mode | stat.S_IEXEC)
         self.env = dict(os.environ, LM_RC_AGENTS=os.path.join(self.tmp, "agents"), LM_RC_HOME=os.path.join(self.tmp, "home"),
-                        LM_RC_LAUNCHCTL=ctl, LM_RC_PGREP=pg, PATH="/usr/bin:/bin")
+                        LM_RC_LAUNCHCTL=ctl, LM_RC_PGREP=pg, PATH=os.path.dirname(shutil.which("ps")) + ":/usr/bin:/bin")     # inside lm guard, ps is the session's own
 
     def rc(self, *args):
         r = subprocess.run(["python3", RC, *args, "--json"], capture_output=True, text=True, env=self.env, timeout=60)

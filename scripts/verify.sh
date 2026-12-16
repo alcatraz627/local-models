@@ -50,8 +50,11 @@ HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
 CA="$(python3 probe/fixtures/cache-contract.py 2>&1)" \
   && ok "lm cache deletes only what it was asked to: $(printf '%s' "$CA" | tail -n 1)" || bad "cache contract: $(printf '%s' "$CA" | rg -m 3 FAIL | tr '\n' ' ')"
+# macOS refuses a sandbox inside a sandbox, so a session that is itself guarded cannot test the guard.
+if [ -n "${LM_GUARD_RUN:-}" ]; then skip "lm guard contract: cannot run inside lm guard"; else
 GU="$(python3 probe/fixtures/guard-contract.py 2>&1)" \
   && ok "lm guard: open models contained, listed hosts blocked, the rest logged (no model, no network): $(printf '%s' "$GU" | tail -n 1)" || bad "guard contract: $(printf '%s' "$GU" | rg -m 3 FAIL | tr '\n' ' ')"
+fi
 DC="$(python3 probe/fixtures/download-contract.py 2>&1)" \
   && ok "lm download: progress, stop, and deletes only unfinished data: $(printf '%s' "$DC" | tail -n 1)" || bad "download contract: $(printf '%s' "$DC" | rg -m 3 FAIL | tr '\n' ' ')"
 BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \
@@ -422,6 +425,8 @@ printf '%s' "$_re" | jq -e '.code == "item_missing"' >/dev/null \
 rm -rf "$_rd"
 # warm-evening-off runs inside gcc-cron (no plist of its own); its registration is checked above.
 for _job in com.alcatraz.local-models-ollama; do
+  # The guard refuses launchctl, so a guarded session cannot tell.
+  [ -z "${LM_GUARD_RUN:-}" ] || { skip "launchd: $_job, cannot be read inside lm guard"; continue; }
   _info="$(launchctl print "gui/$(id -u)/$_job" 2>/dev/null)" \
     || { bad "launchd: $_job not loaded"; continue; }
   case "$_info" in

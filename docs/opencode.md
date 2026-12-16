@@ -98,6 +98,8 @@ The files are named in place, never copied, so a session always reads the curren
 
 The gate is a server plugin every session carries. Before every tool call but a few that touch nothing themselves (`question`, `skill`, `subagent`, `todowrite`, `todoread`; a sub-agent's own calls are checked too), it asks `lib/hookbridge.py`, which runs the PreToolUse hooks of the owner's `~/.claude/settings.json` that the allowlist in `share/opencode/hook-bridge.txt` names. The call is shaped the way Claude Code would hand it to them: shell as Bash, write as Write, edit as Edit, and a patch split into its per-file calls. A hook's refusal reaches the model as the tool's error. A hook that wants the owner gets opencode's own prompt on a screen, or a refusal under `run` or `--auto`. The gate fails closed: a hook that cannot run counts as a refusal. `--check CMD` adds one more: a project check that runs after each turn, its failure going back to the model for up to 3 rounds.
 
+The gate also sets up the model's shell. Its wrappers in `share/opencode/ipc-bin` come first on PATH, and `share/opencode/zsh/.zshenv` keeps them there: it runs the owner's own `~/.zshenv`, whose `path_helper` line would put the system folders in front, then restores the order. Without it the model got macOS's Python 3.9 instead of Homebrew's.
+
 `lm opencode serve` carries the same pack and gate (`--gcc`, default `full`). `lm agent` is the exception: its private server loads none of the owner's plugins or skills, and `--gcc` (default `off`, the `agent.gcc` setting) adds the pack after the harness's own instructions.
 
 opencode itself reads instructions from three places only:

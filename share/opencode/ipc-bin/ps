@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""Lists processes inside lm guard, where macOS refuses the real ps.
+
+It takes the forms this repo and most scripts use (-p PID, -o FIELDS, -axo FIELDS, aux, -ef). It never
+shows a program's environment, which the real ps does with -E and which can hold API tokens.
+"""
+import ctypes
+import os
+import pwd
+import struct
+import sys
+import time
+
+lib = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+libc = ctypes.CDLL("/usr/lib/libc.dylib", use_errno=True)
+BSD, TASK = 3, 4        # the two records proc_pidinfo is asked for
+STATE = {1: "I", 2: "R", 3: "S", 4: "T", 5: "Z"}
+NAMES = {"args": "command", "comm": "comm", "stat": "stat", "state": "stat", "start": "lstart", "tt": "tty", "uname": "user"}
+HEAD = {"pid": "PID", "ppid": "PPID", "pgid": "PGID", "stat": "STAT", "tty": "TTY", "rss": "RSS", "command": "COMMAND", "comm": "COMM", "lstart": "STARTED", "user": "USER", "uid": "UID", "etime": "ELAPSED"}
+
+
+def info(pid):
+    b = ctypes.create_string_buffer(136)
+    if lib.proc_pidinfo(pid, BSD, ctypes.c_uint64(0), b, 136) < 136:
+        return None
+    flags, status, _, p, ppid, uid = struct.unpack_from("<6I", b.raw, 0)
+    comm = b.raw[48:64].split(b"\0")[0].decode(errors="replace")
+    name = b.raw[64:96].split(b"\0")[0].decode(errors="replace")
+    _, pgid, _, tdev, _ = struct.unpack_from("<5I", b.raw, 96)
+    born = struct.unpack_from("<Q", b.raw, 120)[0]
+    t = ctypes.create_string_buffer(96)
+    rss = struct.unpack_from("<Q", t.raw, 8)[0] // 1024 if lib.proc_pidinfo(pid, TASK, ctypes.c_uint64(0), t, 96) == 96 else 0
+    tty = "??"
+    if tdev not in (0, 0xFFFFFFFF):
+        libc.devname.restype = ctypes.c_char_p
+        tty = (libc.devname(tdev, 0o020000) or b"??").decode()
+    try:
+        user = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        user = str(uid)
+    gone = int(time.time()) - born
+    d, h, m, s = gone // 86400, gone // 3600 % 24, gone // 60 % 60, gone % 60
+    return {"pid": p, "ppid": ppid, "pgid": pgid, "uid": uid, "user": user, "stat": STATE.get(status, "S"), "tty": tty, "rss": rss, "comm": name or comm,
+            "command": args(pid) or f"({name or comm})", "lstart": time.strftime("%a %b %e %H:%M:%S %Y", time.localtime(born)),
+            "etime": (f"{d}-" if d else "") + (f"{h:02d}:" if d or h else "") + f"{m:02d}:{s:02d}"}
+
+
+def args(pid):
+    """The command line alone. The same record goes on to hold the environment, which is left unread."""
+    mib, size = (ctypes.c_int * 3)(1, 49, pid), ctypes.c_size_t(1 << 18)
+    b = ctypes.create_string_buffer(size.value)
+    if libc.sysctl(mib, 3, b, ctypes.byref(size), None, 0) != 0 or size.value < 4:
+        return ""
+    n = struct.unpack_from("<i", b.raw, 0)[0]
+    rest = b.raw[4:size.value].split(b"\0", 1)
+    words = rest[1].lstrip(b"\0").split(b"\0")[:n] if len(rest) == 2 else []
+    return " ".join(w.decode(errors="replace") for w in words)
+
+
+def everyone():
+    n = lib.proc_listallpids(None, 0) + 64
+    b = (ctypes.c_int * n)()
+    return sorted(p for p in b[:lib.proc_listallpids(b, ctypes.sizeof(b))] if p > 0)
+
+
+def main(argv):
+    fields, pids, all_, i = [], [], False, 0
+    if argv and not argv[0].startswith("-"):
+        argv = ["-" + argv[0]] + argv[1:]
+    while i < len(argv):
+        a = argv[i]
+        if not a.startswith("-"):
+            pids += [int(x) for x in a.split(",") if x.isdigit()]
+            i += 1
+            continue
+        for j, c in enumerate(a[1:]):
+            if c in "Aaxe":
+                all_ = True
+            elif c == "E":
+                sys.exit("ps: environments are not shown inside lm guard")
+            elif c == "u" and not fields:
+                fields = [(f, HEAD[f]) for f in ("user", "pid", "rss", "tty", "stat", "lstart", "command")]
+            elif c == "f" and not fields:
+                fields = [(f, HEAD[f]) for f in ("uid", "pid", "ppid", "lstart", "tty", "command")]
+            elif c in "op":
+                value = a[j + 2:] or (argv[i + 1] if i + 1 < len(argv) else "")
+                i += 0 if a[j + 2:] else 1
+                if c == "p":
+                    pids += [int(x) for x in value.replace(" ", ",").split(",") if x.isdigit()]
+                else:
+                    for part in value.replace(" ", ",").split(","):
+                        name, eq, head = part.partition("=")
+                        name = NAMES.get(name, name)
+                        if name and name not in HEAD:
+                            sys.exit(f"ps: {name}: not a field this ps knows ({', '.join(HEAD)})")
+                        if name:
+                            fields.append((name, head if eq else HEAD[name]))
+                break
+        i += 1
+    fields = fields or [(f, HEAD[f]) for f in ("pid", "tty", "etime", "command")]
+    rows = [r for r in (info(p) for p in (pids or everyone())) if r]
+    if not pids and not all_:
+        rows = [r for r in rows if r["uid"] == os.getuid() and r["tty"] != "??"]
+    cells = [[str(r[f]) for f, _ in fields] for r in rows]
+    heads = [h for _, h in fields]
+    wide = [max([len(heads[k])] + [len(c[k]) for c in cells]) for k in range(len(fields))]
+    last = len(fields) - 1
+    line = lambda c: " ".join(v if k == last else v.ljust(wide[k]) if fields[k][0] in ("command", "comm", "user", "tty", "stat", "lstart") else v.rjust(wide[k]) for k, v in enumerate(c))
+    if any(heads):
+        print(line(heads))
+    for c in cells:
+        print(line(c))
+    return 0 if rows or not pids else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os._exit(0)

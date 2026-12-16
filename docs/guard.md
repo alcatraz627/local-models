@@ -69,6 +69,7 @@ A guarded run also cannot open links or files in other apps, control other apps,
 - **Plain `opencode` is not covered.** Start it as `lm opencode`. In a session that started on a cloud model, an open model's tool calls are refused.
 - **The trial scripts in `probe/`** are covered only where they go through `lm` or the Ollama server.
 - **Browsers do not start in a guarded session,** because macOS does not allow a sandbox inside another. Test pages from a cloud session.
+- **macOS's own `ps` does not run in a guarded session,** and letting it through would show a model other programs' environments, API keys included. `lm opencode` puts a stand-in first on PATH (`share/opencode/ipc-bin/ps`) that lists processes and never an environment. For the same reason as browsers, the guard's own checks cannot run there, so `scripts/verify.sh` skips them.
 - Inside another tool's sandbox, such as Codex, macOS may refuse the guard's. The run goes on with only the proxy, and both the screen and the log say it is not contained.
 
 `LM_GUARD=off` runs one command without it. The log records that too.

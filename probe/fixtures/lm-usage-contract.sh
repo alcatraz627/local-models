@@ -4,6 +4,8 @@
 # nothing downloads and nothing leaves this Mac. Set LM_UNDER_TEST to check another copy.
 # Run: bash probe/fixtures/lm-usage-contract.sh
 set -uo pipefail
+# Inside lm guard, lm gpt hands its question to the guard, which asks the real GPT. These checks use a stand-in.
+unset LM_GUARD_URL
 LM="${LM_UNDER_TEST:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/lm}"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }
@@ -98,6 +100,9 @@ if command -v codex >/dev/null 2>&1; then
   printf 'NOT_A_REAL_KEY=1\n' > "$FENCE/.env"; printf 'fake\n' > "$FENCE/server.pem"; printf 'plain notes\n' > "$FENCE/notes.txt"
   if [ "${#prof[@]}" -lt 4 ]; then
     bad "lm gpt sends Codex a permission profile" "$args"
+  elif [ -n "${LM_GUARD_RUN:-}" ]; then
+    # macOS refuses a sandbox inside a sandbox, so every read would fail and prove nothing.
+    echo "  --   lm gpt's sandbox: cannot be tested inside lm guard"
   else
     for f in "$FENCE/.env" "$FENCE/server.pem" "$HOME/.gemini/.env" "$HOME/.ssh"; do
       out="$(codex sandbox "${prof[@]}" -- /usr/bin/wc -c "$f" 2>&1)"; rc=$?

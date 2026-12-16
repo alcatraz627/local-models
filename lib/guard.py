@@ -431,7 +431,7 @@ def profile(tag, port, desktop):
     """The sandbox rules for one run. A later rule wins over an earlier one."""
     h = os.path.expanduser("~")
     say = f'(with message "{tag}")'
-    own = [os.path.realpath(p) for p in (guard_home(), os.path.join(ROOT, "share", "guard"), os.path.join(ROOT, "share", "opencode", "lm-gate"))]
+    own = [os.path.realpath(p) for p in (guard_home(), os.path.join(ROOT, "share", "guard"), *(os.path.join(ROOT, "share", "opencode", d) for d in ("lm-gate", "ipc-bin", "zsh")))]
     log = re.escape(os.path.realpath(log_path())[:-len(".jsonl")])
     secret_files = " ".join(f'(subpath {quote(os.path.join(h, d))})' for d in
                             (".ssh", ".aws", ".gnupg", ".config/gcloud", ".kube", ".docker", "Library/Keychains"))

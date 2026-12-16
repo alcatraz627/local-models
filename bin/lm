@@ -270,7 +270,8 @@ lm_doctor() {
   check "yq installed (every q intent reads its TOML through it)" command -v yq
   check "ollama installed"                   command -v ollama
   check "server up ($OLLAMA_HOST)"           ollama_up
-  check "LaunchAgent loaded ($LM_LAUNCHD_LABEL)" launchctl print "gui/$(id -u)/$LM_LAUNCHD_LABEL"
+  # lm guard refuses launchctl, so a guarded session cannot tell.
+  [ -n "${LM_GUARD_RUN:-}" ] || check "LaunchAgent loaded ($LM_LAUNCHD_LABEL)" launchctl print "gui/$(id -u)/$LM_LAUNCHD_LABEL"
   local t
   if ollama_up; then
     for t in small big code sweep; do

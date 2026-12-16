@@ -36,6 +36,7 @@ import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+os.environ.pop("LM_GUARD_URL", None)    # inside lm guard it would send lm gpt past the stand-in, to the real GPT
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "lib" / "settings.toml"
 FAILS, PASSES = [], 0

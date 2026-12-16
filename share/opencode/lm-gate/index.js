@@ -16,6 +16,7 @@ const BRIDGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..
 // commands nor reach the network themselves (a sub-agent's own calls come through here too).
 const UNGATED = new Set(["question", "skill", "subagent", "todowrite", "todoread"]);
 const IPC_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../ipc-bin");
+const ZSH_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../zsh");
 const HOOK_TIMEOUT_MS = 120000;
 // Declared in config.sh with the other lm settings; lm opencode sets them from its flags.
 const HEADLESS = process.env.LM_GATE_HEADLESS === "1";
@@ -132,6 +133,8 @@ export default {
       for (const k of CLAUDE_IDENTITY) delete ev.env[k];
       // The wrapper first on PATH holds claude-ipc to this session's name and verbs.
       ev.env.PATH = IPC_BIN + path.delimiter + (ev.env.PATH || process.env.PATH || "");
+      // zsh would reorder PATH from the owner's startup file; this one puts it back.
+      ev.env.ZDOTDIR = ZSH_DIR;
       if (IPC_ALIAS) {
         ev.env.CLAUDE_IPC_ALIAS = IPC_ALIAS;
         ev.env.LM_GATE_IPC_ALIAS = IPC_ALIAS;
