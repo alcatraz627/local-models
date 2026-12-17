@@ -56,6 +56,8 @@ Five tools overlap on "have a model look at my code". Pick by what you want back
 | A whole repo or a very long document in one prompt, or a web lookup | `lm gemini` | Largest context; sends everything to Gemini |
 | A GPT second opinion on a plan or diff | `lm gpt` | Read-only and scarce; save it for reviews |
 
+Inside an `lm opencode` session, a call to GPT, Gemini or Claude waits for the owner's yes, and is refused when nobody is at the screen. The small local model needs none.
+
 If two fit, take the read-only one. `lm opencode` and `lm agent` use the same harness, but only `lm agent` limits what the model can do.
 
 ## The primary session

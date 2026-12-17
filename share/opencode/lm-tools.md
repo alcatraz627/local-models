@@ -8,17 +8,22 @@ This Mac has local models for images, speech and very large documents. You may b
 | What changed between two images | `lm diff A B` |
 | A question about one file (PDF, Word, spreadsheet, text) | `lm doc <file> ["question"]` |
 | Speech in a recording as text | `lm hear <recording> --json` |
-| A second opinion from a stronger local model | `q --big "question"` |
+| A quick check or a short text from the small local model | `q -m small --no-web --no-diy "question"` |
+| A second opinion from a stronger local model | `q --big --no-web --no-diy "question"` |
 | The command for anything else | `lm how "what I want"` |
+
+These need no approval. Without `--no-web --no-diy`, `q` may search the web by itself, and your question leaves the Mac. The small model is quick and often wrong: use it for lookups and wording, never as the judge of whether code is right.
 
 ## Handing work to a stronger model
 
-Each of these sends what you give it off the Mac and uses the owner's paid plan. Never send keys, passwords or customer data. They answer; they do not edit files. You make the change.
+Each of these sends what you give it off the Mac and uses the owner's paid plan. **Each call stops and waits for the owner's yes.** With nobody at the screen it is refused. Never send keys, passwords or customer data. They answer; they do not edit files. You make the change.
+
+Before the call, say in one line which model you want, what for, and what it will see. Put everything into one call. If the owner says no, carry on without it and do not ask again for the same thing.
 
 | When | Command |
 |---|---|
 | A review of your change, or a bug you could not fix in two tries | `git diff > /tmp/change.diff`, then `lm gpt -m sol --file /tmp/change.diff "what breaks?"` |
-| A quicker second opinion on a plan | `lm gpt -m astra --file plan.md "what is missing?"` |
+| A second opinion on a plan, before you build it | `lm gpt -m astra --file plan.md "what is missing?"` |
 | A careful answer that needs several files read | `claude -p --model sonnet --safe-mode --tools Read,Grep,Glob --no-session-persistence "question"` |
 | A small question or a short text to check | the same with `--model haiku` |
 | Very long input, or something current | `lm gemini -m neon --file big.log "question"` (`-m flash` is cheaper) |

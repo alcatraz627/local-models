@@ -8,6 +8,7 @@ plugin, a scripted stand-in model and stand-in hooks, to prove a refusal stops t
 the server even under `run --auto`. No real model.
 Run: python3 probe/fixtures/hookbridge-contract.py
 """
+import base64
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -85,6 +87,18 @@ class Bridge(unittest.TestCase):
             paths = [w for c in cmds for w in c.split() if w.endswith("/" + name)]
             self.assertTrue(any(os.path.exists(os.path.expanduser(p)) for p in paths), name)
 
+    def test_a_call_to_a_paid_model_needs_the_owner(self):
+        asks = ["claude -p --model sonnet 'q'", "lm gpt -m sol --file /tmp/c.diff 'what breaks?'", "git diff | lm gpt 'review'",
+                "lm gemini -m neon --file a.md 'q'", "codex exec 'fix'", "lm research 'q'", "cd /tmp && ./bin/lm gpt q",
+                "env A=1 claude -p q", "timeout 60 codex exec q", "bash -c 'claude -p q'", 'echo "$(claude -p q)"',
+                "lm agent run 'q'", "lm agent run -m neon q", "opencode run -m google/gemini-4-neon q", "X=$(lm gpt q)"]
+        free = ["q -m small 'q'", "q --big 'q'", "lm read a.png", "lm hear a.m4a --json", "lm doc a.pdf 'q'", "lm gpt -h", "lm gemini history 5",
+                "claude --version", "claude-ipc peers", "git commit -m 'ask claude; lm gpt is new'", "rg 'lm gpt' docs", "cat docs/claude.md",
+                "ls ~/.claude", "lm agent run -m small --check ./c.sh 'q'", "lm opencode -m code run 'q'", "lm help gpt"]
+        self.assertEqual([c for c in asks if not hookbridge.outside_model(c)], [], "reached a paid model unasked")
+        self.assertEqual([c for c in free if hookbridge.outside_model(c)], [], "asked for a local command")
+        self.assertEqual(self.decide("shell", {"command": "lm gpt 'q'"})[0], "ask")
+
     def test_only_allowlisted_hooks_run(self):
         settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "~/x/not-listed.sh"},
                                                                          {"command": "~/x/safe-delete.sh"}]}]}}
@@ -148,7 +162,37 @@ HOOKS = {
 class ServerGate(unittest.TestCase):
     """The plugin stops a call inside opencode, before it runs, whatever the client would answer."""
 
-    def run_session(self, command, settings=None, headless=True, plan=None, env_extra=None):
+    def on_a_screen(self, env, work, answer):
+        """Run the plan on a server with a client attached, and answer the first prompt it shows. Returns that prompt."""
+        env = {**env, "OPENCODE_PASSWORD": "pw"}
+        p = subprocess.Popen(["opencode", "serve", "--stdio", "--port", "0", "--hostname", "127.0.0.1"], cwd=work, env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        url = json.loads(p.stdout.readline())["url"]
+        head = {"Authorization": "Basic " + base64.b64encode(b"opencode:pw").decode(), "Content-Type": "application/json"}
+
+        def call(path, body):
+            r = urllib.request.Request(url + path, method="POST", data=json.dumps(body).encode(), headers=head)
+            return urllib.request.urlopen(r, timeout=30).read()
+        prompt = None
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + "/api/event", headers=head), timeout=60) as events:
+                sid = json.loads(call("/api/session", {"location": {"directory": work}, "agent": "gate",
+                                                       "model": {"providerID": "fake", "id": "echo"}}))["data"]["id"]
+                call(f"/api/session/{sid}/prompt", {"text": "go"})
+                for line in events:
+                    ev = json.loads(line[5:]) if line.startswith(b"data:") else {}
+                    if ev.get("type") == "permission.asked" and prompt is None:
+                        prompt = ev["data"]
+                        call(f"/api/session/{sid}/permission/{prompt['id']}/reply", answer)
+                    elif ev.get("type", "").startswith("session.execution.") and ev["type"] != "session.execution.started":
+                        return prompt
+        finally:
+            p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+        return prompt
+
+    def run_session(self, command, settings=None, headless=True, plan=None, env_extra=None, answer=None):
         tmp = os.path.realpath(tempfile.mkdtemp(prefix="lm-gate-contract-"))
         work = os.path.join(tmp, "work")
         os.makedirs(work)
@@ -191,8 +235,11 @@ class ServerGate(unittest.TestCase):
                     "LM_GATE_LOG": self.gate_log, **(env_extra or {})})
         self.work = work
         try:
-            subprocess.run(["opencode", "--standalone", "run", "--auto", "-m", "fake/echo", "--agent", "gate", "go"],
-                           cwd=work, env=env, capture_output=True, timeout=120)
+            if answer:
+                self.prompt = self.on_a_screen(env, work, answer)
+            else:
+                subprocess.run(["opencode", "--standalone", "run", "--auto", "-m", "fake/echo", "--agent", "gate", "go"],
+                               cwd=work, env=env, capture_output=True, timeout=120)
         finally:
             srv.shutdown()
             srv.server_close()
@@ -212,6 +259,15 @@ class ServerGate(unittest.TestCase):
         _, seen = self.run_session("git push origin main")
         self.assertIn("push needs the owner", seen, seen[:300])
         self.assertIn("approval required", seen, seen[:300])
+
+    def test_a_hook_that_wants_the_owner_waits_for_them_on_a_screen(self):
+        # The agent here allows everything, as opencode's own agents do. The prompt has to show all the same.
+        self.run_session("git push origin main; touch ran", headless=False, answer={"decision": "reject", "message": "not now"})
+        self.assertIsNotNone(self.prompt, "no prompt: the call went ahead without the owner")
+        self.assertIs(self.prompt["metadata"].get("required"), True, "opencode's auto-accept would answer this prompt")
+        self.assertFalse(os.path.exists(os.path.join(self.work, "ran")), "it ran after the owner said no")
+        self.run_session("git push origin main; touch ran", headless=False, answer={"decision": "once"})
+        self.assertTrue(os.path.exists(os.path.join(self.work, "ran")), "it did not run after the owner said yes")
 
     def test_a_check_that_cannot_run_refuses_the_call(self):
         survived, seen = self.run_session("echo GATE-RAN", settings="/nonexistent/settings.json")
@@ -323,6 +379,11 @@ class ServerGate(unittest.TestCase):
         self.assertIn("read", where, "the owner's own startup file was skipped")
         self.assertIn("opencode", listing)
         self.assertNotIn("planted-not-a-token", listing, "ps showed another program's environment")
+
+    def test_the_shell_never_holds_the_servers_password(self):
+        # With it a model could answer its own permission requests over the server's API.
+        self.run_session(None, plan=["echo pw=${OPENCODE_PASSWORD:-none}"], env_extra={"OPENCODE_PASSWORD": "planted-password"})
+        self.assertIn("pw=none", StandIn.results[0])
 
 
 if __name__ == "__main__":

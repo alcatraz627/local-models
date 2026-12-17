@@ -5,7 +5,8 @@ Before each shell, edit, write or read call, the lm-gate plugin inside the openc
 (share/opencode/lm-gate) asks this for a decision. It shapes the call the way Claude Code would
 hand it to a hook, runs every allowlisted PreToolUse hook whose matcher fits
 (share/opencode/hook-bridge.txt), and refuses the call with the hook's own reason when one
-blocks. A hook that asks for the owner is answered "ask", which the plugin turns into
+blocks. A shell line that calls a paid model off this Mac (Claude, GPT, Gemini) always needs
+the owner. That, and a hook that asks for the owner, is answered "ask", which the plugin turns into
 opencode's own prompt on a screen and a refusal without one.
 
 Usage:
@@ -64,6 +65,40 @@ def patch_calls(tool_input):
             calls.append(("Edit", {"file_path": path, "old_string": removed, "new_string": added}))
     # A patch whose files cannot be read is still checked once, as an edit of nothing.
     return calls or [("Edit", {"file_path": "", "old_string": "", "new_string": text})]
+
+
+# The start of a command inside a shell line, past wrappers such as `env A=1`, `timeout 60` or `./bin/`.
+COMMAND = (r"(?:^|[;&|(\n`{]|\b(?:do|then|else)\b)\s*"
+           r"(?:\w+=\S*\s+|(?:env|time|nohup|command|exec|xargs)\s+(?:-\S+\s+)*|timeout\s+(?:-\S+\s+)*\S+\s+"
+           r"|with-token\s+\S+\s+(?:--\s+)?)*(?:[^\s;&|()]*/)?")
+LOCAL_PICK = re.compile(r"\s(?:-m|--model)[= ]+['\"]?(?:small|big|code|sweep|qwen4|ollama/|qwen|gemma|granite)")
+HELP = r"(?!\s+(?:-h|--help|help|--version|-v|history|show|-m\s*$)(?:\s|$))(?=\s|$)"
+OUTSIDE = [(re.compile(COMMAND + cmd + HELP), who) for cmd, who in (
+    (r"claude", "Claude"), (r"(?:codex(?:-gcc)?|lm\s+gpt)", "GPT through Codex"),
+    (r"(?:gemini|lm\s+(?:gemini|research))", "Gemini"))]
+CHOOSES = re.compile(COMMAND + r"(lm\s+agent\s+run|lm\s+opencode|opencode\s+(?:run|mini))" + HELP + r"([^;&|\n]*)")
+
+
+def outside_model(command):
+    """The paid model off this Mac that a shell line would call, or None. The owner decides each call."""
+    # Quoted words are not commands, except a script handed to a shell or a substitution inside double quotes.
+    def quoted(m):
+        text = m.group(0)
+        runs = re.search(r"(?:-\w*c|eval)\s*$", command[:m.start()])
+        inner = text[1:-1] if runs or (text[0] == '"' and re.search(r"\$\(|`", text)) else None
+        return f";{inner};" if inner is not None else "Q"
+    bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", quoted, command)
+    for pattern, who in OUTSIDE:
+        if pattern.search(bare):
+            return who
+    for m in CHOOSES.finditer(bare):
+        args = " " + m.group(2).strip()
+        if LOCAL_PICK.search(args):
+            continue
+        # With no -m, lm agent uses Gemini and the other two use a local model.
+        if "agent" in m.group(1) or re.search(r"\s(?:-m|--model)\b", args):
+            return "a cloud model"
+    return None
 
 
 def allowlist():
@@ -139,6 +174,9 @@ def check(tool, tool_input, cwd, settings=None, allowed=None):
             asked = (reason, hook)
     if asked:
         return "ask", asked[0], asked[1]
+    who = outside_model(calls[0][1].get("command") or "") if calls[0][0] == "Bash" else None
+    if who:
+        return "ask", f"This asks {who}, on the owner's plan. What it is given leaves this Mac.", "outside-model"
     return "allow", "", None
 
 

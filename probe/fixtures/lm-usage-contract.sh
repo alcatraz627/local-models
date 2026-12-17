@@ -6,6 +6,8 @@
 set -uo pipefail
 # Inside lm guard, lm gpt hands its question to the guard, which asks the real GPT. These checks use a stand-in.
 unset LM_GUARD_URL
+# And inside an opencode session, that session's own setup would be added to the one checked here.
+unset OPENCODE_CONFIG_CONTENT
 LM="${LM_UNDER_TEST:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/lm}"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }

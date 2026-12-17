@@ -54,6 +54,7 @@ Each row is a defect that shipped in December 2026 with its suite green.
 | Does it answer while it is busy? | The speech server looked gone during a long recording, so a second one was started. The stand-in always finished at once. |
 | Is "could not read it" told apart from "there is none"? Make the far side fail. | `lm browse` showed "no local build" when the site was down. |
 | Does the check test what its name says? | A check named "a model whose sizes cannot be read" used a model whose sizes could be read. |
+| Does the question reach a person? | The hook gate's prompts in `lm opencode` were answered by opencode itself for ten days. Every test ran with no screen. |
 | Does the plain command work, with no flags? | `lm opencode` failed for two days. Every test passed `-m`. |
 | When a name or default changes, who else holds the old one? | The same failure: another config still named a deleted model. |
 | Is each refusal the right shape? Try every verb with a bad word and `--json`. | Some refusals printed plain text to a program expecting JSON. |

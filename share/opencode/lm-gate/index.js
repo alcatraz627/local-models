@@ -142,6 +142,10 @@ export default {
         delete ev.env.LM_GATE_IPC_ALIAS;
       }
     });
+    // An agent whose rules allow everything, as opencode's own do, would answer this prompt itself.
+    await ctx.permission.hook("evaluate", (ev) => {
+      if (ev.metadata?.ownerHook === true) ev.effect = "ask";
+    });
     await ctx.tool.hook("execute.before", async (ev) => {
       const model = await modelOf(ctx, ev.sessionID);
       const row = { tool: ev.tool, input: ev.input, session: ev.sessionID, model };
@@ -170,10 +174,13 @@ export default {
       if (v.decision === "allow") return;
       if (v.decision === "ask" && !HEADLESS) {
         // Resolves when the person approves; rejects with the reason when they refuse.
+        // As a shell prompt without a source, opencode lists these lines as they are: the command, then why.
+        // required: its auto-accept setting leaves this prompt for a person.
+        const shell = ev.tool === "shell" || ev.tool === "bash";
         await ctx.permission.assert({
-          sessionID: ev.sessionID, agent: ev.agent, action: "owner-hook",
-          resources: [target(ev.input)], metadata: { reason: v.reason },
-          source: { type: "tool", messageID: ev.messageID, id: ev.id },
+          sessionID: ev.sessionID, agent: ev.agent, action: shell ? "shell" : "owner-hook",
+          resources: [target(ev.input), v.reason], metadata: { reason: v.reason, required: true, ownerHook: true },
+          ...(shell ? {} : { source: { type: "tool", messageID: ev.messageID, id: ev.id } }),
         });
         return;
       }
