@@ -52,6 +52,7 @@ Check the disk band before pulling. Then run the gate for its seat, and compare 
 ```bash
 ollama pull <model>
 lm probe <model>                                      # code seat: 9-item judgment gate
+lm eval start <model> --quick                         # code seat, if it passes: three real coding jobs, about 2 hours
 python3 probe/textcmp/run.py <model>                  # any text seat: 14 exact-answer questions
 .venv/bin/python probe/vision/run.py --model <model>  # vision seat: 42 cases, 3 seeds
 python3 probe/vision/dominance.py <incumbent> <model> # which cases it wins and loses

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# oc-busy MODEL: is an opencode session still using MODEL? Exit 0 when one is.
+# A session that ends asks this first, so it does not unload a model another one is working with.
+# Sessions run under lib/guard.py and test rounds under probe/steady/boxed.py; both name the model.
+set -u
+[ -n "${1:-}" ] || { echo "oc-busy: name the model" >&2; exit 2; }
+model="$(printf '%s' "$1" | sed 's/[.[\*^$+?(){}|]/\\&/g')"
+pgrep -f "(guard\.py run --tool opencode( serve)? --model $model --|boxed\.py .* $model opencode serve)" >/dev/null

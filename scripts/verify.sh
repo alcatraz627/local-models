@@ -55,6 +55,8 @@ if [ -n "${LM_GUARD_RUN:-}" ]; then skip "lm guard contract: cannot run inside l
 GU="$(python3 probe/fixtures/guard-contract.py 2>&1)" \
   && ok "lm guard: open models contained, listed hosts blocked, the rest logged (no model, no network): $(printf '%s' "$GU" | tail -n 1)" || bad "guard contract: $(printf '%s' "$GU" | rg -m 3 FAIL | tr '\n' ' ')"
 fi
+EC="$(python3 probe/fixtures/eval-contract.py 2>&1)" \
+  && ok "lm eval: cost before a yes, the right jobs, plain grades, every screen line (stand-in driver, no model): $(printf '%s' "$EC" | rg -o 'Ran [0-9]+ tests')" || bad "eval contract: $(printf '%s' "$EC" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
 DC="$(python3 probe/fixtures/download-contract.py 2>&1)" \
   && ok "lm download: progress, stop, and deletes only unfinished data: $(printf '%s' "$DC" | tail -n 1)" || bad "download contract: $(printf '%s' "$DC" | rg -m 3 FAIL | tr '\n' ' ')"
 BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \

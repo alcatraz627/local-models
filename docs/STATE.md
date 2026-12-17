@@ -30,6 +30,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |
 | Coding agent | `lm opencode`, `lm agent` | `lm opencode` works on the local tiers and on cloud models such as neon; `lm agent` is the read-only version with limits and a check; guide in `docs/opencode.md` |
+| Testing a coding model | `lm eval` | runs a fixed set of eight real jobs on a local model in the background, has Gemini grade them, and reports beside Qwen 4; guide in `probe/steady/STANDARD.md` |
 | gcc inside opencode | `lm opencode` | Sessions read the gcc and obey its safety hooks; see the section of that name below |
 | Code review | `lm review` | in use |
 | Batch runs | `lm fleet` | in use |
@@ -50,6 +51,7 @@ A session started with `lm opencode` works under the owner's gcc, whichever mode
 
 - It reads the gcc pack as instructions: the always-on rules and a translation sheet for Claude-only tools.
 - The owner's safety hooks check each shell, edit, write and read call before it runs, inside the server, so `run --auto` cannot skip them. The plugin is `share/opencode/lm-gate`.
+- A call to GPT, Gemini or Claude from inside a session waits for the owner's yes. Until 2026-12-17 no prompt from the gate reached the screen, because opencode's own agents allow everything. Now each one does.
 - `--check CMD` runs a command after each turn. A failure goes back to the model, up to 3 rounds.
 - `--ipc` gives the session its own claude-ipc name for messaging other sessions.
 - `lm opencode serve` keeps a server up for a lease. Approved manager devices reach it through `lm net`.
@@ -92,7 +94,9 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 
 | Item | Next step |
 |---|---|
-| Parked to Wednesday 16 December, 14:00 | Three steps with the owner, in this order: pick a dictation key (`lm hear key press`), record the clips in `docs/voice-clips.md`, then restart the Mac so macOS lists BlackHole. `gcc-schedule show lm-owner-setup-reminder` is the reminder. |
+| Planned with the owner: the `lm hear` test | Three steps, in this order: pick a dictation key (`lm hear key press`), record the clips in `docs/voice-clips.md`, then restart the Mac so macOS lists BlackHole. Wait for the owner to bring it up. |
+| Planned with the owner: the second laptop | A Windows laptop to run or borrow models. Script, key and handoff are in `~/Code/laptop-lab`. Wait for the owner to bring it up. |
+| Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
 | The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
 | Speech on the owner's voice | Record 20 clips and score `lm hear` and `lm hear intent` on them. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |

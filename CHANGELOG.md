@@ -2,6 +2,14 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-17
+
+- New: `lm eval`. It tests a local model on eight real coding jobs in the background, has Gemini grade them, and reports beside Qwen 4. It says how long it takes and how many calls it makes before it starts.
+- In an `lm opencode` session, a call to GPT, Gemini or Claude now waits for your yes. The small local model needs none.
+- Your safety hooks' questions now reach the screen in `lm opencode`. Until today opencode answered them itself, so something like a push to main would have gone ahead without asking.
+- Closing one `lm opencode` session no longer stops the model another session is using.
+- Qwen 4 was tested in 26 real sessions. It is a backup for small, clearly worded jobs whose result you check. The default code model stays.
+
 ## 2026-12-15
 
 - New, on trial: `lm opencode -m qwen4` runs Qwen 4 with the thinking level and working rules that did best in tests. The code place is still qwen3.6 until the last tests are in.

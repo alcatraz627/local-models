@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# eval-screen: the live screen of `lm eval`. The list is read again every two seconds; evals.py
+# draws every line and does every action, so this only wires the keys.
+set -u
+set -o pipefail
+LIB="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF="$LIB/eval-screen"
+TUI="$HOME/.claude/scripts/tui"
+ev() { python3 "$LIB/evals.py" "$@"; }
+
+case "${1:-}" in
+  --__tick)
+    q=$(printf '%q' "$SELF")
+    printf 'reload(sleep 2; %s --__rows)+transform-header(%s --__header)+refresh-preview' "$q" "$q" ;;
+  --__rows)   ev _rows ;;
+  --__header) ev _header ;;
+  --__detail) ev _detail "${2:-}" ;;
+  --__flow)   ev _flow "${2:-}" ;;
+  --__read)   ev show "${2:-}" 2>/dev/null | less -R ;;
+  --__new)
+    # A new round: pick the model, see what it costs, say yes, and come back to the list.
+    # Opened from the list, this would read the list's own pipe, so it takes the keyboard back first.
+    exec </dev/tty
+    # shellcheck source=/dev/null
+    . "$TUI/colors.sh"; tui_colors_init
+    # shellcheck source=/dev/null
+    . "$TUI/tty.sh"
+    # shellcheck source=/dev/null
+    . "$TUI/pick.sh"
+    if model=$(ev _models | tui_pick_key --prompt 'test which model > ') && [ -n "$model" ]; then
+      ev start "$model" || { printf '\n'; tui_read_tty -p 'enter to go back ' ignored || true; }
+    fi
+    [ "${2:-}" = once ] || exec "$SELF" ;;
+  "")
+    # Read the rows once first, so a failure says why instead of opening an empty screen.
+    first=$(ev _rows) || exit 1
+    q=$(printf '%q' "$SELF")
+    printf '%s\n' "$first" | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
+      --delimiter=$'\t' --with-nth=2 --sync --no-sort \
+      --header "$(ev _header)" --footer "$(ev _footer)" \
+      --preview "$q --__detail {1}" --preview-window "right,50%,border-left,wrap" \
+      --bind "start:pos(2)" \
+      --bind "load:transform($q --__tick)" \
+      --bind "j:down,k:up" \
+      --bind "enter:execute($q --__read {1})" \
+      --bind "n:become($q --__new)" \
+      --bind "p:transform($q --__flow pause)" \
+      --bind "r:transform($q --__flow resume)" \
+      --bind "q:abort,esc:abort"
+    exit 0
+    ;;
+  *) echo "eval-screen: run it as lm eval" >&2; exit 2 ;;
+esac

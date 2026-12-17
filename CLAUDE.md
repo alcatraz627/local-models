@@ -47,7 +47,7 @@ the rules for adding one. A new doc needs a row there or `scripts/verify.sh` fai
 | `lib/` | the non-CLI machinery — extractors, ledgers, gates (`vis-compare.py`, `vis-ledger.py`, `asset-verify.py`, `findings-gate.py`, `e8-dom.py`) |
 | `intents/` | intents-as-data — a `q` intent is a TOML (system prompt + tier + ctx need) |
 | `probe/fixtures/` | model-free behavior checks (`vis-battery.py`, `table-contract.py`) |
-| `scripts/verify.sh` | **the one command that says whether the suite works** (~30s) |
+| `scripts/verify.sh` | **the one command that says whether the suite works** (about 10 minutes) |
 | `docs/` | numbered design docs; `STATE.md` is the live one |
 | `logs/`, `outputs/` | JSONL histories + run artifacts — **these are the agent API** |
 | `config.sh` | model tiers + defaults. Read it before assuming a model name |

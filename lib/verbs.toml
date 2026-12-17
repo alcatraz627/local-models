@@ -48,7 +48,7 @@ help_index_notes = [
   "Everything with examples: lm examples.",
 ]
 more_title = "every command, including the rarely used ones"
-more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "guard", "download", "browse", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
+more_order = ["ask", "q", "imagine", "hear", "see", "review", "probe", "fleet", "opencode", "agent", "eval", "studio", "index", "gemini", "gpt", "research", "net", "rc", "propose", "settings", "ui-verify", "rag", "warm", "status", "models", "cache", "guard", "download", "browse", "doctor", "timeline", "last", "examples", "how", "help", "bench"]
 more_examples = [
   { cmd = 'lm q cmd "free up port 3001"', says = "one macOS command" },
   { cmd = "lm q summarize --file report.pdf", says = "read a local file, nothing leaves the Mac" },
@@ -1004,6 +1004,33 @@ examples = [
   { cmd = "lm cache clear qwen3.8:27b", says = "delete one entry, after a yes" },
   { cmd = "lm cache clear --also-used --dry-run", says = "what deleting every model would free" },
   { cmd = "lm cache --json", says = "the entries for a script" },
+]
+
+[[job]]
+name = "eval"
+kind = "job"
+aliases = []
+summary = "test a local model as a coding agent, on a fixed set of real jobs"
+usage = "lm eval [status|start [MODEL]|pause|resume|show [RUN]|report [MODEL]] [--quick] [--grader gemini|gpt] [--again] [--yes] [--json]"
+more_label = "lm eval"
+more_says = "test a local model as a coding agent, in the background"
+help_says = "testing a local model on real coding jobs"
+note = "A round runs for hours in the background. It says how long, and how many Gemini or GPT calls it makes, before it starts."
+inputs = "start takes an installed model; --quick runs the three telling jobs; --jobs and --setup narrow or vary the set; --yes is needed with no terminal"
+output = "status and report print tables; --json gives {ok, state, now, left, done, minutes_left} or {ok, model, baseline, jobs}"
+exit_codes = "0 done, 2 bad usage, a round already going, nothing to run, or a needed --yes was missing"
+cost_tier = "none"
+cost_secs = "instant; a round takes 2 to 6 hours in the background"
+leaves_mac = true
+side_effects = "start loads the model for hours, writes probe/steady/results, and sends the sessions on this repo to Gemini (or GPT) to be graded; jobs built on the owner's own requests are never sent"
+keywords = ["test a model as a coding agent", "evaluate a local model", "is this model good enough to code with", "compare coding models"]
+see_also = ["opencode", "bench", "models"]
+next = ""
+examples = [
+  { cmd = "lm eval", says = "what is running, done and left", cloud = true },
+  { cmd = "lm eval start gemma4:26b --quick", says = "the three telling jobs, about 2 hours", cloud = true },
+  { cmd = "lm eval report", says = "the latest model on one page, beside Qwen 4", cloud = true },
+  { cmd = "lm eval status --json", says = "for a script or an agent", cloud = true },
 ]
 
 [[job]]

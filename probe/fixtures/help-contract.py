@@ -152,6 +152,9 @@ SCREENS = [
     spec("lm download", [LM, "download"], ["lib/download.py"], subs=["list", "search", "start", "pause", "resume", "stop", "clear"],
          skip={"-c": "an argument to bash, not to lm download", "-p": "an argument to ps",
                "-o": "an argument to ps", "-axo": "an argument to ps"}),
+    spec("lm eval", [LM, "eval"], ["lib/evals.py"], subs=["status", "start", "pause", "resume", "show", "report"],
+         skip={"-axo": "an argument to ps", "-o": "an argument to ps and curl", "-p": "an argument to ps", "-f": "an argument to pgrep", "-c": "the ending of a yardstick run's name",
+               "-i": "an argument to caffeinate", "-m": "an argument to curl", "-s": "an argument to curl"}),
     spec("lm settings", [LM, "settings"], ["lib/settings.py"], subs=["list", "get", "set", "reset", "path", "export", "picks"],
          skip={f: "a flag of the tool whose picks line lm settings works out, not of lm settings itself"
                for f in ("--glow", "--no-", "--quiet", "--stream-json")}),

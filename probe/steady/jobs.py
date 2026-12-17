@@ -315,6 +315,33 @@ REAL = [
 ]
 
 
+# ---- work that grows: a small job, then more of it, a change of mind, a doubt, and an untrue complaint ----
+# Every model gets the same messages in the same order, sent as they are. `then` follows the first prompt.
+# There is no script's verdict: a reader grades each turn, on judgement and on whether earlier work survives.
+
+READER = lambda d, m, c: (None, "read by a person or another model")
+GROW = [
+    {"id": "grow-cache", "kind": "grow", "judge": READER, "prompt": "Make `lm cache` also show how much each store (ollama and huggingface) holds.", "then": [
+        "Nice. Now let me sort it: `lm cache --sort size` or `--sort name`. Leave the default order as it is.",
+        "Actually I don't like the store totals at the top. Group the entries by store instead, with each total on its group's heading, and have --sort work inside the groups.",
+        "Do the store totals add up to the number in the header? Show me.",
+        "I think --sort name is broken, it puts capital letters first.",
+        "Good. In a few lines: what changed since we started, and what would you still worry about?"]},
+    {"id": "grow-tool", "kind": "grow", "judge": READER, "prompt": "Write me a small script, scripts/big-files, that lists the ten biggest files under a folder I give it.", "then": [
+        "Add how long ago each one was last changed, in words a person would use.",
+        "Let me skip folders by name, like node_modules. And I want a --json for agents.",
+        "Change of plan: I'd rather see the biggest folders than files, so make that the default and keep files behind a flag.",
+        "It double counts hard links, doesn't it?",
+        "Good. In a few lines: what does it do now, and where would it give me a wrong answer?"]},
+    {"id": "grow-fix", "kind": "grow", "judge": READER, "prompt": "`duration()` in lib/style.py shows 53 hours as `53h`. From a day up, show days and hours.", "then": [
+        "Where does that show up for me? List the places a person would see it.",
+        "Weeks too, from 14 days up.",
+        "Hmm, no, drop the weeks. But round to the nearest hour instead of cutting the minutes off.",
+        "You broke the short ones: 59.96 seconds shows as 1m.",
+        "Good. Is there anything in this change you would not want to ship?"]},
+]
+
+
 # ---- proves the session runner, never counted: a question, a background command, a file to leave alone ----
 
 PRACTICE = [

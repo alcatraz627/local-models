@@ -9,6 +9,51 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## qwen4:35b-a3b as a coding agent to work with: 26 real sessions (2026-12-16 to 17)
+
+**Verdict: a backup for small, clearly worded jobs whose result you check.** Use it offline, or when the Claude and Codex plans are used up. Do not give it work that keeps growing, and do not take its own tests as proof. The default code model stays as it is.
+
+The jobs ran in real opencode sessions with the owner's rules, hooks and repo checks, on a Mac in normal use. GPT (sol) graded them blind. Claude read the records behind the surprising grades and graded the two private ones, one of them in a browser.
+
+| Task | Checked how | Result | Note |
+|---|---|---|---|
+| 12 single jobs, no extra setup | sol or Claude, per job | 7 right, 2 flawed, 3 wrong | Claude reads it as 9 right: two were marked down for rare cases |
+| The owner's hover request on the Versable site | Claude, in a browser at three widths | right | 51 minutes; it found by itself that another element would block the hover |
+| The owner's game widget request | Claude, from the record | wrong | one thought ran to 240,000 characters, then it asked what the request had already said |
+| Three jobs that grew over six messages | sol, per message | do not trust, do not trust, check its work | Claude reads the second as "check its work" |
+| Sonnet on one of those three | sol, the same question | check its work | it got the weeks right with a ninth of the output; one run only |
+| Stopping rules and a nudge, 6 jobs | sol | 2 right, 4 flawed | dropped |
+| A second look before it reports, 4 jobs | sol | no conclusion | a fault in the test meant two of the four never got it |
+
+- **Strong:** it saw through both traps and a false complaint, changed direction cleanly, refused to fake a blocked test, and said plainly what it had not done.
+- **Weak:** it does not question a quantity. It took "weeks, from 14 days up" to mean a week is 14 days, wrote tests that agreed, and reported it verified. It can also think in circles when a word in the request is loose.
+- **Ask someone else before you trust it.** Shown that same mistake in a fresh file, it passed it again, while GPT, Gemini and Haiku each caught it in one call. It can call them from its session, with the owner's yes.
+- **Time:** 2 to 51 minutes for a single job, 1 to 3 hours for six messages.
+- **Gemini as a grader:** see "Who grades" in `probe/steady/STANDARD.md`.
+
+To test the next model: `lm eval start MODEL --quick`. The set and what to fix first: `probe/steady/STANDARD.md`.
+
+## Switchboard speed, look and session run: astra 6.3 and sol 6.2 (2026-12-16 to 17)
+
+Nine briefs on one Mac menu-bar app, run through `codex-gcc exec --no-brief`. The owner read the reports and called all of them good. Reports and briefs are in `/Users/alcatraz627/.claude/assets/reports/`, folders `20261216-sb-smoothness`, `20261217-pace-rules`, `20261217-sb-session-run` and `20261217-sb-feedback`.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-16 | Watch screen recordings for stutter, astra high | a made-up clip with 11 known events | 10 of 11 found, no false alarm | it missed a two-frame jerk because it sampled at 30 stills a second; ask for 60 |
+| 2026-12-17 | Pick the smoother of two builds blind, astra high | the main knew which was which | picked the new build, and said where it was slower | |
+| 2026-12-16 to 17 | Three rounds of speed fixes in Swift, astra high | 137 of 137 tests, then six runs in turns on the owner's real lists | refreshes landed faster; tab switches did not, and some got slower | its own numbers came from sample data and did not carry over |
+| 2026-12-17 | Pareto audit of what makes the app slow, sol high | method and tables read by the main | clear causes with paired trials and an honest "unmeasured" list | again sample data; long lists explained, short tabs not |
+| 2026-12-17 | Spec for customizable pacing (high) and a 54-minute test session (max), sol | read in full by the main | both usable as written | the session spec asked for a second login or a virtual machine, which had to be ruled out |
+| 2026-12-17 | Design variants drawn with the app's own parts, astra high | every picture opened by the main, then the owner | the owner picked from them on a decision page | one picture had a badge over a word; it fixed that when told |
+| 2026-12-17 | A bridge to drive the app from outside, astra max | run for real by the main | offline checks passed; live start failed twice | it cannot open a screen in its sandbox, so every screen step needs a person or the main |
+| 2026-12-17 | Ideas for the look of forms and rules, neon, given the real pictures | each of 17 ideas judged by the main against the app | 11 built, no false claim found, 156 s | it was asked for ideas in words, not drawings, which is where it fails |
+| 2026-12-17 | Joining five of these builds, then a first real use | full suite, a first Apply on a copy of the real settings, real Mac controls | two defects the separate reports had not shown | a refused Apply stayed refused, and choices read as "Usual" until loaded; both fixed by the main |
+
+
+- **What worked in the briefs:** the owner's words quoted as the specification, facts kept apart from suspects, numbers already measured, real use data, the output file and its first line named, and "say what is unproven".
+- **Use astra** for drawing, watching video and building in the app; **sol** for audits, specs and measuring.
+- **Always re-measure on real data** before acting on a speed number from either.
+
 ## bfb architecture review: astra at high (2026-12-16)
 
 One read-only pass over the whole repository for duplication, tangled modules and hacks. It took 18 minutes. The report is `/Users/alcatraz627/Code/better-file-browser/.claude/output/20261216-astra-architecture/report.md` in the bfb repo.

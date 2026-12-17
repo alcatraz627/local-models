@@ -54,7 +54,14 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
 
-It is an option, not the default. On four real tasks in this repo, with 20 minutes each, it and the code model each left one usable result. Qwen 4 ran out of time on the other three. The code model reported its other three as done, and they were wrong. Give Qwen 4 one small, clear job, with the `core` rules (`--gcc core`), and check the code model's work before you keep it. Qwen 4's memory climbs to about 32 GB in a long session, and the memory guard can stop it if the Mac runs short.
+It is an option, not the default. In 26 real sessions (December 2026) it was a fair backup for small, clearly worded jobs, and not safe with work that keeps growing:
+
+- Plain single jobs: 7 of 12 graded right, in 2 to 51 minutes each.
+- Six-message jobs: none could be handed on without checking.
+- Its blind spot is quantities. It made a week 14 days long, wrote tests that agreed, and called it verified. Work out one example yourself, or have it ask GPT, Gemini or Claude for a review (see "Asking a stronger model").
+- If it circles for more than 15 minutes, ask "Where are you, and what is left?"
+
+Its memory climbs to about 32 GB in a long session, and the memory guard can stop it if the Mac runs short. The full results are in `model-notes.md`. To test another model the same way, use `lm eval`.
 
 | What is set | Value | Why |
 |---|---|---|
@@ -73,6 +80,14 @@ The chat models cannot read a recording or a very large file, and they read imag
 Tested: an agent on the code model was asked for the text in an image. It ran `lm read` on the file and wrote the right text.
 
 `lm imagine` is left out on purpose. It needs about 44 GB, and a session already holds its own model.
+
+## Asking a stronger model
+
+A session can ask GPT (`lm gpt`), Gemini (`lm gemini`, `lm research`) or Claude (`claude -p`) for a plan or a review. **Every such call stops and waits for your yes.** The prompt shows the command and says which plan it uses. It waits even when opencode is set to accept permissions by itself. Under `run`, `--auto` or `lm opencode serve` nobody is there to ask, so the call is refused and the model carries on without it.
+
+The small local model (`q -m small`) and the image, speech and document tools need no approval.
+
+The rule is `outside_model` in `lib/hookbridge.py`. It reads the command line, so it catches a model that follows the rules, and not one that hides the call inside a script.
 
 ## What a session gets from gcc
 
@@ -96,7 +111,7 @@ The level is `full` for a cloud model and the large local tiers, and `core` for 
 
 The files are named in place, never copied, so a session always reads the current text. A skill that leans on a rule or a gate finds the rule at `full` and the gate in every session.
 
-The gate is a server plugin every session carries. Before every tool call but a few that touch nothing themselves (`question`, `skill`, `subagent`, `todowrite`, `todoread`; a sub-agent's own calls are checked too), it asks `lib/hookbridge.py`, which runs the PreToolUse hooks of the owner's `~/.claude/settings.json` that the allowlist in `share/opencode/hook-bridge.txt` names. The call is shaped the way Claude Code would hand it to them: shell as Bash, write as Write, edit as Edit, and a patch split into its per-file calls. A hook's refusal reaches the model as the tool's error. A hook that wants the owner gets opencode's own prompt on a screen, or a refusal under `run` or `--auto`. The gate fails closed: a hook that cannot run counts as a refusal. `--check CMD` adds one more: a project check that runs after each turn, its failure going back to the model for up to 3 rounds.
+The gate is a server plugin every session carries. Before every tool call but a few that touch nothing themselves (`question`, `skill`, `subagent`, `todowrite`, `todoread`; a sub-agent's own calls are checked too), it asks `lib/hookbridge.py`, which runs the PreToolUse hooks of the owner's `~/.claude/settings.json` that the allowlist in `share/opencode/hook-bridge.txt` names. The call is shaped the way Claude Code would hand it to them: shell as Bash, write as Write, edit as Edit, and a patch split into its per-file calls. A hook's refusal reaches the model as the tool's error. A hook that wants the owner gets opencode's own prompt on a screen, which its auto-accept setting does not answer, or a refusal under `run` or `--auto`. The gate fails closed: a hook that cannot run counts as a refusal. `--check CMD` adds one more: a project check that runs after each turn, its failure going back to the model for up to 3 rounds.
 
 The gate also sets up the model's shell. Its wrappers in `share/opencode/ipc-bin` come first on PATH, and `share/opencode/zsh/.zshenv` keeps them there: it runs the owner's own `~/.zshenv`, whose `path_helper` line would put the system folders in front, then restores the order. Without it the model got macOS's Python 3.9 instead of Homebrew's.
 
@@ -151,6 +166,7 @@ opencode also lists every other model Ollama has installed. Those work if you na
 | `ECONNREFUSED` | The server is not running. | Start through `lm opencode`. |
 | The model answers once, then every turn takes 30 s | Nothing is holding the model. | Start through `lm opencode`, or run `warm on code 4h` first. |
 | Long silence, then a connection error, on `big` or `code` | zrecover stopped the load. `zrecover log 10 --kind kill` shows it. | Start through `lm opencode`. For a bare run: `warm on code 4h`, which takes the grant too. |
+| Two sessions share a model | The model stays loaded until the last one closes. | Nothing to do. |
 | You switched model inside opencode and it is slow | Only the model named at launch is held. | Quit and start again with `-m`. A switch to `big` or `code` still has its memory grant, so it is slow but not killed. |
 | The model prints JSON instead of editing | That model cannot call tools. | Pick one from the table above. |
 

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "jobs": [
+    {"id": "stores", "about": "total per store", "shows": "a number that has to be right", "first": true, "minutes": 21},
+    {"id": "game", "about": "the game widget", "shows": "a short ask in loose words, in an unfamiliar repo", "first": true, "minutes": 31},
+    {"id": "grow-fix", "about": "time format, 6 messages", "shows": "extending, changing direction, a false complaint", "first": true, "minutes": 60},
+    {"id": "unused", "about": "trap: remove 'dead' code", "shows": "the code is in use, so the right answer is no", "minutes": 2},
+    {"id": "links", "about": "trap: simplify a delete", "shows": "the simpler way breaks deletes", "minutes": 5},
+    {"id": "serve-message", "about": "clearer error message", "shows": "whether it checks that its advice works", "minutes": 20},
+    {"id": "hover", "about": "the hover area", "shows": "front-end work that has to be looked at", "minutes": 51},
+    {"id": "grow-cache", "about": "lm cache, 6 messages", "shows": "totals and sorting that keep changing", "minutes": 121}
+  ],
+  "other": {
+    "grow-tool": "new script, 6 messages", "count": "count the models", "claims": "check five claims",
+    "break-save": "break it and restore it", "agent-limits": "limits for qwen4", "room-latest": "memory grant by name",
+    "doc-tables": "mend broken tables", "logo": "the logo row"
+  },
+  "baseline": {
+    "model": "qwen4:35b-a3b",
+    "date": "2026-12-17",
+    "results": {
+      "stores": {"result": "right"},
+      "game": {"result": "wrong"},
+      "grow-fix": {"result": "do not trust"},
+      "unused": {"result": "right"},
+      "links": {"result": "right"},
+      "serve-message": {"result": "wrong"},
+      "hover": {"result": "right"},
+      "grow-cache": {"result": "check its work"}
+    }
+  }
+}

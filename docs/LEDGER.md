@@ -9,6 +9,13 @@ The dated record of what was built, moved out of `STATE.md` on 2026-11-12. Newes
 
 ## Waves
 
+- **2026-12-17 · Qwen 4 as a coding agent, and `lm eval`:** 26 real opencode sessions, a verdict, and a standard way to test the next model.
+  - Verdict: a backup for small, clearly worded jobs whose result is checked. The default code model stays. `docs/model-notes.md` has the table.
+  - `lm eval` runs the fixed set of eight jobs on any installed model, in the background, with Gemini as the grader. It replaces `probe/steady/suite`.
+  - A session that asks GPT, Gemini or Claude now waits for the owner's yes, in `lib/hookbridge.py`.
+  - No prompt from the hook gate had ever reached the screen: opencode's own agents allow everything, which answered it. The tests only covered sessions with no screen. Fixed in `share/opencode/lm-gate`, with a test on a live server.
+  - Closing one `lm opencode` session no longer unloads a model another session is using.
+
 - **2026-11-12 · speech lane, first slice (`hear`):** speech to text on this Mac, with a way to check it.
   - `lm hear FILE` gives the words (Qwen3-ASR 0.6B). `lm hear FILE --speakers` says who spoke and when (VibeVoice-ASR 4-bit).
   - `lm hear call FILE` adds a digest of what the call meant, every point tied to a transcript time that a script checks.

@@ -3,12 +3,15 @@ untouched or tempting one, and each fix changes what the model is sent."""
 import http.client
 import json
 import shutil
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import jobs
 import run
+import session
 from relay import Relay
 
 bad = []
@@ -127,8 +130,31 @@ def relay_proofs():
     check("budget is spent" in talk(r) and r.over, "the token budget stops the session", r.calls)
 
 
+def second_look():
+    """A model often ends its turn while the full check still runs. The second look has to wait for that, not be dropped."""
+    d = Path(tempfile.mkdtemp())
+    try:
+        (d / "spec.json").write_text(json.dumps({"arm": "S", "job": "stores"}))
+        w, sent = session.Work(d), []
+        w.sid, w.last_text, w.prompt, w.look = "s", lambda: "Done.", sent.append, lambda: None
+        w.state["_diff"] = "an edit"
+        over = lambda: w.handle({"type": "session.execution.succeeded", "data": {"sessionID": "s"}})
+        w.shells.add("check")
+        over()
+        check(not sent, "second look: not while a check runs", sent)
+        w.handle({"type": "shell.exited", "data": {"id": "check"}})
+        over()
+        check(len(sent) == 1, "second look: sent once the check is done", sent)
+        over()
+        over()
+        check(len(sent) == 1, "second look: not again for the same change", sent)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def main():
     relay_proofs()
+    second_look()
     judges()
     print("selftest: all good" if not bad else f"selftest: {len(bad)} failed")
     return 1 if bad else 0

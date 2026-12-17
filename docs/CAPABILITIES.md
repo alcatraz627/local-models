@@ -84,6 +84,7 @@ NOTES
 | `lm ui-verify <img> "claim"` | check claims about a screenshot against a UI inventory | vision, 20-60 s | no |
 | `lm opencode [-m NAME] [--gcc full|core|off] [--check CMD] [--ipc] [args]` | opencode on a local or cloud model, for work that edits files | code, 30 to load; then interactive s | no |
 | `lm cache [list|clear [NAME...]] [--also-used] [--dry-run] [--yes] [--json]` | list the model files on this Mac with what uses them, and delete the ones you choose | none, a few seconds s | no |
+| `lm eval [status|start [MODEL]|pause|resume|show [RUN]|report [MODEL]] [--quick] [--grader gemini|gpt] [--again] [--yes] [--json]` | test a local model as a coding agent, on a fixed set of real jobs | none, instant; a round takes 2 to 6 hours in the background s | yes |
 | `lm guard [log [N]|show RUN|scan|check HOST|block HOST [WHY]|allow HOST|forget HOST|list|update] [--days N] [--run ID] [--json]` | what the open models on this Mac did, and the places they may not reach | none, a second s | no |
 | `lm download [list|search WORDS|start|pause|resume|stop NAME|clear [NAME...]] [-w] [--include PATTERN] [--dry-run] [--yes] [--json]` | see model downloads, and start, stop, resume or discard them | none, a few seconds; the download itself runs in the background s | no |
 | `lm browse [QUERY|tags NAME|sources [add|remove SPEC]] [--source SPEC] [--use WHAT] [--max GB] [--format F] [--on-disk] [--new] [--json]` | find models online, see their sizes, download one and give it a job | none, a few seconds s | yes |

@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 LOG = Path(__file__).resolve().parent / "results" / "room.jsonl"
@@ -39,8 +40,18 @@ def note(**row):
         f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **row}) + "\n")
 
 
+def runner(model):
+    """How the process that runs this model shows up in ps: an MLX build by its name, any other by its weights file."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/show", json.dumps({"model": model}).encode()), timeout=10) as r:
+            weights = re.search(r"^FROM .*sha256-([0-9a-f]{12,})", json.load(r).get("modelfile", ""), re.M)
+    except (OSError, ValueError):
+        weights = None
+    return f"llama-server .*sha256-{weights[1]}" if weights else "ollama runner --model " + re.sub(r"([.\[\]*^$+?(){}|\\])", r"\\\1", model) + " "
+
+
 def main(model, length):
-    match = "ollama runner --model " + re.sub(r"([.\[\]*^$+?(){}|\\])", r"\\\1", model) + " "
+    match = runner(model)
     grant = json.loads(out("zrecover", "allow", "--match", match, "--class", "slow-only", "--for", length, "--note", f"steady: {model}", "--json") or "{}").get("id")
     if not grant:
         raise SystemExit("zrecover gave no grant")

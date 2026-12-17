@@ -100,6 +100,7 @@ lm gemini ingest-repo . && lm gemini ask "list retry handlers with file paths"  
 | `review <pr#\|path>` | local code review; `--findings` returns structured objects |
 | `imagine "..."` | image generation on the GPU (mflux); `redo/vary/refine`, history |
 | `lm fleet` | one intent × N files; envelope gate, optional content judge, sampled human verdicts |
+| `lm eval` | test a local model as a coding agent on a fixed set of real jobs, in the background |
 | `lm bench` | fixed fixture checks with latency, command process memory, and disk records |
 | `lm rag` | optional local document retrieval; compare with direct context before adoption |
 | `lm index` | repo symbol map; "where is X" without a model call |

@@ -168,6 +168,9 @@ LM_DOWNLOAD_HOME="${LM_DOWNLOAD_HOME:-}"
 LM_DOWNLOAD_PS="${LM_DOWNLOAD_PS:-}"
 LM_DOWNLOAD_HF="${LM_DOWNLOAD_HF:-}"
 LM_DOWNLOAD_RETRY_SECS="${LM_DOWNLOAD_RETRY_SECS:-}"
+# Where lm eval keeps its rounds (default: probe/steady/results). The driver is a stand-in for tests.
+LM_EVAL_HOME="${LM_EVAL_HOME:-}"
+LM_EVAL_DRIVER="${LM_EVAL_DRIVER:-}"
 LM_CACHE_OLLAMA_RM="${LM_CACHE_OLLAMA_RM:-}"
 # Where the loaded speech model listens (lib/hear_serve.py; empty means ~/.config/lm). Tests move it.
 LM_HEAR_HOME="${LM_HEAR_HOME:-}"
