@@ -223,6 +223,17 @@ Opus (high, a Claude sub-agent) and astra (`lm gpt -m astra --effort high`) ran 
 - Opus overcounted. Several of its totals exceeded their pointer lists. Nearby listeners misled it about whether a row was tappable.
 - Report: `/Users/alcatraz627/Code/Claude/csync/.claude/output/20261207-census/census-merged.md`.
 
+## Ghostty settings page redraw: neon with the main agent correcting (2026-12-19)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-19 | Redraw a working settings page to a brief, three pictures and seven source files | applied by script, 204 tests, every state pictured, all 211 rows measured at nine widths | shipped after 5 corrections, 348 s, one call | coherent system, weak on fit |
+
+- All 3 CSS files and all 6 script edits applied. It ended some blocks with `--- END` in place of `=== END`, so the parser must accept both.
+- It kept every selector the scripts use, every tooltip and every staged value.
+- The main agent corrected what only a picture shows: the group strip wrapped at 1440, rows were a third taller, controls stopped 56 px short of the edge, a dark colour swatch vanished, and the theme search box was squashed. It also missed a description that still said "False" beside a button now reading "Off".
+- The notes it returned claimed 820 and 1440 were checked "by inspection". The 1440 claim was wrong.
+
 ## UI redesign trial on the Frontdesk dashboard: codex against gemini-4-neon (2026-12-06)
 
 | Date | Task | Checked how | Result | Note |
