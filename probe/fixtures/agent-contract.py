@@ -90,6 +90,10 @@ SCRIPTS = {
     "late_child": [[("text", "Handed off; I will report when it is back."),
                     ("tool", "subagent", {"agent": "lm-child", "description": "late", "prompt": "CHILD=late"})],
                    [("text", "Final: {last}")]],
+    # --ipc: the first turn only says hello; the follow-up turn sends one message through the claude-ipc tool.
+    "ipc_talk": [[("text", "Up and listening.")],
+                 [("text", "Answering."), ("tool", "claude-ipc_ipc_send", {"body": "four"})],
+                 [("text", "Sent: {last}")]],
     "stray_helper": [[("text", "A helper nobody allowed."),
                       ("tool", "subagent", {"agent": "lm-child-zz", "description": "stray", "prompt": "CHILD=count_b"})],
                      [("text", "Stray: {last}")]],
@@ -126,6 +130,7 @@ def script_turn(body):
         name = first.split("SCRIPT=")[1].split()[0]
         table, key = SCRIPTS, name
     REQUESTS.append({"script": key, "child": table is CHILD_SCRIPTS, "turn": turn, "model": body.get("model"),
+                     "users": users,
                      "tools": [t["function"]["name"] for t in body.get("tools") or []],
                      "gcc": "You are running gcc inside opencode" in system})
     for m in tools:
@@ -180,6 +185,36 @@ class Model(BaseHTTPRequestHandler):
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+
+MCP_STANDIN = r'''#!/usr/bin/env python3
+"""A stand-in claude-ipc MCP server: two tools, and a line in STANDIN_LOG for each call with the identity it ran under."""
+import json, os, sys
+TOOLS = [{"name": n, "description": "stand-in " + n, "inputSchema": {"type": "object", "properties": {"body": {"type": "string"}}}}
+         for n in ("ipc_send", "ipc_register")]
+def reply(i, result):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "result": result}) + "\n")
+    sys.stdout.flush()
+for line in sys.stdin:
+    try:
+        m = json.loads(line)
+    except ValueError:
+        continue
+    method, i = m.get("method"), m.get("id")
+    if method == "initialize":
+        reply(i, {"protocolVersion": m["params"].get("protocolVersion", "2024-11-05"), "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "standin", "version": "0"}})
+    elif method == "tools/list":
+        reply(i, {"tools": TOOLS})
+    elif method == "tools/call":
+        with open(os.environ["STANDIN_LOG"], "a") as f:
+            f.write(json.dumps({"tool": m["params"]["name"], "alias": os.environ.get("CLAUDE_IPC_ALIAS"),
+                                "runtime": os.environ.get("IPC_RUNTIME"), "model": os.environ.get("IPC_MODEL"),
+                                "session": os.environ.get("CLAUDE_CODE_SESSION_ID")}) + "\n")
+        reply(i, {"content": [{"type": "text", "text": "sent"}]})
+    elif i is not None:
+        reply(i, {})
+'''
 
 
 class AgentContract(unittest.TestCase):
@@ -505,6 +540,147 @@ class AgentContract(unittest.TestCase):
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("lmagent", loader))
         loader.exec_module(mod)
         return mod
+
+    def ipc_standins(self):
+        """A claude-ipc and an MCP server that only write down what they were asked. The real broker is never touched.
+
+        Returns (env for a run, the stand-in claude-ipc's log, the MCP stand-in's log, the inbox file it serves).
+        """
+        d = tempfile.mkdtemp(dir=self.tmp)
+        log, mcp_log, inbox = (os.path.join(d, n) for n in ("ipc.log", "mcp.log", "inbox.json"))
+        with open(os.path.join(d, "claude-ipc"), "w") as f:
+            f.write("#!/usr/bin/env python3\nimport json, os, sys\n"
+                    "open(os.environ['STANDIN_IPC_LOG'], 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                    "if sys.argv[1:2] == ['inbox']:\n"
+                    "    p = os.environ['STANDIN_INBOX']\n"
+                    "    print(open(p).read() if os.path.exists(p) else '{\"messages\": []}')\n"
+                    "    if os.path.exists(p): os.remove(p)\n")
+        os.chmod(os.path.join(d, "claude-ipc"), 0o755)
+        with open(os.path.join(d, "mcp.py"), "w") as f:
+            f.write(MCP_STANDIN)
+        env = {"PATH": d + os.pathsep + os.environ["PATH"], "STANDIN_IPC_LOG": log, "STANDIN_LOG": mcp_log,
+               "STANDIN_INBOX": inbox, "LM_AGENT_IPC_MCP": json.dumps([sys.executable, os.path.join(d, "mcp.py")]),
+               "CLAUDE_CODE_SESSION_ID": "the-launchers-own-session"}
+        return env, log, mcp_log, inbox
+
+    @staticmethod
+    def lines(path):
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def private_config(self, run_dir):
+        """The opencode.json a run's private server was given."""
+        st = json.load(open(os.path.join(run_dir, "state.json")))
+        with open(os.path.join(st["private_dir"], "opencode.json")) as f:
+            return json.load(f)
+
+    def test_ipc_adds_exactly_one_mcp_server_with_the_runs_identity(self):
+        env, log, mcp_log, _ = self.ipc_standins()
+        r = self.run_script("ipc_talk", "--ipc", "lmtest-ab12", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        run = self.last_run()
+        cfg = self.private_config(run)
+        self.assertEqual(list(cfg["mcp"]), ["claude-ipc"], "the private server may reach no other MCP server")
+        server = cfg["mcp"]["claude-ipc"]
+        self.assertEqual(server["environment"], {"CLAUDE_IPC_ALIAS": "lmtest-ab12", "IPC_RUNTIME": "opencode", "IPC_MODEL": "echo"})
+        self.assertEqual(server["command"], json.loads(env["LM_AGENT_IPC_MCP"]))
+        self.assertIn(["register", "lmtest-ab12", "--service"], self.lines(log))
+        # Offered to the model, and the launcher's own session does not travel with it.
+        offered = [q["tools"] for q in REQUESTS if q["script"] == "ipc_talk" and not q["child"]][-1]
+        self.assertIn("claude-ipc_ipc_send", offered)
+        self.assertNotIn("claude-ipc_ipc_register", offered, "a run must not be able to take another name")
+
+    def test_no_ipc_leaves_the_private_config_as_it_was(self):
+        mod = self.load_agent()
+        spec = {"ask": "pause", "skills": False, "cwd": self.work, "dirs": [], "web": False,
+                "model": {"kind": "test", "provider": "fake", "id": "echo", "ref": "fake/echo"}}
+        os.environ["LM_AGENT_TEST_PROVIDER"] = "http://127.0.0.1:9/v1"
+        priv = tempfile.mkdtemp(dir=self.tmp)
+        plain = mod.build_config(spec, priv)
+        plain_text = open(os.path.join(priv, "lm-agent.md")).read()
+        self.assertEqual(sorted(plain), ["agents", "default_agent", "experimental", "instructions", "providers"])
+        self.assertEqual(plain_text, mod.INSTRUCTIONS)
+        self.assertFalse([r for r in mod.agent_rules(spec) if "ipc" in r["action"]])
+        with_ipc = mod.build_config(dict(spec, ipc={"name": "lmtest-ab12", "command": ["x"]}), priv)
+        self.assertEqual({k: v for k, v in with_ipc.items() if k not in ("mcp", "agents")},
+                         {k: v for k, v in plain.items() if k != "agents"},
+                         "--ipc may change the MCP list and the agent's rules, nothing else")
+        self.assertEqual(with_ipc["agents"]["lm-child"], plain["agents"]["lm-child"], "a sub-agent never gets the ipc tools")
+        r = self.run_script("sum_right")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.last_run(), "private")), "a run without --ipc kept a session folder")
+
+    def test_continue_on_an_unknown_run_says_why(self):
+        r = self.agent("continue", "zzzz-none", "hello")
+        self.assertEqual(r.returncode, 12, r.stderr)
+        self.assertIn("no run matches", r.stderr)
+        r = self.agent("continue", "--json", "zzzz-none", "hello")
+        self.assertEqual(json.loads(r.stdout)["code"], "no_such_run")
+        plain = self.run_script("sum_right")
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        r = self.agent("continue", os.path.basename(self.last_run()), "more")
+        self.assertEqual(r.returncode, 12, r.stderr)
+        self.assertIn("not started with --ipc", r.stderr)
+
+    def test_wake_with_an_empty_inbox_does_nothing(self):
+        env, log, _, _ = self.ipc_standins()
+        self.assertEqual(self.run_script("ipc_talk", "--ipc", "lmtest-cd34", env=env).returncode, 0)
+        run = self.last_run()
+        before = {n: os.stat(os.path.join(run, n)).st_mtime_ns for n in ("state.json", "steps.log", "result.json")}
+        r = self.agent("wake", os.path.basename(run), env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no mail waiting for lmtest-cd34", r.stdout)
+        self.assertIn(["inbox", "lmtest-cd34", "--consume"], self.lines(log))
+        self.assertEqual(before, {n: os.stat(os.path.join(run, n)).st_mtime_ns for n in before}, "an empty wake touched the run")
+        self.assertEqual(json.loads(self.agent("wake", "--json", os.path.basename(run), env=env).stdout)["handled"], [])
+
+    def test_continue_and_wake_keep_the_agents_memory_and_key_stays_out(self):
+        env, log, mcp_log, inbox = self.ipc_standins()
+        self.assertEqual(self.run_script("ipc_talk", "--ipc", "lmtest-ef56", env=env).returncode, 0)
+        run = self.last_run()
+        name = os.path.basename(run)
+        with open(inbox, "w") as f:
+            json.dump({"messages": [{"id": "msg-aa11", "fromAlias": "gcc-work", "kind": "query", "body": "what is 2+2?"}]}, f)
+        REQUESTS.clear()
+        r = self.agent("wake", name, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("msg-aa11  from gcc-work  passed", r.stdout)
+        turn = [q for q in REQUESTS if q["script"] == "ipc_talk" and not q["child"]]
+        self.assertTrue(turn, "the follow-up turn never reached the model")
+        asked = max(len(q["users"]) for q in turn)
+        self.assertEqual(asked, 2, "the follow-up turn did not carry the first turn: the agent lost its session")
+        self.assertIn("msg-aa11 from gcc-work", " ".join(turn[0]["users"]))
+        self.assertIn("ipc_reply", " ".join(turn[0]["users"]))
+        called = self.lines(env["STANDIN_LOG"])
+        self.assertEqual([(c["tool"], c["alias"], c["runtime"], c["model"]) for c in called],
+                         [("ipc_send", "lmtest-ef56", "opencode", "echo")])
+        self.assertIsNone(called[0]["session"], "the launcher's own claude-ipc session reached the run's server")
+        st = json.load(open(os.path.join(run, "state.json")))
+        self.assertEqual(json.load(open(os.path.join(run, "result.json")))["turn"], 2)
+        # continue by hand, same session
+        r = self.agent("continue", name, "one more thing", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # stop ends the name and the folder
+        r = self.agent("stop", name, env=env)
+        self.assertIn("stopped", r.stdout)
+        self.assertIn(["release", "lmtest-ef56"], self.lines(log))
+        self.assertFalse(os.path.exists(st["private_dir"]), "the session folder outlived stop")
+        r = self.agent("continue", name, "again", env=env)
+        self.assertEqual(r.returncode, 12, r.stderr)
+        self.assertIn("session is gone", r.stderr)
+
+    def test_a_lost_session_is_never_replaced_by_a_fresh_one(self):
+        env, _, _, _ = self.ipc_standins()
+        self.assertEqual(self.run_script("ipc_talk", "--ipc", "lmtest-9a8b", env=env).returncode, 0)
+        run = self.last_run()
+        st = json.load(open(os.path.join(run, "state.json")))
+        data = os.path.join(st["private_dir"], "data")
+        shutil.rmtree(data)   # the folder is still there, the session in it is not
+        r = self.agent("continue", os.path.basename(run), "are you still there?", env=env)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("no new session was started", r.stderr)
 
     def test_no_shell_outside_tests(self):
         """There is no shell in lm agent. The test-only allowance never applies without

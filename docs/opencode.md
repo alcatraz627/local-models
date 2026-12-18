@@ -188,6 +188,9 @@ lm agent run -- "-v means what here?"                    # after --, everything 
 lm agent answer RUN "b.txt"                              # answer a run paused on a question
 lm agent stop RUN                                        # end it and everything it started
 lm agent ps                                              # runs working or waiting
+lm agent run --ipc lmtest-3fa9 "say hello"               # also talks on claude-ipc as lmtest-3fa9
+lm agent continue RUN "and the second file?"             # another turn, same session (--ipc runs)
+lm agent wake RUN                                        # hand it the mail waiting for its name
 ```
 
 What a run gets:
@@ -196,6 +199,13 @@ What a run gets:
 - Models: Google cloud models (neon by default, hydrogen, any `google/` name) and the local tiers. `--child-model` takes the same names, and the run prepares both models: the key for a cloud one, a lease for a local one.
 - No GPT. A GPT or other cloud model is refused with exit 11, because only Google's key is copied in. Codex signs in with a ChatGPT login that opencode cannot use. `lm gpt` is the GPT lane.
 - A lease on a local model only when nobody else holds it. A model someone pinned, or leased for longer than the run's hour, is used as it is. See "Leases" below for what happens at the end.
+
+`--ipc NAME` lets a run talk on claude-ipc under its own name:
+
+- The private server gets exactly one MCP server, claude-ipc's, started with `CLAUDE_IPC_ALIAS=NAME`, `IPC_RUNTIME=opencode` and `IPC_MODEL=<the run's model>`, so every message it sends shows "opencode, MODEL" in the receiver's frame. The launching session's own claude-ipc identity is stripped from the server's environment. The model may use the talk tools (send, check, reply, ack, update, accept, decline, cancel, await, status, list, history, board) and not `ipc_register` or `ipc_compose`, and its sub-agents get none. Without `--ipc` the private config is unchanged.
+- NAME is registered as a service name, so mail waits for it between turns and after the run ends. `claude-ipc` and `bun` must be on PATH; `LM_AGENT_IPC_MCP` (a JSON list or a command line) names the MCP server's command when it cannot be found beside the claude-ipc binary.
+- The run keeps its session in `outputs/agent/RUN/private`, without the key (the key is removed from it at the end of every turn and copied in fresh for the next). `lm agent continue RUN "text"` sends one more turn into that session. It never starts a new session: if the session cannot be reopened it fails and says so. `lm agent stop RUN` ends the session folder and releases NAME.
+- `lm agent wake RUN` claims the mail waiting for NAME and sends each message as a turn, with a line naming the sender and message id and asking the agent to answer with `ipc_reply`. It prints a line per message. Nothing calls it for you: no daemon, no schedule; a parent or a watcher runs it.
 
 Leases. At the end, a run gives back only the lease it took:
 

@@ -6,8 +6,10 @@ config, data and key, so stopping the run really ends the agent and everything i
 The layer decides the exit code from the run's own result, a nonempty answer and an
 optional check command, never from what the model says about itself.
 
-Commands: run, answer, stop, ps. A run is a detached runner process that owns the server;
-the command you typed follows it, prints a line per tool step, and returns the answer.
+Commands: run, answer, continue, wake, stop, ps. A run is a detached runner process that owns
+the server; the command you typed follows it, prints a line per tool step, and returns the answer.
+A run started with --ipc NAME also talks on claude-ipc as NAME and keeps its session, so
+continue can send it another turn and wake can hand it the mail waiting for NAME.
 Design and limits: docs/opencode.md, section "lm agent".
 """
 import base64
@@ -105,6 +107,23 @@ INSTRUCTIONS_NEVER_ASK = """
 Do not ask the user anything. Where a choice is open, make a reasonable assumption and
 list your assumptions at the end of the answer.
 """
+
+INSTRUCTIONS_IPC = """
+You are on claude-ipc, the owner's messaging between sessions, as `{name}`. Your claude-ipc tools
+send and read mail only as {name}. A message for you arrives as a new turn that names its sender
+and message id; answer it with the ipc_reply tool (its corrId is the message id), then say in one
+line what you answered. Message another session only when the owner or an incoming message asked you to.
+"""
+# The claude-ipc tools a run may use, matched against the tool's own name. ipc_register would let
+# the model take another name, and ipc_compose asks a person to pick a target; neither is offered.
+IPC_TOOLS = ("ipc_send", "ipc_check", "ipc_reply", "ipc_ack", "ipc_update", "ipc_accept", "ipc_decline",
+             "ipc_cancel", "ipc_await", "ipc_status", "ipc_list", "ipc_history", "ipc_board_read", "ipc_board_post")
+IPC_SERVER = "claude-ipc"
+# Variables that tell claude-ipc which session is calling. A run speaks as its own name only,
+# so none of the launching session's reaches the private server.
+IPC_IDENTITY_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_MESSAGING_SOCKET",
+                    "CODEX_COMPANION_SESSION_ID", "CODEX_THREAD_ID", "CLAUDE_IPC_ALIAS", "CLAUDE_IPC_SESSION",
+                    "IPC_RUNTIME", "IPC_MODEL")
 
 C = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
 DIM, YEL, RST = ("\033[2m", "\033[33m", "\033[0m") if C else ("", "", "")
@@ -438,7 +457,7 @@ class Server:
     process under it on the way out.
     """
 
-    def __init__(self, private, cwd, config, skills=False, open_model=""):
+    def __init__(self, private, cwd, config, skills=False, open_model="", ipc=False):
         self.private, self.cwd = private, cwd
         self.known = {}             # pid -> start time of every process seen under the server
         for d in ("data", "config", "state", "cache"):
@@ -447,6 +466,8 @@ class Server:
         write_json(self.config_path, config)
         self.password = secrets.token_urlsafe(32)
         env = {k: v for k, v in os.environ.items() if not k.startswith("OPENCODE_")}
+        if ipc:
+            env = {k: v for k, v in env.items() if k not in IPC_IDENTITY_ENV}
         env.update({
             "XDG_DATA_HOME": os.path.join(private, "data"), "XDG_CONFIG_HOME": os.path.join(private, "config"),
             "XDG_STATE_HOME": os.path.join(private, "state"), "XDG_CACHE_HOME": os.path.join(private, "cache"),
@@ -538,8 +559,12 @@ class Server:
                 self.known.setdefault(pid, table[pid][2])
         return len(self.known) > before
 
-    def close(self):
-        """End the server and every process it started, then forget its private folder."""
+    def close(self, keep=False):
+        """End the server and every process it started, then forget its private folder.
+
+        A run that keeps its session (--ipc) passes keep: the folder stays, so the session can be
+        resumed, and the caller has already taken the key out of it.
+        """
         self.remember()
         try:
             self.proc.stdin.close()
@@ -552,7 +577,8 @@ class Server:
         kill_known(self.known)
         self.log.close()
         # Deleted outright, not moved to the Trash: the folder holds the run's copy of the key.
-        shutil.rmtree(self.private, ignore_errors=True)
+        if not keep:
+            shutil.rmtree(self.private, ignore_errors=True)
 
 
 def kill_known(known):
@@ -616,6 +642,9 @@ def agent_rules(spec, child=False):
     if spec["web"]:
         rules += [{"action": "webfetch", "resource": "*", "effect": "allow"},
                   {"action": "websearch", "resource": "*", "effect": "allow"}]
+    if spec.get("ipc") and not child:
+        # The one extra server a run may reach: claude-ipc, and only the tools that talk as its own name.
+        rules += [{"action": f"{IPC_SERVER}_{t}", "resource": "*", "effect": "allow"} for t in IPC_TOOLS]
     if spec["skills"]:
         rules.append({"action": "skill", "resource": "*", "effect": "allow"})
     else:
@@ -655,7 +684,8 @@ def build_config(spec, private):
     """The whole opencode config for one run. Nothing is inherited from the owner's config."""
     instructions = os.path.join(private, "lm-agent.md")
     with open(instructions, "w") as f:
-        f.write(INSTRUCTIONS + (INSTRUCTIONS_NEVER_ASK if spec["ask"] == "never" else ""))
+        f.write(INSTRUCTIONS + (INSTRUCTIONS_NEVER_ASK if spec["ask"] == "never" else "")
+                + (INSTRUCTIONS_IPC.format(name=spec["ipc"]["name"]) if spec.get("ipc") else ""))
     child = {"mode": "subagent", "description": "A read-only helper for one separate part of the task. "
              "Give it the full context it needs; it cannot ask the user.", "permissions": agent_rules(spec, child=True)}
     if spec.get("child_model"):
@@ -700,6 +730,12 @@ def build_config(spec, private):
     if cloud:
         cfg["providers"]["google"] = {"models": {m["id"]: {"name": m["id"], "limit": {"context": 1048576, "output": 65536}}
                                                  for m in cloud}}
+    # --ipc: the claude-ipc server and nothing else of the owner's. It starts with this run's name and
+    # says what runs behind it, so every message it sends shows "opencode, <model>" to the receiver.
+    if spec.get("ipc"):
+        cfg["mcp"] = {IPC_SERVER: {"type": "local", "command": list(spec["ipc"]["command"]), "enabled": True,
+                                   "environment": {"CLAUDE_IPC_ALIAS": spec["ipc"]["name"], "IPC_RUNTIME": "opencode",
+                                                   "IPC_MODEL": spec["model"]["id"]}}}
     if spec["model"]["kind"] == "test":
         cfg["providers"]["fake"] = {"name": "stand-in model", "package": "aisdk:@ai-sdk/openai-compatible",
                                     "settings": {"baseURL": os.environ["LM_AGENT_TEST_PROVIDER"], "apiKey": "x"},
@@ -725,10 +761,15 @@ def tool_summary(name, inp):
 class Runner:
     """One run: start the server, send the prompt, follow events to an outcome, clean up."""
 
-    def __init__(self, run_dir):
+    def __init__(self, run_dir, turn=False):
         self.run_dir = run_dir
         self.spec = read_json(os.path.join(run_dir, "spec.json"))
         self.state = read_json(os.path.join(run_dir, "state.json"), {})
+        # A follow-up turn on a kept session (lm agent continue): what to say, and which turn it is.
+        self.turn = read_json(os.path.join(run_dir, "turn.json")) if turn else None
+        self.keeps_session = bool(self.spec.get("ipc"))
+        self.cred_id = None
+        self.t0 = self.turn["started"] if self.turn else self.spec.get("started") or now()
         self.steps = open(os.path.join(run_dir, "steps.log"), "a", buffering=1)
         self.events_log = open(os.path.join(run_dir, "events.jsonl"), "a", buffering=1)
         self.q = queue.Queue()
@@ -787,7 +828,19 @@ class Runner:
     def run(self):
         signal.signal(signal.SIGTERM, lambda *a: setattr(self, "stop_requested", True))
         signal.signal(signal.SIGINT, lambda *a: setattr(self, "stop_requested", True))
-        private = tempfile.mkdtemp(prefix="lm-agent-")
+        if self.turn:
+            private = self.state.get("private_dir") or ""
+        elif self.keeps_session:
+            # A kept session lives with the run, since its folder has to outlast the server.
+            private = os.path.join(self.run_dir, "private")
+            os.makedirs(private)
+        else:
+            private = tempfile.mkdtemp(prefix="lm-agent-")
+        if self.turn and not os.path.isdir(private):
+            self.errors.append("the run's kept session is gone, so no turn was sent and no new session was started")
+            self.set_state(status="starting", runner_pid=os.getpid())
+            self.finish("backend_failed")
+            return
         os.chmod(private, 0o700)
         self.set_state(status="starting", runner_pid=os.getpid(), private_dir=private)
         result = None
@@ -812,7 +865,7 @@ class Runner:
             self.errors.append(f"cleanup failed: {str(e)[:200]}")
         res = {"result": "failed", "exit": EXIT["failed"], "answer": "", "check": "not_run", "check_output": None,
                "errors": self.errors, "steps": self.tool_count, "denied": self.denied, "children": [],
-               "secs": round(now() - self.spec["started"], 1)}
+               "secs": round(now() - self.t0, 1)}
         write_json(os.path.join(self.run_dir, "result.json"), res)
         try:
             m = self.spec["model"]
@@ -862,7 +915,8 @@ class Runner:
                 return "unavailable"
         try:
             self.server = Server(private, self.spec["cwd"], build_config(self.spec, private), skills=self.spec["skills"],
-                                 open_model=", ".join(dict.fromkeys(x["id"] for x in models + (self.spec.get("helpers") or []) if x["kind"] == "local")))
+                                 open_model=", ".join(dict.fromkeys(x["id"] for x in models + (self.spec.get("helpers") or []) if x["kind"] == "local")),
+                                 ipc=self.keeps_session)
         except (RuntimeError, OSError) as e:
             self.errors.append(str(e))
             return "unavailable"
@@ -876,16 +930,30 @@ class Runner:
             if st != 200:
                 self.errors.append(f"the private server refused the key (HTTP {st})")
                 return "unavailable"
-        st, body = self.server.call("POST", "/api/session", {
-            "location": {"directory": self.spec["cwd"]}, "agent": "lm",
-            "model": {"providerID": m["provider"], "id": m["id"]},
-            "title": "lm agent " + os.path.basename(self.run_dir)})
-        if st != 200:
-            self.errors.append(f"could not create a session (HTTP {st}): {str(body)[:200]}")
-            return "backend_failed"
-        self.sid = body["data"]["id"]
-        self.set_state(status="running", session=self.sid)
-        st, body = self.server.call("POST", f"/api/session/{self.sid}/prompt", {"text": self.spec["prompt"]})
+            self.cred_id = ((body or {}).get("data") or {}).get("id") if isinstance(body, dict) else None
+        if self.turn:
+            # A follow-up goes into the session the run already holds, never a fresh one: a new
+            # session would look like the same agent while it had lost everything it knew.
+            self.sid = self.state.get("session")
+            st, body = self.server.call("GET", f"/api/session/{self.sid}") if self.sid else (0, "")
+            if st != 200:
+                self.sid = None
+                self.errors.append("the run's session could not be reopened (HTTP "
+                                   f"{st}), so no turn was sent and no new session was started")
+                return "backend_failed"
+            self.set_state(status="running")
+        else:
+            st, body = self.server.call("POST", "/api/session", {
+                "location": {"directory": self.spec["cwd"]}, "agent": "lm",
+                "model": {"providerID": m["provider"], "id": m["id"]},
+                "title": "lm agent " + os.path.basename(self.run_dir)})
+            if st != 200:
+                self.errors.append(f"could not create a session (HTTP {st}): {str(body)[:200]}")
+                return "backend_failed"
+            self.sid = body["data"]["id"]
+            self.set_state(status="running", session=self.sid)
+        text = self.turn["text"] if self.turn else self.spec["prompt"]
+        st, body = self.server.call("POST", f"/api/session/{self.sid}/prompt", {"text": text})
         if st != 200:
             self.errors.append(f"the prompt was refused (HTTP {st}): {str(body)[:200]}")
             return "backend_failed"
@@ -1255,7 +1323,14 @@ class Runner:
                     for c in self.children.values()]
         res = {"result": result, "exit": EXIT[result], "answer": answer, "check": check, "check_output": check_out,
                "errors": self.errors, "steps": self.tool_count, "denied": self.denied, "children": children,
-               "secs": round(now() - self.spec["started"], 1)}
+               "secs": round(now() - self.t0, 1)}
+        usage = dict(self.usage)
+        if self.keeps_session:
+            # The session's counts run on across turns; this turn's row holds only its own.
+            base = self.state.get("usage_base") or {}
+            usage = {k: (v - base.get(k, 0) if k != "cost" else v) for k, v in self.usage.items()}
+            self.set_state(usage_base=self.usage)
+            res["turn"] = self.turn["n"] if self.turn else 1
         write_json(os.path.join(self.run_dir, "result.json"), res)
         m = self.spec["model"]
         append_line(HISTORY, {
@@ -1263,14 +1338,16 @@ class Runner:
             "model_kind": m["kind"], "mode": "read", "check": self.spec.get("check") or None, "check_result": check,
             "result": result, "exit": EXIT[result], "secs": res["secs"], "steps": self.tool_count,
             "children": len(self.children), "answer_chars": len(answer), "error": (self.errors or [None])[0],
-            "tokens": {k: v for k, v in self.usage.items() if k != "cost"}, "cost": self.usage["cost"],
-            "caller": self.spec["cwd"], "tty": self.spec.get("tty") or None, "session": self.spec.get("term_session") or None})
+            "tokens": {k: v for k, v in usage.items() if k != "cost"}, "cost": usage["cost"],
+            "caller": self.spec["cwd"], "tty": self.spec.get("tty") or None, "session": self.spec.get("term_session") or None,
+            **({"turn": res["turn"]} if "turn" in res else {})})
         self.set_state(status="done", result=result, question=None)
 
     def cleanup(self):
         if self.cleaned:
             return
         self.cleaned = True
+        keep = self.keeps_session and (bool(self.sid) or bool(self.turn))
         if self.server:
             if self.sid:
                 st, body = self.server.call("GET", f"/api/experimental/session/{self.sid}/export")
@@ -1285,9 +1362,13 @@ class Runner:
                     st, body = self.server.call("GET", f"/api/experimental/session/{child}/export", timeout=10)
                     if st == 200:
                         self.count_usage(body)
-                self.server.call("DELETE", f"/api/session/{self.sid}", timeout=10)
-            self.server.close()
-        else:
+                if not keep:
+                    self.server.call("DELETE", f"/api/session/{self.sid}", timeout=10)
+            if keep and self.cred_id:
+                # The session stays for the next turn; the key does not. The next turn brings a fresh copy.
+                self.server.call("DELETE", f"/api/credential/{self.cred_id}", timeout=10)
+            self.server.close(keep=keep)
+        elif not keep:
             shutil.rmtree(self.state.get("private_dir") or "/nonexistent-lm-agent", ignore_errors=True)
         for lease in self.leases:
             self.step("note", release_lease(lease, self.run_dir))
@@ -1321,6 +1402,8 @@ def usage():
     sc.section("USAGE")
     sc.row("usage", 'lm agent run "task"', "start a run and follow it here")
     sc.row("usage", 'lm agent answer [RUN] "text"', "answer the question a paused run asked")
+    sc.row("usage", 'lm agent continue RUN "text"', "send a follow-up turn to a finished run started with --ipc")
+    sc.row("usage", "lm agent wake RUN", "hand a run its waiting claude-ipc mail, one turn per message")
     sc.row("usage", "lm agent stop RUN|all", "end a run, its server, its sub-agents and their tools")
     sc.row("usage", "lm agent ps", "runs that are working or waiting")
     sc.section("EXAMPLES")
@@ -1342,6 +1425,7 @@ def usage():
     sc.row("option", "--ask MODE", "pause (default) stops at a question; never makes assumptions and lists them", hidden=True)
     sc.row("option", "--child-model M", "the model for sub-agents (a local one needs --check)", hidden=True)
     sc.row("option", "--helpers A,B", "one more sub-agent per model; the agent picks which to hand off to")
+    sc.row("option", "--ipc NAME", "let the run talk on claude-ipc as NAME and keep its session for continue and wake")
     sc.row("option", "--skills", "allow the agent to use skills; --no-skills turns it off", hidden=True)
     sc.row("option", "--gcc LEVEL", "add the owner's gcc rules to the run: full, core or off (default off)", hidden=True)
     sc.row("option", "--brief", "ps: one line saying how many runs are working or waiting", hidden=True)
@@ -1431,10 +1515,13 @@ def render(line):
     return f"{color}  {mark} {text}{RST}"
 
 
-def follow(run_dir, as_json, interactive, runner_pid=None):
-    """Print the run's step lines as they arrive, until it ends or pauses on a question."""
+def follow(run_dir, as_json, interactive, runner_pid=None, from_end=False):
+    """Print the run's step lines as they arrive, until it ends or pauses on a question.
+
+    from_end starts after the lines already logged, for a follow-up turn on a run that has one.
+    """
     steps_path = os.path.join(run_dir, "steps.log")
-    pos = 0
+    pos = os.path.getsize(steps_path) if from_end and os.path.exists(steps_path) else 0
     shown_question = None
     checked = 0.0
 
@@ -1587,7 +1674,7 @@ def cmd_run(argv):
             "ask": os.environ.get("LM_AGENT_ASK") or "pause", "child_model": os.environ.get("LM_AGENT_CHILD_MODEL") or None,
             "skills": setting_bool("LM_AGENT_SKILLS"), "gcc": os.environ.get("LM_AGENT_GCC") or "off",
             "glow": os.environ.get("LM_AGENT_RENDER") == "glow", "json": "--json" in flags,
-            "helpers": os.environ.get("LM_AGENT_HELPERS") or ""}
+            "helpers": os.environ.get("LM_AGENT_HELPERS") or "", "ipc": None}
     if os.environ.get("LM_AGENT_TIMEOUT"):
         try:
             args["timeout"] = parse_secs(os.environ["LM_AGENT_TIMEOUT"])
@@ -1636,6 +1723,10 @@ def cmd_run(argv):
             args["child_model"] = val(); i += 2
         elif a == "--helpers":
             args["helpers"] = val(); i += 2
+        elif a == "--ipc":
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,39}", val()):
+                fail_usage("--ipc takes a name of 3 to 40 lowercase letters, digits or dashes, such as lmtest-3fa9", args["json"])
+            args["ipc"] = argv[i + 1]; i += 2
         elif a == "--gcc":
             if val() not in ("full", "core", "off"):
                 fail_usage("--gcc takes full, core or off", args["json"])
@@ -1678,6 +1769,11 @@ def cmd_run(argv):
         fail_usage("a local helper model needs --check CMD, so a wrong answer from it cannot pass", args["json"])
     if not shutil.which("opencode"):
         return fail("opencode is not installed (brew install opencode)", "unavailable", EXIT["unavailable"], args["json"])
+    ipc = None
+    if args["ipc"]:
+        ipc, why = prepare_ipc(args["ipc"])
+        if why:
+            return fail(why, "unavailable", EXIT["unavailable"], args["json"])
     cwd = os.getcwd()
     pwd = os.environ.get("PWD")
     if pwd and os.path.isdir(pwd) and os.path.samefile(pwd, cwd):
@@ -1692,6 +1788,8 @@ def cmd_run(argv):
             "think": args["think"], "ask": args["ask"], "skills": args["skills"], "gcc": args["gcc"], "glow": args["glow"],
             "cwd": cwd, "started": now(),
             "tty": os.environ.get("LM_TTY") or None, "term_session": os.environ.get("LM_SESSION") or None}
+    if ipc:
+        spec["ipc"] = ipc
     if TEST:
         spec["test_shell_allow"] = [p for p in os.environ.get("LM_AGENT_TEST_SHELL_ALLOW", "").split("\n") if p]
         for key, env in (("child_timeout", "LM_AGENT_CHILD_TIMEOUT"), ("wait_max", "LM_AGENT_WAIT_MAX"),
@@ -1728,7 +1826,8 @@ def header(mid, kind, args, cwd, run_id):
         # The whole command is in the run's spec.json; the header only names it.
         check = args["check"] if len(args["check"]) <= 32 else args["check"][:31] + "…"
         first.append(f"{style.glyph('check')} {check}")
-    tools = ["read", "grep", "glob", "sub-agents"] + ([] if args["ask"] == "never" else ["ask"])
+    tools = ["read", "grep", "glob", "sub-agents"] + ([] if args["ask"] == "never" else ["ask"]) \
+        + ([f"ipc:{args['ipc']}"] if args.get("ipc") else [])
     dirs = [style.home(d) for d in [cwd] + args["dirs"]]
     folders = " ".join(dirs)
     if len(folders) > 48 and len(dirs) > 1:
@@ -1740,7 +1839,7 @@ def header(mid, kind, args, cwd, run_id):
     return "  ".join(first) + "\n  " + "  ".join(second)
 
 
-def attach(run_dir, as_json, runner_pid=None):
+def attach(run_dir, as_json, runner_pid=None, from_end=False):
     """Follow a run in this terminal. Ctrl-C here stops the run, not just the view of it."""
     interactive = sys.stdin.isatty() and sys.stderr.isatty() and not as_json
     def on_int(*a):
@@ -1748,13 +1847,38 @@ def attach(run_dir, as_json, runner_pid=None):
         stop_run(run_dir, runner_pid=runner_pid)
         raise SystemExit(finish_output(run_dir, as_json))
     signal.signal(signal.SIGINT, on_int)
-    return follow(run_dir, as_json, interactive, runner_pid=runner_pid)
+    return follow(run_dir, as_json, interactive, runner_pid=runner_pid, from_end=from_end)
+
+
+def ipc_env():
+    """The environment claude-ipc runs in for this layer: no session's identity, so a name is only ever named."""
+    return {k: v for k, v in os.environ.items() if k not in IPC_IDENTITY_ENV}
+
+
+def close_ipc(run_dir):
+    """End what a run started with --ipc keeps: its claude-ipc name and its session folder.
+
+    Returns whether anything was still held. A name's mail stays in its box for the owner.
+    """
+    spec = read_json(os.path.join(run_dir, "spec.json"), {})
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    if not spec.get("ipc") or st.get("closed"):
+        return False
+    try:
+        subprocess.run(["claude-ipc", "release", spec["ipc"]["name"]], env=ipc_env(), capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if st.get("private_dir"):
+        shutil.rmtree(st["private_dir"], ignore_errors=True)
+    st["closed"] = True
+    write_json(os.path.join(run_dir, "state.json"), st)
+    return True
 
 
 def stop_run(run_dir, wait=15, runner_pid=None):
     st = read_json(os.path.join(run_dir, "state.json"), {})
     if st.get("status") == "done":
-        return False
+        return close_ipc(run_dir)
     pid = st.get("runner_pid") or runner_pid
     if alive(pid):
         try:
@@ -1769,6 +1893,7 @@ def stop_run(run_dir, wait=15, runner_pid=None):
     st = read_json(os.path.join(run_dir, "state.json"), {})
     if st.get("status") != "done":
         mark_dead(run_dir, st)
+    close_ipc(run_dir)
     return True
 
 
@@ -1828,6 +1953,170 @@ def cmd_answer(argv):
     return attach(run_dir, as_json)
 
 
+def ipc_mcp_command():
+    """The command that starts claude-ipc's MCP server, or None when it cannot be found.
+
+    LM_AGENT_IPC_MCP names it outright (a JSON list, or a command line). Otherwise it is found
+    beside the claude-ipc on PATH: the binary sits in the project's dist folder, the server in its src.
+    """
+    given = os.environ.get("LM_AGENT_IPC_MCP", "").strip()
+    if given:
+        try:
+            cmd = json.loads(given) if given.startswith("[") else shlex.split(given)
+        except ValueError:
+            return None
+        return [str(c) for c in cmd] if isinstance(cmd, list) and cmd else None
+    exe, bun = shutil.which("claude-ipc"), shutil.which("bun")
+    if exe and bun:
+        src = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(exe))), "src", "mcpServer.ts")
+        if os.path.isfile(src):
+            return [bun, "run", src]
+    return None
+
+
+def prepare_ipc(name):
+    """Get a name ready for a run that talks on claude-ipc. Returns (spec entry, None) or (None, why not)."""
+    if not shutil.which("claude-ipc"):
+        return None, "--ipc needs claude-ipc on PATH"
+    command = ipc_mcp_command()
+    if not command:
+        return None, "cannot find claude-ipc's MCP server (src/mcpServer.ts beside the claude-ipc binary, and bun); set LM_AGENT_IPC_MCP to its command"
+    # A service name, so mail for it waits in its box between turns and after the run ends.
+    try:
+        r = subprocess.run(["claude-ipc", "register", name, "--service"], env=ipc_env(), capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"claude-ipc would not register {name}: {e}"
+    if r.returncode != 0:
+        return None, f"claude-ipc would not register {name}: {(r.stderr or r.stdout).strip()[:200]}"
+    return {"name": name, "command": command}, None
+
+
+def continue_problem(run_dir):
+    """Why a run cannot take another turn, as (code, a plain sentence), or None when it can."""
+    name = os.path.basename(run_dir)
+    spec = read_json(os.path.join(run_dir, "spec.json"), {})
+    if not spec.get("ipc"):
+        return "not_kept", f"{name} was not started with --ipc, so its session was not kept and it cannot continue"
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    if st.get("status") in ACTIVE and alive(st.get("runner_pid")):
+        word = "waiting on a question (lm agent answer)" if st["status"] == "waiting" else "still working"
+        return "busy", f"{name} is {word}; it takes another turn when it has finished"
+    if st.get("status") in ACTIVE:
+        mark_dead(run_dir, st)
+        st = read_json(os.path.join(run_dir, "state.json"), {})
+    if st.get("closed") or not st.get("private_dir") or not os.path.isdir(st["private_dir"]) or not st.get("session"):
+        return "session_gone", (f"{name}'s session is gone (it was stopped, or its runner died), so it cannot continue; "
+                                "start a new run, which begins with no memory of this one")
+    return None
+
+
+def start_turn(run_dir, text):
+    """Start the runner for one follow-up turn on a kept session. Returns the runner's pid."""
+    st = read_json(os.path.join(run_dir, "state.json"), {})
+    n = int(st.get("turns", 1)) + 1
+    result = os.path.join(run_dir, "result.json")
+    if os.path.exists(result):
+        os.replace(result, os.path.join(run_dir, f"result.{n - 1}.json"))   # a dead runner must not leave the last turn's verdict standing
+    write_json(os.path.join(run_dir, "turn.json"), {"text": text, "n": n, "started": now()})
+    keep = {k: st[k] for k in ("created", "session", "private_dir", "usage_base") if k in st}
+    write_json(os.path.join(run_dir, "state.json"), {**keep, "status": "starting", "turns": n, "updated": utc()})
+    log = open(os.path.join(run_dir, "runner.log"), "a")
+    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_turn", run_dir], stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=log, start_new_session=True, close_fds=True)
+    return proc.pid
+
+
+def cmd_continue(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print('lm agent continue RUN "text"   send a follow-up turn to a finished run that was started with --ipc')
+        return 0 if argv else 2
+    as_json = "--json" in argv
+    argv = [a for a in argv if a != "--json"]
+    if len(argv) < 2 or not " ".join(argv[1:]).strip():
+        fail_usage('give the run and what to say: lm agent continue RUN "..."', as_json)
+    run_dir, why, _ = find_run(argv[0])
+    if not run_dir:
+        return fail(why, "no_such_run", 12, as_json)
+    problem = continue_problem(run_dir)
+    if problem:
+        return fail(problem[1], problem[0], 12, as_json)
+    pid = start_turn(run_dir, " ".join(argv[1:]).strip())
+    return attach(run_dir, as_json, runner_pid=pid, from_end=True)
+
+
+def inbox_messages(name):
+    """Claim the mail waiting for a name. Returns (messages, None) or (None, why not)."""
+    try:
+        r = subprocess.run(["claude-ipc", "inbox", name, "--consume"], env=ipc_env(), capture_output=True, text=True, timeout=60)
+        rows = json.loads(r.stdout)["messages"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None, f"could not read the claude-ipc mail for {name}"
+    if r.returncode != 0:
+        return None, f"claude-ipc would not give the mail for {name}: {(r.stderr or r.stdout).strip()[:200]}"
+    return [m for m in rows if isinstance(m, dict)], None
+
+
+def wake_text(m):
+    """What a waiting message says to the agent: its body, then who sent it and how to answer."""
+    sender = m.get("fromAlias") or "someone"
+    mid = m.get("id") or "?"
+    return (f"{m.get('body') or ''}\n\n[claude-ipc message {mid} from {sender}. Answer it through your claude-ipc "
+            f"tool: ipc_reply with corrId {m.get('corrId') or mid}.]")
+
+
+def finish_turn(run_dir, pid):
+    """Wait for a turn's runner without printing steps. Returns its result.json, or a stand-in when it paused or died."""
+    while True:
+        st = read_json(os.path.join(run_dir, "state.json"), {})
+        if st.get("status") == "done":
+            return read_json(os.path.join(run_dir, "result.json"), {})
+        if st.get("status") == "waiting":
+            return {"result": "waiting", "exit": EXIT["waiting"], "answer": ""}
+        if not alive(pid):
+            st = read_json(os.path.join(run_dir, "state.json"), {})
+            if st.get("status") != "done":
+                mark_dead(run_dir, st)
+            continue
+        time.sleep(0.2)
+
+
+def cmd_wake(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print("lm agent wake RUN   give a run started with --ipc the mail waiting for its name, one turn per message")
+        return 0 if argv else 2
+    as_json = "--json" in argv
+    argv = [a for a in argv if a != "--json"]
+    run_dir, why, _ = find_run(argv[0])
+    if not run_dir:
+        return fail(why, "no_such_run", 12, as_json)
+    problem = continue_problem(run_dir)
+    if problem:
+        return fail(problem[1], problem[0], 12, as_json)
+    run = os.path.basename(run_dir)
+    name = read_json(os.path.join(run_dir, "spec.json"))["ipc"]["name"]
+    messages, why = inbox_messages(name)
+    if why:
+        return fail(why, "inbox_unreadable", EXIT["backend_failed"], as_json)
+    handled, worst = [], 0
+    for m in messages:
+        pid = start_turn(run_dir, wake_text(m))
+        res = finish_turn(run_dir, pid)
+        row = {"id": m.get("id"), "from": m.get("fromAlias"), "result": res.get("result"), "exit": res.get("exit", 1),
+               "answer": res.get("answer", "")}
+        handled.append(row)
+        worst = max(worst, row["exit"]) if row["exit"] else worst
+        if not as_json:
+            first = (row["answer"].strip().splitlines() or [""])[0][:100]
+            print(f"{row['id']}  from {row['from']}  {row['result']}" + (f"  {first}" if first else ""))
+        if res.get("result") == "waiting":
+            break   # a paused run takes no more turns until someone answers it
+    if as_json:
+        print(json.dumps({"ok": all(h["exit"] == 0 for h in handled), "run": run, "name": name, "handled": handled}))
+    elif not messages:
+        print(f"no mail waiting for {name}")
+    return worst
+
+
 def cmd_ps(argv):
     reap_dead()
     runs = live_runs()
@@ -1858,13 +2147,13 @@ def main(argv):
         print(usage())
         return 0 if argv else 2
     cmd, rest = argv[0], argv[1:]
-    if cmd == "_runner":
-        Runner(rest[0]).run()
+    if cmd in ("_runner", "_turn"):
+        Runner(rest[0], turn=cmd == "_turn").run()
         return 0
     os.makedirs(RUNS, exist_ok=True)
-    table = {"run": cmd_run, "answer": cmd_answer, "stop": cmd_stop, "ps": cmd_ps}
+    table = {"run": cmd_run, "answer": cmd_answer, "continue": cmd_continue, "wake": cmd_wake, "stop": cmd_stop, "ps": cmd_ps}
     if cmd not in table:
-        fail_usage(f"unknown command '{cmd}': run, answer, stop or ps (lm agent -h)")
+        fail_usage(f"unknown command '{cmd}': run, answer, continue, wake, stop or ps (lm agent -h)")
     return table[cmd](rest)
 
 
