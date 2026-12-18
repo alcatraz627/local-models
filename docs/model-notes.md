@@ -234,6 +234,16 @@ Opus (high, a Claude sub-agent) and astra (`lm gpt -m astra --effort high`) ran 
 - The main agent corrected what only a picture shows: the group strip wrapped at 1440, rows were a third taller, controls stopped 56 px short of the edge, a dark colour swatch vanished, and the theme search box was squashed. It also missed a description that still said "False" beside a button now reading "Off".
 - The notes it returned claimed 820 and 1440 were checked "by inspection". The 1440 claim was wrong.
 
+## Look audit of three apps from pictures: neon high, two rounds (2026-12-19)
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-19 | Second look audit of a Mac panel, a web mock, a settings page and decision pages, with the owner's past feedback as a checklist | each finding read against the code and the picture | about half taken; one real fault (a table that ran off its pane) | it repeats points the owner has already settled |
+
+- Put settled rulings in the brief as "do not report". It asked for things the owner had ruled out, and called a designed state (past days selectable) a fault.
+- It reads a still: it called a hidden hover control missing, and a fade "clipped".
+- Look at every picture before sending it. The first pack held a person's name and customer project names in sample data.
+
 ## UI redesign trial on the Frontdesk dashboard: codex against gemini-4-neon (2026-12-06)
 
 | Date | Task | Checked how | Result | Note |
