@@ -619,7 +619,9 @@ def bar(r, width=20):
 def show_list(as_json):
     now = rows()
     if as_json:
-        print(json.dumps({"ok": True, "downloads": now}))
+        # Each read adds a reading, so a caller that polls gets "speed" (bytes a second) without watching.
+        note_readings(now)
+        print(json.dumps({"ok": True, "downloads": [dict(r, speed=speed_bps(r["name"]) if r["status"] == "running" else None) for r in now]}))
         return 0
     color = color_on()
     c = (lambda code, t: f"{code}{t}{RESET}") if color else (lambda code, t: t)
@@ -670,12 +672,18 @@ def note_readings(now):
     os.replace(path + ".tmp", path)
 
 
-def speed(name):
-    """How fast a download is arriving, as "12 MB/s", or "" until there are two readings a second apart."""
+def speed_bps(name):
+    """How fast a download is arriving in bytes a second, or None until there are two readings a second apart."""
     seen = readings().get(name, [])
     if len(seen) < 2 or seen[-1][0] - seen[0][0] < 1:
-        return ""
-    return size_text((seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])) + "/s"
+        return None
+    return (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0])
+
+
+def speed(name):
+    """How fast a download is arriving, as "12 MB/s", or "" until there are two readings a second apart."""
+    bps = speed_bps(name)
+    return "" if bps is None else size_text(bps) + "/s"
 
 
 def screen_rows():

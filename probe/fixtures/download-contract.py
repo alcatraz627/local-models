@@ -163,6 +163,12 @@ with tempfile.TemporaryDirectory() as d:
     loose.write_bytes(b"x" * 4_000_300)
     line = next(x for x in run(env, "_rows").stdout.splitlines() if x.startswith("other:7b"))
     check("the live screen shows how fast a download is arriving", "MB/s" in line, line)
+    # The same speed reaches a caller that only lists: --json carries bytes a second for a running download, null otherwise.
+    (tmp / "state" / "screen-readings").write_text(json.dumps({"other:7b": [[time.time() - 2, seen[0][1]]]}))
+    got = listed(env)
+    check("--json gives the speed of a running download in bytes a second",
+          1_500_000 < (got["other:7b"].get("speed") or 0) < 2_500_000, got["other:7b"])
+    check("--json gives no speed to one that is not running", got["org/half"].get("speed", "missing") is None, got["org/half"])
     loose.write_bytes(b"x" * 300)
     os.utime(loose, (time.time() - 600,) * 2)
     (tmp / "ps").write_text("")
