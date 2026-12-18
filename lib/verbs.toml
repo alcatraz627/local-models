@@ -1228,6 +1228,9 @@ examples = [
   { cmd = 'lm agent run "which file sets the port?"', says = "a read-only agent on the cloud model", cloud = true },
   { cmd = 'lm agent run -m small --check ./c.sh "sum column n"', says = "a local model needs a check", cloud = true },
   { cmd = 'lm agent answer RUN "b.txt"', says = "answer the question a paused run asked", cloud = true },
+  { cmd = 'lm agent run --ipc api-scout "who sends the mail?"', says = "a run other agents can write to by name", cloud = true },
+  { cmd = 'lm agent continue RUN "and who reads it?"', says = "one more turn for a run started with --ipc", cloud = true },
+  { cmd = "lm agent wake RUN", says = "hand a run the claude-ipc mail waiting for its name", cloud = true },
   { cmd = "lm agent stop RUN", says = "end a run and everything it started", cloud = true },
   { cmd = "lm agent run -m", says = "every model name -m takes", cloud = true },
 ]
