@@ -966,7 +966,7 @@ def listen_addresses(bind=None, tailscale=None):
     if ip:
         return ["127.0.0.1", ip], f"Listening on this machine and on Tailscale ({ip}), not on the home network."
     return ["127.0.0.1"], ("Tailscale is not running here, so this listens on this machine only. Other devices "
-                           "cannot reach it until Tailscale is up and lm net serve is restarted.")
+                           "can reach it soon after Tailscale comes up.")
 
 
 def open_servers(host, port, bind=None, tailscale=None):
@@ -985,9 +985,30 @@ def open_servers(host, port, bind=None, tailscale=None):
     return servers, note
 
 
+def join_tailscale(host, port, tailscale=None, every=30):
+    """Wait for Tailscale to come up, then listen there too. Returns the running server.
+
+    At login this service starts before Tailscale does, and without this it would stay
+    unreachable from every other device until someone restarted it."""
+    while True:
+        ip = tailscale_ip(tailscale)
+        if ip:
+            try:
+                server = ThreadingHTTPServer((ip, port), make_handler(host))
+            except OSError:
+                pass  # the address is named before the machine holds it; the next look gets it
+            else:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                print(f"Tailscale is up. Listening there too ({ip}).", flush=True)
+                return server
+        time.sleep(every)
+
+
 def serve(port, bind=None):
     host = Host()
     servers, note = open_servers(host, port, bind)
+    if not bind and len(servers) == 1:
+        threading.Thread(target=join_tailscale, args=(host, servers[0].server_address[1]), daemon=True).start()
     print(f"{this_name()} is offering its models to approved devices on port {servers[0].server_address[1]}.\n"
           f"{note}\n"
           "Leave this window open. Press Ctrl-C to stop. See who is asking: lm net devices", flush=True)

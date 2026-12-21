@@ -616,6 +616,25 @@ class Contract(unittest.TestCase):
         self.assertEqual([s.server_address[0] for s in servers], ["127.0.0.1"])
         self.assertIn("192.0.2.1", note)
 
+    def test_serve_started_before_tailscale_joins_it_once_it_is_up(self):
+        # The stand-in names 127.0.0.1 because the address must be one this machine really holds.
+        up = TMP / "tailscale-is-up"
+        fake = stand_in("ts3", f"#!/bin/sh\n[ -e '{up}' ] || exit 1\necho 127.0.0.1\n")
+        got = []
+        waiting = threading.Thread(target=lambda: got.append(lmnet.join_tailscale(self.host, 0, str(fake), every=0.05)), daemon=True)
+        waiting.start()
+        time.sleep(0.3)
+        self.assertEqual(got, [])                      # still down: nothing opened, still looking
+        up.write_text("")
+        waiting.join(10)
+        self.assertEqual(len(got), 1)
+        self.addCleanup(got[0].server_close)
+        self.addCleanup(got[0].shutdown)
+        conn = http.client.HTTPConnection("127.0.0.1", got[0].server_address[1], timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/v1/hello")
+        self.assertEqual(conn.getresponse().status, 200)
+
     def test_serve_with_a_bad_port_says_so_and_exits_2(self):
         for args in (("serve", "--port"), ("serve", "--port", "abc"), ("serve", "--port", "99999")):
             out = run_cli(*args)

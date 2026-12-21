@@ -281,7 +281,7 @@ To try `lm net` between two real machines:
 2. Run `lm net serve` on the M5 Pro.
 3. Name the M5 Air with `lm net approve NAME`, so it is let in on first contact.
 
-`lm net serve` listens on this machine and on its Tailscale address, never on the home network; `--bind ADDR` listens on one address you name instead. If Tailscale is down when it starts, it listens on this machine only and says so, so restart it once Tailscale is up. It runs as a background service named `lm-net`, started by `scripts/gcc-lm-net`. Switch it off and on in Switchboard or with `gcc-schedule disable lm-net`. The M5 Air is named ahead of time, so it is let in on first contact. claude-see still runs beside it, unchanged.
+`lm net serve` listens on this machine and on its Tailscale address, never on the home network; `--bind ADDR` listens on one address you name instead. If Tailscale is down when it starts, it listens on this machine only, says so, and looks again every 30 seconds until it can listen on Tailscale too. It runs as a background service named `lm-net`, started by `scripts/gcc-lm-net`. Switch it off and on in Switchboard or with `gcc-schedule disable lm-net`. The M5 Air is named ahead of time, so it is let in on first contact. claude-see still runs beside it, unchanged.
 
 There is no Linux test machine any more. The owner had the test VM `lm-linux-probe-2` deleted on 2026-11-23, after the last Linux checks ran on it. A new Linux check needs a new VM with an NVIDIA card of 16 GB or more.
 
