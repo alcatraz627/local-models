@@ -554,6 +554,11 @@ reason = "which part of the picture to measure, for one call"
 
 [[exempt]]
 tool = "see"
+flags = ["--width", "--theme"]
+reason = "which views of one web page to check"
+
+[[exempt]]
+tool = "see"
 flags = ["--menubar", "--no-measure", "--no-read", "--ocr", "--ui"]
 reason = "modes that pick the job: UI inventory, text only, no model"
 
@@ -611,6 +616,11 @@ reason = "the one-line form of lm agent ps"
 tool = "agent"
 flags = ["--check", "--dir"]
 reason = "the check command and extra folders of one run"
+
+[[exempt]]
+tool = "agent"
+flags = ["--ipc"]
+reason = "gives one run its own claude-ipc name"
 
 [[exempt]]
 tool = "opencode"

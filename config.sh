@@ -152,6 +152,8 @@ LM_GATE_LOG="${LM_GATE_LOG:-}"
 LM_GATE_IPC_ALIAS="${LM_GATE_IPC_ALIAS:-}"
 # Where those leases live (one .pid and one .md per name); the contract test points it at a stand-in.
 LM_IPC_HOME="${LM_IPC_HOME:-}"
+# lm agent --ipc: the command that starts the claude-ipc MCP server; empty means the one beside claude-ipc.
+LM_AGENT_IPC_MCP="${LM_AGENT_IPC_MCP:-}"
 # lm opencode serve (lib/ocserve.py): where the leased server's state lives (empty means
 # ~/.config/lm/oc-serve); lm net reads the same file to reach it.
 LM_OC_SERVE_HOME="${LM_OC_SERVE_HOME:-}"

@@ -65,6 +65,10 @@ HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
   && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
+if ! command -v uv >/dev/null 2>&1; then skip "see page: needs uv"; else
+PG="$(uv run -q --with playwright python3 probe/fixtures/page-check-contract.py 2>&1)" \
+  && ok "see page: finds each planted layout fault, none on a clean page, waits for a slow one: $(printf '%s' "$PG" | tail -n 1)" || bad "see page contract: $(printf '%s' "$PG" | rg -m 3 FAIL | tr '\n' ' ')"
+fi
 LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
   && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
 RC="$(python3 probe/fixtures/research-contract.py 2>&1)" \

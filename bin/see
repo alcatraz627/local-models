@@ -66,6 +66,7 @@ show_help() {
   _cmd 'see <image> --ocr'          'the exact text, no model, about a second'
   _cmd 'see count <img> [--color C]' 'count objects by measuring pixels: exact, instant, no model'
   _cmd 'see diff <A> <B>'           'what changed between two images, and where'
+  _cmd 'see page <address>'         'layout faults on a web page: cut-off, overlapping, misplaced'
   _cmd 'see more ["q"]'             'follow up on the last image you read'
   _more
   _cmd 'see odd <img>'              'the one item that differs among repeated items, or ambiguous'
@@ -89,6 +90,7 @@ show_help() {
   _ex 'see diff a.png b.png --only E5 --grid 32' '# refine one extractor, no model'
   _ex 'see diff a.png b.png --no-read --json' '# evidence only, no model'
   _ex 'see count dots.png --filled-only --json' '# solid dots only'
+  _ex 'see page localhost:5000 --width 390' '# phone width only; also takes a .html file'
   _ex 'see odd grid.png --json'               '# the outlier among repeated items'
   _ex 'see --menubar "which app is focused?"' '# grab and read the menu-bar strip'
   _ex 'see panel.png --ui --json'             '# the elements as data for an agent'
@@ -110,6 +112,8 @@ show_help() {
   _opt '--color C'        'count: objects of this colour, a name such as red or a #hex'
   _opt '--filled-only'    'count: drop hollow outlines, keep solid shapes'
   _opt '--min-area N'     'count and odd: ignore blobs under N pixels (default scales with the image)'
+  _opt '--width W[,W]'    'page: window widths to try (default 390,1280)'
+  _opt '--theme T'        'page: light, dark or light,dark (default both)'
   _opt '--glow, --raw'    'through glow, terminal only; --raw or --no-glow prints it as it is'
   _opt '--mlx'            'use the MLX vision backend (Qwen3-VL), outside Ollama'
   _opt '--all'            'with more, open, note or show: include reads from other terminals and agents'
@@ -255,6 +259,10 @@ case "${1:-}" in
            printf -- '- %s — %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$ART/notes.md"
            echo "noted → $ART/notes.md"
            exit 0 ;;
+  # A web page is measured in a browser, not read as an image, so it has its own program.
+  page)    shift
+           command -v uv >/dev/null 2>&1 || emit_error uv_missing "see page needs uv: brew install uv" 12
+           exec uv run -q --with playwright python3 "$DIR/lib/see-page.py" "$@" ;;
   # Re-capture a loop's candidate image from the recipe recorded at loop-open
   # time, so a fix round is one command instead of hand-composed capture shell.
   # The recipe pins what "the same shot" means; a capture that comes back a

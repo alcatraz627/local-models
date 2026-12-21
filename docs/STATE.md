@@ -97,6 +97,9 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | Planned with the owner: the `lm hear` test | Three steps, in this order: pick a dictation key (`lm hear key press`), record the clips in `docs/voice-clips.md`, then restart the Mac so macOS lists BlackHole. Wait for the owner to bring it up. |
 | Planned with the owner: the second laptop | A Windows laptop to run or borrow models. Script, key and handoff are in `~/Code/laptop-lab`. Wait for the owner to bring it up. |
 | Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
+| Next model trial | Muse Glimmer 1.5. Waits for the owner's yes. Plan: `docs/research/20261222-qwen4-and-tier-refresh.md` |
+| Vision for agents | Improve `see` for visual testing, images and video. Find where Opus and astra fit. Asked 2026-12-22 |
+| Speech through the watch | Waits for bfb's recorder. Page: `~/.claude/assets/decision-pages/lm-hear-watch/` |
 | The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
 | Speech on the owner's voice | Record 20 clips and score `lm hear` and `lm hear intent` on them. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |

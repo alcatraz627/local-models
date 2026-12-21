@@ -150,6 +150,7 @@ secrets_found = { remedy = "secret-looking text was found; clean those files bef
 no_index = { remedy = "nothing is indexed yet; build the index first with lm rag index <folder>", next = "" }
 search_failed = { remedy = "retrieval failed; check the index with lm rag status", next = "lm rag status" }
 answer_failed = { remedy = "the answer step failed; try again, or check the server", next = "lm doctor" }
+uv_missing = { remedy = "install uv, which fetches the browser driver: brew install uv", next = "" }
 ax_missing = { remedy = "install the accessibility reader: cargo install --git https://github.com/watzon/ax-cli", next = "" }
 ax_failed = { remedy = "the accessibility tree could not be read; check the app name", next = "" }
 img_unreadable_ui = { remedy = "the screenshot could not be found; check the path", next = "" }
@@ -253,6 +254,7 @@ examples = [
   { cmd = "see shot.png --ocr", says = "just the exact text, about a second", keywords = ["exact text", "ocr"] },
   { cmd = "see shot.png --ui --json", says = "a structured list of the buttons and labels", keywords = ["buttons", "ui elements"] },
   { cmd = 'lm ui-verify shot.png "Save is disabled"', says = "check one claim about a screenshot", keywords = ["verify a claim"] },
+  { cmd = "see page localhost:5000", says = "layout faults on a web page, measured", keywords = ["check a web page", "cut off text", "layout faults", "overlapping text"] },
 ]
 
 [[job]]
@@ -1229,8 +1231,8 @@ examples = [
   { cmd = 'lm agent run -m small --check ./c.sh "sum column n"', says = "a local model needs a check", cloud = true },
   { cmd = 'lm agent answer RUN "b.txt"', says = "answer the question a paused run asked", cloud = true },
   { cmd = 'lm agent run --ipc api-scout "who sends the mail?"', says = "a run other agents can write to by name", cloud = true },
-  { cmd = 'lm agent continue RUN "and who reads it?"', says = "one more turn for a run started with --ipc", cloud = true },
-  { cmd = "lm agent wake RUN", says = "hand a run the claude-ipc mail waiting for its name", cloud = true },
+  { cmd = 'lm agent continue RUN "and who reads it?"', says = "one more turn, for a run with --ipc", cloud = true },
+  { cmd = "lm agent wake RUN", says = "give a run its waiting claude-ipc mail", cloud = true },
   { cmd = "lm agent stop RUN", says = "end a run and everything it started", cloud = true },
   { cmd = "lm agent run -m", says = "every model name -m takes", cloud = true },
 ]

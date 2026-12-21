@@ -39,7 +39,7 @@ REQUIRED = ["name", "kind", "summary", "usage", "examples", "inputs", "output", 
 SUITE_BINS = {"lm", "q", "see", "review", "warm", "probe"}
 EXTERNAL_OK = {"rg", "git", "cat", "pbpaste", "kubectl", "screencapture", "glow", "bash", "UI_DEFAULT_MLX=0",
                "LM_PROGRESS=1", ".venv/bin/python"}
-SEE_SUBS = {"diff", "count", "odd", "latest", "paste", "more", "show", "history", "open", "reshoot", "help"}
+SEE_SUBS = {"diff", "count", "odd", "page", "latest", "paste", "more", "show", "history", "open", "reshoot", "help"}
 Q_SUBS = {"show", "history", "intents", "check", "help"}
 
 

@@ -77,10 +77,11 @@ One report per review or trial, named by date. Never edited after the fact; a la
 
 ## Research
 
-Background reading gathered in June 2026, before the tools were built. It is not the current model list.
+Mostly background reading gathered in June 2026, before the tools were built. The current model list is in STATE.md.
 
 | Doc | Subject |
 |---|---|
+| [research/20261222-qwen4-and-tier-refresh.md](research/20261222-qwen4-and-tier-refresh.md) | Making Qwen 4 faster and less prone to overthinking, the NVIDIA build, each tier reviewed, and the next trial. |
 | [research/20260609-runtime-orchestration.md](research/20260609-runtime-orchestration.md) | Model servers compared. |
 | [research/20260609-vision-models.md](research/20260609-vision-models.md) | Vision models for screenshots. |
 | [research/20260609-image-gen-stack.md](research/20260609-image-gen-stack.md) | Image generation tools compared. |

@@ -109,7 +109,7 @@ SCREENS = [
                "-V": "the version probe inside a regex for q check, not a flag of q"}),
     spec("q", [LM, "q"], ["bin/q"], title="q", extra=["-i"], skip={"--dir": "research's", "--tool": "research's",
                                                        "-V": "the version probe inside a regex for q check"}),
-    spec("see", [BIN("see")], ["bin/see"], subs="history show paste latest more open note reshoot diff count odd".split(), extra=["-i"]),
+    spec("see", [BIN("see")], ["bin/see", "lib/see-page.py"], subs="history show paste latest more open note reshoot diff count odd page".split(), extra=["-i"]),
     spec("see", [LM, "see"], ["bin/see"], title="see", extra=["-i"]),
     spec("warm", [BIN("warm")], ["bin/warm"], subs="on off status restart".split(), extra=["--json"]),
     spec("warm", [LM, "warm"], ["bin/warm"], title="warm"),
