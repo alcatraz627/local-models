@@ -8,11 +8,12 @@ struct Row: View {
     let e: Entry
     let picked: Bool
     var fixing = false
+    var pointed: Int?
     @State private var over = false
 
     /// Text that can be selected, once the row is picked.
     @ViewBuilder private var words: some View {
-        if picked { Spoken(player: s.player, e: e).textSelection(.enabled) } else { Spoken(player: s.player, e: e) }
+        if picked { Spoken(player: s.player, e: e, pointed: pointed).textSelection(.enabled) } else { Spoken(player: s.player, e: e) }
     }
 
     var body: some View {
@@ -53,6 +54,7 @@ private struct Opened: View {
     let e: Entry
     var body: some View {
         VStack(alignment: .leading, spacing: 4.pt) {
+            Changes(s: s, e: e)
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e, row: true)
             Learned(s: s, e: e)
@@ -97,7 +99,7 @@ struct ListView: View {
                                 .padding(.horizontal, 10.pt)
                                 .padding(.top, 10.pt)
                                 .padding(.bottom, 2.pt)
-                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id, fixing: s.fixing == $0.id) }
+                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id, fixing: s.fixing == $0.id, pointed: s.picked == $0.id ? s.pointed : nil) }
                         }
                     }
                     .padding(.horizontal, 6.pt)

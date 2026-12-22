@@ -49,6 +49,16 @@ func sample(_ state: String, _ s: Showing) {
         if name == "noting" { s.noting = e.id }
     case "fixing": run(.start(0), .stop, .heard(said[0], 1)); s.fixing = "a"
     case "learned": run(.start(0), .stop, .heard(said[0], 1)); s.learned = ("a", ["csync"], [:])
+    case "edited", "editedundone", "editedopen":
+        let was = "Give the timers a new look, and ask an open sub agent for ten versions of it, you know, so I can pick one. Actually, make that nine."
+        func at(_ w: String, _ now: String) -> Edit.Span { let r = was.range(of: w)!; let a = was[..<r.lowerBound].unicodeScalars.count; return .init(from: a, to: a + w.unicodeScalars.count, now: now) }
+        var e = Entry(id: "a", at: noon - 20, text: "", to: "Typed in Ghostty", seconds: 11, audio: "x", app: "com.mitchellh.ghostty")
+        e.before = was
+        e.edits = [Edit(id: 1, kind: "misheard", spans: [at("open", "Opus")]), Edit(id: 0, kind: "changed", spans: [at("ten", "nine"), at(" Actually, make that nine.", "")]), Edit(id: 2, kind: "filler", spans: [at(", you know,", "")])]
+        if name == "editedundone" { e.edits![2].off = true }
+        e.text = e.edited
+        run(.start(0), .stop, .heard(e, 1)); rows[0] = e
+        if name == "editedopen" { s.changing = 0 } else if name == "edited" { s.pointed = 0 }
     case "dropped": run(.start(0), .voice, .escape(42), .unwritten(lost, "", 1)); rows.insert(lost, at: 0)
     case "unanswered":
         let e = Entry(id: "e", at: noon, text: "", to: "No answer from lm hear", seconds: 12, audio: "x")
@@ -94,6 +104,13 @@ private func write(_ view: NSView, _ size: NSSize, to file: String, light: Bool)
 /// One state drawn to a PNG without showing it, so every state can be looked at.
 func picture(_ file: String, _ state: String, light: Bool) {
     _ = NSApplication.shared
+    if state == "tipdiff" {
+        let s = Showing()
+        sample("edited", s)
+        let e = s.m.phase.entry!, v = NSHostingView(rootView: TipView(words: "", rich: Change.shown(e.diff(e.edits![1]))))
+        v.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        return write(v, v.fittingSize, to: file, light: light)
+    }
     if state == "tip" || state == "tipkeys" {
         let v = NSHostingView(rootView: TipView(words: state == "tip" ? "Fix the words  E" : Keys.list))
         v.appearance = NSAppearance(named: light ? .aqua : .darkAqua)

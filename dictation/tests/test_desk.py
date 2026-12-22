@@ -11,11 +11,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "dictation"))
 import hear_desk as hd  # noqa: E402
+import edits  # noqa: E402
 import into  # noqa: E402
 import names  # noqa: E402
 import spoken as sn  # noqa: E402
@@ -81,7 +83,7 @@ else:
 """)
             fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
             r = subprocess.run([sys.executable, str(ROOT / "dictation" / tool), *args], capture_output=True, text=True,
-                               env=dict(os.environ, LM_DESK=str(fake), LM_DICTATE_HOME=d), timeout=120)
+                               env=dict(os.environ, LM_DESK=str(fake), LM_DICTATE_HOME=d, LM_HEAR_TIDY="false"), timeout=120)
             self.known = json.loads((Path(d) / "names.json").read_text()) if (Path(d) / "names.json").exists() else None
             return r, [json.loads(line) for line in kept.read_text().splitlines()]
 
@@ -170,6 +172,37 @@ print(json.dumps([r["words"] for r in said]))
         said = json.loads(r.stdout)
         self.assertEqual(said[-1], "3s. 2s", "the first sentence with its pause, then the open one with no full stop")
         self.assertIn("1s", said, "the open sentence shows before it ends")
+
+    def tidied(self, text, *said):
+        """The words after the edits, when the model answers with SAID: (kind, old, new, cut)."""
+        asked = []
+        found = edits.edits(text, lambda t: asked.append(t) or [dict(zip(("kind", "old", "new", "cut"), s)) for s in said])
+        return edits.splice(text, found), bool(asked)
+
+    def test_a_change_of_mind_is_carried_out(self):
+        for text, said, want in (
+                ("Do 10 iterations, 10 variants of it, and let me pick. Actually, make that 9 variants.", ("changed", "10 variants", "9 variants", "Actually, make that 9 variants."), "Do 10 iterations, 9 variants of it, and let me pick."),
+                ("Put it in the footer, no, the header, and make it bold.", ("changed", "in the footer", "the header", ", no, the header"), "Put it in the header, and make it bold."),
+                ("Keep it under 200 words. Or rather 150.", ("changed", "under 200 words", "150", "Or rather 150."), "Keep it under 150 words."),
+                ("On the left side. Hmm, no, the right side, near the clock.", ("changed", "the left side", "the right side", ", no, the right side"), "On the right side, near the clock."),
+                ("Close the tabs and the windows. Actually don't close the windows.", ("changed", "the windows", "", "Actually don't close the windows."), "Close the tabs."),
+                ("So, basically, it works.", ("filler", "basically", "", ""), "So, it works.")):
+            self.assertEqual(self.tidied(text, said)[0], want)
+
+    def test_an_edit_that_loses_or_invents_something_is_refused(self):
+        for text, said in (("We need three tabs. Make that four, add about.", ("changed", "three", "four", "Make that four, add about.")),
+                           ("Use the blue one. Actually, make that green.", ("changed", "blue one", "purple one", "Actually, make that green.")),
+                           ("Set it to 30. No, 60.", ("changed", "40", "60", "No, 60.")), ("Set it to 30. No, 60.", ("changed", "30", "60", "No, 90.")),
+                           ("I mean it, do not touch the phone.", ("filler", "I mean", "", "")), ("Actually, that works.", ("changed", "that works", "", "Actually, that works."))):
+            self.assertEqual(self.tidied(text, said)[0], text, said)
+        self.assertEqual(self.tidied("> Use the red one, sorry.\n\nWhy?", ("changed", "red", "blue", "sorry"))[0][:9], "> Use the", "a quote is somebody else's words")
+
+    def test_the_model_is_asked_only_when_there_is_a_sign_of_a_change(self):
+        self.assertEqual(self.tidied("The the panel is too wide, and it is very, very slow."), ("The panel is too wide, and it is very, very slow.", False))
+        self.assertEqual(self.tidied("Call an open sub agent for this."), ("Call an Opus sub agent for this.", False))
+        self.assertEqual(self.tidied("Wait for the build, then push it."), ("Wait for the build, then push it.", True))
+        with unittest.mock.patch.dict(os.environ, OLLAMA_HOST="http://127.0.0.1:9"):
+            self.assertEqual(edits.edits("Set it to 30. No, 60."), [], "no model, no change and no error")
 
     def test_a_card_stays_on_one_line(self):
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper. New line. Quietly.", "--if-called", "--json")

@@ -7,9 +7,15 @@ import SwiftUI
 
 struct TipView: View {
     let words: String
+    var rich: AttributedString?
+    private func wide(_ t: AttributedString) -> CGFloat {
+        min(ceil((String(t.characters) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.pt)]).width) + 2, 330.pt)
+    }
     /// A phrase, or a list of keys when it has tabs.
     @ViewBuilder private var content: some View {
-        if words.contains("\t") {
+        if let rich {
+            Text(rich).font(.system(size: 12.pt)).lineSpacing(3).frame(width: wide(rich), alignment: .leading)
+        } else if words.contains("\t") {
             Grid(alignment: .leading, horizontalSpacing: 14.pt, verticalSpacing: 5.pt) {
                 ForEach(words.split(separator: "\n"), id: \.self) { line in
                     let parts = line.split(separator: "\t")
@@ -39,7 +45,10 @@ final class Tip {
     private let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private var watch: AnyCancellable?, due: DispatchWorkItem?, hidden = 0.0
 
+    private let hint: Hint
+
     init(_ hint: Hint) {
+        self.hint = hint
         (window.isOpaque, window.backgroundColor, window.hasShadow, window.ignoresMouseEvents) = (false, .clear, true, true)
         (window.level, window.hidesOnDeactivate, window.animationBehavior) = (.popUpMenu, false, .none)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -60,7 +69,7 @@ final class Tip {
     }
 
     private func show(_ words: String, at p: NSPoint) {
-        let view = NSHostingView(rootView: TipView(words: words))
+        let view = NSHostingView(rootView: TipView(words: words, rich: hint.rich))
         window.contentView = view
         let size = view.fittingSize, on = NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) }?.visibleFrame ?? .zero
         window.setFrame(Self.place(size, p, on), display: true)

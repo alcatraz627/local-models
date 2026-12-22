@@ -73,10 +73,9 @@ The voice test heard csync as "psync" and "telk sync". Names matter more than an
 
 | Not this | Because |
 |---|---|
-| A model that rewrites your tone or tidies sentences | Claude reads rough speech well, and a rewrite can change what you meant |
+| A model that rewrites your tone or tidies sentences | A rewrite can change what you meant. What was built instead (22 December, your ask) makes small edits, lists each one and can undo it |
 | camelCase and snake_case by voice | 1.4% of prompts have such a name, and the project's own names (18) cover them |
 | Reading the whole screen for context | A lot of access for a gain that names and the selection already give |
-| Fixing "to csync, sorry, to bfb" by rule | Claude understands it, and a wrong cut loses words. "Scratch that" is the safe form. |
 | A wake word | The key is quicker, and the microphone stays off |
 
 ## Suggested order

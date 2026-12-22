@@ -163,8 +163,8 @@ final class Windows: NSObject, NSWindowDelegate {
         if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
         if m.shape != .list { (s.search, s.picked, s.hint.words) = ("", nil, "") }
         if m.shape == .closed || m.phase.capturing {
-            let box = s.noting != nil || s.fixing != nil
-            (s.noting, s.fixing, s.learned) = (nil, nil, nil)
+            let box = s.noting != nil || s.fixing != nil || s.changing != nil
+            (s.noting, s.fixing, s.learned, s.changing, s.pointed) = (nil, nil, nil, nil, nil)
             if box && was == .floater && small.isKeyWindow { yield() }          // or the new words would find no cursor to go to
         }
         if was != m.shape {

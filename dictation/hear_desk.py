@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
+import edits  # noqa: E402
 import into  # noqa: E402
 import names  # noqa: E402
 import spoken  # noqa: E402
@@ -177,7 +178,7 @@ def main(argv):
     ap.add_argument("--dry-run", action="store_true", help="show the cards and save nothing")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     ap.add_argument("--source", default="", help=argparse.SUPPRESS)
-    ap.add_argument("--field", default="{}", help=argparse.SUPPRESS)      # where the cursor was: app, role, label, selected
+    ap.add_argument("--field", default="", help=argparse.SUPPRESS)      # where the cursor was: app, role, label, selected
     ap.add_argument("--if-called", action="store_true", help=argparse.SUPPRESS)   # the dictation key: only words that open with "Hey Frontdesk"
     a = ap.parse_args(argv)
     heard = words_of(a)
@@ -194,7 +195,11 @@ def main(argv):
         when = os.path.getmtime(a.recording) if a.recording else None
     except OSError:
         when = None
-    typed = spoken.as_typed(heard["text"], lines=False, when=when) if for_desk else into.fitted(heard["text"], json.loads(a.field), when)      # a card is one line
+    typed = spoken.as_typed(heard["text"], lines=False, when=when) if for_desk else into.fitted(heard["text"], json.loads(a.field or "{}"), when)      # a card is one line
+    made = edits.edits(typed) if a.field and edits.wanted() else []         # only for the panel, which lists each one with its undo
+    if made:
+        heard["before"], typed = typed, edits.splice(typed, made)
+        heard["edits"] = [{**e, "spans": [{"from": a, "to": b, "now": now} for a, b, now in e["spans"]]} for e in made]
     if typed != heard["text"]:
         heard["said"], heard["text"] = heard["text"], typed
     if a.if_called and not for_desk:

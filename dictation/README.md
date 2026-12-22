@@ -24,6 +24,7 @@ It is built for one person's way of working: talking to Claude sessions, sending
 | Start with "Frontdesk, ..." | the words become Frontdesk drafts; nothing is sent |
 | Press esc | the recording stops and is kept, with "Write it" |
 | Click Dictation in the Dock | the panel opens or closes |
+| Change your mind out loud: "ten of them. Actually, make that nine." | "nine of them" is typed. Each change is listed under the words: point at it to see before and after, undo it, or reword it |
 | Click the pencil, or press e in the history | a box to put a misheard word right; a name in it is remembered, with "Undo" |
 | Right-click a dictation | everything that can be done with it |
 | Press ⌫ on one in the history | it is removed, and ⌘Z puts it back |
@@ -34,6 +35,11 @@ It is built for one person's way of working: talking to Claude sessions, sending
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/after-dark.png">
   <img alt="Playing a dictation back, a Frontdesk draft, a correction being typed, the name it taught, a marked dictation, and a stopped recording that was kept" src="pictures/after-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/changes-dark.png">
+  <img alt="Three changes listed under the words, and the same with one of them undone" src="pictures/changes-light.png">
 </picture>
 
 Everything you said is in the history, by day, with search and playback.
@@ -76,9 +82,15 @@ Where the words are going matters too:
 | a search box or the address bar | no full stop, no capital on an ordinary first word |
 | any box of one line | "new line" and lists stay as words, because return would submit it |
 
-Fixed rules, no model, so they take no time and never reword anything. Talking about a mark does not trigger it: "add a new
+The marks above are fixed rules, no model, so they take no time and never reword anything. Talking about a mark does not trigger it: "add a new
 line at the end" stays as it is. Tried on 6,486 prompts the owner had typed, none of the new marks fired by mistake.
 See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
+
+**Changes of mind** are the one thing a model helps with: the small local one, on this Mac. It is asked only when the words hold a
+sign such as "actually", "sorry", "no" or "I mean", which is about one in eight of your prompts, and it adds about a second. It only
+proposes. [`edits.py`](edits.py) refuses an edit that is not in what you said, adds a word you did not say, or would lose something you
+asked for. No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
+none. "Tidy what I say" in Settings turns it off (`hear.tidy`).
 
 It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. They are looked
 up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
@@ -105,6 +117,7 @@ lm hear form --fields form.json        # fill in a form from one spoken line
 |---|---|
 | `hear.key` | the key or keys; off until you choose one |
 | `hear.after` | `type` the words, or `wait` for you to say where they go |
+| `hear.tidy` | makes the edits you would have typed |
 | `hear.dock` | the Dock icon |
 | `hear.languages` | words heard in any other language are shown, not typed |
 | `hear.auto` | keeps the speech model loaded, so words come in about a quarter of a second, not two |
@@ -120,6 +133,7 @@ and `outputs/`, outside git.
 | Path | Holds |
 |---|---|
 | `spoken.py` | turning spoken marks into typed ones |
+| `edits.py` | carrying out a change of mind, and the rules that refuse a bad edit |
 | `into.py` | fitting the words to the app and field they go to, and quoting what is selected |
 | `follow.py` | the words while you are still talking |
 | `names.py` | the names to spell right: looked up, and learned from a correction |

@@ -13,6 +13,7 @@ import os
 import signal
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
+import edits  # noqa: E402
 import hear_live  # noqa: E402
 import hear_serve  # noqa: E402
 import names  # noqa: E402
@@ -93,7 +95,14 @@ def main(argv):
     a = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # so that the piece being read does not stay in the temp folder
     try:
-        follow(a.recording, ", ".join(n for n in (names.known(), ", ".join(names.saved())) if n), lambda row: print(json.dumps(row), flush=True))
+        tidy, asked = edits.wanted(), []
+
+        def say(row):
+            print(json.dumps(row), flush=True)
+            if tidy and not asked and edits.needed(row["words"]):       # it will be wanted when the key goes up, so load it now
+                asked.append(threading.Thread(target=edits.ready, daemon=True))
+                asked[0].start()
+        follow(a.recording, ", ".join(n for n in (names.known(), ", ".join(names.saved())) if n), say)
     except (BrokenPipeError, KeyboardInterrupt):
         pass
     except OSError as e:

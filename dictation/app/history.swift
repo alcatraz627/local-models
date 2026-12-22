@@ -14,11 +14,62 @@ struct Entry: Codable, Identifiable, Equatable {
     var language: String?
     var app: String?                        // the app they were typed in, for its icon
     var said: String?                       // the words as they were heard, when some were rewritten the way they are typed
+    var before: String?                     // the words before the edits below were made to them
+    var edits: [Edit]?                      // what was changed the way the owner would have, each of which can be undone
     var flag: String?                       // marked as wrong, with the owner's note, which may be empty
     var drafted: Bool { to.hasPrefix("Draft") || to.contains(" drafts") }
     var waiting: Bool { to.isEmpty || to == "Not typed" }
     var unwritten: Bool { text.isEmpty }     // a recording whose words are still to come; `to` says why
     var words: String { unwritten ? "Recording \(length(Int(seconds)))" : text }
+}
+
+/// One change made to what was said: a change of mind carried out, a filler dropped, a misheard name put right. Its places are
+/// in `before`, counted in Unicode scalars, which is how edits.py counts them.
+struct Edit: Codable, Identifiable, Equatable {
+    struct Span: Codable, Equatable { var from: Int, to: Int, now: String }
+    var id: Int
+    var kind: String
+    var spans: [Span]
+    var off: Bool?                          // undone
+    var on: Bool { off != true }
+}
+
+extension Entry {
+    private var letters: [Unicode.Scalar] { Array((before ?? text).unicodeScalars) }
+    private static func words(_ s: ArraySlice<Unicode.Scalar>) -> String { var v = String.UnicodeScalarView(); v.append(contentsOf: s); return String(v) }
+    private var places: [(Edit.Span, Int)] { (edits ?? []).filter(\.on).flatMap { e in e.spans.map { ($0, e.id) } }.sorted { $0.0.from < $1.0.from } }
+
+    /// The words with every change that is not undone.
+    var edited: String { parts.map(\.words).joined() }
+
+    /// The same in pieces, each with the change it came from.
+    var parts: [(words: String, edit: Int?)] {
+        let all = letters
+        var out: [(String, Int?)] = [], at = 0
+        for (s, id) in places where s.from >= at && s.to <= all.count && s.from <= s.to {
+            out.append((Self.words(all[at..<s.from]), nil))
+            out.append((s.now, id))
+            at = s.to
+        }
+        return out + [(Self.words(all[at...]), nil)]
+    }
+
+    /// What one change took out and put in, with a few words around it.
+    func diff(_ e: Edit) -> [(words: String, sign: Int)] {
+        let all = letters
+        var out: [(String, Int)] = [], at: Int?
+        for s in e.spans.sorted(by: { $0.from < $1.from }) where s.from <= s.to && s.to <= all.count {
+            let near = Self.words(all[max(at ?? 0, s.from - 28)..<max(s.from, at ?? 0)])
+            let whole = (at ?? 0) >= s.from - 28
+            out.append(((whole ? "" : (at == nil ? "…" : " … ")) + (whole ? near : String(near.drop { $0 != " " }.dropFirst())), 0))
+            if s.to > s.from { out.append((Self.words(all[s.from..<s.to]), -1)) }
+            if !s.now.isEmpty { out.append((s.now, 1)) }
+            at = s.to
+        }
+        if let at, at < all.count { let rest = Self.words(all[at..<min(at + 24, all.count)]); out.append((at + 24 < all.count ? rest + "…" : rest, 0)) }
+        return out
+    }
+    func was(_ e: Edit) -> String { e.spans.first.map { Self.words(letters[min($0.from, letters.count)..<min(max($0.to, $0.from), letters.count)]) }?.trimmingCharacters(in: CharacterSet(charactersIn: " ,")) ?? "" }
 }
 
 /// The owner's past dictations, newest first, in one private file on this Mac.

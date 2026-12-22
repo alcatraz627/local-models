@@ -60,7 +60,7 @@ struct Hinted: ViewModifier {
     let words: String
     func body(content: Content) -> some View {
         content.accessibilityLabel(words).onHover { over in
-            if over { s.hint.words = words } else if s.hint.words == words { s.hint.words = "" }
+            if over { (s.hint.rich, s.hint.words) = (nil, words) } else if s.hint.words == words { s.hint.words = "" }
         }.onDisappear { if s.hint.words == words { s.hint.words = "" } }
     }
 }
@@ -272,6 +272,75 @@ struct Fix: View {
     }
 }
 
+/// What was changed in the words the way the owner would have, one line for each, with its undo and its edit. The words around
+/// it, before and after, show while the pointer is on a line.
+struct Changes: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    var body: some View {
+        if let edits = e.edits, !edits.isEmpty {
+            VStack(alignment: .leading, spacing: 1.pt) { ForEach(edits) { Change(s: s, e: e, edit: $0) } }
+                .padding(.vertical, 3.pt).background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
+        }
+    }
+}
+
+struct Change: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    let edit: Edit
+    @State private var words = ""
+    @State private var box = UUID()
+    @State private var over = false
+    @FocusState private var typing: Bool
+    private var now: String { edit.spans.first?.now ?? "" }
+    private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear"][edit.kind] ?? "pencil" }
+
+    var body: some View {
+        HStack(spacing: 6.pt) {
+            Image(systemName: symbol).foregroundStyle(edit.on ? Color.green : .secondary).frame(width: 15.pt)
+            if s.changing == edit.id && (s.m.phase.entry?.id == e.id || s.picked == e.id) {
+                TextField("Words", text: $words).textFieldStyle(.plain).focused($typing).onSubmit { s.press(.changed(e, edit, words)) }
+                    .onAppear { (words, typing) = (now, true) }
+                    .onChange(of: typing) { _, on in s.writes(box, on); if on { s.toEnd() } }.onDisappear { s.writes(box, false) }
+                Button { s.press(.changed(e, edit, words)) } label: { Image(systemName: "checkmark") }.hint("Save  ⏎", s)
+                Button { s.press(.leave) } label: { Image(systemName: "xmark") }.hint("Cancel  Esc", s)
+            } else {
+                HStack(spacing: 5.pt) {
+                    Text(e.was(edit)).strikethrough(edit.on).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    if !now.isEmpty {
+                        Image(systemName: "arrow.right").font(.system(size: 8.pt, weight: .semibold)).foregroundStyle(.tertiary)
+                        Text(now).lineLimit(1).strikethrough(!edit.on).foregroundStyle(edit.on ? Color.primary : .secondary)
+                    }
+                    Spacer(minLength: 4.pt)
+                }.contentShape(Rectangle())
+                if edit.on { Button { s.press(.change(e, edit)) } label: { Image(systemName: "pencil") }.hint("Edit this change", s) }
+                Button { s.press(.turn(e, edit)) } label: { Image(systemName: edit.on ? "arrow.uturn.backward" : "arrow.uturn.forward") }.hint(edit.on ? "Undo this change" : "Make it again", s)
+            }
+        }
+        .font(Look.small).buttonStyle(Quiet()).padding(.leading, 8.pt).padding(.trailing, 2.pt).frame(height: 26.pt)
+        .background(over ? Look.fill : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .onHover { on in
+            over = on
+            if on { s.hint.rich = Self.shown(e.diff(edit)) } else { s.hint.rich = nil }
+            s.hint.words = on ? "change \(e.id) \(edit.id)" : ""
+            s.pointed = on && edit.on ? edit.id : nil
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel(now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
+    }
+
+    /// The words around a change, with what went struck through in red and what came in green.
+    static func shown(_ parts: [(words: String, sign: Int)]) -> AttributedString {
+        parts.reduce(into: AttributedString()) { out, p in
+            var a = AttributedString(p.words)
+            if p.sign < 0 { (a.foregroundColor, a.strikethroughStyle, a.backgroundColor) = (.red, .single, .red.opacity(0.14)) }
+            if p.sign > 0 { (a.foregroundColor, a.backgroundColor) = (.green, .green.opacity(0.16)) }
+            if p.sign > 0 && !out.characters.isEmpty && out.characters.last != " " { out += AttributedString(" ") }
+            out += a
+        }
+    }
+}
+
 /// The names a correction taught, each with a way to take it back.
 struct Learned: View {
     @ObservedObject var s: Showing
@@ -336,7 +405,7 @@ struct Words: View {
         return (e.words as NSString).boundingRect(with: NSSize(width: Look.width - 28.pt, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
     }
     var body: some View {
-        let words = Spoken(player: s.player, e: e).font(Look.body).fixedSize(horizontal: false, vertical: true)
+        let words = Spoken(player: s.player, e: e, pointed: s.pointed).font(Look.body).fixedSize(horizontal: false, vertical: true)
         Group {
             if tall > 176.pt { ScrollView { words.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14.pt) }.frame(height: 168.pt)
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } else { words }
@@ -378,6 +447,7 @@ struct Said: View {
             Fix(s: s, e: e)
         case .ready(let e) where s.m.shape != .list, .doubt(let e) where s.m.shape != .list:
             Words(s: s, e: e)
+            Changes(s: s, e: e)
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
             Learned(s: s, e: e)

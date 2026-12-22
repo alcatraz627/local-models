@@ -83,7 +83,7 @@ final class Preferences: ObservableObject {
 
     /// Made-up values for pictures.
     func made(_ p: Page) {
-        values = ["hear.key": "fn, right-option", "hear.after": "type", "hear.dock": "true", "hear.names": "Frontdesk, csync, Switchboard, Ollama", "hear.languages": "English, Hindi",
+        values = ["hear.key": "fn, right-option", "hear.after": "type", "hear.tidy": "true", "hear.dock": "true", "hear.names": "Frontdesk, csync, Switchboard, Ollama", "hear.languages": "English, Hindi",
                   "hear.keep_warm": "30m", "hear.auto": "false", "hear.auto_from": "09:00", "hear.auto_until": "19:00"]
         (known, mic, page) = (["phone-app", "sys-monitor", "robo-opus"], "MacBook Pro Microphone", p)
         (micAllowed, typingAllowed) = (true, false)
@@ -293,6 +293,7 @@ private struct GeneralPage: View {
                     Text("Type them").tag("type")
                     Text("Wait for me").tag("wait")
                 } label: { Label2("When the words are ready", "text.cursor") }
+                Toggle(isOn: on("hear.tidy")) { Label2("Tidy what I say", "wand.and.stars") }
                 Toggle(isOn: on("hear.dock")) { Label2("Show in the Dock", "dock.rectangle") }
             }
             Section {

@@ -18,7 +18,7 @@ enum Place: CaseIterable, Identifiable {
 }
 
 enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), undelete, reveal(Entry), settings, size(Int), flag(Entry), note(Entry, String), unflag(Entry),
-                 fix(Entry), fixed(Entry, String), unfix(Entry), leave, forget(String) }
+                 turn(Entry, Edit), change(Entry, Edit), changed(Entry, Edit, String), fix(Entry), fixed(Entry, String), unfix(Entry), leave, forget(String) }
 
 /// The microphone's reading, many times a second. Apart from the rest, so that only the bars, the time and the colour redraw for it.
 final class Voice: ObservableObject {
@@ -30,6 +30,7 @@ final class Voice: ObservableObject {
 /// The phrase for whatever the pointer is over.
 final class Hint: ObservableObject {
     @Published var words = ""
+    var rich: AttributedString?             // the same with colours, for a change to the words
 }
 
 /// What both views read.
@@ -44,6 +45,8 @@ final class Showing: ObservableObject {
     @Published var copied: String?
     @Published var removed: Entry?          // just taken out of the history, and can still be put back
     @Published var noting: String?          // the entry whose note is being written
+    @Published var changing: Int?           // the change being edited, in the entry that is open
+    @Published var pointed: Int?            // the change under the pointer, which is marked in the words
     @Published var fixing: String?          // the entry whose words are being corrected
     @Published var learned: (id: String, names: [String], replaced: [String: String])?     // the names a correction has just taught
     var drafts: [String: String] = [:]      // corrections not saved yet, kept when the panel goes away

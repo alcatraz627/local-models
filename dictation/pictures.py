@@ -16,6 +16,7 @@ import dictate  # noqa: E402
 
 SHEETS = {"talking": [["worded", "wordedwriting", "typed"]],
           "after": [["playing", "drafted"], ["fixing", "learned"], ["flagged", "dropped"]],
+          "changes": [["edited", "editedundone"]],
           "history": [["list-picked", "list-playing"]],
           "settings": [["settings-general", "settings-names"]]}
 GAP = 40

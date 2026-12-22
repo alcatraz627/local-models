@@ -420,9 +420,17 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windows.refit()
         case .note(let e, let words): mark(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
         case .unflag(let e): mark(e, nil); done()
+        case .turn(let e, let edit): alter(e, edit) { $0.off = $0.on }
+        case .change(_, let edit):
+            (s.changing, s.fixing, s.noting) = (edit.id, nil, nil)
+            windows.type()
+            windows.refit()
+        case .changed(let e, let edit, let words):
+            alter(e, edit) { if !$0.spans.isEmpty { $0.spans[0].now = words.trimmingCharacters(in: .whitespaces) } }
+            done()
         case .fix(let e):
             if machine.shape == .list { s.picked = e.id }
-            (s.fixing, s.noting, s.learned) = (e.id, nil, nil)
+            (s.fixing, s.noting, s.learned, s.changing) = (e.id, nil, nil, nil)
             windows.type()
             windows.refit()
         case .fixed(let e, let words): fix(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
@@ -474,9 +482,21 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The note or the correction is written, so the keyboard goes back where it was.
     func done() {
-        (s.noting, s.fixing) = (nil, nil)
+        (s.noting, s.fixing, s.changing) = (nil, nil, nil)
         windows.refit()
         if machine.shape == .floater { windows.yield(); giveBack() }
+    }
+
+    /// Undo, redo or reword one change, and write the words again from what was said.
+    func alter(_ old: Entry, _ edit: Edit, _ how: (inout Edit) -> Void) {
+        var e = history.rows.first { $0.id == old.id } ?? old
+        guard let i = e.edits?.firstIndex(where: { $0.id == edit.id }) else { return }
+        how(&e.edits![i])
+        e.text = e.edited
+        (s.pointed, s.hint.words) = (nil, "")
+        s.player.forget(e)
+        if s.player.id == e.id { s.player.times(e) }
+        sent(e)
     }
 
     /// The words the Mac's spelling checker does not know, which is where a new name would be.
@@ -493,7 +513,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var e = history.rows.first { $0.id == old.id } ?? old
         guard !words.isEmpty, words != e.text else { return }
         let was = e.text
-        (e.said, e.text) = (e.said ?? was, words)
+        (e.said, e.text, e.before, e.edits) = (e.said ?? was, words, nil, nil)       // the places of the changes no longer fit these words
         history.put(e)
         s.player.forget(e)
         if s.player.id == e.id { s.player.times(e) }
@@ -661,6 +681,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = (reply["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var e = Entry(text: text, to: "", seconds: seconds, language: reply["language"] as? String)
         e.said = reply["said"] as? String
+        if let made = reply["edits"], let d = try? JSONSerialization.data(withJSONObject: made), let edits = try? JSONDecoder().decode([Edit].self, from: d) {
+            (e.before, e.edits) = (reply["before"] as? String, edits)
+        }
         if let folder = reply["artifact"] as? String { e.audio = folder + "/audio.wav" }
         guard reply["ok"] as? Bool == true else {
             if text.isEmpty { return reply["error"] as? String == "no_speech" ? .silence : .lost("Could not read that", "Run lm doctor") }
@@ -808,6 +831,15 @@ enum Program {
             }
             d.on(.stop)
             while d.machine.phase.busy { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            if args.contains("--edits"), let e = d.machine.phase.entry, let first = e.edits?.first {
+                func say() { let e = d.machine.phase.entry!; print(e.text, e.diff(e.edits![0]).map { ($0.sign < 0 ? "[-" : $0.sign > 0 ? "[+" : "") + $0.words + ($0.sign == 0 ? "" : "]") }.joined(), separator: "|") }
+                say()
+                d.pressed(.turn(e, first))
+                say()
+                d.pressed(.turn(d.machine.phase.entry!, d.machine.phase.entry!.edits![0]))
+                d.pressed(.changed(d.machine.phase.entry!, first, "eight"))
+                say()
+            }
             if let i = args.firstIndex(of: "--fix"), i + 1 < args.count, let e = d.machine.phase.entry {
                 d.pressed(.fixed(e, args[i + 1]))
                 let until = Date().addingTimeInterval(5)

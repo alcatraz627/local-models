@@ -531,6 +531,16 @@ service = true
 says = "words heard in any other language are shown and not typed; empty means any language"
 
 [[setting]]
+key = "hear.tidy"
+tools = ["hear"]
+label = "tidy what you say"
+type = "bool"
+default = true
+env = "LM_HEAR_TIDY"
+service = true
+says = "dictation makes the edits you would have typed: 30 seconds, no wait, 60 becomes 60. Each one is listed and can be undone"
+
+[[setting]]
 key = "hear.key"
 tools = ["hear"]
 label = "dictation key"

@@ -181,6 +181,8 @@ LM_HEAR_AUTO="${LM_HEAR_AUTO:-}"; LM_HEAR_FROM="${LM_HEAR_FROM:-}"; LM_HEAR_UNTI
 # How long the speech model stays loaded once started, and the names every recording is read with
 # (empty means the hear.keep_warm, hear.names and hear.languages settings).
 LM_HEAR_KEEP_WARM="${LM_HEAR_KEEP_WARM:-}"; LM_HEAR_NAMES="${LM_HEAR_NAMES:-}"; LM_HEAR_LANGUAGES="${LM_HEAR_LANGUAGES:-}"
+# Dictation makes the edits you would have typed: the hear.tidy setting (empty means on).
+LM_HEAR_TIDY="${LM_HEAR_TIDY:-}"
 # lm cache keep: the models.keep setting, what a bulk lm cache clear leaves alone.
 LM_MODELS_KEEP="${LM_MODELS_KEEP:-}"
 # lm hear desk: the Frontdesk command (empty means the one in ~/Code/Claude/frontdesk).

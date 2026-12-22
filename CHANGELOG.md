@@ -9,6 +9,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - The dictation panel eases between sizes instead of jumping, and a long history no longer slows it down. The key wakes an idle speech model while you talk.
 - The image studio no longer drops pictures as it opens, loads small ones for its thumbnails, eases its panels, and stops asking for news every second when nothing is happening.
 - Fix a misheard word in the dictation panel with the pencil. If it is a name, `lm hear` remembers it, and "Undo" takes it back. `lm hear names` lists them.
+- Change your mind while dictating and the final choice is what gets typed: "ten of them. Actually, make that nine" becomes "nine of them". Each change is listed under the words with its before and after, and can be undone or reworded. `hear.tidy` turns it off.
 - Dictation has a Settings window (⌘,) with the key, names, languages, text size and appearance. Hovering names every button, a right click shows what can be done, a removed dictation can be put back with ⌘Z, and long ones scroll instead of being cut off.
 - Your words show in the dictation panel while you talk, about a second behind.
 - Dictation fits the place it types in: no full stop at the end of a Slack message, no capital in a search box, and never a return in a box of one line. "About this, ..." quotes the text you selected.
