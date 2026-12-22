@@ -572,10 +572,17 @@ class Contract(unittest.TestCase):
         self.assertTrue(self.read()["ok"])
 
     def test_a_queued_wake_stops_when_its_device_loses_the_mark_and_a_third_is_told_busy(self):
+        self.queued_wake("first", "second", "unmanage")
+
+    def test_a_queued_wake_stops_when_its_device_is_switched_off(self):
+        self.queued_wake("early", "late", "off")
+
+    def queued_wake(self, front, behind, verb):
+        """One device loads a model, another waits behind it, and the owner runs VERB on the one that waits."""
         fake(sleep=2)
-        self.as_manager("first")
+        self.as_manager(front)
         first_key = lmnet.identity()
-        self.as_manager("second")
+        self.as_manager(behind)
         second_key = lmnet.identity()
         answers = {}
 
@@ -591,7 +598,7 @@ class Contract(unittest.TestCase):
         two = threading.Thread(target=wake, args=("second", second_key)); two.start(); time.sleep(0.5)
         lmnet.identity = lambda: second_key
         self.assertEqual(self.refused("/v1/warm", {"model": "sweep", "minutes": 5}).code, "busy")
-        self.assertEqual(run_cli("unmanage", "second").returncode, 0)   # while second waits behind first
+        self.assertEqual(run_cli(verb, behind).returncode, 0)
         one.join(20); two.join(20)
         self.assertTrue(answers["first"]["changed"])
         self.assertEqual(answers["second"], "not_manager")
