@@ -230,7 +230,7 @@ def in_english(model, wav: Path, first: str, names: list):
     """The same recording from the model that hears English best, with the names FIRST caught put back."""
     import hear_pair
     said = [s for s in model.generate(str(wav), language="en", transcript_mode="clean").segments or [] if s["text"].strip()]
-    lines = hear_pair.borrow([s["text"].strip() for s in said], first, names)
+    lines = [hear_pair.stops(line, first) for line in hear_pair.borrow([s["text"].strip() for s in said], first, names)]
     return [{"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2), "text": t, "language": "English",
              "model": MODELS["english"]} for s, t in zip(said, lines)]
 
@@ -552,6 +552,13 @@ def saved(key: str) -> str:
     return settings.resolve(settings.rows_by_key()[key], settings.read_file())[0]
 
 
+def short_english(text: str) -> bool:
+    """One or two English words: "No." and "Continue." are too short for the model to tell the language, and are answers."""
+    import hear_pair
+    said = re.findall(r"\w+", text.lower())
+    return 0 < len(said) < 3 and all(hear_pair.ordinary(w) for w in said)
+
+
 def only_names(text: str, context: str) -> bool:
     """True when the "words" are just the list of names read back, which this model can do on a cough or silence."""
     known = {n.strip().lower() for n in context.split(",") if n.strip()}
@@ -693,7 +700,7 @@ def main() -> int:
             md = as_markdown(tr)
             payload = {"ok": True, "verb": verb, **tr}
             mine = {n.strip().lower() for n in saved("hear.languages").split(",") if n.strip()}
-            if mine and tr.get("language") and tr["language"].lower() not in mine:
+            if mine and tr.get("language") and tr["language"].lower() not in mine and not short_english(tr["text"]):
                 payload["unexpected"] = True      # probably misheard; the caller shows it before using it
             files, human = {"transcript.md": md}, md
             if verb == "call":

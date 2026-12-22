@@ -4,6 +4,12 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-23
 
+- **Fixed: dictation could turn an order round.** "Push it to main. Actually, don't push it" was typed as "Push it." Words like that now go out as you said them. So does a rule that a change would narrow, such as "never merge without asking me".
+- "Actually, make the width 12" changes the width, also when the height holds the same number.
+- "Scratch that" takes back the last order in a sentence and leaves the ones before it, works after "no," or "wait," and is listed in the panel with its undo.
+- Talking about all caps, a new line, arrows or brackets no longer sets them off, nor does "the PR 12 days ago".
+- "Which local models are good" is no longer spelled as the project `local-models`; "the docs, the docs folder" keeps both; "No." and "Continue." are typed.
+- A list said quickly, with no pauses, comes out as a list more often. "Number one, ... number two, ..." works too.
 - Dictation no longer loses a word from "when I ran it, it was slow".
 - Dictation's Settings has a search (⌘F), and pictures of what it changes: the panel after an example sentence, your last week against the times the speech model was ready, and your talk keys on a keyboard. The card at the top is drawn from your last dictations.
 - Add a dictation key without losing the ones you have, and take any out but the last.

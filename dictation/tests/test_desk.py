@@ -203,10 +203,33 @@ print(json.dumps([r["words"] for r in said]))
             self.assertEqual(self.tidied(text, said)[0], text, said)
         self.assertEqual(self.tidied("> Use the red one, sorry.\n\nWhy?", ("changed", "red", "blue", "sorry"))[0][:9], "> Use the", "a quote is somebody else's words")
 
+    def test_an_order_is_never_turned_round_or_a_rule_narrowed(self):
+        """Every one of these was typed as the opposite, or as less, of what was said."""
+        for text, said in (("Push it to main. Actually, don't push it.", ("changed", "to main", "", "Actually, don't push it.")),
+                           ("Restart it on staging. Actually, don't restart it.", ("changed", "Restart it", "", "Actually, don't restart it.")),
+                           ("If the tests fail, do not merge. Actually, never merge without asking.", ("changed", "do not merge", "never merge without asking", "Actually, never merge without asking.")),
+                           ("If it breaks, tell me. Actually, tell me either way.", ("changed", "tell me", "tell me either way", "Actually, tell me either way."))):
+            self.assertEqual(self.tidied(text, said)[0], text)
+
+    def test_the_change_lands_on_the_thing_it_names(self):
+        text, cut = "Set the width to 10 and the height to 10. ", "Actually, make the {} 12."
+        for name, want in (("width", "Set the width to 12 and the height to 10."), ("height", "Set the width to 10 and the height to 12.")):
+            self.assertEqual(self.tidied(text + cut.format(name), ("changed", "10", "12", cut.format(name)))[0], want)
+        text = "Set the width to 10 and the height to 20. Actually, make the width 12."
+        self.assertEqual(self.tidied(text, ("changed", "20", "12", "Actually, make the width 12."))[0], text, "20 is the height")
+
+    def test_what_was_taken_back_is_listed_with_its_undo(self):
+        text = "1. Fix the tabs\n2. Delete the logs. No, scratch that.\n3. Run it"
+        found = edits.edits(text, lambda t: [])
+        self.assertEqual(([e["kind"] for e in found], edits.splice(text, found)), (["back"], "1. Fix the tabs\n2. Run it"))
+        self.assertEqual(into.fitted("Fix it. Scratch that. Go.", {}, back=False), "Fix it. Scratch that. Go.", "left for the panel to list")
+
     def test_the_model_is_asked_only_when_there_is_a_sign_of_a_change(self):
         self.assertEqual(self.tidied("The the panel is too wide, and it is very, very slow."), ("The panel is too wide, and it is very, very slow.", False))
         self.assertEqual(self.tidied("The second time I ran it, it was faster.")[0], "The second time I ran it, it was faster.", "two clauses, not a stammer")
         self.assertEqual(self.tidied("Call an open sub agent for this."), ("Call an Opus sub agent for this.", False))
+        for said in ("Close all the open sub agents.", "Update the docs, the docs folder, and the tests.", "What it is is a bug.", "Log in in the morning."):
+            self.assertEqual(self.tidied(said)[0], said)
         self.assertEqual(self.tidied("Wait for the build, then push it."), ("Wait for the build, then push it.", True))
         with unittest.mock.patch.dict(os.environ, OLLAMA_HOST="http://127.0.0.1:9"):
             self.assertEqual(edits.edits("Set it to 30. No, 60."), [], "no model, no change and no error")
@@ -262,12 +285,17 @@ class AsTyped(unittest.TestCase):
                 "Stop, open parain only on the Mac, close parain, and wait.": "Stop (only on the Mac), and wait.",
                 "Put quote nothing heard unquote on it.": 'Put "nothing heard" on it.', "From idle arrow armed arrow listening.": "From idle -> armed -> listening.",
                 "This is all caps not optional.": "This is NOT optional.", "Check PR number 471, FD75 and VER230.": "Check PR #471, FD-75 and VER-230.",
-                "Send it to Sam. Scratch that. Send it to Ana.": "Send it to Ana.", "Uh, can you test, um, that? Uh, yes.": "Can you test that? Yes."}.items():
+                "Send it to Sam. Scratch that. Send it to Ana.": "Send it to Ana.", "Fix it. Delete the logs. No, wait. Scratch that.": "Fix it.",
+                "Do not push, and email Sam. Scratch that, email Ana.": "Do not push, and email Ana.", "Fix it and email Sam. Scratch that. Run it.": "Fix it. Run it.",
+                "Send it to Sam scratch that send it to Ana.": "Send it to Ana.", "First point, the tabs. Second is the icons.": "1. The tabs\n2. The icons",
+                "Number one, the tabs. Number 2: the icons.": "1. The tabs\n2. The icons", "Go left. New line. Stop.": "Go left.\nStop.", "Uh, can you test, um, that? Uh, yes.": "Can you test that? Yes."}.items():
             self.assertEqual(sn.as_typed(said, self.NAMES), want)
 
     def test_talking_about_a_mark_is_not_using_it(self):
         for said in ("Add a new line at the end.", "First, open the file. Second, read it.", "First, open the file. Secondly, read it.", "First line is too long. Second line, fine.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
-                     "Scratch that idea off the list.", "Titles in all caps look bad.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
+                     "Scratch that idea off the list.", "Titles in all caps look bad.", "The title is all caps and it is wrong.", "Make it all caps, never bold.", "Add new line after each item.", "It prints new line twice.",
+                     "The big arrow and the small arrow differ.", "Make the back arrow big and the next arrow small.", "The open bracket is there but the close bracket is missing.",
+                     "I opened the PR 12 days ago.", "Testing, one, two, three.", "You can scratch that send button.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
             self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
 
     def test_a_screenshot_is_named_when_there_is_a_recent_one(self):

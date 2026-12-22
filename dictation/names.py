@@ -22,8 +22,7 @@ import hear_pair  # noqa: E402
 
 KEPT = Path(os.environ.get("LM_DICTATE_HOME") or Path.home() / ".config" / "lm" / "dictate") / "names.json"
 OLD = 600               # seconds after which they are looked up again
-PLAIN = {"claude", "code", "opus", "sonnet", "fable", "gcc", "work", "agent", "mac", "dev", "test"}
-DICTIONARY = Path("/usr/share/dict/words")
+PLAIN, ordinary = hear_pair.PLAIN, hear_pair.ordinary
 ALIKE = 0.5             # how close the sounds must be for one to be the other misheard, and not a change of mind
 
 
@@ -76,16 +75,6 @@ def saved():
     import settings
     text = settings.resolve(settings.rows_by_key()["hear.names"], settings.read_file())[0]
     return [n.strip() for n in text.split(",") if n.strip()]
-
-
-def ordinary(word):
-    """Whether a word is in the dictionary, so that fixing "diploma" to "deploy" teaches no name."""
-    try:
-        listed = {w.strip() for w in DICTIONARY.read_text().splitlines()}
-    except OSError:
-        return word.isalpha() and word.islower()
-    stem = re.sub(r"(?:s|ed|ing|es)$", "", word)
-    return bool({word, stem, re.sub(r"ing$", "e", word), re.sub(r"ed$", "e", word), re.sub(r"ies$", "y", word), re.sub(r"(.)\1$", r"\1", stem)} & listed)
 
 
 def namelike(new, unknown=None):

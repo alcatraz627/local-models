@@ -195,8 +195,9 @@ def main(argv):
         when = os.path.getmtime(a.recording) if a.recording else None
     except OSError:
         when = None
-    typed = spoken.as_typed(heard["text"], lines=False, when=when) if for_desk else into.fitted(heard["text"], json.loads(a.field or "{}"), when)      # a card is one line
-    made = edits.edits(typed) if a.field and edits.wanted() else []         # only for the panel, which lists each one with its undo
+    listed = bool(a.field) and edits.wanted()                               # only for the panel, which lists each change with its undo
+    typed = spoken.as_typed(heard["text"], lines=False, when=when, back=not listed) if for_desk else into.fitted(heard["text"], json.loads(a.field or "{}"), when, back=not listed)      # a card is one line
+    made = edits.edits(typed) if listed else []
     if made:
         heard["before"], typed = typed, edits.splice(typed, made)
         heard["edits"] = [{**e, "spans": [{"from": a, "to": b, "now": now} for a, b, now in e["spans"]]} for e in made]

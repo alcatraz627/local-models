@@ -70,13 +70,13 @@ cannot be taken out there; `lm hear key off` stops dictation.
 |---|---|
 | "new line", "new paragraph" | the break, as shift+return, so it sends nothing |
 | "bullet, check the logs. Bullet, restart it." | a `-` list, one item to a line |
-| "one, the tabs. Two, the icons." | a numbered list; "end list" goes back to ordinary words |
+| "one, the tabs. Two, the icons.", "number one, ..." | a numbered list; "end list" goes back to ordinary words |
 | "first point, the tabs. Second point, the icons. And third, the docs." | the same numbered list. "First line, ... Second line, ..." gives plain lines |
 | "open bracket only on the Mac close bracket" | `(only on the Mac)` |
 | "quote nothing heard unquote" | `"nothing heard"` |
 | "idle arrow armed arrow listening" | `idle -> armed -> listening`; one arrow alone stays a word |
-| "all caps not optional" | `NOT optional` |
-| "Send it to Sam. Scratch that. Send it to Ana." | the last sentence only |
+| "all caps not optional" | `NOT optional`; only for not, never, only, must, always and the like |
+| "Send it to Sam. Scratch that. Send it to Ana." | the last sentence only. In "fix it and email Sam. Scratch that", only the email goes. Each is listed in the panel with its undo |
 | "slash adversarial review" | `/adversarial-review`, for any skill in `~/.claude/skills` and Claude Code's own commands |
 | "PR number 471", "FD 75" | `PR #471`, `FD-75` |
 | "tilde slash code slash local models" | `~/Code/local-models`, when it is really there |
@@ -94,16 +94,17 @@ Where the words are going matters too:
 | any box of one line | "new line" and lists stay as words, because return would submit it |
 
 The marks above are fixed rules, no model, so they take no time and never reword anything. Talking about a mark does not trigger it: "add a new
-line at the end" stays as it is. Tried on 6,486 prompts the owner had typed, none of the new marks fired by mistake.
+line at the end" stays as it is. A review tried 202 made recordings in nine voices against all of this; what it broke is now in the tests.
 See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
 
 **Changes of mind** are the one thing a model helps with: the small local one, on this Mac. The model is asked only when the words hold a
 sign such as "actually", "sorry", "no" or "I mean", which is about one in eight of your prompts, and it adds about a second. It only
 suggests: [`edits.py`](edits.py) rejects an edit that is not in what you said, adds a word you did not say, or would lose something you
-asked for. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
+asked for. An order turned round ("push it. Actually, don't push it") goes out as you said it, and so does a rule that would be narrowed. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
 none. "Tidy what I say" in Settings turns it off (`hear.tidy`).
 
-It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. They are looked
+It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. Ordinary words such as "local models" become a name only when the speech model that knows the
+names wrote one. They are looked
 up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
 
 Putting a misheard name right adds it there, with "Undo". It has to sound like the word it replaced and be unknown to the

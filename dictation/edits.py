@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
 import hear_pair  # noqa: E402
+import spoken  # noqa: E402
 
 LONGEST = 6             # seconds to wait for the model before the words go out as they were said
 KEEP = "10m"            # how long it stays loaded after it was needed
@@ -26,12 +27,15 @@ MARK = re.compile(r"\b(?:actually|sorry|no|wait|rather|i mean|i meant|make (?:th
 FILLER = {"you know", "like", "i mean", "you know like", "basically", "sort of", "kind of"}
 LEADING = set("in on at to for from with by of into".split())
 NUMBER = re.compile(r"\b(?:\d[\d.,:]*\d|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|hundred)\b", re.I)
-TWICE = re.compile(r"\b(?:(the|a|an|and|i|we|can you|i think|do you|should we|we should),? \1|(to|of|in|is|it) \2)\b", re.I)
+# "Log in in the morning" and "what it is is a bug" say a word twice and mean it.
+TWICE = re.compile(r"\b(?:(the|a|an|and|i|we|can you|i think|do you|should we|we should),? \1|(?<!log )(?<!sign )(?<!check )(?<!go )(?<!come )(to|of|in) \2)\b", re.I)
 # Words that only announce a change, or say to keep or name something, and may go with it.
 SPENT = set("actually sorry no wait rather i mean meant make that it instead correction or the a an to do don't not keep leave call should be is was let's lets just "
             "hmm well oh please of for in on at and one ones".split())
 # What the speech models write for a word they do not expect there, seen in the owner's own recordings.
-HEARD_AS = [(re.compile(r"\bopen(?= sub[- ]?agents?\b)", re.I), "Opus")]
+# "Close all the open sub agents" means open ones, so only one that is being started is an Opus one.
+HEARD_AS = [(re.compile(r"\b(?P<keep>an(?:other)? |(?:call|use|using|spawn|run|start|launch|dispatch|with|via)(?: (?:one|two|three|four|five|some|a few|\d+))? )open(?= sub[- ]?agents?\b)", re.I), "Opus")]
+NEVER = re.compile(r"\b(?:not|never|no longer|without|cannot|\w+n['’]t)\b", re.I)
 
 PROMPT = """You tidy a dictated message the way its speaker would by hand before sending. Most messages need nothing: return an empty list.
 
@@ -126,16 +130,23 @@ def changed(text, old, new, cut):
     start, end = found[0].span()
     start = re.search(r"(?:[\s,;-]|\b(?:hmm|well|oh|and)\b)*$", text[:start], re.I).start()
     old, new = old.strip(" ,"), new.strip(" ,.")
+    if reverses(text[:start], old, new, cut):
+        return None
     first, _, rest = old.partition(" ")
     if rest and new and first.lower() in LEADING and new.split()[0].lower() not in LEADING:
         old = rest                          # "in the footer" for "the header" keeps its "in"
     at = [m.start() for m in re.finditer(r"(?<!\w)" + re.escape(old) + r"(?!\w)", text[:start])] if old else []
-    if not at:
+    place = the_one(text[:start], at, old, [w for w in said if w not in SPENT and w not in words(new)])
+    if place is None:
         return None
     was, now = NUMBER.findall(old), NUMBER.findall(new)
     if len(was) == len(now) == 1 and len(words(new)) == 1 < len(words(old)):
         new = NUMBER.sub(lambda _: now[0], old)         # "under 200 words" for "150" keeps the rest
-    a, b = at[-1], at[-1] + len(old)
+    a, b = place, place + len(old)
+    if new and re.search(r"[.!?]$", old) and not re.search(r"[.!?]$", new):
+        old, b = old[:-1], b - 1                        # the sentence keeps its own full stop
+    if new and re.search(r"(?:^|[.!?\n]\s*(?:\d+\. )?)$", text[:a]) and text[a].isupper():
+        new = spoken.capital(new)
     # Only what differs: "10 variants" for "9 variants" is 10 for 9.
     was, now = re.findall(r"\S+\s*", old), re.findall(r"\S+\s*", new)
     while len(was) > 1 and len(now) > 1 and was[-1].strip().lower() == now[-1].strip().lower():
@@ -156,6 +167,42 @@ def changed(text, old, new, cut):
     return {"kind": "changed", "spans": [[a, b, new], [start, end, ""]]}
 
 
+def reverses(before, old, new, cut):
+    """Whether carrying this out would turn an order round or narrow a rule: "Push it to main. Actually, don't push it" is not
+    "Push it", and "never merge without asking" is not only for when the tests fail. Then the words stay as they were said."""
+    if NEVER.search(new):
+        return True
+    asked = [w for w in words(cut) if w not in SPENT]
+    if NEVER.search(cut):
+        verb = next((w for w in words(NEVER.split(cut, maxsplit=1)[-1]) if w not in SPENT), "")
+        if verb and (verb in words(old) and verb not in words(new) or not set(asked) & set(words(old) + words(new))):
+            return True
+    if not new and not set(asked) & set(words(old)):
+        return True
+    sentence = re.split(r"[.!?]\s+", before[:before.lower().rfind(old.lower())])[-1]
+    return bool(re.match(r"\s*(?:if|when|once|unless|until)\b", sentence, re.I) and len(words(old)) > 1 and words(new)[:1] == words(old)[:1])
+
+
+def the_one(before, at, old, about):
+    """Which of the places AT is meant, by the words that came with the change: "make the width 12" is about the 10 beside
+    "width". None when they do not settle it."""
+    if not at:
+        return None
+    ends = r"(?<![\w'’]){}(?![\w'’])"
+    told = [m[0].span() for w in dict.fromkeys(about) if len(m := list(re.finditer(ends.format(re.escape(w)), before, re.I))) == 1 and w not in words(old)]
+    if not told:
+        return at[-1] if len(at) == 1 or not about else None
+    def far(a, b):
+        return min(max(a - e, s - b, 0) for s, e in told)
+    near = sorted(at, key=lambda a: far(a, a + len(old)))
+    if len(at) > 1 and far(near[0], near[0] + len(old)) == far(near[1], near[1] + len(old)):
+        return None
+    # A number nearer to what was named than the one to be changed is the one that was meant.
+    if NUMBER.fullmatch(old.split()[0]) and any(far(*n.span()) < far(near[0], near[0] + len(old)) for n in NUMBER.finditer(before)):
+        return None
+    return near[0]
+
+
 def filler(text, old):
     m = re.search(r"(?:(?<=^)|(?<=[.?!]\s)|,\s*)" + re.escape(old.strip(" ,")) + r"\s*(,\s*|(?=[.?!]))", text, re.I)
     if " ".join(words(old)) not in FILLER or not m:
@@ -167,7 +214,11 @@ def filler(text, old):
 def by_rule(text):
     """What needs no model: a small word said twice, and words the speech models are known to mishear."""
     out = [{"kind": "twice", "spans": [[m.start(), m.end(), m[1] or m[2]]]} for m in TWICE.finditer(text)]
-    return out + [{"kind": "misheard", "spans": [[*m.span(), name]]} for rule, name in HEARD_AS for m in rule.finditer(text)]
+    at = 0
+    while places := spoken.withdrawn(text, at):
+        out.append({"kind": "back", "spans": places})
+        at = places[0][1]
+    return out + [{"kind": "misheard", "spans": [[m.end("keep"), m.end(), name]]} for rule, name in HEARD_AS for m in rule.finditer(text)]
 
 
 def edits(text, ask=ask):
@@ -178,7 +229,7 @@ def edits(text, ask=ask):
     if needed(text):
         made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for e in ask(text)]
     out, taken = [], []
-    for e in sorted((e for e in made if e), key=lambda e: e["kind"] != "changed"):
+    for e in sorted((e for e in made if e), key=lambda e: ("back", "changed").index(e["kind"]) if e["kind"] in ("back", "changed") else 2):
         if all(b <= a2 or b2 <= a for a, b, _ in e["spans"] for a2, b2 in taken) and splice(text, [e]).strip(" .,"):
             taken += [(a, b) for a, b, _ in e["spans"]]
             out.append({"id": len(out), **e})

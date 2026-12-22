@@ -384,6 +384,14 @@ def unit() -> None:
             ("The queen of England.", "the queen of England", "The queen of England.")):
         got = hear_pair.borrow([heard], named, names)[0]
         check(f"two models: {want}", got == want, got)
+    talk = "Which local models are good for open code review?"
+    check("two models: ordinary words stay words", hear_pair.borrow([talk], talk, ["local-models", "opencode"])[0] == talk)
+    check("two models: they are a name when the first model wrote one",
+          hear_pair.borrow(["Open code is slow."], "opencode is slow", ["opencode"])[0] == "opencode is slow.")
+    got = hear_pair.stops("First point fix it, second point run it.", "First point: Fix it. Second point: Run it.")
+    check("two models: a list said quickly keeps the first model's stops", got == "First point: fix it. Second point: run it.", got)
+    check("a short English answer is typed whatever language was guessed",
+          hear.short_english("Continue.") and not hear.short_english("Não.") and not hear.short_english("Obrigado por assistir."))
     check("two models: each line keeps its own words",
           hear_pair.borrow(["Ask Clod", "to open C Sync"], "ask Claude to open csync", names) == ["Ask Claude", "to open csync"])
 

@@ -30,13 +30,26 @@ LEAD = set("run use do the a an with invoke call type then and please try start 
            "launch it again slash by through my your our this that is was".split())
 # After one of these, "new line" or "arrow" is the thing being talked about and not a mark.
 NAMING = set("a an the this that these those each every one another any no per of my your its and or with other extra blank empty dropdown up down left right back".split())
+# "Add new line after each item" and "it prints new line twice" talk about one as well.
+ADDING = NAMING | set("add adds put puts insert inserts print prints need needs type types use uses want wants is are as".split())
+A_THING = "".join(rf"(?<!\b{w} )" for w in "a an the this that these those each every any no one my your its".split())
+STRESSED = r"(?:not|never|only|must|always|do|don['’]t|no|stop|all|every|any|both|now|before|after|first|exactly|really|very)\b"
+# "The PR 12 days ago" counts days, and is not a pull request's number.
+UNITS = r"(?:(?:second|sec|minute|min|hour|day|week|month|year|time|file|line|pixel)s?|percent|people|more|other|different|of|[ap]\.?m)\b"
+# What an order opens with, so that "fix the header and email Sam, scratch that" takes back the email alone.
+ORDER = r"""(?:(?:please|just|only|also|then)\ )*(?:add|ask|build|call|change|check|clean|clear|close|commit|copy|create|cut|delete|deploy|do|don['’]t|download|draft|drop|email|explain|find|fix|give|go
+    |hide|install|keep|leave|let|list|look|make|merge|message|move|never|open|paste|ping|post|print|pull|push|put|read|rebuild|redo|remove|rename|replace|reset|restart|restore|revert|review
+    |rewrite|run|save|search|send|set|share|ship|show|sort|start|stop|switch|tell|test|try|turn|undo|update|upload|use|wait|write)\b"""
+# Those that are never a thing too: "scratch that send it to Tom" is one breath, "scratch that test" is not.
+ONLY_ORDERS = r"(?:(?:just|only|instead) )?(?:add|ask|close|create|delete|deploy|don['’]t|email|find|give|go|keep|leave|make|merge|move|open|put|remove|rename|restart|send|tell|use|write)\b"
+SMALL = "no|nope|actually|wait|sorry|hmm|oh|okay|ok|um|uh|and|so|well|yeah|but"
 
 
-def as_typed(text, names=None, lines=True, when=None):
+def as_typed(text, names=None, lines=True, when=None, back=True):
     """The words with every spoken mark written as it is typed. `lines=False` leaves line breaks and lists alone; WHEN is when
-    it was said, for "this screenshot"."""
+    it was said, for "this screenshot". `back=False` leaves "scratch that" to edits.py, which lists what it took out."""
     text = without_hums(text)
-    text = taken_back(text)
+    text = taken_back(text) if back else text
     text = paths(text)
     text = slashes(text, commands() if names is None else names)
     text = settings_and_flags(text)
@@ -61,12 +74,47 @@ def without_hums(text):
 
 def taken_back(text):
     """"Send it to Sam. Scratch that. Send it to Ana." keeps only the last sentence."""
-    mark = re.compile(r"(?:^|(?<=[\s,]))scratch that(?:[.,!?]+\s*|$)", re.I)
-    while m := mark.search(text):
-        before = text[:m.start()].rstrip(" ,.!?")
-        start = max((e.end() for e in re.finditer(r"[.!?]\s+|\n", before)), default=0)
-        text = before[:start] + capital(text[m.end():])
+    while places := withdrawn(text):
+        for start, end, now in reversed(places):
+            text = text[:start] + now + text[end:]
     return text.strip()
+
+
+def withdrawn(text, at=0):
+    """What the first "scratch that" after AT takes back, as places in the text: the last order said before it, or the whole
+    sentence when that holds only one. Empty when nothing was taken back."""
+    mark = re.compile(rf"(?:^|(?<=[\s,]))(?:(?:{SMALL}),?\s+)*scratch that(?:(?=[.,!?])|\s*$|(?=\s+{ONLY_ORDERS}))", re.I)
+    m = next((m for m in mark.finditer(text, at) if not re.search(r"\b(?:can|could|to|should|you|we|i|let's|please)\s+$", text[:m.start()], re.I)), None)
+    if not m:
+        return []
+    # Words that only led up to it are not what is taken back: "Delete it. No, wait. Scratch that."
+    before = re.sub(rf"(?:(?:^|(?<=[.!?,\s]))(?:{SMALL})[.!?,\s]*)+$", "", text[:m.start()].rstrip(" ,.!?"), flags=re.I).rstrip(" ,.!?")
+    start = max((e.end() for e in re.finditer(r"[.!?]\s+|(?:^|\n)(?:\d+\. |- )?", before)), default=0)
+    after = re.compile(r"[.,!?]*[^\S\n]*").match(text, m.end())
+    rest, stopped = text[after.end():], re.search(r"[.!?]", after[0])
+    joined = [j for j in re.finditer(rf"(?:,\s*(?:and\s+)?|\s+and\s+)(?={ORDER})", before[start:], re.I | re.X)
+              if not re.fullmatch(rf"(?:and |then )*(?:the )?(?:{hear_pair.NTH}|next|bullet|number|one|two|three|four|five)(?:ly)?(?: \w+)?", before[start:start + j.start()], re.I)]
+    if joined and not re.match(r"(?:if|when|once|unless|until|after|before|as soon)\b", before[start:], re.I) and not re.match(r"(?:just|only|instead)\b", rest, re.I):
+        if rest and not stopped and re.match(ORDER, rest, re.I | re.X):          # "... and email Sam. Scratch that, email Tom."
+            return [[start + joined[-1].end(), after.end(), ""], *smaller(text, after.end())]
+        return [[start + joined[-1].start(), m.end() if stopped else after.end(), "" if stopped or not rest else ". "], *([] if stopped else capitals(text, after.end()))]
+    if not rest or rest[0] == "\n":
+        # An item of a list that was all taken back goes with its number, and the ones after it move up.
+        gone = re.search(r"\n?(?:(\d+)\. |- )?$", before[:start])
+        start, moved = len(before[:gone.start()].rstrip()), []
+        if gone[1]:
+            for n, line in enumerate(re.finditer(r"\n(\d+)(?=\. )", text[after.end():]), int(gone[1])):
+                moved.append([after.end() + line.start(1), after.end() + line.end(1), str(n)])
+        return [[start, after.end(), ""], *moved]
+    return [[start, after.end(), ""], *capitals(text, after.end())]
+
+
+def capitals(text, at):
+    return [[at, at + 1, text[at].upper()]] if text[at:at + 1].islower() and capital(text[at:])[0] != text[at] else []
+
+
+def smaller(text, at):
+    return [[at, at + 1, text[at].lower()]] if text[at:at + 1].isupper() else []
 
 
 # Marks around or between words.
@@ -74,7 +122,7 @@ def taken_back(text):
 def pairs(text):
     """Brackets and quotation marks, when both ends are said."""
     bracket = r"(?:brackets?|parens?|parain|parenthes[ie]s)"
-    text = re.sub(rf",?\s*\bopen {bracket}\b[,.]?\s*(.+?)[,.]?\s*\bclose {bracket}\b", lambda m: f" ({m[1]})", text, flags=re.I | re.S)
+    text = re.sub(rf",?\s*{A_THING}\bopen {bracket}\b[,.]?\s*(?!(?:is|was|and|or|before|after|in|on)\b)(.+?)[,.]?\s*{A_THING}\bclose {bracket}\b", lambda m: f" ({m[1]})", text, flags=re.I | re.S)
     text = re.sub(r"\b(?:open )?quote\b[,:]?\s+((?:(?!\bquote\b).)+?)[,]?\s+(?:unquote|end quote|close quote)\b", lambda m: f'"{m[1]}"', text, flags=re.I | re.S)
     return text.strip()
 
@@ -82,10 +130,12 @@ def pairs(text):
 def emphasis(text):
     """"All caps not", and arrows in a chain: "idle arrow armed arrow listening". One arrow alone stays a word, since people talk about arrows too."""
     def chain(m):
+        if re.search(r"\barrow,? (?:and|or|but|is|are|was|were|key|keys|icon|icons|button|head|heads|bigger|smaller)\b|\barrow\b.*\b(?:a|an|the|this|that|each) \w+,? arrow\b", m[0], re.I):
+            return m[0]                     # "the big arrow and the small arrow" are arrows on a screen
         said = [a for a in re.finditer(r"(\w+),? arrow,? (?=\w)", m[0]) if a[1].lower() not in NAMING]
         return re.sub(r",? arrow,? ", " -> ", m[0]) if len(said) > 1 and len(said) == len(re.findall(r"\barrow\b", m[0])) else m[0]
     text = re.sub(r"[^.!?\n]+", chain, text)
-    return re.sub(r"(?<!\bin )(?<!\bwith )(?<!\bof )(?<!\buse )(?<!\busing )(?<!\ban )\ball caps,? (\w+)", lambda m: m[1].upper(), text, flags=re.I)
+    return re.sub(rf"(?<!\bin )(?<!\bwith )(?<!\bof )(?<!\buse )(?<!\busing )(?<!\ban )\ball caps ({STRESSED})", lambda m: m[1].upper(), text, flags=re.I)
 
 
 # Lines and lists.
@@ -93,10 +143,10 @@ def emphasis(text):
 def broken(text):
     """"new line" and "new paragraph", unless a new line is what is being talked about."""
     def cut(m):
-        if m[1] and m[1].lower() in NAMING:
+        if m[1] and not m[2] and m[1].lower() in ADDING:
             return m[0]
         return (m[1] or "") + ("." if m[2] and m[2] in ".!?" else "") + ("\n\n" if m[3].lower() == "paragraph" else "\n") + m[4].upper()
-    talked_of = r"(?! (?:of|to|for|in|is|was|between|here|break|characters?|and|or|should|that|from|at)\b)"
+    talked_of = r"(?! (?:of|to|for|in|is|was|between|here|break|characters?|and|or|should|that|from|at|after|before|twice|once|items?|when|every|per)\b)"
     return re.sub(rf"(?:\b(\w+)([,.]?)\s+|^)new (line|paragraph)\b{talked_of}[,.]?\s*(\w?)", cut, text, flags=re.I).strip()
 
 
@@ -121,8 +171,9 @@ def in_order(text):
     for n, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split()):
         named = noun if n == 0 else f"(?:{noun})?"
         said = rf"{word}{'' if n == 0 else '(?:ly)?'}{named}(?: is)?"
+        ends = r"[,:.]" if n == 0 else r"(?:[,:.]|(?<= is)(?= (?:the|a|an|that|to|this|my|your|what|how|why|whether)\b))"      # "Third is the speed."
         # Said twice, as in "Third is, third is what do you think?", it is still one mark.
-        m = re.compile(rf"(?:^|(?<=[.!?:;]\s)|(?<=\n))(?:and |then )?(?:then )?(?:the )?{said}[,:.]\s+(?:{word}(?:ly)?(?: is)?,?\s+)?(?=\w)", re.I).search(text, at)
+        m = re.compile(rf"(?:^|(?<=[.!?:;]\s)|(?<=\n))(?:and |then )?(?:then )?(?:the )?{said}{ends}\s+(?:{word}(?:ly)?(?: is)?,?\s+)?(?=\w)", re.I).search(text, at)
         if not m:
             break
         out.append((m.start(), m.end(), (m[1] or "").lower()))
@@ -131,13 +182,15 @@ def in_order(text):
 
 
 def counted(text):
-    """Where 1, 2, 3 open their items, in order; as figures, or as "One, ... Two, ..."."""
+    """Where 1, 2, 3 open their items, in order; as figures, "One, ... Two, ..." or "Number one, ..."."""
     words = "one two three four five six seven eight nine ten".split()
     out, at = [], 0
     for n, word in enumerate(words, 1):
-        m = re.compile(rf"(?:^|(?<=[.!?:;,]\s)|(?<=\n))(?:{n}[.)]|{word},)\s+(?=\w)", re.I).search(text, at)
+        m = re.compile(rf"(?:^|(?<=[.!?:;,]\s)|(?<=\n))(?:{n}[.)]|{word},|(?:(?:point|item|thing) )?number (?:{n}|{word})\b[,:.]?)\s+(?=\w)", re.I).search(text, at)
         if not m:
             break
+        if out and not re.search(r"\w", text[out[-1][1]:m.start()]):
+            return []                       # "testing, one, two, three" counts nothing
         out.append((m.start(), m.end()))
         at = m.end()
     return out
@@ -161,7 +214,7 @@ def items(text, marks):
 # Names of things: pull requests, cards, flags, files.
 
 def references(text):
-    text = re.sub(r"\b(PR|pull request|issue)(?: number| no\.?)? #?(\d{1,6})\b(?![.:]\d)", lambda m: f"{m[1]} #{m[2]}", text)
+    text = re.sub(rf"\b(PR|pull request|issue)(?:(?: number| no\.?) #?| #|(?= \d+\b(?! {UNITS})) )(\d{{1,6}})\b(?![.:]\d)", lambda m: f"{m[1]} #{m[2]}", text)
     return re.sub(r"\b(FD|VER)[ -]?(\d{1,5})\b", r"\1-\2", text)
 
 

@@ -26,10 +26,10 @@ def kind(field):
     return "chat" if field.get("app") in CHATS else ""
 
 
-def fitted(text, field, when=None):
-    """What was heard, with its marks written, as it should be typed in this field."""
+def fitted(text, field, when=None, back=True):
+    """What was heard, with its marks written, as it should be typed in this field. BACK as in spoken.as_typed."""
     where = kind(field)
-    typed = spoken.as_typed(text, lines=where not in ("search", "line"), when=when)
+    typed = spoken.as_typed(text, lines=where not in ("search", "line"), when=when, back=back)
     if where in ("search", "chat"):
         typed = re.sub(r"(?<![.\s])(?<!\.\w)\.$", "", typed)       # not the dot of "5 p.m."
     if where == "search" and typed and names.ordinary(typed.split()[0].lower().strip(",.;:!?")) and typed.split()[0] != "I":
