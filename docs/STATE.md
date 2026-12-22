@@ -77,7 +77,7 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | sweep | `granite4:tiny-h` | 4 GB |
 | vision | Qwen3-VL-8B, 4-bit | 6 GB |
 | vision fallback | `minicpm-v4.6` | 1.6 GB |
-| speech, words | Qwen3-ASR 0.6B | 2 GB |
+| speech, words | Qwen3-ASR 0.6B with Cohere Transcribe 2 nano for English | 2.5 GB |
 | speech, speakers | VibeVoice-ASR, 4-bit | 5.7 GB |
 | image | FLUX.2 klein (Qwen-Image was deleted) | 15 GB |
 | image kit | FLUX.2 klein 4B (default) | 16 GB |

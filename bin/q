@@ -633,6 +633,15 @@ $PROBE_OUT
     # second "doc-intent w/o doc" line on every web question. The ctx gate stays
     # as the backstop for the rare non-web case (piped docs arrive after this).
     if $WEB && intent_needs_ctx "$INTENT" && [ -z "$CTX_FILE" ]; then INTENT=ask; fi
+    # The table profile takes a file and no question. A table gets the profile, whose numbers are
+    # exact; any other file is answered from its text.
+    if ! $USER_INTENT && [ "$(intent_handler "$INTENT")" = tabular-profile ]; then
+      case "$(printf '%s' "$CTX_FILE" | tr 'A-Z' 'a-z')" in
+        "") INTENT=ask ;;
+        *.csv|*.tsv|*.xlsx|*.json) if [ -z "$FORMAT_FILE" ]; then QUERY=""; else INTENT=qa; fi ;;
+        *) INTENT=qa ;;
+      esac
+    fi
     trace="${trace/intent=$p_intent/intent=$INTENT}"  # reflect the resolution in the line
     # The routing is history too (histories are the API): q show N explains why
     # a past answer searched, probed, or loaded a file.

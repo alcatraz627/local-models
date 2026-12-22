@@ -215,6 +215,7 @@ class Ollama(BaseHTTPRequestHandler):
     """A stand-in model server: answers every call and writes down the POST bodies it was given."""
     calls = []
     installed = []
+    plan = None                                  # what a planning call is answered with
 
     def log_message(self, *a):
         pass
@@ -253,7 +254,8 @@ class Ollama(BaseHTTPRequestHandler):
             body = {}
         Ollama.calls.append((self.path, body))
         if self.path == "/api/chat":
-            self._send([{"message": {"content": "stand-in answer"}, "done": False},
+            text = json.dumps(Ollama.plan) if Ollama.plan and body.get("format") else "stand-in answer"
+            self._send([{"message": {"content": text}, "done": False},
                         {"message": {"content": ""}, "done": True, "prompt_eval_count": 1, "eval_count": 1}], lines=True)
         else:
             self._send({})                       # /api/show says nothing, so no memory grant is asked for
@@ -867,6 +869,12 @@ def b_planner(rig):
     chats = [b for path, b in Ollama.calls if path == "/api/chat"]
     check(rc == 0 and len(chats) == 2 and "killed" not in err, "A6 q.diy on makes one planning call and one answer, not a chain",
           f"rc={rc} calls={len(chats)} {err[-300:]}")
+    for name, said, want in (("sums.csv", "a,b\n1,2\n3,4\n", "rows"), ("notes.py", "print(1)\n", "stand-in answer")):
+        (rig.tmp / name).write_text(said)
+        Ollama.plan = {"intent": "describe-data", "file_path": str(rig.tmp / name), "tier": "small", "reason": "a file"}
+        rc, out, err = rig.run(rig.lm("q", f"what is in {rig.tmp / name}"), tables={"q": {"diy": True, "web": False}}, timeout=45)
+        check(rc == 0 and want in out, f"A6 a planned table profile of {name} answers instead of refusing the question", f"rc={rc} {out[-200:]} {err[-300:]}")
+    Ollama.plan = None
 
 
 def b_tuned(rig):

@@ -36,6 +36,29 @@ Input is any audio or video file macOS can open: mp4, mov, m4a, mp3, wav. webm a
 
 Each run is saved under `outputs/hear/<time>-<name>/` and logged to `logs/hear-history.jsonl`.
 
+## Two models for the words
+
+`lm hear` reads each recording with two models and joins them (`lib/hear_pair.py`).
+
+| Heard by | What it decides |
+|---|---|
+| Qwen3-ASR 0.6B | The language, which listed names were said, every language but English, and whether anyone spoke |
+| Cohere Transcribe 2 nano | The English words, without "uh" and "um" |
+
+A name goes into the English words only where both models heard the same sound but wrote different words. If the second model is missing, the first works alone and says so.
+
+On the owner's own recordings (2026-12-22):
+
+| | Qwen alone | Qwen with names | Cohere nano | Both |
+|---|---|---|---|---|
+| Listed names right in the read lines | 6 of 9 | 9 of 9 | 2 of 9 | 9 of 9 |
+| "watch build", said twice | "watch bell" | "watch bell" | right | right |
+| A 70-second unscripted note | sense lost in places | sense lost in places | reads as said | reads as said |
+| Hindi | right | nearly right | garbage | nearly right |
+| A cough | Chinese words | nothing | nothing | nothing |
+
+A list of 40 names, 28 of them never said, added none of them to these clips. The full-size Cohere model was no better on these clips, uses 2.8 GB and was deleted. mlx-audio comes from GitHub until Cohere support is released (`requirements-mac.txt`).
+
 ## Names on a recorded Meet call
 
 A Google Meet recording shows who is talking. In speaker view the speaker fills the frame with their name bottom left. During a screen share they sit in a tile on the right with their name under it. `lib/meeting.py` reads those labels and puts names on the numbered voices from `lm hear --speakers`.
@@ -343,7 +366,8 @@ No names are stored, and no print is kept after the run. Saved voices are versio
 
 | Job | Model | Why this one | Measured on the scripted call (65 s) |
 |---|---|---|---|
-| words | Qwen3-ASR 0.6B (MLX, bf16) | most exact, fastest | 1.1% word error, 2.6 s, 2 GB |
+| words, language, names | Qwen3-ASR 0.6B (MLX, bf16) | 30 languages, takes a list of names | 1.1% word error, 2.6 s, 2 GB |
+| words, English | Cohere Transcribe 2 nano (MLX, 8-bit) | hears the owner's English best | 0.7 GB, about 100 times real time |
 | who spoke | VibeVoice-ASR 4-bit (MLX, 5.7 GB on disk) | one model for words, speakers and times | 1.7% word error, 3 of 3 speakers, 12 of 12 turns, 15 s, 6 GB |
 | second opinion | Parakeet TDT 0.6B v3 (MLX) | unrelated to the other two, has sentence times | one wrong word ("off" for "of") |
 | telling voices apart | WeSpeaker ResNet34 (MLX, 26 MB) | small, fast, the one pyannote uses | same person 0.96 to 0.99, two people on one line 0.82 |

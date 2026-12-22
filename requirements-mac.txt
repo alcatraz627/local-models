@@ -43,7 +43,9 @@ mdurl==0.1.2
 mflux==0.19.0
 miniaudio==1.71
 mlx==0.32.2
-mlx-audio==0.5.3
+# From GitHub, because Cohere Transcribe 2 is in no release yet. Install it with --no-deps: it asks for
+# mlx 0.33, which mflux refuses, and runs on 0.32.2.
+# mlx-audio @ git+https://github.com/Blaizzy/mlx-audio.git@09cfb8ac4518fc27a3a83ebf24091f46bcce2a76
 mlx-metal==0.32.2
 mlx-vlm==0.7.0
 more-itertools==11.1.0

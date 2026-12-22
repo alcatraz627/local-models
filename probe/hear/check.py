@@ -372,6 +372,29 @@ def unit() -> None:
         finally:
             hear.LOG, hear.OUT, hear.transcribe = kept_log, kept_out, kept_transcribe
 
+    import types
+    sys.path.insert(0, str(ROOT / "lib"))
+    import hear_pair
+    names = ["Frontdesk", "csync", "Cloud Run", "Qwen", "Claude"]
+    for heard, named, want in (
+            ("Hey Frontisk, check the CloudRun deploy.", "Frontdesk, check the Cloud Run deploy", "Hey Frontdesk, check the Cloud Run deploy."),
+            ("What changed in C Sync since Friday?", "what changed in CSync since Friday", "What changed in csync since Friday?"),
+            ("Find a Quinn 3.6 build, then ask Clod.", "find a Qwen 3.6 build then ask Claude", "Find a Qwen 3.6 build, then ask Claude."),
+            ("We ran it twice.", "we Claude it twice", "We ran it twice."),
+            ("The queen of England.", "the queen of England", "The queen of England.")):
+        got = hear_pair.borrow([heard], named, names)[0]
+        check(f"two models: {want}", got == want, got)
+    check("two models: each line keeps its own words",
+          hear_pair.borrow(["Ask Clod", "to open C Sync"], "ask Claude to open csync", names) == ["Ask Claude", "to open csync"])
+
+    def model(text, language=None):
+        seg = {"start": 0, "end": 1, "text": text, **({"language": language} if language else {})}
+        return types.SimpleNamespace(generate=lambda wav, **kw: types.SimpleNamespace(segments=[seg]))
+    for first, language, second, want in (("ask Claude", "English", "Ask Clod.", "Ask Claude."), ("namaste", "Hindi", "Numb a stay.", "namaste"),
+                                          ("", "English", "Thank you.", ""), ("hello", "English", "", "hello")):
+        segs, _ = hear.run_model((model(first, language), model(second)), "words", Path("x.wav"), "Claude")
+        check(f"two models: {language} {first!r} beside {second!r}", " ".join(s["text"] for s in segs) == want, str(segs))
+
     check("times past an hour keep the hour", hear.stamp(3725) == "1:02:05" and hear.stamp(65) == "01:05")
     md = hear.as_markdown({"text": "x", "segments": [{"start": 61, "end": 62, "text": "Hi.", "speaker": "A1"}]})
     check("transcript line carries time and speaker", md == "[01:01] Speaker A1: Hi.\n", repr(md))

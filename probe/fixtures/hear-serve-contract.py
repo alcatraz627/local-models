@@ -37,7 +37,7 @@ class Recorder:
 
 
 model = Recorder()
-hear.run_model(model, "words", Path("x.wav"), "Priya, Raspberry Pi,")
+hear.run_model((model, None), "words", Path("x.wav"), "Priya, Raspberry Pi,")
 check("--context reaches the word model as a list of names", model.got == {"hotwords": ["Priya", "Raspberry Pi"]}, model.got)
 
 with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to stay short

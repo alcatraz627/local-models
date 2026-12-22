@@ -36,11 +36,12 @@ if os.environ.get("LM_HEAR_SANDBOX"):
     LOG = Path(os.environ["LM_HEAR_SANDBOX"]) / "hear-history.jsonl"
     OUT = Path(os.environ["LM_HEAR_SANDBOX"]) / "outputs"
 
-# One model per job. `words` is the most exact on plain speech and the fastest,
-# `speakers` is the only one that says who is talking, `stamps` gives per-sentence
+# `words` knows 30 languages and takes a list of names. `english` hears English much better but knows
+# no Hindi and takes no names, so plain words use both (lib/hear_pair.py). `speakers` is the only one that says who is talking, `stamps` gives per-sentence
 # times and is the independent second opinion for `check`.
 MODELS = {
     "words": "mlx-community/Qwen3-ASR-0.6B-bf16",
+    "english": "mlx-community/cohere-transcribe-2.0-nano-8bit",
     "speakers": "mlx-community/VibeVoice-ASR-4bit",
     "stamps": "mlx-community/parakeet-tdt-0.6b-v3",
 }
@@ -175,7 +176,13 @@ def load_model(kind: str):
 
     # Left alone, MLX keeps freed buffers and the footprint climbs for no benefit.
     mx.set_cache_limit(2 * 1024**3)
-    return load(MODELS[kind])
+    if kind != "words":
+        return load(MODELS[kind])
+    try:
+        return load(MODELS["words"]), load(MODELS["english"])
+    except Exception as e:      # not downloaded and no network: the first model works alone
+        print(f"hear: using one model; the English one did not load ({type(e).__name__})", file=sys.stderr)
+        return load(MODELS["words"]), None
 
 
 def run_model(model, kind: str, wav: Path, context: str = "", seconds: float = 0.0):
@@ -184,6 +191,8 @@ def run_model(model, kind: str, wav: Path, context: str = "", seconds: float = 0
     Every segment is {start, end, text} and, for the speakers model, {speaker}.
     """
     kw = {}
+    if kind == "words":
+        model, english = model
     if kind == "speakers":
         # The default token cap silently ends a long call early; size it to the audio.
         kw["max_tokens"] = int(min(60000, max(8192, seconds * 10)))
@@ -211,8 +220,19 @@ def run_model(model, kind: str, wav: Path, context: str = "", seconds: float = 0
                     continue   # the model marks music and silence without a speaker
                 seg["speaker"] = int(s["speaker_id"])
             segs.append(seg)
+    if kind == "words" and english and any(s["text"] for s in segs) and all(s.get("language", "English") == "English" for s in segs):
+        segs = in_english(english, wav, " ".join(s["text"] for s in segs), kw.get("hotwords", [])) or segs
     truncated = kind == "speakers" and getattr(out, "generation_tokens", 0) >= kw.get("max_tokens", 1 << 30)
     return segs, truncated
+
+
+def in_english(model, wav: Path, first: str, names: list):
+    """The same recording from the model that hears English best, with the names FIRST caught put back."""
+    import hear_pair
+    said = [s for s in model.generate(str(wav), language="en", transcript_mode="clean").segments or [] if s["text"].strip()]
+    lines = hear_pair.borrow([s["text"].strip() for s in said], first, names)
+    return [{"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2), "text": t, "language": "English",
+             "model": MODELS["english"]} for s, t in zip(said, lines)]
 
 
 def unload(model) -> None:
@@ -255,7 +275,7 @@ def transcribe(src: Path, speakers: bool, context: str, tmp: Path, kind: str = "
     if kind == "words":
         segs, timing = read_words(wav, context, seconds)
         spoken = [s["language"] for s in segs if s.get("language")]
-        return {"seconds": round(seconds, 1), "model": MODELS[kind], "segments": segs, "notes": notes,
+        return {"seconds": round(seconds, 1), "model": (segs[0] if segs else {}).get("model", MODELS[kind]), "segments": segs, "notes": notes,
                 "text": " ".join(s["text"] for s in segs).strip(), **timing,
                 **({"language": max(set(spoken), key=spoken.count)} if spoken else {})}
     model = load_model(kind)
