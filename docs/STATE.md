@@ -25,7 +25,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Reading images | `lm read`, `see` | in use |
 | Comparing images | `lm diff`, `see diff` | in use |
 | Reading documents | `lm doc` | in use |
-| Speech | `lm hear`, `lm hear live`, `lm hear key`, `lm hear desk` | dictation used by the owner on 2026-12-22 with the first version; the panel, right ⌥ and speaking to Frontdesk have not been used by hand yet |
+| Speech | `lm hear`, `lm hear live`, `lm hear key`, `lm hear desk` | dictation used by the owner; the new panel, right ⌥ and Frontdesk by voice not yet |
 | Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |
@@ -97,10 +97,10 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | Planned with the owner: the `lm hear` test | The key is set (`fn, right-option`) and ten lines are recorded. Left: restart the Mac so macOS lists BlackHole. |
 | Planned with the owner: the second laptop | A Windows laptop to run or borrow models. Script, key and handoff are in `~/Code/laptop-lab`. Wait for the owner to bring it up. |
 | Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
-| Model trial | Muse Glimmer 1.5 is done: at least as good as Qwen 4 on all eight standard jobs, at half the size. Results: `docs/model-notes.md`. Waits for the owner to agree to delete `qwen4:35b-a3b` (36 GB), which brings the stores back under 150 GB. |
-| Speech through the watch | The owner's answers are in `~/.claude/assets/decision-pages/lm-hear-watch/answer-20261222.txt`. A second recording run on the watch waits for csync to return to the phone. `lm net` can start, stop and set the speech model for a managing device. |
+| Model trial | Muse Glimmer 1.5 did at least as well as Qwen 4 (`docs/model-notes.md`). Next: the owner's yes to delete `qwen4:35b-a3b`, 36 GB. |
+| Speech through the watch | A second recording run waits for csync to return to the phone. The owner's answers: `~/.claude/assets/decision-pages/lm-hear-watch/answer-20261222.txt` |
 | The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
-| Speech on the owner's voice | Two models compared on ten read lines, a 70-second note and seven dictations (`docs/11-speech-lane.md`). `lm hear intent` is not scored on them. |
+| Speech on the owner's voice | Two models compared (`docs/11-speech-lane.md`). Next: score `lm hear intent`. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
 | lm brittleness work | Built and passing their acceptance lines: model access, `lm gpt`, shared flags, `lm research`, the `lm agent` harness, and phone access slice 1 (status, wake and release in `lm net`). An adversarial review then found defects in all of them; the fixes are listed in `.claude/output/20261206-2215-adversarial-review/`, and they have not been re-reviewed. Still open on the phone side: slices 2 to 6 of `phone-plan.md` (the Pi routes, the phone's Models page, the streaming chat call, starting and stopping the Claude Code and Codex servers, and holding off sleep). `lm net` status already reports whether those two servers run. Status against the acceptance lines: `.claude/output/20261206-1441-lm-brittleness-plan/status.md`. Which tool to pick: `docs/routing.md`. |
