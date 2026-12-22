@@ -18,7 +18,7 @@ import dictate  # noqa: E402
 
 SHEETS = {"talking": [["worded", "wordedwriting", "typed"]],
           "after": [["playing", "drafted"], ["fixing", "learned"], ["flagged", "dropped"]],
-          "changes": [["edited", "editedundone"]],
+          "changes": [["edited", "editedundone", "doubted"]],
           "history": [["list-picked", "list-playing"]],
           "pipeline": [["studio-timeline"], ["studio-proof"], ["studio-signal"]],
           "window": [["studio-bench-tried"], ["studio-history"], ["studio-presets"]],

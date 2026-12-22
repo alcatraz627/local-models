@@ -30,6 +30,7 @@ The key is off until you choose one: `lm hear key press`, then press it. macOS a
 | Press ⌘O, or the window icon in the panel | the window: Pipeline, Test bench, History and Presets |
 | Click "Type in ...", "Frontdesk" or the copy icon | sends any dictation again, there |
 | Change your mind out loud: "ten of them. Actually, make that nine." | "nine of them" is typed. Each change is listed under the words: point at it to see before and after, undo it, or reword it |
+| See a word with a dotted orange line under it | the two speech models heard it differently. The line below offers the other word: "lags or logs". One press swaps it, another swaps it back |
 | Click the pencil, or press e in the history | a box to put a misheard word right; a name in it is remembered, with "Undo" |
 | Right-click a dictation | everything that can be done with it |
 | Press ⌫ on one in the history | it is removed. ⌘Z puts it back for 10 seconds |
@@ -47,7 +48,7 @@ The key is off until you choose one: `lm hear key press`, then press it. macOS a
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/changes-dark.png">
-  <img alt="Three changes listed under the words, and the same with one of them undone" src="pictures/changes-light.png">
+  <img alt="Three changes listed under the words, the same with one of them undone, and a word that was heard two ways" src="pictures/changes-light.png">
 </picture>
 
 The last 500 dictations are in the history, by day, with search and playback. Drag its top to move it, and any edge to resize it.

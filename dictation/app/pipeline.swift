@@ -156,21 +156,23 @@ struct Open: View {
                     Text(m.why).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if m.edit != nil {
-                        Button { d.turn(m) } label: { Label(on ? "Undo" : "Make it again", systemImage: on ? "arrow.uturn.backward" : "arrow.uturn.forward") }.buttonStyle(Quiet(filled: true)).help("\(on ? "Undo" : "Make it again")  U")
+                        Button { d.turn(m) } label: { Label(m.press(on), systemImage: m.sign(on)) }.buttonStyle(Quiet(filled: true)).help("\(m.press(on))  U")
                     }
                 }.font(Look.small)
                 HStack(alignment: .firstTextBaseline, spacing: 8.pt) {
                     if !m.isList && !m.was.isEmpty {
                         Text(m.was).strikethrough(on).foregroundStyle(on ? .red : .primary)
-                        if !m.now.isEmpty { Image(systemName: "arrow.right").font(.system(size: 11.pt, weight: .semibold)).foregroundStyle(.tertiary) }
+                        if m.isDoubt && !on { Text("or").font(Look.body).foregroundStyle(.tertiary) }
+                        else if !m.now.isEmpty { Image(systemName: "arrow.right").font(.system(size: 11.pt, weight: .semibold)).foregroundStyle(.tertiary) }
                     }
-                    if !m.now.isEmpty { Text(m.now).strikethrough(!on).foregroundStyle(on ? .green : .secondary) }
+                    if !m.now.isEmpty { Text(m.now).strikethrough(!on && !m.isDoubt).foregroundStyle(on ? .green : .secondary) }
                     else if m.first.now.contains("\n") { Label("New line", systemImage: "return").foregroundStyle(.green) }
                 }.font(.system(size: 18.pt, weight: .medium)).lineLimit(2).textSelection(.enabled)
             }
         } else {
             VStack(alignment: .leading, spacing: 5.pt) {
-                Text(d.marks.isEmpty ? "No changes" : "\(d.marks.count) change\(d.marks.count == 1 ? "" : "s")").font(.system(size: 18.pt, weight: .medium))
+                let made = d.marks.filter { !$0.isDoubt || e.on($0) }.count
+                Text(made == 0 ? "No changes" : "\(made) change\(made == 1 ? "" : "s")").font(.system(size: 18.pt, weight: .medium))
                 Text(d.marks.isEmpty ? "Typed as heard" : "← →").font(Look.small).foregroundStyle(.secondary)
             }
         }
@@ -319,7 +321,8 @@ private struct TimelineWay: View {
     }
 
     @ViewBuilder private func clip(_ c: Clip, _ k: Stage) -> some View {
-        let tint = c.mark?.stage.tint ?? (k == .typed ? Stage.typed.tint : .secondary), picked = c.mark != nil && c.mark?.id == d.mark, on = c.mark.map(e.on) ?? true
+        let doubt = c.mark.map { $0.isDoubt && !e.on($0) } ?? false, on = doubt || c.mark.map(e.on) ?? true
+        let tint = doubt ? .orange : c.mark?.stage.tint ?? (k == .typed ? Stage.typed.tint : .secondary), picked = c.mark != nil && c.mark?.id == d.mark
         Button { if let m = c.mark { d.mark = picked ? nil : m.id } } label: {
             Text(c.words).font(.system(size: 11.pt)).lineLimit(1).fixedSize().padding(.horizontal, c.words.count < 6 ? 3.pt : 6.pt)
                 .foregroundStyle(c.cut || !on ? .secondary : .primary).strikethrough(!on)
@@ -443,9 +446,9 @@ private struct ProofWay: View {
     }
 
     @ViewBuilder private func piece(_ p: Piece) -> some View {
-        let tint = p.mark?.stage.tint ?? .teal, on = p.mark.map(e.on) ?? true, gone = p.mark != nil && on
+        let on = p.mark.map(e.on) ?? true, tint = !on && p.mark?.isDoubt == true ? .orange : p.mark?.stage.tint ?? .teal, gone = p.mark != nil && on
         VStack(alignment: .leading, spacing: -3.pt) {
-            Text(p.above.isEmpty || !on ? " " : p.above).font(.custom("Noteworthy", size: 15.pt).weight(.bold)).foregroundStyle(tint).fixedSize()
+            Text(p.above.isEmpty || !on && p.mark?.isDoubt != true ? " " : on ? p.above : p.above + "?").font(.custom("Noteworthy", size: 15.pt).weight(.bold)).foregroundStyle(tint).fixedSize()
             Text(p.words).font(.system(size: 19.pt, design: .serif)).strikethrough(gone, color: tint).foregroundStyle(gone ? .secondary : .primary).fixedSize()
         }
         .padding(.horizontal, 3.pt)
@@ -462,12 +465,12 @@ private struct ProofWay: View {
                     let on = e.on(m), picked = d.mark == m.id
                     VStack(alignment: .leading, spacing: 2.pt) {
                         HStack(spacing: 7.pt) {
-                            Circle().fill(on ? m.stage.tint : .secondary).frame(width: 7.pt, height: 7.pt)
-                            Text(m.isList || m.was.isEmpty || m.now.isEmpty ? m.title : "\(m.was) → \(m.now)").font(Look.strong).strikethrough(!on).lineLimit(picked ? 4 : 1)
+                            Circle().fill(on ? m.stage.tint : m.isDoubt ? .orange : .secondary).frame(width: 7.pt, height: 7.pt)
+                            Text(m.isList || m.was.isEmpty || m.now.isEmpty ? m.title : "\(m.was) \(m.isDoubt && !on ? "or" : "→") \(m.now)").font(Look.strong).strikethrough(!on && !m.isDoubt).lineLimit(picked ? 4 : 1)
                         }
                         Text(m.why).font(Look.small).foregroundStyle(.secondary).padding(.leading, 14.pt)
                         if picked && m.edit != nil {
-                            Button { d.turn(m) } label: { Label(on ? "Undo" : "Make it again", systemImage: on ? "arrow.uturn.backward" : "arrow.uturn.forward") }.buttonStyle(Quiet()).font(Look.small).padding(.leading, 7.pt)
+                            Button { d.turn(m) } label: { Label(m.press(on), systemImage: m.sign(on)) }.buttonStyle(Quiet()).font(Look.small).padding(.leading, 7.pt)
                         }
                     }
                     .padding(.horizontal, 10.pt).padding(.vertical, 7.pt).frame(maxWidth: .infinity, alignment: .leading)
@@ -587,7 +590,7 @@ private struct SignalWay: View {
                 side(d.stage == .heard ? "The model that hears English best" : "Out", colour(d.stage == .typed ? e.text : flow.step(d.stage)?.text ?? e.text, out: true))
             }
             Spacer(minLength: 0)
-            if d.stage != .heard && d.stage != .typed { Open(d: d, e: e) }
+            if d.stage != .typed && (d.stage != .heard || d.open?.stage == .heard) { Open(d: d, e: e) }
         }
     }
     private func side(_ title: String, _ words: AttributedString) -> some View {

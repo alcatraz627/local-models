@@ -18,7 +18,7 @@
 //   gcc-lm-dictate --replay "EVENTS"      the state machine over written-down events, for tests
 //   gcc-lm-dictate --picture FILE STATE [--light]   draw one state to a PNG, unseen
 //   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
-//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced] [--live] [--edits] [--hurry] [--fix WORDS]]   write that recording as if it had just been said, with no window
+//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced] [--live] [--edits] [--doubt] [--hurry] [--fix WORDS]]   write that recording as if it had just been said, with no window
 //   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
 //   gcc-lm-dictate --cost ROWS             what one tick costs with that many dictations in the history, in milliseconds
 //   gcc-lm-dictate --morph                 the panel's width over time as words arrive
@@ -450,7 +450,10 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIt
             windows.refit()
         case .note(let e, let words): mark(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
         case .unflag(let e): mark(e, nil); done()
-        case .turn(let e, let edit): alter(e, edit) { $0.off = $0.on }
+        case .turn(let e, let edit):
+            let was = e.text
+            alter(e, edit) { $0.off = $0.on }
+            if edit.isDoubt && !edit.on, let now = history.rows.first(where: { $0.id == e.id })?.text { learn(e.id, was, now) }
         case .change(_, let edit):
             windows.type()
             (s.changing, s.fixing, s.noting) = (edit.id, nil, nil)
@@ -516,6 +519,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIt
     /// The note or the correction is written, so the keyboard goes back where it was.
     func done() {
         (s.noting, s.fixing, s.changing) = (nil, nil, nil)
+        [windows.small, windows.big].forEach { $0.settled() }
         windows.refit()
         if machine.shape == .floater && windows.main() == nil { windows.yield(); giveBack() }
     }
@@ -552,11 +556,16 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIt
         if s.player.id == e.id { s.player.times(e) }
         s.take(history.rows)
         on(.sent(e))
+        learn(e.id, was, words)
+    }
+
+    /// Let `lm hear` keep any name that is in the words NOW and was not in them before.
+    func learn(_ id: String, _ was: String, _ words: String) {
         let unknown = Self.unknown(words).joined(separator: " ")
         DispatchQueue.global(qos: .utility).async {
             let data = self.answer(["hear", "names", "--was", was, "--now", words, "--unknown", unknown, "--json"], within: 60)
             guard let got = (try? JSONSerialization.jsonObject(with: data ?? Data())) as? [String: Any], let new = got["learned"] as? [String], !new.isEmpty else { return }
-            DispatchQueue.main.async { self.s.learned = (e.id, new, got["replaced"] as? [String: String] ?? [:]); self.windows.refit() }
+            DispatchQueue.main.async { self.s.learned = (id, new, got["replaced"] as? [String: String] ?? [:]); self.windows.refit() }
         }
     }
 
@@ -924,6 +933,13 @@ enum Program {
                 d.pressed(.turn(d.machine.phase.entry!, d.machine.phase.entry!.edits![0]))
                 d.pressed(.changed(d.machine.phase.entry!, first, "eight"))
                 say()
+            }
+            if args.contains("--doubt"), let first = d.machine.phase.entry {
+                print(first.text)
+                for _ in 0..<2 {
+                    d.pressed(.turn(d.machine.phase.entry!, d.machine.phase.entry!.edits![0]))
+                    print(d.machine.phase.entry!.text)
+                }
             }
             if let i = args.firstIndex(of: "--fix"), i + 1 < args.count, let e = d.machine.phase.entry {
                 d.pressed(.fixed(e, args[i + 1]))

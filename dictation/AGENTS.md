@@ -93,6 +93,7 @@ build copies into the app. A change to either makes the app stale, as a change t
 
 - `reverses()` refuses a change that drops a "don't" or narrows a rule; the words then go out as said. A missed edit costs a glance, a wrong one an action.
 - `the_one()` picks which of two equal values a change is about, by the words said with it, or refuses.
+- A word the two speech models heard differently is offered (`kind: doubt`, off until pressed) and never swapped by a rule.
 - A new rule is tried on `lm hear test` and on made recordings, not only on typed prompts, which hold few spoken withdrawals. A fault found goes into `tests/cases.jsonl`, in made-up words.
 
 **It stays out of the way.**
@@ -108,6 +109,7 @@ build copies into the app. A change to either makes the app stale, as a change t
 | Fault | Held off by |
 |---|---|
 | A box opens without the cursor, so typing goes nowhere, or a space presses the record button | `Panel.takeCursor`, and `sendEvent` dropping space and return when no box has the cursor |
+| The first letters typed into a box that just opened are lost, or replace all of it, on a busy Mac (up to 1 time in 3) | `Panel.early` holds them until the cursor has stayed. To check, run `--keys small` 40 times, 8 at once |
 | macOS shows its own menu on selected words | `Panel.words(at:)` finds SwiftUI's selectable text by its private class name, which holds `TextInteraction`. After a macOS update, check that `--keys` prints `words:true` |
 | `.help()` shows nothing in a panel that is not in front | `.hint(...)` and `tip.swift`. In Settings, an ordinary window, `.help()` works |
 | The history comes back at its default size | `setFrameUsingName(_, force: true)`. Without `.resizable`, macOS restores only the place |

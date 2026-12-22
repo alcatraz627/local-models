@@ -46,12 +46,14 @@ struct Mark: Identifiable, Equatable {
     var id: String, stage: Stage, edit: Int?, places: [Flow.Change]
     var first: Flow.Change { places[0] }
     var isList: Bool { first.kind == "list" }
+    var isDoubt: Bool { first.kind == "doubt" }
     /// What stands there now, without the line break that shows only as a new line.
     var now: String { isList ? "Numbered list" : first.now.trimmingCharacters(in: .whitespacesAndNewlines) }
     var was: String { first.was.trimmingCharacters(in: .whitespacesAndNewlines) }
     var title: String { now.isEmpty ? (first.now.contains("\n") ? "New line" : "“\(was)” out") : now }
     var why: String {
         switch (stage, first.kind) {
+        case (_, "doubt"): return "Heard two ways"
         case (.names, _): return "A name you use"
         case (_, "changed"): return "You changed your mind"
         case (_, "twice"): return "Said twice"
@@ -65,12 +67,15 @@ struct Mark: Identifiable, Equatable {
             return now.isEmpty ? "Not meant to be written" : "A mark you said"
         }
     }
+    /// What the button beside it says, and its icon.
+    func press(_ on: Bool) -> String { on ? "Undo" : isDoubt ? "Use “\(now)”" : "Make it again" }
+    func sign(_ on: Bool) -> String { on ? "arrow.uturn.backward" : isDoubt ? "checkmark" : "arrow.uturn.forward" }
     func covers(_ word: Int) -> Bool { places.contains { $0.from <= word && word < max($0.to, $0.from + 1) } }
 }
 
 extension Entry {
     /// A change that was undone is still drawn, in grey.
-    func on(_ m: Mark) -> Bool { m.edit.flatMap { id in edits?.first { $0.id == id } }?.on ?? true }
+    func on(_ m: Mark) -> Bool { m.edit.flatMap { id in edits?.first { $0.id == id } }?.on ?? !m.isDoubt }
 }
 
 /// What the main window shows. The history, the panel and this read the same rows.
@@ -187,14 +192,15 @@ final class Studio: ObservableObject {
         s.press(.turn(e, edit))
     }
 
-    /// The words as typed, each with the heard words it came from, with every undone change put back.
+    /// The words as typed, each with the heard words it came from, with every undone change put back and every doubt settled.
     var typed: [Flow.Word] {
         guard let e = entry, let flow else { return [] }
         var out = flow.typed
-        for m in marks where !e.on(m) {
+        for m in marks where e.on(m) == m.isDoubt {
             for c in m.places {
                 out.removeAll { $0.from >= c.from && $0.to <= max(c.to, c.from) }
-                if !c.was.trimmingCharacters(in: .whitespaces).isEmpty { out.append(.init(word: c.was.trimmingCharacters(in: .whitespaces), from: c.from, to: c.to, line: nil)) }
+                let word = (m.isDoubt ? c.now : c.was).trimmingCharacters(in: .whitespaces)
+                if !word.isEmpty { out.append(.init(word: word, from: c.from, to: c.to, line: nil)) }
             }
         }
         return out.sorted { ($0.from, $0.to) < ($1.from, $1.to) }

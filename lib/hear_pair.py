@@ -82,6 +82,49 @@ def stops(text, named):
     return " ".join(b)
 
 
+TENS = {w: n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+UNITS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())} | {"o": 0, "oh": 0}
+SMALL_WORDS = set("a an the and or in on at of to for from with by as is was are were be it its this that these those so but if i you we he she they my your our me us them there their then than do does did have has had just oh uh um yeah yes okay ok well".split())
+SHORT = (("won't", "will not"), ("can't", "can not"), ("cannot", "can not"), ("gonna", "going to"), ("wanna", "want to"), ("n't", " not"),
+         ("'re", " are"), ("'ll", " will"), ("'ve", " have"), ("'m", " am"), ("'s", " is"), ("'d", " would"))
+
+
+def squeezed(text):
+    """The letters and figures alone, with numbers as figures and short forms written out, so "pop-up" is "pop up" and "471" is "four seven one"."""
+    text = text.lower().replace("’", "'")
+    for a, b in SHORT:
+        text = text.replace(a, b)
+    out, last = [], 0
+    for w in re.findall(r"[a-z]+|\d+", text):
+        if w in UNITS and out and last in TENS and 0 < UNITS[w] < 10:
+            out[-1] = str(int(out[-1]) + UNITS[w])
+        else:
+            out.append(str(UNITS[w]) if w in UNITS else str(TENS[w] * 10) if w in TENS else w)
+        last = w
+    return "".join(out)
+
+
+def doubts(text, named, names):
+    """Where the two models heard different words, as [first word, after the last, what NAMED has], counted in the words of TEXT.
+
+    Only what would read differently: not a comma, a figure for a number, a split word, a small word, or something NAMED has that
+    is no word at all.
+    """
+    a, b = named.split(), text.split()
+    known = {bare(w) for n in names for w in n.split()}
+    def real(words):
+        return all(ordinary(bare(w)) and len(bare(w)) > 1 or bare(w) in known or bare(w) in ("a", "i") or re.search(r"\d", w) for w in words)
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [bare(w) for w in a], [bare(w) for w in b], autojunk=False).get_opcodes():
+        old, new = ([w for w in side if bare(w) not in ("uh", "um", "hmm")] for side in (b[j1:j2], a[i1:i2]))
+        if op != "replace" or not old or not new or len(old) > 2 or len(new) > 2 or squeezed(" ".join(old)) == squeezed(" ".join(new)):
+            continue
+        if all(bare(w) in SMALL_WORDS for w in old + new) or all(bare(w) in known for w in old) or real(old) and not real(new):
+            continue
+        out.append([j1, j2, re.sub(r"^\W+|\W+$", "", " ".join(new))])
+    return out
+
+
 def borrow(heard, named, names):
     """The lines HEARD, with each listed name that NAMED caught put where HEARD has something that sounds like it.
 

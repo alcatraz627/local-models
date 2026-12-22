@@ -198,7 +198,7 @@ def main(argv):
     # A card is one line. Changes of mind are carried out only for the panel, which lists each one with its undo.
     got = pipeline.run(heard, json.loads(a.field or "{}"), when, desk=for_desk, tidy=bool(a.field) and edits.wanted())
     typed = got["text"]
-    if got["edits"]:
+    if got["edits"] and a.field:
         heard["before"] = got["before"]
         heard["edits"] = [{**e, "spans": [{"from": a, "to": b, "now": now} for a, b, now in e["spans"]]} for e in got["edits"]]
     if a.field:

@@ -13,6 +13,8 @@ final class Panel: NSPanel {
     var offers: () -> NSMenu? = { nil }     // for a right click on words that can be selected, where macOS would show its own
     var grip: CGFloat = 0                   // how far down from its top it moves by a drag, its words and buttons included
     private var from: NSPoint?, moving = false
+    private var early: [NSEvent]?           // keys pressed while a box was opening, typed into it once its cursor has settled
+    private var opening = 0
     override var canBecomeKey: Bool { true }
     /// Words that can be selected but not written in. SwiftUI draws them with a view of its own, known only by its name.
     func words(at p: NSPoint) -> NSView? {
@@ -28,15 +30,29 @@ final class Panel: NSPanel {
     /// Put the cursor in the box that just opened. In a panel that was given the keyboard a moment ago, SwiftUI's own way leaves it
     /// on the first button instead, or hands it back to the panel while the box is still being laid out. So this looks for two
     /// seconds, since a busy Mac is slow to draw the box, and is done once the cursor has stayed for a third of one.
-    func takeCursor(_ tries: Int = 60, stayed: Int = 0) {
-        guard tries > 0, stayed < 10 else { return }
+    func takeCursor() {
+        opening += 1
+        early = early ?? []
+        takeCursor(60, stayed: 0, opening)
+    }
+    private func takeCursor(_ tries: Int, stayed: Int, _ mine: Int) {
+        guard mine == opening else { return }
+        guard tries > 0, stayed < 10 else { return early = nil }
         func boxes(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable && $0.placeholderString != "Search" ? [$0] : [] } ?? v.subviews.flatMap(boxes) }
         if !typing, let box = contentView.map(boxes)?.last, makeFirstResponder(box) {
-            (firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (box.stringValue as NSString).length, length: 0))
+            toEnd()
         }
         let on = typing
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { self.takeCursor(tries - 1, stayed: on ? stayed + 1 : 0) }
+        if on && stayed == 2, let keys = early {
+            early = nil
+            toEnd()
+            keys.forEach(sendEvent)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { self.takeCursor(tries - 1, stayed: on ? stayed + 1 : 0, mine) }
     }
+    /// No box is opening any more, so keys go where they always do.
+    func settled() { (opening, early) = (opening + 1, nil) }
+    private func toEnd() { (firstResponder as? NSTextView).map { $0.setSelectedRange(NSRange(location: ($0.string as NSString).length, length: 0)) } }
 
     /// Undo, cut, copy, paste and select all, straight to the box being typed in. The menu bar does this only for the app in front.
     private func edit(_ e: NSEvent) -> Bool {
@@ -57,6 +73,10 @@ final class Panel: NSPanel {
         return true
     }
     override func sendEvent(_ e: NSEvent) {
+        if e.type == .keyDown && early != nil {
+            if e.keyCode != 53 { return early!.append(e) }
+            settled()
+        }
         if e.type == .keyDown && !e.modifierFlags.contains(.command) && keys(e, typing) { return }
         // With macOS keyboard navigation on, a button can hold the keyboard, and a space typed for a box would press it: once that
         // started a recording. Every button here has a key of its own, so none is pressed this way.

@@ -380,8 +380,8 @@ def beside(spans, taken):
 
 
 def splice(text, made):
-    """The words with these changes in them. The app does the same, so that undoing one needs no help."""
-    for a, b, now in sorted((s for e in made for s in e["spans"]), reverse=True):
+    """The words with these changes in them, but for those that are off. The app does the same, so that undoing one needs no help."""
+    for a, b, now in sorted((s for e in made if not e.get("off") for s in e["spans"]), reverse=True):
         text = text[:a] + now + text[b:]
     return text
 

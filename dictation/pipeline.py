@@ -17,7 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
 import edits  # noqa: E402
+import hear_pair  # noqa: E402
 import into  # noqa: E402
+import names as known  # noqa: E402
 import presets  # noqa: E402
 import spoken  # noqa: E402
 
@@ -64,6 +66,7 @@ def edited(was, origins, made):
     """The same for the changes edits.py lists, which already say which letters they replace."""
     at = tokens(was)
     changes, spans = [], []
+    made = [e for e in made if not e.get("off")]
     for e in made:
         for a, b, now in e["spans"]:
             hit = [o for (s, end, _), o in zip(at, origins) if s < b and end > a]
@@ -86,6 +89,33 @@ def edited(was, origins, made):
         kept = [word[x] for x in letters[s:end] if not isinstance(x, tuple) and x in word]
         out.append(kept[-1] if kept and any(c.isalnum() for c in (was[x] for x in letters[s:end] if not isinstance(x, tuple))) and len(kept) >= len(held) else held[0] if held else kept[0])
     return out, changes
+
+
+def doubted(raw, other, written, origins, made):
+    """The words the two speech models heard differently, each as a change that is off until the owner turns it on.
+
+    A word that a name, a mark or a change of mind has already replaced is left out.
+    """
+    at, heard = tokens(written), raw.split()
+    taken = [s for e in made for s in e["spans"]]
+    out = {}
+    for first, after, now in hear_pair.doubts(raw, other, [*known.saved(), *known.known().split(", ")]):
+        mine = [(s, end) for (s, end, _), o in zip(at, origins) if first <= o[0] and o[1] <= after]
+        if [hear_pair.bare(written[s:end]) for s, end in mine] != [hear_pair.bare(w) for w in heard[first:after]]:
+            continue
+        a, b = mine[0][0], mine[-1][1]
+        a += len(re.match(r"\W*", written[a:b])[0])
+        b -= len(re.search(r"\W*$", written[a:b])[0])
+        if a >= b or any(c < b and a < d for c, d, _ in taken):
+            continue
+        if written[a].isupper():
+            now = now[:1].upper() + now[1:]
+        elif hear_pair.ordinary(now.split()[0].lower()):
+            now = now[:1].lower() + now[1:]
+        e = out.setdefault((written[a:b].lower(), now.lower()), {"id": max([e["id"] for e in made], default=-1) + 1 + len(out), "kind": "doubt", "off": True, "spans": [], "words": []})
+        e["spans"].append([a, b, now])
+        e["words"].append([first, after])
+    return list(out.values())
 
 
 def ends_bare(text, made):
@@ -133,6 +163,11 @@ def run(heard, field=None, when=None, preset=None, desk=False, tidy=True, ask=No
     if not desk and (where == "search" or not preset["stop"]):
         made = ends_bare(written, made)
     final = edits.splice(written, made)
+    if not desk and steps[0]["other"]:
+        doubts = doubted(raw, steps[0]["other"], written, origins, made)
+        steps[0]["changes"] = [{"from": first, "to": after, "was": written[a:b], "now": now, "kind": "doubt", "edit": e["id"]}
+                               for e in doubts for (first, after), (a, b, now) in zip(e.pop("words"), e["spans"])]
+        made = sorted(made + doubts, key=lambda e: e["spans"][0][0])
     origins = step("changes", final, started, edited(written, origins, made))
     typed = [{"word": final[s:e], "from": o[0], "to": o[1], **({"line": True} if new else {})} for (s, e, new), o in zip(tokens(final), origins)]
     return {"text": final, "before": written, "edits": made, "steps": steps, "typed": typed, "preset": preset["id"]}

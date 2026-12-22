@@ -320,6 +320,20 @@ class Pipeline(unittest.TestCase):
                               ("changes", "three.", "four"), ("changes", "Actually, four.", "")])
         self.assertEqual([(w["word"], heard[w["from"]]) for w in got["typed"]][3:6], [("at", "at"), ("four", "three."), ("2.", "Secondly,")], "the new word stands where the old one was said")
 
+    def test_a_word_heard_two_ways_is_offered_and_never_swapped(self):
+        def heard(names, english, field=None):
+            got = pipeline.run({"text": english, "heard": {"names": names, "english": english}}, field or {}, ask=(lambda t: [], lambda t: None))
+            return got, [(got["before"][a:b], now) for e in got["edits"] if e["kind"] == "doubt" for a, b, now in e["spans"]]
+        got, doubts = heard("Use Postgres for it. Check the logs, then the quote and the other quote.", "Use PostGIS for it. Check the lags, then the court and the other court.")
+        self.assertEqual((got["text"], doubts), ("Use PostGIS for it. Check the lags, then the court and the other court.", [("PostGIS", "Postgres"), ("lags", "logs"), ("court", "quote"), ("court", "quote")]))
+        self.assertEqual([e["off"] for e in got["edits"]], [True] * 3, "one line for a word heard the same way twice")
+        self.assertEqual(pipeline.edits.splice(got["before"], [{**e, "off": False} for e in got["edits"]]), "Use Postgres for it. Check the logs, then the quote and the other quote.")
+        self.assertEqual([(c["from"], c["to"], c["was"]) for c in got["steps"][0]["changes"]][:2], [(1, 2, "PostGIS"), (6, 7, "lags")])
+        # The same words written another way, a small word, a word that is no word, and one that a mark used up.
+        for names, english in (("Make it twenty four pop ups, I do not mind.", "Make it 24 pop-ups, I don't mind."), ("Put it in the box", "Put it on a box"), ("Check the lugz.", "Check the logs."),
+                               ("Fix it new lime then push.", "Fix it new line then push."), ("Uh, check it.", "Check it.")):
+            self.assertEqual(heard(names, english)[1], [], english)
+
     def test_a_preset_says_what_is_written(self):
         said = "Um, see you at three. Actually, four."
         self.assertEqual(self.run_it(said, self.MIND)["text"], "See you at four.")

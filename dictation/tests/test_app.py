@@ -298,6 +298,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(said.splitlines()[0].split("|")[1], "Give me [-ten][+nine] 🙂 options, you know.[- Actually, make that nine.]")
         self.assertEqual((rows[0]["text"], rows[0]["before"]), ("Give me eight 🙂 options.", was))
 
+    def test_a_word_heard_two_ways_can_be_swapped_and_swapped_back(self):
+        reply = {"ok": True, "text": "Check the 🙂 lags.", "before": "Check the 🙂 lags.", "edits": [{"id": 0, "kind": "doubt", "off": True, "spans": [{"from": 12, "to": 16, "now": "logs"}]}]}
+        said, rows, *_ = self.rehearse(json.dumps(reply), "2", "--doubt")
+        self.assertEqual(said.splitlines()[:3], ["Check the 🙂 lags.", "Check the 🙂 logs.", "Check the 🙂 lags."])
+        self.assertEqual(rows[0]["text"], "Check the 🙂 lags.")
+
     def test_keys_go_to_the_correction_while_it_is_written(self):
         """Typing adds at the end, the arrows stay in the box, return saves it and does not type the words in another app."""
         out = subprocess.run([self.program, "--keys"], capture_output=True, text=True, timeout=60).stdout.strip()

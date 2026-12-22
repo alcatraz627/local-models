@@ -25,8 +25,8 @@ struct Entry: Codable, Identifiable, Equatable {
     var words: String { unwritten ? "Recording \(length(Int(seconds)))" : text }
 }
 
-/// One change made to what was said: a change of mind carried out, a filler dropped, a misheard name put right. Its places are
-/// in `before`, counted in Unicode scalars, which is how edits.py counts them.
+/// One change made to what was said: a change of mind carried out, a filler dropped, a misheard name put right. A doubt is a word
+/// the two speech models heard differently, and starts off. Places are in `before`, counted in Unicode scalars, as edits.py does.
 struct Edit: Codable, Identifiable, Equatable {
     struct Span: Codable, Equatable { var from: Int, to: Int, now: String }
     var id: Int
@@ -34,12 +34,19 @@ struct Edit: Codable, Identifiable, Equatable {
     var spans: [Span]
     var off: Bool?                          // undone
     var on: Bool { off != true }
+    var isDoubt: Bool { kind == "doubt" }
 }
 
 extension Entry {
     private var letters: [Unicode.Scalar] { Array((before ?? text).unicodeScalars) }
     private static func words(_ s: ArraySlice<Unicode.Scalar>) -> String { var v = String.UnicodeScalarView(); v.append(contentsOf: s); return String(v) }
-    private var places: [(Edit.Span, Int)] { (edits ?? []).filter(\.on).flatMap { e in e.spans.map { ($0, e.id) } }.sorted { $0.0.from < $1.0.from } }
+    /// Where each change stands. A doubt that is off keeps its own word there, so that it can be marked.
+    private var places: [(Edit.Span, Int)] {
+        let all = letters
+        return (edits ?? []).filter { $0.on || $0.isDoubt }.flatMap { e in
+            e.spans.map { s in (e.on || s.from > s.to || s.to > all.count ? s : .init(from: s.from, to: s.to, now: Self.words(all[s.from..<s.to])), e.id) }
+        }.sorted { $0.0.from < $1.0.from }
+    }
 
     /// The words with every change that is not undone.
     var edited: String { parts.map(\.words).joined() }

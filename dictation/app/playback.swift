@@ -189,15 +189,18 @@ struct Spoken: View {
     let e: Entry
     var pointed: Int?                       // a change to mark, while the pointer is on it in the list
     var search = ""
-    private func changed(_ id: Int) -> AttributedString {
+    private var doubts: Set<Int> { Set((e.edits ?? []).filter { $0.isDoubt && !$0.on }.map(\.id)) }
+    private func changed(_ id: Int?, _ doubts: Set<Int>) -> AttributedString {
         e.parts.reduce(into: AttributedString()) { out, p in
             var a = AttributedString(p.words)
-            if p.edit == id { a.backgroundColor = .green.opacity(0.32) }
+            let doubt = p.edit.map(doubts.contains) ?? false
+            if doubt { a.underlineStyle = .init(pattern: .dot, color: .orange) }
+            if let id, p.edit == id { a.backgroundColor = (doubt ? Color.orange : .green).opacity(0.32) }
             out += a
         }
     }
     var body: some View {
-        if player.id == e.id && !e.unwritten { Lit(player: player, head: player.head, e: e) } else if let pointed { Text(changed(pointed)) } else if !search.isEmpty && !e.unwritten { Text(marked(e.text, search)) } else { Text(e.words) }
+        if player.id == e.id && !e.unwritten { Lit(player: player, head: player.head, e: e) } else if !search.isEmpty && !e.unwritten && pointed == nil { Text(marked(e.text, search)) } else if pointed != nil || !doubts.isEmpty { Text(changed(pointed, doubts)) } else { Text(e.words) }
     }
     private struct Lit: View {
         let player: Player

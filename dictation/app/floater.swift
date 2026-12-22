@@ -298,27 +298,42 @@ struct Changes: View {
     }
 }
 
+/// The box for wording a change differently. It opens with the words in it, since filling it later can wipe the first letter typed.
+private struct Reword: View {
+    let s: Showing, e: Entry, edit: Edit
+    @State private var words: String
+    @State private var box = UUID()
+    @FocusState private var typing: Bool
+    init(s: Showing, e: Entry, edit: Edit) { (self.s, self.e, self.edit, _words) = (s, e, edit, State(initialValue: edit.spans.first?.now ?? "")) }
+    var body: some View {
+        TextField("Words", text: $words).textFieldStyle(.plain).focused($typing).onSubmit { s.press(.changed(e, edit, words)) }
+            .onAppear { typing = true }
+            .onChange(of: typing) { _, on in s.writes(box, on); if on { s.toEnd() } }.onDisappear { s.writes(box, false) }
+        Button { s.press(.changed(e, edit, words)) } label: { Image(systemName: "checkmark") }.hint("Save  ⏎", s)
+        Button { s.press(.leave) } label: { Image(systemName: "xmark") }.hint("Cancel  Esc", s)
+    }
+}
+
 struct Change: View {
     @ObservedObject var s: Showing
     let e: Entry
     let edit: Edit
-    @State private var words = ""
-    @State private var box = UUID()
     @State private var over = false
-    @FocusState private var typing: Bool
     private var now: String { edit.spans.first?.now ?? "" }
     private var isList: Bool { edit.kind == "list" }
     private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear", "back": "eraser", "list": "list.number"][edit.kind] ?? "pencil" }
 
     var body: some View {
         HStack(spacing: 6.pt) {
-            Image(systemName: symbol).foregroundStyle(edit.on ? Color.green : .secondary).frame(width: 15.pt)
-            if s.changing == edit.id && (s.m.phase.entry?.id == e.id || s.picked == e.id) {
-                TextField("Words", text: $words).textFieldStyle(.plain).focused($typing).onSubmit { s.press(.changed(e, edit, words)) }
-                    .onAppear { (words, typing) = (now, true) }
-                    .onChange(of: typing) { _, on in s.writes(box, on); if on { s.toEnd() } }.onDisappear { s.writes(box, false) }
-                Button { s.press(.changed(e, edit, words)) } label: { Image(systemName: "checkmark") }.hint("Save  ⏎", s)
-                Button { s.press(.leave) } label: { Image(systemName: "xmark") }.hint("Cancel  Esc", s)
+            Image(systemName: edit.isDoubt ? (edit.on ? "checkmark.circle" : "questionmark.circle") : symbol)
+                .foregroundStyle(edit.on ? Color.green : edit.isDoubt ? .orange : .secondary).frame(width: 15.pt)
+            if edit.isDoubt {
+                Text(edit.on ? now : e.was(edit)).fontWeight(.semibold).lineLimit(1)
+                Text("or").foregroundStyle(.tertiary)
+                Button { s.press(.turn(e, edit)) } label: { Text(edit.on ? e.was(edit) : now).lineLimit(1) }.buttonStyle(Quiet(filled: true)).hint("Use this word instead", s)
+                Spacer(minLength: 4.pt)
+            } else if s.changing == edit.id && (s.m.phase.entry?.id == e.id || s.picked == e.id) {
+                Reword(s: s, e: e, edit: edit)
             } else {
                 HStack(spacing: 5.pt) {
                     if isList {
@@ -342,9 +357,9 @@ struct Change: View {
             over = on
             if on { s.hint.rich = Self.shown(e.diff(edit)) } else { s.hint.rich = nil }
             s.hint.words = on ? "change \(e.id) \(edit.id)" : ""
-            s.pointed = on && edit.on ? edit.id : nil
+            s.pointed = on && (edit.on || edit.isDoubt) ? edit.id : nil
         }
-        .accessibilityElement(children: .contain).accessibilityLabel(isList ? "Set out as a numbered list" : now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
+        .accessibilityElement(children: .contain).accessibilityLabel(edit.isDoubt ? "\(e.was(edit)) or \(now)" : isList ? "Set out as a numbered list" : now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
     }
 
     /// The words around a change, with what went struck through in red and what came in green.

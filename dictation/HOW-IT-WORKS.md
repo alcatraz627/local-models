@@ -20,6 +20,7 @@ To use it, read [README.md](README.md).
                  │                Cohere Transcribe: the English words
                  ▼
              names put in, spelled your way          lib/hear_pair.py
+             words the two heard differently marked
                  │
                  ├── opens with "Frontdesk" ───▶ draft cards
                  ▼
@@ -36,6 +37,11 @@ To use it, read [README.md](README.md).
 
 21 seconds of talking took 574 ms with the models loaded, 526 ms of it in the two speech models. A change of mind adds about
 0.6 s, and a list about 1 s. Loading the models adds about 2 s.
+
+**Words heard two ways.** The English model's words are typed. Where the other model heard a different one, `doubts()` in
+`lib/hear_pair.py` marks it, and the panel offers the other word. It leaves out what reads the same (24 for "twenty four", a comma,
+"pop-up"), small words, and anything that is no word. Of 186 made recordings it marked 20, and in 12 of them the other word was the
+right one. Of 18 real dictations it marked 10. It never swaps a word by itself.
 
 `pipeline.py` runs these steps and keeps a record of each: the words after it, how long it took, and its changes. Every change points at places
 in the words as they were heard, so the window can draw it under the moment it was said. The newest 60 dictations keep their record in the history;

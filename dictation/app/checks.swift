@@ -59,6 +59,16 @@ func sample(_ state: String, _ s: Showing) {
         e.text = e.edited
         run(.start(0), .stop, .heard(e, 1)); rows[0] = e
         if name == "editedopen" { s.changing = 0 } else if name == "edited" { s.pointed = 0 }
+    case "doubted", "doubtedused", "doubtedmany":
+        let many = name == "doubtedmany"
+        let was = many ? "Take the lags on the mac, and tell the court team to play the player." : "Check the lags on the server and tell me what broke."
+        func at(_ w: String, _ now: String) -> Edit.Span { let r = was.range(of: w)!; let a = was[..<r.lowerBound].unicodeScalars.count; return .init(from: a, to: a + w.unicodeScalars.count, now: now) }
+        var e = Entry(id: "a", at: noon - 20, text: was, to: "Typed in Ghostty", seconds: 4, audio: "x", app: "com.mitchellh.ghostty")
+        e.before = was
+        e.edits = [Edit(id: 0, kind: "doubt", spans: [at("lags", "logs")], off: name != "doubtedused")]
+        if many { e.edits! += [("Take", "Check"), ("mac", "mark"), ("court", "quote"), ("player", "flair")].enumerated().map { Edit(id: $0 + 1, kind: "doubt", spans: [at($1.0, $1.1)], off: true) } }
+        e.text = e.edited
+        run(.start(0), .stop, .heard(e, 1)); rows[0] = e
     case "listed", "listedundone":
         let was = "Two things. First, the tabs are too wide. And secondly, the icons do not line up."
         func at(_ w: String, _ now: String) -> Edit.Span { let r = was.range(of: w)!; let a = was[..<r.lowerBound].unicodeScalars.count; return .init(from: a, to: a + w.unicodeScalars.count, now: now) }
@@ -117,6 +127,11 @@ func studio(_ state: String, _ s: Showing = Showing()) -> Studio {
     d.quiet = true
     let reply = #"{"ok": true, "text": "1. Ask csync for 9 versions of the header\n2. Run /code-review.", "before": "1. Ask csync for 10 versions of the header\n2. Run /code-review. Actually, make that 9 versions.", "said": "First point, ask csync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "edits": [{"id": 0, "kind": "changed", "spans": [{"from": 17, "to": 19, "now": "9"}, {"from": 63, "to": 95, "now": ""}]}], "flow": {"steps": [{"id": "heard", "ms": 363, "text": "First point, ask C sync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "other": "First point: Ask CSync for ten versions of the header. Secondly, run /code review. Actually, make that nine versions."}, {"id": "names", "ms": 0.4, "text": "First point, ask csync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "changes": [{"from": 3, "to": 5, "was": "C sync", "now": "csync"}]}, {"id": "marks", "ms": 6, "text": "1. Ask csync for 10 versions of the header\n2. Run /code-review. Actually, make that 9 versions.", "changes": [{"from": 0, "to": 2, "was": "First point,", "now": "1."}, {"from": 11, "to": 12, "was": "Secondly,", "now": "\n2."}, {"from": 13, "to": 16, "was": "slash code review.", "now": "/code-review."}]}, {"id": "changes", "ms": 630, "text": "1. Ask csync for 9 versions of the header\n2. Run /code-review.", "changes": [{"from": 6, "to": 7, "was": "10", "now": "9", "kind": "changed", "edit": 0}, {"from": 16, "to": 21, "was": " Actually, make that 9 versions.", "now": "", "kind": "changed", "edit": 0}]}], "typed": [{"word": "1.", "from": 0, "to": 2}, {"word": "Ask", "from": 2, "to": 3}, {"word": "csync", "from": 3, "to": 5}, {"word": "for", "from": 5, "to": 6}, {"word": "9", "from": 6, "to": 7}, {"word": "versions", "from": 7, "to": 8}, {"word": "of", "from": 8, "to": 9}, {"word": "the", "from": 9, "to": 10}, {"word": "header", "from": 10, "to": 11}, {"word": "2.", "from": 11, "to": 12, "line": true}, {"word": "Run", "from": 12, "to": 13}, {"word": "/code-review.", "from": 13, "to": 16}], "preset": "prompts"}}"#
     guard case .words(var e) = Dictation.sort((try! JSONSerialization.jsonObject(with: Data(reply.utf8))) as! [String: Any], seconds: 9.5) else { exit(2) }
+    if state.contains("doubt") {
+        e.edits!.append(Edit(id: 1, kind: "doubt", spans: [.init(from: 36, to: 42, now: "folder")], off: state.contains("used") ? nil : true))
+        e.flow!.steps[0].changes = [.init(from: 10, to: 11, was: "header", now: "folder", kind: "doubt", edit: 1)]
+        e.text = e.edited
+    }
     (e.id, e.at, e.to, e.app, e.audio) = ("flow", Calendar.current.startOfDay(for: Date()).addingTimeInterval(43300).timeIntervalSince1970, "Typed in Ghostty", "com.mitchellh.ghostty", "x")
     if state.hasSuffix("undone") { e.edits![0].off = true; e.text = e.edited }
     s.take([e] + s.rows)
@@ -127,7 +142,7 @@ func studio(_ state: String, _ s: Showing = Showing()) -> Studio {
         for i in 0..<110 { s.voice.level = Float(0.1 + 0.8 * pow(abs(sin(Double(i) / 110 * 12)), 0.7) * (0.4 + 0.6 * abs(sin(Double(i) * 1.7)))) }
         (s.voice.words, s.voice.seconds) = ("First point, ask csync for ten versions of the header. Secondly, run slash code", 6)
     }
-    d.mark = "changes-e0"
+    d.mark = state.contains("doubt") ? "heard-e1" : "changes-e0"
     d.page = Studio.Page.allCases.first { state.contains($0.rawValue) } ?? .pipeline
     if let w = Studio.Way.allCases.first(where: { state.contains($0.rawValue) }) { d.way = w } else { d.way = .timeline }
     if state.contains("none") { d.mark = nil }
