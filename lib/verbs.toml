@@ -990,25 +990,26 @@ name = "cache"
 kind = "job"
 aliases = []
 summary = "list the model files on this Mac with what uses them, and delete the ones you choose"
-usage = "lm cache [list|clear [NAME...]] [--also-used] [--dry-run] [--yes] [--json]"
+usage = "lm cache [list|clear [NAME...]|keep NAME... [--off]] [--also-used] [--dry-run] [--yes] [--json]"
 more_label = "lm cache"
 more_says = "what the models take on disk, and delete the unused ones"
 help_says = "model files on disk, and clearing them"
-note = "Deleting is permanent. With no name, clear removes only what no setting or command uses."
-inputs = "list, or clear with entry names, or nothing for every unused entry, or --also-used for everything; --dry-run deletes nothing; --yes is needed with no terminal"
+note = "Deleting is permanent. With no name, clear removes only what no setting or command uses. A model you keep goes only by name."
+inputs = "list, or clear with entry names, or nothing for every unused entry, or --also-used for everything not kept; or keep with entry names, --off to undo; --dry-run deletes nothing; --yes is needed with no terminal"
 output = "each entry with size, store, who uses it and its path; --json gives {ok, total_bytes, unused_bytes, entries}"
 exit_codes = "0 done or nothing to delete, 1 an entry could not be deleted, 2 bad usage or a needed --yes was missing"
 cost_tier = "none"
 cost_secs = "a few seconds"
 leaves_mac = false
 side_effects = "clear permanently deletes Hugging Face cache folders and Ollama models"
-keywords = ["free up disk space", "delete unused models", "clear the model cache", "what models are taking space"]
+keywords = ["free up disk space", "delete unused models", "clear the model cache", "what models are taking space", "pin a model", "never delete this model"]
 see_also = ["models", "status"]
 next = ""
 examples = [
   { cmd = "lm cache", says = "what is taking the space" },
   { cmd = "lm cache clear --dry-run", says = "what clear would delete" },
   { cmd = "lm cache clear qwen3.8:27b", says = "delete one entry, after a yes" },
+  { cmd = "lm cache keep qwen3.8:27b", says = "no bulk clear deletes it" },
   { cmd = "lm cache clear --also-used --dry-run", says = "what deleting every model would free" },
   { cmd = "lm cache --json", says = "the entries for a script" },
 ]

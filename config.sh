@@ -181,11 +181,13 @@ LM_HEAR_AUTO="${LM_HEAR_AUTO:-}"; LM_HEAR_FROM="${LM_HEAR_FROM:-}"; LM_HEAR_UNTI
 # How long the speech model stays loaded once started, and the names every recording is read with
 # (empty means the hear.keep_warm, hear.names and hear.languages settings).
 LM_HEAR_KEEP_WARM="${LM_HEAR_KEEP_WARM:-}"; LM_HEAR_NAMES="${LM_HEAR_NAMES:-}"; LM_HEAR_LANGUAGES="${LM_HEAR_LANGUAGES:-}"
+# lm cache keep: the models.keep setting, what a bulk lm cache clear leaves alone.
+LM_MODELS_KEEP="${LM_MODELS_KEEP:-}"
 # lm hear desk: the Frontdesk command (empty means the one in ~/Code/Claude/frontdesk).
 LM_DESK="${LM_DESK:-}"
-# lm hear key: the hear.key setting (empty means off), and stand-ins for the LaunchAgents folder,
+# lm hear key: the hear.key, hear.after and hear.dock settings (empty means off, type, on), and stand-ins for the LaunchAgents folder,
 # ~/.config/lm/dictate, launchctl and swiftc, so the contract test never installs anything.
-LM_HEAR_KEY="${LM_HEAR_KEY:-}"
+LM_HEAR_KEY="${LM_HEAR_KEY:-}"; LM_HEAR_AFTER="${LM_HEAR_AFTER:-}"; LM_HEAR_DOCK="${LM_HEAR_DOCK:-}"
 LM_DICTATE_AGENTS="${LM_DICTATE_AGENTS:-}"; LM_DICTATE_HOME="${LM_DICTATE_HOME:-}"
 LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE_BUILD:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.

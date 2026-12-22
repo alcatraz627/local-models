@@ -170,11 +170,11 @@ Hold one key anywhere on the Mac, talk, and let go. The words are typed where th
 |---|---|
 | Hold the key, talk, let go | The words appear at the cursor. |
 | Tap the key, talk, tap again | The same, with your hands free. |
-| Press esc while it listens | The recording is dropped. |
+| Press esc while it listens | It stops. If you had said anything, the recording is kept and "Write it" turns it into words. |
+| Click Dictation in the Dock | Its panel opens, and closes on the next click. |
 
-A panel shows the words and where they went. It stays until you close it or talk again, and you can drag
-it anywhere. From it you can copy the words, send them to Frontdesk as drafts, or open the history: every
-dictation, searchable, with its recording. It never takes the keyboard from the app you are typing in.
+Two settings change this: `hear.after` (`type`, or `wait` to be shown the words and choose where they go)
+and `hear.dock` (on by default; off removes the Dock icon).
 
 Set several keys at once with `lm hear key fn right-option`. Many other keyboards handle Fn inside the
 keyboard, so the Mac never sees it; right ⌥ works on those.
@@ -203,13 +203,74 @@ Every dictation is an ordinary `lm hear` run. Its audio and words are kept, and 
 `lm hear history` with the microphone it used. `hear.auto` keeps the speech model loaded, which takes
 the wait after you let go from about 2 seconds to a quarter of one.
 
-The program is `share/dictate/dictate.swift` and its manager is `lib/dictate.py`. The test is
-`probe/fixtures/dictate-contract.py`. It uses a stand-in for launchd, so it never touches your key.
+| File in `share/dictate/` | Holds |
+|---|---|
+| `machine.swift` | every state and rule, with no screen or microphone |
+| `dictate.swift` | keys, microphone, `lm`, typing, the Dock |
+| `floater.swift` | both views and the icon |
+| `aura.swift` | the slow colour behind the panel |
+| `windows.swift` | the two windows, and `--picture` and `--show` for looking at any state |
+| `Vendor/ClaudeMacKit/` | the shared Mac menu and backdrop; edit them in the kit, never here |
+
+`lib/dictate.py` builds and installs it. The test is `probe/fixtures/dictate-contract.py`, with a stand-in
+for launchd, so it never touches your key.
+
+### The dictation panel
+
+Two things change, separately: what it is doing (the phase) and what is on the screen (the view).
+
+```text
+            key down           a voice            key up             words
+   IDLE ──────────────▶ ARMED ────────▶ LISTENING ───────▶ WRITING ────────▶ READY
+     ▲                    │                 │                 │                │
+     │ another key, or    │                 │ esc             ├─▶ DOUBT        │ close,
+     ├─ esc, and nobody ──┘                 │                 │   not a        │ or talk
+     │  has spoken                          ▼                 │   language     │ again
+     │                                     KEPT ── write it ─▶│   you speak    │
+     │                                      ▲                 │                │
+     │                                      └─── no words ◀───┘                │
+     └─────────────────────────────────────────────────────────────────────────┘
+
+   CLOSED ◀── Dock icon, esc, close ──▶ FLOATER ◀── list button, Dock while busy ──▶ LIST
+```
+
+| Phase | On screen | Leaves when |
+|---|---|---|
+| idle | "Hold fn and talk" | the key goes down, or the microphone button is pressed |
+| armed | "Mic on"; "No sound" and the microphone's name after 2.5 s | a voice is heard, or as listening |
+| listening | bars that follow the voice, and the time | the key comes up, the next press if it was tapped, stop, or 5 minutes |
+| writing | "Writing" | `lm hear` answers |
+| ready | the words, where they went, and where they can go next | closed, or the next recording |
+| doubt | "Heard as Malay", not typed | the same |
+| kept | why there are no words ("Dropped", "No words found", "No answer from lm hear"), the length, and "Write it" | written, closed, or the next recording |
+| problem | what went wrong and what clears it | closed, or the next recording; "Nothing heard" goes by itself |
+| refused | "Microphone not allowed", and a button to the setting | the same |
+
+Rules that hold in every state:
+
+- The panel cannot be closed while the microphone is on or the words are being written.
+- Nothing said is lost. A recording is on disk from its first moment, in `~/.config/lm/dictate/unwritten`, and is let go
+  only once its words are in the history. After esc, a failure or a crash it is a row there, with "Write it".
+- Only a press where nobody spoke, under 3 seconds long, is thrown away.
+- Once somebody has spoken, no other key can end the recording except esc.
+- The words are saved in the history before they are sent anywhere.
+- When nothing came of a recording, the view goes back to what it was.
+- With the panel itself in front there is no cursor to type at, so the words wait in ready.
+- A press during a recording never starts a second one. A press while the last words are being written does, so you can
+  go straight on.
+- The colour drifts while the microphone is on or words are being written. In any other state it makes one slow pass and
+  rests. It costs about 4% of one CPU core while listening and nothing otherwise. Reduce Motion stops the drift.
+
+Ready is an open gate. `Place` in `floater.swift` lists where words can go: the cursor, Frontdesk, the
+clipboard. A new place is one case there and one branch in `Dictation.send`.
+
+In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, Delete removes on the second press,
+⌘F or / searches, and esc clears the search, then closes.
 
 ### Speaking to Frontdesk
 
 Open with "Frontdesk, ..." or "Hey Frontdesk" while you hold the key, and the words become Frontdesk drafts instead of being
-typed. The badge shows the card number and its place.
+typed. The panel shows the card number and its place.
 
 ```bash
 lm hear desk                      # listen until Enter, then save drafts
@@ -496,7 +557,7 @@ The order matters, because each step is only worth building once the one before 
 | Step | What it is | Why it comes here |
 |---|---|---|
 | 1. Your voice | 20 short clips in your own voice: commands, notes, names, code terms, a noisy room. Score `lm hear` and `lm hear intent` on them. | Every number in this doc except the real call is from synthetic voices. |
-| 2. A hotkey, built | [The dictation key](#the-dictation-key). Not yet used with a real voice. | Choose a key and allow its two permissions. |
+| 2. A hotkey, built | [The dictation key](#the-dictation-key). In use since 22 December 2026. | Choose a key and allow its two permissions. |
 | 3. Acting on the result | A table from kind and target to a handler. | Only worth wiring once step 1 says the classifier is right. |
 | 4. Screen share in calls | Sample a frame when the picture changes and read it with `see`. | Lets a digest say what was on screen when something was said. |
 | 5. The other side of a call | `lm hear live --notes` hears the microphone only. Hearing the call itself needs a system-audio device. | A setup step of its own, and your decision. |

@@ -2,8 +2,8 @@
 """Sets the key that starts dictation anywhere on the Mac, and runs the small program behind it.
 
 Choosing a key is what installs the program; choosing off removes it. The program is
-share/dictate/dictate.swift, built here as gcc-lm-dictate.app, started at login by launchd under
-that name and listed in Switchboard. The key itself is the setting hear.key.
+share/dictate/dictate.swift, built here as Dictation.app, started at login by launchd as
+gcc-lm-dictate and listed in Switchboard. The key itself is the setting hear.key.
 
 Usage: lm hear key [--json] · lm hear key press · lm hear key <name>|off · lm hear key restart
 """
@@ -15,6 +15,7 @@ import plistlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,13 +24,14 @@ import settings  # noqa: E402
 
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
-SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "floater.swift")]
+SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "machine.swift", "floater.swift", "windows.swift", "aura.swift",
+                                                    "Vendor/ClaudeMacKit/AppMenu.swift", "Vendor/ClaudeMacKit/VisualEffect.swift")]
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"
 BUILD = os.environ.get("LM_DICTATE_BUILD")          # tests: a command that stands in for swiftc
 LOGS = pathlib.Path.home() / ".claude" / "logs" / "launchd"
-APP = HOME / "gcc-lm-dictate.app"
+APP = HOME / "Dictation.app"                         # the Dock shows this name; the program inside keeps its own
 PROGRAM = APP / "Contents" / "MacOS" / "gcc-lm-dictate"
 PLIST = AGENTS / f"{LABEL}.plist"
 CONFIG, STATUS = HOME / "config.json", HOME / "status.json"
@@ -44,9 +46,9 @@ class DictateError(Exception):
         self.code, self.plain, self.remedy, self.exit_code = code, plain, remedy, exit_code
 
 
-def chosen():
-    """The key in the settings file. The environment is not read: the program serves every app, not one call."""
-    return settings.resolve(settings.rows_by_key()["hear.key"], settings.read_file(), {})[0]
+def chosen(key="hear.key"):
+    """A setting from the settings file. The environment is not read: the program serves every app, not one call."""
+    return settings.resolve(settings.rows_by_key()[key], settings.read_file(), {})[0]
 
 
 def ctl(*args):
@@ -76,6 +78,23 @@ def compile_line(out):
     return [*(BUILD or "swiftc").split(), "-O", "-o", str(out), "-parse-as-library", *use, *map(str, SOURCES)]
 
 
+def icon():
+    """The app's icon file, drawn by the program itself so the picture has one source."""
+    with tempfile.TemporaryDirectory() as tmp:
+        big, folder = os.path.join(tmp, "icon.png"), os.path.join(tmp, "AppIcon.iconset")
+        os.mkdir(folder)
+        lines = [[str(PROGRAM), "--icon", big]]
+        for size in (16, 32, 128, 256, 512):
+            for scale, name in ((1, f"icon_{size}x{size}.png"), (2, f"icon_{size}x{size}@2x.png")):
+                lines.append(["sips", "-z", str(size * scale), str(size * scale), big, "--out", os.path.join(folder, name)])
+        (APP / "Contents" / "Resources").mkdir(exist_ok=True)
+        lines.append(["iconutil", "-c", "icns", folder, "-o", str(APP / "Contents" / "Resources" / "AppIcon.icns")])
+        for line in lines:
+            r = subprocess.run(line, capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                raise DictateError("icon_failed", f"the dictation icon was not made: {r.stderr.strip()[:200]}")
+
+
 def build():
     """Build the app when its source changed. True when it was built."""
     stamp = hashlib.sha256(b"".join(f.read_bytes() for f in SOURCES)).hexdigest()[:16]
@@ -92,10 +111,11 @@ def build():
         raise DictateError("build_failed", f"the dictation program did not build: {r.stderr.strip()[:300]}", "xcode-select --install")
     os.replace(part, PROGRAM)
     with open(APP / "Contents" / "Info.plist", "wb") as f:
-        plistlib.dump({"CFBundleIdentifier": LABEL, "CFBundleName": "gcc-lm-dictate", "CFBundleExecutable": "gcc-lm-dictate",
-                       "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0", "LSUIElement": True,
+        plistlib.dump({"CFBundleIdentifier": LABEL, "CFBundleName": "Dictation", "CFBundleExecutable": "gcc-lm-dictate",
+                       "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "2.0", "CFBundleIconFile": "AppIcon",
                        "NSMicrophoneUsageDescription": "Turns what you say into text on this Mac while you use the dictation key."}, f)
     if not BUILD:
+        icon()
         r = subprocess.run(["codesign", "--force", "--sign", signer(), str(APP)], capture_output=True, text=True)
         if r.returncode:
             raise DictateError("sign_failed", f"the dictation program could not be signed: {r.stderr.strip()[:200]}")
@@ -130,7 +150,8 @@ def apply():
         return "off"
     keys = [settings.keycap().parse(k) for k in settings.split_keys(name)]
     want = json.dumps({"keys": keys, "shown": settings.show_keys(name), "lm": str(ROOT / "bin" / "lm"),
-                       "status": str(STATUS), "history": str(HOME / "history.jsonl")}, indent=1)
+                       "status": str(STATUS), "history": str(HOME / "history.jsonl"),
+                       "types": chosen("hear.after") == "type", "dock": chosen("hear.dock")}, indent=1)
     HOME.mkdir(parents=True, exist_ok=True)
     built = build()
     if not built and CONFIG.is_file() and CONFIG.read_text() == want and running():
@@ -180,11 +201,11 @@ def needs(s):
         return ["start it: lm hear key restart"]
     out = []
     if s.get("microphone") not in (None, "allowed"):
-        out.append(f"allow gcc-lm-dictate in {PRIVACY}Microphone")
+        out.append(f"allow Dictation in {PRIVACY}Microphone")
     if s.get("accessibility") is False:
         bare = any(settings.keycap().parse(k)["bare"] for k in settings.split_keys(s["key"]))
         why = " (this key needs it)" if bare else ""
-        out.append(f"allow gcc-lm-dictate in {PRIVACY}Accessibility{why}")
+        out.append(f"allow Dictation in {PRIVACY}Accessibility{why}")
     elif s.get("ready") is False:
         out.append(f"another app already uses {s['shown']}; choose a different key")
     return out

@@ -527,7 +527,7 @@ def apply_service(keys):
     if any(k.startswith("hear.auto") for k in keys):
         import subprocess
         subprocess.run(["bash", os.path.join(ROOT, "bin", "warm"), "auto"])
-    if "hear.key" in keys:
+    if {"hear.key", "hear.after", "hear.dock"} & set(keys):
         import dictate
         try:
             dictate.apply()

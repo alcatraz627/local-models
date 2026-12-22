@@ -2,6 +2,18 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-22
+
+- Dictation has a Dock icon. A click opens and closes its panel: a small floater, or a window with everything you said, by day, with search and keys. Dictation follows one written set of states (`docs/11-speech-lane.md`).
+- Nothing you say to dictation is lost. A recording stopped with esc, cut off by a crash or not understood stays in the list with "Write it". With `hear.after wait`, words wait for you to say where they go. When Frontdesk does not answer, the words stay in the history.
+- `lm cache clear` leaves models you chose to keep. `lm cache keep NAME` adds one, and the tuned `lm opencode` models are always kept. Naming a model still deletes it.
+- Two speech models work together in `lm hear`: one for names, Hindi and which language it is, one for English words.
+- New: `lm hear key` types what you say in any app, and "Frontdesk, ..." saves it as drafts there. `lm hear desk` does the same from a recording.
+- csync, the watch and Switchboard can load the speech model through `lm net`, for as long as `hear.keep_warm` says.
+- New: `lm see page` finds layout faults in a web page and `lm see video` finds stalls and jumps in a recording.
+- Muse Glimmer 1.5 replaced Qwen 4 as the second model for `lm opencode` (`-m glimmer`).
+- `lm gemini` attaches images named anywhere in a prompt, and `q` no longer fails on some questions about a file.
+
 ## 2026-12-17
 
 - New: `lm eval`. It tests a local model on eight real coding jobs in the background, has Gemini grade them, and reports beside Qwen 4. It says how long it takes and how many calls it makes before it starts.

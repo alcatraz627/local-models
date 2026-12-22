@@ -2,75 +2,28 @@
 //
 // It waits for one key, or for any of several. Hold the key and talk, then let go; or tap it, talk,
 // and tap again. The recording goes to `lm hear` on this Mac and the text comes back to the app in
-// front. Words that open with "Frontdesk," become drafts there and are not typed. Escape drops a
-// recording. floater.swift draws the panel; lib/dictate.py builds, installs and stops this program.
+// front. Words that open with "Frontdesk," become drafts there and are not typed. Its Dock icon
+// opens and closes the panel.
+//
+// This file does the work: keys, microphone, `lm`, typing. machine.swift decides what happens next,
+// floater.swift draws it, windows.swift puts it on the screen, and lib/dictate.py builds, installs
+// and stops the program.
 //
 // macOS permissions: the microphone, always. Accessibility, to type the words and to watch a
 // modifier pressed alone. Without Accessibility a key combination still works and the words are
 // left on the clipboard.
 //
 //   gcc-lm-dictate CONFIG.json            run
-//   gcc-lm-dictate --replay "EVENT ..."   the key rules over written-down events, for tests
-//   gcc-lm-dictate --picture FILE STATE [--light]   draw one state of the panel to a PNG, unseen
+//   gcc-lm-dictate                        opened from Finder or the Dock: start the installed one
+//   gcc-lm-dictate --replay "EVENT ..."   the state machine over written-down events, for tests
+//   gcc-lm-dictate --picture FILE STATE [--light]   draw one state to a PNG, unseen
+//   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
+//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced]]   write that recording as if it had just been said, with no window
+//   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
-
-// MARK: - When to record
-
-enum Step: String { case start, stop, drop }
-
-/// Turns key presses into recordings. Letting go within `tap` seconds keeps it listening until the
-/// next press; holding longer makes letting go the end.
-struct Talk {
-    static let tap = 0.35
-    var bare: Bool
-    private(set) var since: Double?
-    private var latched = false
-    init(bare: Bool) { self.bare = bare }
-
-    mutating func down(_ t: Double) -> Step? {
-        if since == nil { since = t; latched = false; return .start }
-        guard latched else { return nil }       // a held key repeats
-        return end(.stop)
-    }
-
-    mutating func up(_ t: Double) -> Step? {
-        guard let s = since, !latched else { return nil }
-        if t - s < Self.tap { latched = true; return nil }
-        return end(.stop)
-    }
-
-    /// Another key went down. While a lone modifier is held, that means it is being used to type.
-    mutating func other() -> Step? {
-        guard bare, since != nil, !latched else { return nil }
-        return end(.drop)
-    }
-
-    mutating func escape() -> Step? { since == nil ? nil : end(.drop) }
-    mutating func tooLong() -> Step? { since == nil ? nil : end(.stop) }
-
-    private mutating func end(_ s: Step) -> Step { since = nil; latched = false; return s }
-}
-
-/// Events as "d0.0" (key down at that second), "u0.5" (key up), "o0.2" (another key), "e1" (escape).
-func replay(_ script: String, bare: Bool) {
-    var talk = Talk(bare: bare)
-    var out: [String] = []
-    for word in script.split(separator: " ") {
-        let t = Double(word.dropFirst()) ?? 0
-        let step: Step?
-        switch word.first {
-        case "d": step = talk.down(t)
-        case "u": step = talk.up(t)
-        case "o": step = talk.other()
-        default: step = talk.escape()
-        }
-        if let s = step { out.append(s.rawValue) }
-    }
-    print(out.joined(separator: " "))
-}
 
 // MARK: - The program
 
@@ -79,6 +32,8 @@ struct Key: Decodable { var name: String, code: Int, mods: [String], bare: Bool 
 struct Config: Decodable {
     var keys: [Key], shown: String
     var lm: String, status: String, history: String
+    var types: Bool                         // type the words when they are ready, or wait to be told where they go
+    var dock: Bool
 }
 
 /// One system-wide key through Carbon, which needs no permission.
@@ -116,43 +71,70 @@ final class Hotkey {
     func off() { if let r = ref { UnregisterEventHotKey(r) }; ref = nil }
 }
 
-/// What a recording turned into.
+/// What `lm hear` made of a recording.
 enum Heard {
     case words(Entry), doubt(Entry), drafts(Entry)
-    case nothing(String, String)            // what went wrong and what clears it; the words, if any, are on the clipboard
+    case stuck(Entry, String, String)       // the words are known but Frontdesk did not take them
+    case silence                            // nobody spoke
+    case lost(String, String)               // it could not say; what went wrong, and what may help
 }
 
-final class Dictation: NSObject, NSApplicationDelegate {
+/// One recording, on disk from its first moment so that a crash or a restart cannot lose it.
+struct Recording {
+    var id: String, file: URL, mic: String
+    var seconds = 0.0, voiced = false
+    var worthKeeping: Bool { voiced || seconds >= Machine.worthKeeping }
+}
+
+final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let longest = 300.0
+    static var board = NSPasteboard.general
+    static let shape = "lastShape"
     let config: Config
-    let floater = Floater()
+    let windows = Windows()
     let history: History
-    var talk = Talk(bare: true)
-    var held: Int?                          // the key that started this recording
+    var machine: Machine
+    var held: Int?                          // the key that started this recording; none when a button did
     var recorder: AVAudioRecorder?
-    var file: URL?
+    var take: Recording?                    // the recording being made, or the one to write next
+    let folder: URL                         // recordings whose words are still to come
+    var ending: DispatchSourceSignal?
+    var floor: Float = 0                    // the quietest this recording has been, in decibels
     var meter: Timer?
     var hotkeys: [Hotkey] = [], escape: Hotkey?
     var registered = true
     var watching = false
-    var writing = false
     var warming: Process?
     var sound: NSSound?
+    var previous: NSRunningApplication?     // the app the owner was in before this one
+    var reopened = 0.0
+    let born = ProcessInfo.processInfo.systemUptime
+    lazy var live = MainActor.assumeIsolated { Icon.image(live: true) }     // the Dock icon while the microphone is on
+
+    var s: Showing { windows.s }
+    var now: Double { ProcessInfo.processInfo.systemUptime }
+    var bare: [Key] { config.keys.filter(\.bare) }
 
     init(_ c: Config) {
         config = c
         history = History(URL(fileURLWithPath: c.history))
+        folder = history.file.deletingLastPathComponent().appendingPathComponent("unwritten")
+        machine = Machine(last: UserDefaults.standard.string(forKey: Self.shape).flatMap(Shape.init) ?? .list)
         super.init()
-        floater.s.keys = c.shown
-        floater.s.rows = history.rows
-        floater.s.press = { [weak self] what, entry in self?.pressed(what, entry) }
+        adopt()
+        (s.keys, s.rows) = (c.shown, history.rows)
+        s.press = { [weak self] in self?.pressed($0) }
     }
 
-    var now: Double { ProcessInfo.processInfo.systemUptime }
-    var bare: [Key] { config.keys.filter(\.bare) }
-
     func applicationDidFinishLaunching(_ n: Notification) {
-        escape = Hotkey(id: 1) { [weak self] down in if down { self?.act(self?.talk.escape()) } }
+        menus()
+        follow()
+        // launchd asks a program to end with this signal. Close the recording so that the next start finds it whole.
+        signal(SIGTERM, SIG_IGN)
+        ending = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        ending?.setEventHandler { NSApp.terminate(nil) }
+        ending?.resume()
+        escape = Hotkey(id: 1) { [weak self] down in if down, let self { self.on(.escape(self.now)) } }
         AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { self.report() } }
         // Asks once; macOS shows its own window with a button to the right settings page.
         let trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
@@ -171,6 +153,24 @@ final class Dictation: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ n: Notification) { halt() }
+
+    /// Put recordings that never got their words, because the program ended first, into the history.
+    func adopt() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let known = Set(history.rows.map(\.id))
+        for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? [] {
+            let id = f.deletingPathExtension().lastPathComponent
+            guard f.pathExtension == "wav", !known.contains(id), let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { continue }
+            let seconds = Double(max((v.fileSize ?? 0) - 4096, 0)) / 32000       // 16-bit, 16 kHz, after the header
+            if seconds < 1 { try? FileManager.default.removeItem(at: f); continue }
+            history.put(Entry(id: id, at: (v.contentModificationDate ?? Date()).timeIntervalSince1970, text: "", to: "Not written", seconds: seconds, audio: f.path))
+        }
+        history.sort()
+    }
+
+    // MARK: Keys
+
     /// A lone modifier is not a hotkey to macOS, so watch for it. This only looks; keys go on as usual.
     func watch() {
         watching = true
@@ -178,149 +178,293 @@ final class Dictation: NSObject, NSApplicationDelegate {
                                                    62: .control, 56: .shift, 60: .shift, 63: .function]
         // The flag for a side, so holding left ⌥ does not hide the release of right ⌥.
         let sides: [Int: UInt] = [59: 0x1, 56: 0x2, 60: 0x4, 55: 0x8, 54: 0x10, 58: 0x20, 61: 0x40, 62: 0x2000]
-        NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] e in
+        let look = { [weak self] (e: NSEvent) in
             guard let self else { return }
             guard e.type == .flagsChanged, let k = self.bare.first(where: { $0.code == Int(e.keyCode) }) else {
-                return self.act(self.talk.other())
+                return self.on(.other(self.now))
             }
             let down = sides[k.code].map { e.modifierFlags.rawValue & $0 != 0 } ?? e.modifierFlags.contains(masks[k.code] ?? [])
             self.key(k, down)
         }
+        // The first sees keys typed in other apps, the second keys typed in this one.
+        NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown], handler: look)
+        NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { look($0); return $0 }
     }
 
     func key(_ k: Key, _ down: Bool) {
-        if writing { return }
-        if talk.since == nil { (talk.bare, held) = (k.bare, k.code) }
-        guard held == k.code else { return }          // a second key does nothing while the first one records
-        act(down ? talk.down(now) : talk.up(now))
+        if !machine.phase.capturing { (held, machine.bare) = (k.code, k.bare) }
+        guard held == nil || held == k.code else { return }     // a second key does nothing while the first one records
+        on(down ? .down(now) : .up(now))
     }
 
-    func act(_ step: Step?) {
-        switch step {
-        case .start: start()
-        case .stop: finish()
-        case .drop: stopRecorder(); cleanUp(); floater.s.open ? floater.show { $0.stage = .idle } : floater.dismiss()
-        case nil: break
+    // MARK: The machine
+
+    /// Every change goes through here: tell the machine, do what it asks, draw it.
+    func on(_ event: Event) {
+        let was = machine
+        let work = machine.on(event)
+        for w in work {
+            switch w {
+            case .record: record()
+            case .write: halt(); write()
+            case .hold:
+                halt()
+                if let t = take { on(.unwritten(keep(t, "Dropped"), "", machine.job)) }
+            case .discard: halt(); forget(take)
+            }
+        }
+        guard machine != was || !work.isEmpty else { return }
+        if machine.last != was.last { UserDefaults.standard.set(machine.last.rawValue, forKey: Self.shape) }
+        if machine.phase.capturing != was.phase.capturing { NSApp.applicationIconImage = machine.phase.capturing ? live : nil }
+        s.rows = history.rows
+        windows.draw(machine)
+        if case .problem(_, "") = machine.phase, machine.phase != was.phase {
+            let seen = machine.phase
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if self.machine.phase == seen { self.on(.fade) } }
         }
     }
 
-    func problem(_ what: String, _ fix: String = "") { floater.show { $0.stage = .problem(what, fix) } }
-
-    func start() {
-        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-            _ = talk.escape()
-            return floater.show { $0.stage = .refused }
-        }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-\(UUID().uuidString.prefix(8)).wav")
+    func record() {
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return on(.refused) }
+        let id = UUID().uuidString, url = folder.appendingPathComponent(id + ".wav")
         let shape: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
                                     AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false]
         guard let r = try? AVAudioRecorder(url: url, settings: shape), r.record() else {
-            _ = talk.escape()
-            return problem("Microphone unavailable", "Choose another in System Settings, Sound, Input")
+            return on(.broken("Microphone unavailable", "Choose another in System Settings, Sound, Input"))
         }
         r.isMeteringEnabled = true
-        (recorder, file) = (r, url)
+        (s.level, s.seconds, s.mic) = (0, 0, AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone")
+        (recorder, floor, take) = (r, 0, Recording(id: id, file: url, mic: s.mic))
         escape?.on(code: kVK_Escape)
         // The speech model loads while the words are being said, and stays for as long as the owner set.
         warming = launch(["warm", "on", "hear", "--json"])
-        floater.show { ($0.stage, $0.level, $0.seconds) = (.listening, 0, 0) }
-        meter = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
-            guard let self, let r = self.recorder else { return }
-            r.updateMeters()
-            self.floater.s.level = max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 40))
-            if self.floater.s.seconds != Int(r.currentTime) { self.floater.s.seconds = Int(r.currentTime) }
-            if r.currentTime > Self.longest { self.act(self.talk.tooLong()) }
-        }
+        meter = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in self?.listen() }
     }
 
-    func stopRecorder() {
+    /// One look at the microphone. A voice is a sound well above the quietest this recording has been.
+    func listen() {
+        guard let r = recorder else { return }
+        r.updateMeters()
+        let loud = r.averagePower(forChannel: 0)
+        let long = r.currentTime
+        take?.seconds = long
+        s.level = max(0, min(1, (loud + 50) / 40))
+        if s.seconds != Int(long) { s.seconds = Int(long) }
+        if long > 0.15 {                    // the first moments of a recording read as silence
+            floor = min(floor, loud)
+            if machine.phase == .armed && loud > max(floor + 12, -48) {
+                take?.voiced = true
+                on(.voice)
+            }
+        }
+        if long > 2.5 && machine.phase == .armed && !machine.silent { on(.quiet) }
+        if long > Self.longest { on(.tooLong) }
+    }
+
+    func halt() {
         meter?.invalidate()
         recorder?.stop()
         recorder = nil
         escape?.off()
     }
 
-    func cleanUp() {
-        if let f = file { try? FileManager.default.removeItem(at: f) }
-        file = nil
+    /// Keep a recording without its words, where the list can offer to write it.
+    func keep(_ t: Recording, _ why: String) -> Entry {
+        let old = history.rows.first { $0.id == t.id }
+        let e = Entry(id: t.id, at: old?.at ?? Date().timeIntervalSince1970, text: "", to: why, seconds: t.seconds, audio: t.file.path)
+        history.put(e)
+        return e
     }
 
-    func finish() {
-        let mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? "microphone"
-        let long = recorder?.currentTime ?? 0
-        stopRecorder()
-        guard let f = file else { return floater.dismiss() }
-        writing = true
-        floater.show { $0.stage = .writing }
+    func forget(_ t: Recording?) { if let t { try? FileManager.default.removeItem(at: t.file) } }
+
+    func write() {
+        guard let t = take else { return }
+        let job = machine.job
         DispatchQueue.global(qos: .userInitiated).async {
             self.warming?.waitUntilExit()              // asking while it loads would load a second copy
-            let got = self.read(["hear", "desk", f.path, "--if-called", "--json", "--source", "dictation, \(mic)"], seconds: long)
-            DispatchQueue.main.async {
-                self.writing = false
-                self.cleanUp()
-                self.take(got)
-            }
+            let got = self.read(["hear", "desk", t.file.path, "--if-called", "--json", "--source", "dictation, \(t.mic)"], seconds: t.seconds)
+            DispatchQueue.main.async { self.came(got, of: t, job) }
         }
     }
 
-    func take(_ got: Heard) {
+    /// The words are kept first and sent second, and a recording is let go only once its words are safe.
+    func came(_ got: Heard, of t: Recording, _ job: Int) {
+        func filed(_ e: Entry, _ to: String? = nil) -> Entry {
+            var e = e
+            (e.id, e.to) = (t.id, to ?? e.to)
+            e.at = history.rows.first { $0.id == t.id }?.at ?? e.at
+            if e.audio == nil { e.audio = t.file.path } else { forget(t) }
+            history.put(e)
+            return e
+        }
         switch got {
-        case .words(let e): let e = typed(e); keep(e, .done(e))
-        case .drafts(let e): keep(e, .done(e))
-        case .doubt(var e): e.to = "Not typed"; keep(e, .doubt(e))
-        case .nothing(let what, let fix): problem(what, fix)
-        }
-    }
-
-    func keep(_ e: Entry, _ stage: Stage? = nil) {
-        history.put(e)
-        floater.show { s in
-            s.rows = history.rows
-            if let stage { s.stage = stage }
-        }
-    }
-
-    /// What a button on the panel does.
-    func pressed(_ what: Press, _ e: Entry) {
-        switch what {
-        case .copy:
-            copy(e.text)
-            floater.s.copied = e.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.floater.s.copied == e.id { self.floater.s.copied = nil } }
-        case .insert:
-            floater.yield()
+        case .words(let e):
+            let e = filed(e)
+            // With the panel itself in front there is no cursor to type at, so the words wait.
+            guard config.types && !NSApp.isActive && !windows.hasKeyboard else { on(.heard(e, job)); break }
             let done = typed(e)
-            keep(done, floater.s.stage == .doubt(e) ? .done(done) : nil)
-        case .play:
+            history.put(done)
+            on(.heard(done, job))
+        case .drafts(let e): on(.heard(filed(e), job))
+        case .doubt(let e): on(.doubted(filed(e, "Not typed"), job))
+        case .stuck(let e, let what, let fix):
+            on(.heard(filed(e, "On the clipboard"), job))
+            on(.trouble(what, fix))
+        case .silence where t.worthKeeping: on(.unwritten(keep(t, "No words found"), "", job))
+        case .silence: forget(t); on(.nothing(job))
+        case .lost(let what, let help): on(.unwritten(keep(t, what), help, job))
+        }
+        s.rows = history.rows
+    }
+
+    // MARK: Buttons
+
+    func pressed(_ what: Press) {
+        switch what {
+        case .start: held = nil; on(.start(now))
+        case .stop: on(.stop)
+        case .rescue(let e):
+            guard !machine.phase.busy, let f = e.audio, FileManager.default.fileExists(atPath: f) else { return on(.trouble("Recording not found", "")) }
+            take = Recording(id: e.id, file: URL(fileURLWithPath: f), mic: "kept recording", seconds: e.seconds, voiced: true)
+            warming = launch(["warm", "on", "hear", "--json"])
+            on(.rescue)
+        case .close:
+            on(.close)
+            if machine.shape == .closed { giveBack() }
+        case .list: on(.open(.list)); windows.focus()
+        case .floater: on(.open(.floater))
+        case .microphone: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        case .send(let place, let e): send(e, to: place)
+        case .play(let e):
             sound?.stop()
             sound = e.audio.flatMap { NSSound(contentsOfFile: $0, byReference: true) }
-            if sound?.play() != true { problem("Recording not found") }
-        case .delete where floater.s.removing != e.id:
-            floater.s.removing = e.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.floater.s.removing == e.id { self.floater.s.removing = nil } }
-        case .delete:
+            if sound?.play() != true { on(.trouble("Recording not found", "")) }
+        case .delete(let e) where s.removing != e.id:
+            s.removing = e.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.s.removing == e.id { self.s.removing = nil } }
+        case .delete(let e):
             history.remove(e)
-            floater.show { ($0.rows, $0.removing) = (history.rows, nil) }
-        case .settings:
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+            if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
+            (s.rows, s.removing, s.picked) = (history.rows, nil, nil)
+        }
+    }
+
+    /// The one place words leave from. The entry remembers where it went last.
+    func send(_ e: Entry, to place: Place) {
+        switch place {
+        case .clipboard:
+            copy(e.text)
+            s.copied = e.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.s.copied == e.id { self.s.copied = nil } }
+            if e.waiting { var done = e; done.to = "On the clipboard"; sent(done) }
+        case .cursor:
+            windows.yield()
+            giveBack { self.sent(self.typed(e)) }
         case .desk:
-            floater.show { $0.busy = e.id }
+            s.busy = e.id
             DispatchQueue.global(qos: .userInitiated).async {
                 let got = self.read(["hear", "desk", "--text", e.text, "--json"], seconds: e.seconds)
                 DispatchQueue.main.async {
-                    let shown = self.floater.s.stage == .done(e) || self.floater.s.stage == .doubt(e)
-                    self.floater.show { $0.busy = nil }
-                    guard case .drafts(let d) = got else {
-                        if case .nothing(let what, let fix) = got { self.problem(what, fix) }
-                        return
+                    self.s.busy = nil
+                    switch got {
+                    case .drafts(let d):
+                        var done = e
+                        (done.to, done.app) = (d.to, nil)
+                        self.sent(done)
+                    case .stuck(_, let what, let fix), .lost(let what, let fix): self.on(.trouble(what, fix))
+                    default: self.on(.trouble("Frontdesk did not answer", "Run lm doctor"))
                     }
-                    var done = e
-                    (done.to, done.app) = (d.to, nil)
-                    self.keep(done, shown ? .done(done) : nil)
                 }
             }
         }
     }
+
+    func sent(_ e: Entry) {
+        history.put(e)
+        s.rows = history.rows
+        on(.sent(e))
+    }
+
+    // MARK: The Dock and the app in front
+
+    /// Remember the app the owner was in, which is where typed words go and who gets the keyboard back.
+    func follow() {
+        let note = { [weak self] (a: NSRunningApplication?) in
+            guard let self, let a, a != .current else { return }
+            (self.previous, self.s.target) = (a, a.localizedName)
+        }
+        note(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) {
+            note($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+        }
+    }
+
+    /// Put the app the owner was in back in front, then go on. Goes on at once when it already is.
+    func giveBack(_ then: @escaping () -> Void = {}) {
+        guard NSApp.isActive, let p = previous, !p.isTerminated else { return then() }
+        NSApp.yieldActivation(to: p)
+        p.activate(from: .current)
+        func wait(_ left: Int) {
+            if left == 0 || !NSApp.isActive { return then() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { wait(left - 1) }
+        }
+        wait(20)
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        reopened = now
+        on(.dock)
+        machine.shape == .list ? windows.focus() : giveBack()
+        return false
+    }
+
+    /// ⌘Tab brings the app forward without a click on its icon, so show something.
+    func applicationDidBecomeActive(_ n: Notification) {
+        guard now - born > 2 else { return }
+        let at = now
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard NSApp.isActive, self.reopened < at - 0.3, self.machine.shape == .closed else { return }
+            self.on(.open(.list))
+            self.windows.focus()
+        }
+    }
+
+    @MainActor func menus() {
+        AppMenu.install(appName: "Dictation", menus: [("View", [
+            item("Show Floater", #selector(showFloater), "1"), item("Show History", #selector(showList), "2")])])
+    }
+
+    func item(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.target = self
+        return i
+    }
+
+    func applicationDockMenu(_ app: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        if machine.phase.capturing { menu.addItem(item("Stop and Write", #selector(stop))) }
+        else if !machine.phase.busy { menu.addItem(item("Start Dictation", #selector(start))) }
+        menu.addItem(item("Show Floater", #selector(showFloater)))
+        menu.addItem(item("Show History", #selector(showList)))
+        let recent = history.rows.filter { !$0.unwritten }.prefix(3)
+        if !recent.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: "Copy"))
+            for e in recent {
+                let i = item(e.text.count > 40 ? e.text.prefix(40) + "…" : e.text, #selector(copyRecent))
+                i.representedObject = e.text
+                menu.addItem(i)
+            }
+        }
+        return menu
+    }
+
+    @objc func start() { pressed(.start) }
+    @objc func stop() { pressed(.stop) }
+    @objc func showFloater() { pressed(.floater); giveBack() }
+    @objc func showList() { pressed(.list) }
+    @objc func copyRecent(_ i: NSMenuItem) { if let t = i.representedObject as? String { copy(t) } }
 
     // MARK: Running lm
 
@@ -340,11 +484,11 @@ final class Dictation: NSObject, NSApplicationDelegate {
     /// The answer from `lm hear`, which also keeps the audio and logs the run.
     func read(_ args: [String], seconds: Double) -> Heard {
         let pipe = Pipe()
-        guard let p = launch(args, into: pipe) else { return .nothing("lm not found", "Run lm hear key restart") }
+        guard let p = launch(args, into: pipe) else { return .lost("lm not found", "Run lm hear key restart") }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         guard let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return .nothing("No answer from lm hear", "Run lm doctor")
+            return .lost("No answer from lm hear", "Run lm doctor")
         }
         return Self.sort(reply, seconds: seconds)
     }
@@ -354,10 +498,10 @@ final class Dictation: NSObject, NSApplicationDelegate {
         var e = Entry(text: text, to: "", seconds: seconds, language: reply["language"] as? String)
         if let folder = reply["artifact"] as? String { e.audio = folder + "/audio.wav" }
         guard reply["ok"] as? Bool == true else {
-            if text.isEmpty { return reply["error"] as? String == "no_speech" ? .nothing("Nothing heard", "") : .nothing("Could not read that", "Run lm doctor") }
-            NSPasteboard.general.clearContents()       // the desk could not take it, so the words are not lost
-            NSPasteboard.general.setString(text, forType: .string)
-            return .nothing("Frontdesk did not answer", "The words are on the clipboard")
+            if text.isEmpty { return reply["error"] as? String == "no_speech" ? .silence : .lost("Could not read that", "Run lm doctor") }
+            board.clearContents()       // the desk could not take it, so the words are not lost
+            board.setString(text, forType: .string)
+            return .stuck(e, "Frontdesk did not answer", "The words are on the clipboard")
         }
         if let cards = reply["cards"] as? [[String: Any]] {
             let numbers = cards.compactMap { $0["card"] as? String }
@@ -371,8 +515,8 @@ final class Dictation: NSObject, NSApplicationDelegate {
     // MARK: Putting words somewhere
 
     func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Self.board.clearContents()
+        Self.board.setString(text, forType: .string)
     }
 
     /// Type the words at the cursor, and note where that was.
@@ -419,16 +563,24 @@ final class Dictation: NSObject, NSApplicationDelegate {
 
 @main
 enum Program {
-    static func main() {
+    @MainActor static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
         if args.first == "--replay" {
             replay(args.count > 1 ? args[1] : "", bare: args.contains("--bare"))
         } else if args.first == "--picture", args.count > 2 {
             picture(args[1], args[2], light: args.contains("--light"))
+        } else if args.first == "--show", args.count > 2 {
+            show(args[1], seconds: Double(args[2]) ?? 5, dark: args.contains("--dark"))
+        } else if args.first == "--rehearse", args.count > 1 {
+            rehearse(Array(args.dropFirst()))
+        } else if args.first == "--icon", args.count > 1 {
+            icon(args[1], live: args.contains("--live"))
+        } else if args.isEmpty {
+            begin()
         } else if let path = args.first, let data = FileManager.default.contents(atPath: path),
                   let config = try? JSONDecoder().decode(Config.self, from: data) {
             let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
+            app.setActivationPolicy(config.dock ? .regular : .accessory)
             let dictation = Dictation(config)
             app.delegate = dictation
             app.run()
@@ -436,5 +588,38 @@ enum Program {
             FileHandle.standardError.write(Data("gcc-lm-dictate: needs its config file; run it through lm hear key\n".utf8))
             exit(2)
         }
+    }
+
+    /// Everything after the microphone, on a recording from a file. For the tests that no failure loses one.
+    @MainActor static func rehearse(_ args: [String]) {
+        guard let data = FileManager.default.contents(atPath: args[0]), let config = try? JSONDecoder().decode(Config.self, from: data) else { exit(2) }
+        let d = Dictation(config)
+        d.windows.unseen = true
+        Dictation.board = NSPasteboard(name: .init("dictation-rehearsal"))      // never the owner's clipboard
+        if args.count > 2 {
+            let file = d.folder.appendingPathComponent("rehearsal.wav")
+            try? FileManager.default.copyItem(atPath: args[1], toPath: file.path)
+            d.take = Recording(id: "rehearsal", file: file, mic: "test", seconds: Double(args[2]) ?? 0, voiced: args.contains("voiced"))
+            _ = d.machine.on(.start(0))
+            d.on(.stop)
+            while d.machine.phase.busy { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        print(d.machine.phase.name)
+    }
+
+    /// Opened by hand. launchd keeps the one copy that runs, so ask it to start that one.
+    @MainActor static func begin() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = ["kickstart", "gui/\(getuid())/com.alcatraz.gcc-lm-dictate"]
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
+        guard p.terminationStatus != 0 else { return }
+        let a = NSAlert()
+        (a.messageText, a.informativeText) = ("No dictation key", "Run lm hear key press to choose one.")
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApp.activate()
+        a.runModal()
     }
 }

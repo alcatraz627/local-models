@@ -66,6 +66,16 @@ class Service(unittest.TestCase):
             c = json.load(f)
         self.assertEqual([(k["code"], k["mods"], k["bare"]) for k in c["keys"]], [(49, ["ctrl", "option"], False)])
         self.assertEqual(len(out["needs"]), 2, out["needs"])
+        self.assertEqual((c["types"], c["dock"]), (True, True))
+
+    def test_its_other_settings_restart_it_and_install_nothing_alone(self):
+        self.lm("settings", "set", "hear.after", "wait")
+        self.assertFalse(os.path.exists(self.plist), "no key, no program")
+        self.lm("hear", "key", "f6")
+        self.lm("settings", "set", "hear.dock", "off")
+        with open(os.path.join(self.home, "config.json")) as f:
+            c = json.load(f)
+        self.assertEqual((c["types"], c["dock"], self.made("bootstrap")), (False, False, 2))
 
     def test_the_setting_and_the_command_are_one_key(self):
         self.lm("settings", "set", "hear.key", "right-option")
@@ -118,29 +128,123 @@ class Rules(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def steps(self, events, bare=False):
-        return subprocess.run([self.program, "--replay", events, *(["--bare"] if bare else [])],
-                              capture_output=True, text=True, timeout=30).stdout.strip()
+        """Where each event leaves it: phase/shape+work. `*` is hands free, `?` is no sound yet."""
+        r = subprocess.run([self.program, "--replay", events, *(["--bare"] if bare else [])], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()
 
-    def test_hold_and_tap(self):
-        self.assertEqual(self.steps("d0 u2"), "start stop")
-        self.assertEqual(self.steps("d0 d0.5 d0.6 u2"), "start stop", "a held key repeats and must not stop the recording")
-        self.assertEqual(self.steps("d0 u0.1"), "start", "a tap keeps listening")
-        self.assertEqual(self.steps("d0 u0.1 d5 u5.1 d9"), "start stop start")
+    def ends(self, events, want, why=None, bare=False):
+        self.assertEqual(self.steps(events, bare)[-1], want, why)
 
-    def test_escape_drops_only_a_recording(self):
-        self.assertEqual(self.steps("e0"), "")
-        self.assertEqual(self.steps("d0 u0.1 e3 d4"), "start drop start")
+    def test_holding_the_key_goes_through_every_phase(self):
+        self.assertEqual(self.steps("d0 v u2 ok close"),
+                         ["armed/floater+record", "listening/floater", "writing/floater+write", "ready/floater", "idle/closed"])
 
-    def test_every_state_of_the_panel_draws(self):
-        for state in ("listening", "writing", "done", "saved", "sorting", "doubt", "problem", "refused", "history", "removing", "history-live", "nothing", "nomatch"):
+    def test_a_tap_listens_hands_free(self):
+        self.assertEqual(self.steps("d0 u0.1 v d5 u5.1"),
+                         ["armed/floater+record", "armed*/floater", "listening*/floater", "writing/floater+write", "writing/floater"])
+        self.ends("d0 d0.5 d0.6", "armed/floater", "a held key repeats and must not stop the recording")
+        self.ends("d0 u0.1 v d5 d5.5 d5.6", "writing/floater", "nor start another one")
+        self.ends("click v stop", "writing/floater+write", "the button does what a tap does")
+
+    def test_no_sound_shows_until_there_is_a_voice(self):
+        self.ends("d0 quiet", "armed?/floater")
+        self.ends("d0 quiet v quiet", "listening/floater")
+
+    def test_a_modifier_used_to_type_is_not_dictation(self):
+        self.ends("d0 o0.2", "idle/closed+discard", bare=True)
+        self.ends("d0 v o0.5", "listening/floater", "talking has begun, so a stray key must not lose it", bare=True)
+        self.ends("d0 o3", "armed/floater", bare=True)
+        self.ends("d0 u0.1 o0.5", "armed*/floater", "typing while hands free keeps the recording", bare=True)
+        self.ends("d0 o0.2", "armed/floater", "only a modifier can be part of a shortcut")
+
+    def test_escape_keeps_anything_that_was_said(self):
+        self.ends("e0", "idle/closed")
+        self.ends("d0 e1", "idle/closed+discard", "nobody spoke")
+        self.assertEqual(self.steps("d0 v e1 kept rescue ok")[-4:], ["writing/floater+hold", "kept/floater", "writing/floater+write", "ready/floater"])
+        self.ends("d0 e4", "writing/floater+hold", "a long one is kept even if no voice was noticed")
+        for after in ("close", "d50", "dock"):
+            self.assertNotIn("discard", self.steps("d0 v e42 kept " + after)[-1], after)
+
+    def test_talking_again_at_once_is_heard(self):
+        self.assertEqual(self.steps("d0 v u2 d2.2 v late u4 ok")[3:],
+                         ["armed/floater+record", "listening/floater", "listening/floater", "writing/floater+write", "ready/floater"],
+                         "the first words arriving must not end the second recording")
+        self.ends("d0 v u2 d2.2 v u4 late", "writing/floater", "nor be shown as its words")
+
+    def test_the_panel_stays_while_it_is_busy_and_after_the_words_come(self):
+        for busy in ("d0", "d0 v", "d0 v u2"):
+            self.assertEqual(self.steps(busy + " close")[-1], self.steps(busy)[-1].split("+")[0], busy)
+        self.ends("d0 u2 ok fade", "ready/floater", "only the owner puts the words away")
+        self.ends("d0 u2 ok sent", "ready/floater")
+
+    def test_nothing_heard_goes_back_to_what_was_there(self):
+        self.ends("d0 u2 nothing fade", "idle/closed")
+        self.ends("floater d0 u2 nothing fade", "idle/floater")
+        self.ends("list d0 u2 nothing fade", "idle/list")
+        self.ends("d0 broken fade", "problem/floater", "a problem with something to do stays")
+        self.ends("d0 u2 kept fade", "kept/floater")
+
+    def test_the_dock_icon_opens_and_closes_the_last_view(self):
+        self.assertEqual(self.steps("dock dock floater dock dock"), ["idle/list", "idle/closed", "idle/floater", "idle/closed", "idle/floater"])
+        self.assertEqual(self.steps("d0 v dock dock")[-2:], ["listening/list", "listening/floater"], "while it listens a click changes the view, never closes it")
+
+    def test_trouble_never_touches_a_recording(self):
+        self.ends("d0 v trouble", "listening/floater")
+        self.ends("list trouble fade", "idle/list")
+        self.ends("d0 refused", "refused/floater")
+
+    def rehearse(self, answer, *how):
+        """Write a recording with a stand-in lm that gives this answer; the phase, the history and the recordings left."""
+        home = tempfile.mkdtemp(dir=self.tmp)
+        lm, wav, config = (os.path.join(home, n) for n in ("lm", "said.wav", "config.json"))
+        with open(lm, "w") as f:
+            f.write(f"#!/bin/sh\n[ $1 = hear ] && cat <<'EOF'\n{answer}\nEOF\nexit 0\n")
+        os.chmod(lm, 0o755)
+        with open(wav, "wb") as f:
+            f.write(b"\0" * 100000)
+        with open(config, "w") as f:
+            json.dump({"keys": [], "shown": "fn", "lm": lm, "status": home + "/status", "history": home + "/history.jsonl", "types": False, "dock": False}, f)
+        r = subprocess.run([self.program, "--rehearse", config, *([wav, *how] if how else [])], capture_output=True, text=True, timeout=30)
+        rows = []
+        if os.path.exists(home + "/history.jsonl"):
+            with open(home + "/history.jsonl") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+        return r.stdout.strip(), rows, os.listdir(home + "/unwritten"), home, config
+
+    def test_no_answer_loses_a_recording(self):
+        for answer, why in (("", "No answer from lm hear"), ("not json", "No answer from lm hear"), ('{"ok": false, "error": "model_failed"}', "Could not read that"),
+                            ('{"ok": false, "error": "no_speech"}', "No words found")):
+            phase, rows, left, *_ = self.rehearse(answer, "1.5", "voiced")
+            self.assertEqual((phase, rows[0]["to"], rows[0]["text"], left), ("kept", why, "", ["rehearsal.wav"]), answer)
+            self.assertTrue(os.path.exists(rows[0]["audio"]))
+        phase, rows, left, *_ = self.rehearse('{"ok": false, "error": "no_speech"}', "1.5")
+        self.assertEqual((phase, rows, left), ("problem", [], []), "a press where nobody spoke leaves nothing")
+
+    def test_words_are_in_the_history_and_only_then_is_the_recording_let_go(self):
+        phase, rows, left, *_ = self.rehearse('{"ok": true, "text": "hello", "artifact": "/runs/1"}', "2", "voiced")
+        self.assertEqual((phase, [(r["text"], r["audio"]) for r in rows], left), ("ready", [("hello", "/runs/1/audio.wav")], []))
+        self.assertEqual(self.rehearse('{"ok": true, "text": "hello"}', "2", "voiced")[2], ["rehearsal.wav"], "lm kept no copy, so this one stays")
+        phase, rows, *_ = self.rehearse('{"ok": false, "error": "desk", "text": "buy milk", "artifact": "/runs/2"}', "2", "voiced")
+        self.assertEqual((phase, rows[0]["text"], rows[0]["to"]), ("problem", "buy milk", "On the clipboard"))
+
+    def test_a_recording_cut_off_by_a_crash_comes_back(self):
+        *_, home, config = self.rehearse("", "2", "voiced")
+        for name, size in (("cut-off", 200000), ("blip", 9000)):
+            with open(f"{home}/unwritten/{name}.wav", "wb") as f:
+                f.write(b"\0" * size)
+        for _ in range(2):          # a second start must not add it twice
+            subprocess.run([self.program, "--rehearse", config], check=True, timeout=30, capture_output=True)
+        with open(home + "/history.jsonl") as f:
+            self.assertEqual(sorted((r["id"], r["to"]) for r in map(json.loads, f)), [("cut-off", "Not written"), ("rehearsal", "No answer from lm hear")])
+
+    def test_every_state_of_both_views_draws(self):
+        floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused".split()
+        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch".split()
+        for state in floater + rows:
             out = os.path.join(self.tmp, state + ".png")
             subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)
             self.assertGreater(os.path.getsize(out), 2000, state)
-
-    def test_a_modifier_used_to_type_is_not_dictation(self):
-        self.assertEqual(self.steps("d0 o0.1 u0.2", bare=True), "start drop")
-        self.assertEqual(self.steps("d0 u0.1 o2 d5", bare=True), "start stop", "typing while it listens keeps the recording")
-        self.assertEqual(self.steps("d0 o0.1 u2"), "start stop")
 
 
 if __name__ == "__main__":

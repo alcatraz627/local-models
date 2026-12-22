@@ -34,7 +34,7 @@ def make(tmp):
         for b in blobs:
             (folder / "blobs" / b).symlink_to(shared / b)
     (tmp / "hf" / "token").write_text("secret")
-    for model, tag in (("gemma4", "26b"), ("oldmodel", "latest")):
+    for model, tag in (("gemma4", "26b"), ("oldmodel", "latest"), ("pinned", "7b"), ("muse-glimmer-1.5", "30b")):
         d = tmp / "ollama" / "manifests" / "registry.ollama.ai" / "library" / model
         d.mkdir(parents=True)
         (d / tag).write_text(json.dumps({"layers": [{"digest": f"sha256:{model}", "size": 2000}]}))
@@ -44,7 +44,8 @@ def make(tmp):
     env = {k: v for k, v in os.environ.items() if k != "HF_HUB_CACHE"}
     (tmp / "ps").write_text("")
     env.update(HF_HOME=str(tmp / "hf"), OLLAMA_MODELS=str(tmp / "ollama"), LM_CACHE_OLLAMA_RM=str(fake),
-               LM_DOWNLOAD_HOME=str(tmp / "downloads"), LM_DOWNLOAD_PS=str(tmp / "ps"))
+               LM_DOWNLOAD_HOME=str(tmp / "downloads"), LM_DOWNLOAD_PS=str(tmp / "ps"),
+               LM_SETTINGS_FILE=str(tmp / "settings.toml"))
     return env
 
 
@@ -68,7 +69,12 @@ with tempfile.TemporaryDirectory() as d:
     check("a repo nothing names is not", not by["someone/unused-model"]["in_use"])
     check("a configured Ollama model is in use", by["gemma4:26b"]["in_use"] and not by["oldmodel"]["in_use"])
     check("a shared blob counts toward its repo", by[USED]["bytes"] == 1000, by[USED])
-    check("a shared blob is counted once in the total", got["total_bytes"] == 1500 + 4000, got["total_bytes"])
+    check("a shared blob is counted once in the total", got["total_bytes"] == 1500 + 8000, got["total_bytes"])
+
+    check("a model lm opencode has a setup for is in use", by["muse-glimmer-1.5:30b"]["in_use"], by["muse-glimmer-1.5:30b"])
+    check("a name that is not there is not kept", run(env, "keep", "nope").returncode == 2)
+    check("keep takes a name", run(env, "keep", "pinned:7b", "oldmodel").returncode == 0)
+    check("and gives one back", json.loads(run(env, "keep", "oldmodel", "--off", "--json").stdout)["kept"] == ["pinned:7b"])
 
     for label, args, code in (("no terminal and no --yes", ["clear"], 2), ("--dry-run", ["clear", "--also-used", "--dry-run"], 0),
                               ("an unknown name", ["clear", "oldmodel", "nope", "--yes"], 2),
@@ -88,6 +94,8 @@ with tempfile.TemporaryDirectory() as d:
     p = run(env, "clear", "--also-used", "--yes")
     check("--also-used removes the rest", p.returncode == 0 and not repo(tmp, USED).exists()
           and not (blobs / "both").exists(), p.stderr)
+    check("no bulk clear deletes a kept model", "pinned:7b" not in removed.read_text())
+    check("its own name does", run(env, "clear", "pinned:7b", "--yes").returncode == 0 and "pinned:7b" in removed.read_text())
     check("the login token is never touched", (tmp / "hf" / "token").read_text() == "secret")
 
 print(f"{sum(results)}/{len(results)} checks passed")

@@ -6,7 +6,9 @@ when a setting names it or lm's own code loads it; everything else is free to go
 
 Usage: lm cache [list] [--json]
        lm cache clear [NAME...] [--also-used] [--dry-run] [--yes] [--json]
+       lm cache keep NAME... [--off] [--json]
 
+A kept entry is deleted only by its own name; no clear of everything unused, or of everything, takes it.
 Deleting is permanent (moving 100 GB to the Trash would free nothing). Hugging Face may keep a
 large file in hub/blobs, shared between repos, with only a link in the repo folder, so sizes
 follow those links and a shared file is deleted only when no remaining entry points at it.
@@ -42,6 +44,7 @@ LIBRARY_PICKS = {
     "mlx-community/sam3-image": ("imagine-kit/sam_count.py", "lm studio finger check"),
 }
 DOWNLOADING = "downloading now"       # such an entry is never deleted
+KEPT = "kept by you"                  # deleted only when it is named
 REPO_RE = re.compile(r"(?<![\w./-])([A-Za-z0-9][\w-]*/[A-Za-z0-9][\w.-]*[A-Za-z0-9])")
 
 
@@ -134,6 +137,33 @@ def source_files():
                 yield p
 
 
+def kept():
+    """The entries the owner said to keep: the setting models.keep."""
+    import settings       # not at the top: lm rc borrows confirm() under a Python without tomllib
+    text = settings.resolve(settings.rows_by_key()["models.keep"], settings.read_file())[0]
+    return [models.bare(n.strip()) for n in text.split(",") if n.strip()]
+
+
+def keep(rows, names, off, as_json):
+    """Keep these entries through every bulk clear, or stop keeping them."""
+    names = [models.bare(n) for n in names]
+    now = kept()
+    known = set(now) if off else {e["name"] for e in rows}
+    missing = [n for n in names if n not in known]
+    if missing or not names:
+        message = f"{', '.join(missing)} is not kept" if missing and off else f"no cache entry called {', '.join(missing)}; lm cache lists them" if missing else "name what to keep; lm cache lists the entries"
+        print(json.dumps({"ok": False, "code": "invalid_args", "message": message}) if as_json else f"lm cache: {message}",
+              file=sys.stdout if as_json else sys.stderr)
+        return 2
+    now = [n for n in now if n not in names] if off else now + [n for n in dict.fromkeys(names) if n not in now]
+    import settings
+    data = settings.read_file()
+    data.setdefault("models", {})["keep"] = ", ".join(now)
+    settings.write_file(data)
+    print(json.dumps({"ok": True, "kept": now}) if as_json else "kept: " + (", ".join(now) or "none"))
+    return 0
+
+
 def users():
     """{model name or repo id: [who uses it]}, read from the settings and from lm's own code."""
     found = {}
@@ -147,6 +177,11 @@ def users():
     for key, label in MODEL_KEYS.items():
         add(cfg[key], label)
     add(cfg["IMAGINE_MODEL"], "lm imagine")
+    for name in kept():
+        add(name, KEPT)
+    for name in models.installed_ollama(cfg):
+        if models.tuned(name):
+            add(name, f"lm opencode -m {name.split(':')[0]}")
     try:
         p = subprocess.run([sys.executable, os.path.join(HERE, "settings.py"), "list", "--json"],
                            capture_output=True, text=True, timeout=20)
@@ -302,7 +337,7 @@ def clear(rows, names, also_used, dry, yes, as_json):
         if busy:
             return fail("invalid_args", f"{', '.join(busy)} is still downloading; lm download stop ends it")
     else:
-        targets = [e for e in rows if (also_used or not e["used_by"]) and DOWNLOADING not in e["used_by"]]
+        targets = [e for e in rows if (also_used or not e["used_by"]) and not {DOWNLOADING, KEPT} & set(e["used_by"])]
     gain = freed(targets, rows)
     report = {"ok": True, "deleted": False, "frees_bytes": gain, "entries": [public(e) for e in targets]}
     if not targets:
@@ -343,13 +378,15 @@ def usage():
     sc.section("USAGE")
     sc.row("usage", "lm cache [list]", "every entry with its size, user and path")
     sc.row("usage", "lm cache clear [NAME...]", "delete those entries, or every unused one")
+    sc.row("usage", "lm cache keep NAME...", "delete it only when it is named")
     sc.section("EXAMPLES")
     sc.row("example", "lm cache", "what is taking the space")
     sc.row("example", "lm cache clear --dry-run", "what clear would delete")
     sc.row("example", "lm cache clear qwen3.8:27b", "delete one entry, after a yes")
     sc.row("example", "lm cache clear --also-used --dry-run", "what deleting every model would free")
     sc.section("OPTIONS")
-    sc.row("option", "--also-used", "clear the models in use too, so everything")
+    sc.row("option", "--also-used", "clear the models in use too, except the ones you keep")
+    sc.row("option", "--off", "with keep: stop keeping it")
     sc.row("option", "--dry-run", "show what clear would delete")
     sc.row("option", "--yes", "delete without asking (needed with no terminal)")
     sc.row("option", "--json", "one JSON object on stdout")
@@ -365,7 +402,7 @@ def main(argv):
     flags = {a for a in argv if a.startswith("-")}
     words = [a for a in argv if not a.startswith("-")]
     verb = words.pop(0) if words else "list"
-    allowed = {"list": {"--json"}, "clear": {"--json", "--also-used", "--dry-run", "--yes"}}
+    allowed = {"list": {"--json"}, "clear": {"--json", "--also-used", "--dry-run", "--yes"}, "keep": {"--json", "--off"}}
     if verb not in allowed or flags - allowed[verb] or (verb == "list" and words):
         bad = " ".join(sorted(flags - allowed.get(verb, set()))) or " ".join([verb] + words)
         message = f"unexpected '{bad}' (lm cache -h)"
@@ -375,6 +412,8 @@ def main(argv):
     rows = entries()
     if verb == "list":
         return show_list(rows, "--json" in flags)
+    if verb == "keep":
+        return keep(rows, words, "--off" in flags, "--json" in flags)
     return clear(rows, words, "--also-used" in flags, "--dry-run" in flags, "--yes" in flags, "--json" in flags)
 
 

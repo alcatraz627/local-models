@@ -675,13 +675,30 @@ def drive(rig, argv, steps, tables=None, size="100x30", settle=2.0, env=None):
     cols, rows = size.split("x")
     subprocess.run(["tmux", "-L", sock, "new-session", "-d", "-x", cols, "-y", rows, "bash " + shlex.quote(str(script))], check=True)
     screens = []
+
+    def look():
+        return subprocess.run(["tmux", "-L", sock, "capture-pane", "-p"], capture_output=True, text=True).stdout
+
+    def settled(before):
+        """The screen once the keys have had their effect. A busy Mac gets more time: up to four times as long to react, then until it stops changing."""
+        time.sleep(settle)
+        now, until = look(), time.time() + settle * 3
+        while now == before and time.time() < until:
+            time.sleep(0.25)
+            now = look()
+        while time.time() < until + settle:
+            time.sleep(0.3)
+            last, now = now, look()
+            if now == last:
+                break
+        return now
     try:
-        time.sleep(settle + 1)
+        time.sleep(1)
         for keys in steps:
+            before = look()
             if keys:
                 subprocess.run(["tmux", "-L", sock, "send-keys", *keys.split()], check=True)
-            time.sleep(settle)
-            screens.append(subprocess.run(["tmux", "-L", sock, "capture-pane", "-p"], capture_output=True, text=True).stdout)
+            screens.append(settled(before if keys else ""))
     finally:
         subprocess.run(["tmux", "-L", sock, "kill-server"], capture_output=True)
     return screens
@@ -824,7 +841,7 @@ def b_screens(rig):
     check("helpers" in s[1] and "tab mark" in s[1], "B8 a list row opens a box that marks several models", s[1][:600])
     check(re.search(r"helpers\s+\S+,\S+\s+edited", s[2]) and "--helpers" in s[2], "B8 the marked models become one comma list and its flag", s[2][:400])
 
-    s = drive(rig, rig.lm("settings"), ["", "j j j j j j j j Enter", "j Enter", "Escape"])
+    s = drive(rig, rig.lm("settings"), ["", "j j j j j j j j j Enter", "j Enter", "Escape"])
     check("NOTHING" not in s[0] and "Nothing to save" in s[0] and "MODEL CLASSES" in s[0] and "q.effort" not in s[0], "B11 lm settings opens a grouped screen over every setting", s[0][:400])
     check("effort" in s[1] and "q.effort" in s[1], "B11 enter on a setting there opens its picker", s[1][:300])
     check("[status 0]" in s[3] or "Leave with changes" in s[3], "B11 escape leaves the settings screen", s[3][-300:])
@@ -938,8 +955,8 @@ def b_names(rig):
         return bad("C3 tmux is not installed, so the screens were not driven")
     check("Save it anyway?" in s[0] and "nothing changed" in s[1] and saved() is None, "C3 on a terminal an unknown name is asked about; no writes nothing", s[1][-300:])
 
-    # small is the first row of lm settings; max ctx is thirteen rows below it
-    s = drive(rig, lm("settings"), ["", "Enter", "-l zz-downloadable", "Enter", "n", "j j j j j j j j j j j j j Enter",
+    # small is the first row of lm settings; max ctx is fourteen rows below it
+    s = drive(rig, lm("settings"), ["", "Enter", "-l zz-downloadable", "Enter", "n", "j j j j j j j j j j j j j j Enter",
                                     "-l abc", "Enter", "C-c", "Enter", "-l 42", "Enter", "C-c", "n"], settle=1.5)
     check("models.small" in s[1] and "find" in s[1], "C4 enter opens a box over the screen", s[1][:400])
     check("This will not run yet" in s[3] and "5 GB" in s[3], "C4 a typed name is looked up and shown before it is kept", s[3][:600])

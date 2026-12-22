@@ -71,6 +71,16 @@ env = "IMAGINE_MODEL"
 flags = ["-m"]
 says = "the image model lm imagine draws with"
 
+[[setting]]
+key = "models.keep"
+tools = []
+label = "kept models"
+type = "names"
+default = ""
+env = "LM_MODELS_KEEP"
+service = true
+says = "models lm cache clear never deletes unless you name them; lm cache keep NAME adds one"
+
 # q
 
 [[setting]]
@@ -530,6 +540,27 @@ default = "off"
 env = "LM_HEAR_KEY"
 service = true
 says = "hold this key, or any of several, anywhere on the Mac and talk; the words are typed at the cursor. Choosing one installs gcc-lm-dictate, which starts at login"
+
+[[setting]]
+key = "hear.after"
+tools = ["hear"]
+label = "when ready"
+type = "choice"
+choices = ["type", "wait"]
+default = "type"
+env = "LM_HEAR_AFTER"
+service = true
+says = "type the words at the cursor, or show them and wait for you to say where they go"
+
+[[setting]]
+key = "hear.dock"
+tools = ["hear"]
+label = "dock icon"
+type = "bool"
+default = true
+env = "LM_HEAR_DOCK"
+service = true
+says = "show dictation in the Dock; a click opens or closes its panel"
 
 # Flags that are not settings, and why.
 
