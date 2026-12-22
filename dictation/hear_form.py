@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
+import edits  # noqa: E402
 import hear_desk  # noqa: E402
 
 MOST_FIELDS = 60
@@ -476,7 +477,8 @@ def warm():
     """Load both models while the person is still talking. A model that is already loaded keeps the time it has."""
     hear_desk.lm_json("warm", "on", "hear", "--json", timeout=120)
     here = hear_desk.lm_json("warm", "status", "--json", timeout=30)
-    if not any("gemma4-e4b-warm" in str(m.get("name") or m.get("model")) for m in here.get("resident") or [] if isinstance(m, dict)):
+    small = edits.small()
+    if not any(small in str(m.get("name") or m.get("model")) for m in here.get("resident") or [] if isinstance(m, dict)):
         hear_desk.lm_json("warm", "on", "small", WARM_FOR, "--json", timeout=120)
 
 

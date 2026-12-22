@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "dictation"))
@@ -44,6 +45,12 @@ class Filling(unittest.TestCase):
         self.assertEqual(self.fill("Sometime soon.", ("Sometime soon", "d", "2027-05-05")), {}, "a date nobody said")
         self.assertEqual(self.left, "Sometime soon.")
         self.assertEqual(self.fill("The title is broken login.", ("The title is broken login", "t", "Authentication fails for every customer")), {"t": "The title is broken login"}, "their words, never the model's")
+
+    def test_the_small_model_is_loaded_by_its_setting_and_only_when_it_is_not(self):
+        for loaded, asked in (("other:1b", 1), ("mine:2b", 2)):
+            with mock.patch.object(h.edits, "small", return_value="other:1b"), mock.patch.object(h.hear_desk, "lm_json", return_value={"resident": [{"name": loaded}]}) as lm:
+                h.warm()
+            self.assertEqual(sum(c.args[1] == "on" for c in lm.call_args_list), asked, loaded)
 
     def test_passwords_and_cards_are_never_filled(self):
         self.fill("My password is sunflower.")
