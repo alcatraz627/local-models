@@ -136,6 +136,8 @@ final class Windows: NSObject, NSWindowDelegate {
     let host: NSHostingView<FloaterView>
     var shown = Shape.closed
     var unseen = false                      // a rehearsal, which puts nothing on the screen
+    var inside: () -> Bool = { false }      // whether the main window is showing this dictation, so the small panel stays away
+    var main: () -> NSWindow? = { nil }     // the main window, while it has the keyboard
     var solid: CGFloat = 1                  // how much of a shown window can be seen; the timing check hardly shows it
     var placing = false
     private let glide = Glide()
@@ -149,7 +151,7 @@ final class Windows: NSObject, NSWindowDelegate {
         // macOS selects everything in a box that gets the cursor, and then one key would replace all of it.
         s.toEnd = { [weak self] in
             DispatchQueue.main.async {
-                guard let self, let box = (self.shown == .list ? self.big : self.small).firstResponder as? NSTextView else { return }
+                guard let self, let box = (self.main() ?? (self.shown == .list ? self.big : self.small)).firstResponder as? NSTextView else { return }
                 box.setSelectedRange(NSRange(location: (box.string as NSString).length, length: 0))
             }
         }
@@ -217,7 +219,7 @@ final class Windows: NSObject, NSWindowDelegate {
         if let e = m.phase.entry, e.id != s.m.phase.entry?.id { s.picked = e.id }
         (s.m, shown) = (m, m.shape)
         if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
-        if m.shape != .list { (s.search, s.picked, s.hint.words) = ("", nil, "") }
+        if m.shape != .list && main() == nil { (s.search, s.picked, s.hint.words) = ("", nil, "") }
         if m.shape == .closed || m.phase.capturing {
             let box = s.noting != nil || s.fixing != nil || s.changing != nil
             (s.noting, s.fixing, s.learned, s.changing, s.pointed) = (nil, nil, nil, nil, nil)
@@ -234,8 +236,10 @@ final class Windows: NSObject, NSWindowDelegate {
         case .floater:
             DispatchQueue.main.async {
                 guard self.shown == .floater else { return }
-                self.fit(eased: was == .floater)
-                if was != .floater { self.fade(self.small, out: false) }
+                if self.inside() { return self.small.orderOut(nil) }
+                let there = was == .floater && self.small.isVisible
+                self.fit(eased: there)
+                if !there { self.fade(self.small, out: false) }
             }
         }
     }
@@ -251,13 +255,25 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     /// Make room when something opened inside the floater.
-    func refit() { if shown == .floater { DispatchQueue.main.async { self.fit(eased: true) } } }
+    func refit() { if shown == .floater && small.isVisible { DispatchQueue.main.async { self.fit(eased: true) } } }
 
     /// Give the keyboard to the window on the screen, for the note and the correction.
     func type() {
+        if let w = main() {                 // the history in the main window has the same boxes
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { if self.s.changing != nil || self.s.fixing != nil || self.s.noting != nil { Self.takeCursor(in: w) } }
+            return
+        }
         let p = shown == .list ? big : small
         p.makeKeyAndOrderFront(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { if self.s.changing != nil || self.s.fixing != nil || self.s.noting != nil { p.takeCursor() } }
+    }
+
+    /// Put the cursor in the last box of an ordinary window, trying for as long as the box takes to appear.
+    private static func takeCursor(in w: NSWindow, _ tries: Int = 30) {
+        func boxes(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable && $0.placeholderString != "Search" ? [$0] : [] } ?? v.subviews.flatMap(boxes) }
+        guard tries > 0, (w.firstResponder as? NSTextView)?.isEditable != true else { return }
+        if let box = w.contentView.map(boxes)?.last, w.makeFirstResponder(box) { return (w.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (box.stringValue as NSString).length, length: 0)) ?? () }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { takeCursor(in: w, tries - 1) }
     }
 
     /// Give the list the keyboard, for someone who opened it to use it.

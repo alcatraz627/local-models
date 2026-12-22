@@ -317,6 +317,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(out["play"], "turn,turn,play|none", "u in a box is a letter; space plays; escape lets go of the change")
         self.assertEqual((out["pages"], out["bench"], out["kept"]), ("pipeline,bench,history,presets", "5|0|false|test run", "my-1|test add,test run"))
         self.assertEqual(out["places"], "true|true")
+        self.assertEqual((out["arrows"], out["undo"]), ("t1|messages", "1|true"), "up and down choose, and a removal is put back once")
+        self.assertEqual(out["history"], "true|pipeline a|send", "escape clears the search, return opens the row, and only with ⌘ is it typed")
+        self.assertEqual(out["escape"], "true|false", "escape lets go of a change, and while talking it is left to drop the recording")
 
     def test_a_removed_dictation_can_be_put_back_where_it_was(self):
         out = subprocess.run([self.program, "--undo", os.path.join(tempfile.mkdtemp(dir=self.tmp), "history.jsonl")], capture_output=True, text=True, timeout=60).stdout.splitlines()

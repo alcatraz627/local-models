@@ -22,7 +22,8 @@ enum Press { case start, stop, close, list, floater, studio(Studio.Page?), micro
 
 /// The microphone's reading, many times a second. Apart from the rest, so that only the bars, the time and the colour redraw for it.
 final class Voice: ObservableObject {
-    @Published var level: Float = 0
+    @Published var level: Float = 0 { didSet { past.append(max(level, 0.03)); if past.count > 400 { past.removeFirst(200) } } }
+    var past: [Float] = []                  // the readings so far, for the shape of the voice
     @Published var seconds = 0
     @Published var words = ""               // what it has made out so far; the typed words come from a second, whole pass
 }

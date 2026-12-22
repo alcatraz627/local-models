@@ -27,11 +27,18 @@ extension Studio {
         guard !quiet else { return }
         run(["hear", "presets"] + change + ["--json"], 30) { [weak self] data in
             guard let self else { return }
-            guard let got = try? JSONDecoder().decode(Presets.Answer.self, from: data) else { self.presets.trouble = "Not saved"; return }
+            guard let got = try? JSONDecoder().decode(Presets.Answer.self, from: data) else { self.presets.trouble = change.isEmpty ? "Presets not loaded" : "Not saved"; return }
             (self.presets.use, self.presets.all, self.presets.trouble) = (got.use, got.presets, nil)
         }
     }
     func set(_ p: Presets.Preset, _ key: String, _ value: String) { loadPresets(["set", p.id, key, value]) }
+    /// Put a preset back to how it was, one difference at a time.
+    func restore(_ p: Presets.Preset) {
+        guard let now = presets.all.first(where: { $0.id == p.id }), now != p, presets.trouble == nil else { return }
+        if now.apps != p.apps { set(p, "apps", p.apps.joined(separator: ",")) } else if now.after != p.after { set(p, "after", p.after) }
+        else if let k = Presets.switches.first(where: { now[$0.key] != p[$0.key] })?.key { set(p, k, p[k] ? "on" : "off") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.restore(p) }
+    }
 }
 
 struct PresetsPage: View {
@@ -47,7 +54,11 @@ struct PresetsPage: View {
                     ForEach(d.presets.all) { Text("Always \($0.name)").tag($0.id) }
                 }.labelsHidden().help("Which preset is used")
             }.frame(width: 250.pt)
-            if let p = d.presets.all.first(where: { $0.id == d.presets.picked }) ?? d.presets.all.first { sheet(p).id(p.id) } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if let p = d.presets.all.first(where: { $0.id == d.presets.picked }) ?? d.presets.all.first { sheet(p).id(p.id) } else {
+                VStack(spacing: 8.pt) {
+                    if let t = d.presets.trouble { Label(t, systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange); Button("Try Again") { d.presets.trouble = nil; d.loadPresets() } } else { ProgressView().controlSize(.small) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }.padding(18.pt).font(Look.body).onAppear { if d.presets.all.isEmpty { d.loadPresets() } }
     }
 
@@ -74,7 +85,7 @@ struct PresetsPage: View {
                     Text(p.name).font(.system(size: 16.pt, weight: .semibold))
                     if let t = d.presets.trouble { Label(t, systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange) }
                     Spacer()
-                    Button { d.loadPresets(["reset", p.id]) } label: { Label("Reset", systemImage: "arrow.counterclockwise") }.help("Back to how it came")
+                    Button { d.loadPresets(["reset", p.id]); d.offer("\(p.name) reset") { d.restore(p) } } label: { Label("Reset", systemImage: "arrow.counterclockwise") }.help("Back to how it came")
                 }.padding(.bottom, 10.pt)
                 ForEach(Presets.switches, id: \.key) { w in
                     let on = p[w.key]
@@ -86,7 +97,7 @@ struct PresetsPage: View {
                                 Text(w.said).strikethrough(on, color: .secondary).foregroundStyle(.secondary)
                                 Image(systemName: "arrow.right").foregroundStyle(.tertiary)
                                 Text(on ? w.typed : w.key == "stop" ? "See you there" : w.said).foregroundStyle(on ? .green : .primary)
-                            }.font(Look.small).lineLimit(1)
+                            }.font(Look.small).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
                         Toggle(w.title, isOn: Binding(get: { on }, set: { d.set(p, w.key, $0 ? "on" : "off") })).labelsHidden().toggleStyle(.switch)
@@ -109,7 +120,7 @@ struct PresetsPage: View {
                                 HStack(spacing: 8.pt) {
                                     Image(nsImage: Apps.icon(a)!).resizable().frame(width: 18.pt, height: 18.pt)
                                     Text(Apps.name(a))
-                                    Button { d.set(p, "apps", p.apps.filter { $0 != a }.joined(separator: ",")) } label: { Image(systemName: "xmark").font(.system(size: 9.pt, weight: .bold)) }.buttonStyle(Quiet()).help("Take it out")
+                                    Button { d.set(p, "apps", p.apps.filter { $0 != a }.joined(separator: ",")); d.offer("\(Apps.name(a)) taken out") { d.restore(p) } } label: { Image(systemName: "xmark").font(.system(size: 9.pt, weight: .bold)) }.buttonStyle(Quiet()).help("Take it out")
                                 }
                             }
                             Menu("Add an App") { ForEach(Apps.open.filter { !p.apps.contains($0) }, id: \.self) { a in Button(Apps.name(a)) { d.set(p, "apps", (p.apps + [a]).joined(separator: ",")) } } }.fixedSize()

@@ -224,7 +224,7 @@ def main(argv):
             print(f"lm hear desk: {e.message}" + (f"\n  fix: {e.remedy}" if e.remedy else "") + f"\n  words: {heard['text']}", file=sys.stderr)
         return 10
     if a.json:
-        print(json.dumps({"ok": True, "text": heard["text"], "cards": cards, "saved": not a.dry_run}))
+        print(json.dumps({"ok": True, **heard, "cards": cards, "saved": not a.dry_run}))
         return 0
     wide = max(len(c["place"]) for c in cards)
     for c in cards:

@@ -410,10 +410,16 @@ public enum SettingsKit {
         }
 
         private var figures: some View {
-            HStack(spacing: 10 * k) {
-                figure(String(format: "%.2f%%", OwnCost.cpu * 100), "of one core", "cpu", .blue)
-                figure("\(OwnCost.memory / 1_048_576) MB", "of memory", "memorychip", .teal)
-                figure(OwnCost.span(OwnCost.running), "running", "clock", .indigo)
+            // sys-monitor's figure takes in the widget and the helpers. Without
+            // it the app measures itself, since it started.
+            let day = CostChip.read()
+            return VStack(spacing: 10 * k) {
+                HStack(spacing: 10 * k) {
+                    figure(AppCost.percent(day?.day ?? OwnCost.cpu), day == nil ? "of one core" : "of one core, past day", "cpu", .blue)
+                    figure("\(day?.mem ?? Int(OwnCost.memory / 1_048_576)) MB", "of memory", "memorychip", .teal)
+                    figure(OwnCost.span(OwnCost.running), "running", "clock", .indigo)
+                }
+                if let day { CostDay(cost: day) }
             }
         }
 

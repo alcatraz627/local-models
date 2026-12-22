@@ -5,23 +5,81 @@ import SwiftUI
 
 struct PipelinePage: View {
     @ObservedObject var d: Studio
+    @ObservedObject var s: Showing
     var body: some View {
         VStack(spacing: 0) {
-            if let e = d.entry, let flow = d.flow {
-                switch d.way {
-                case .timeline: TimelineWay(d: d, e: e, flow: flow)
-                case .proof: ProofWay(d: d, e: e, flow: flow)
-                case .signal: SignalWay(d: d, e: e, flow: flow)
-                }
-            } else if d.entry != nil {
-                Spacer(); ProgressView().controlSize(.small); Spacer()
+            if s.m.phase.capturing || s.m.phase == .writing {
+                Saying(s: s, voice: s.voice).transition(.opacity)
             } else {
-                Empty(symbol: "waveform.badge.mic", title: "Nothing said yet", words: "Hold \(d.s.keys) and talk. Every step shows here.")
+                if d.chosen == nil { trouble }
+                if let e = d.entry, let flow = d.flow {
+                    switch d.way {
+                    case .timeline: TimelineWay(d: d, e: e, flow: flow)
+                    case .proof: ProofWay(d: d, e: e, flow: flow)
+                    case .signal: SignalWay(d: d, e: e, flow: flow)
+                    }
+                } else if let e = d.entry, d.failed.contains(e.id) {
+                    VStack(alignment: .leading, spacing: 14.pt) {
+                        HStack { Label("Steps not found", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange); Button("Try Again") { d.again(e) } }
+                        Typed(s: s, e: e)
+                    }.font(Look.body).padding(18.pt).modifier(Card()).padding(18.pt)
+                } else if d.entry != nil {
+                    VStack(spacing: 8.pt) { ProgressView().controlSize(.small); Text("Working out the steps").font(Look.small).foregroundStyle(.secondary) }.frame(maxHeight: .infinity)
+                } else if s.rows.isEmpty {
+                    Empty(symbol: "waveform.badge.mic", title: "Nothing said yet", words: "Hold \(s.keys) and talk")
+                } else { Spacer() }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { d.fetch() }
         .onChange(of: d.entry?.id) { _, _ in d.mark = nil; d.fetch() }
+    }
+
+    /// The last recording, when it did not become words: why, and the way to get them.
+    @ViewBuilder private var trouble: some View {
+        let told: Bool = { switch s.m.phase { case .problem, .refused, .doubt: return true; default: return false } }()
+        if told {
+            VStack(alignment: .leading, spacing: 8.pt) { Now(s: s); Said(s: s) }.padding(14.pt).frame(maxWidth: .infinity, alignment: .leading).modifier(Card()).padding([.horizontal, .top], 18.pt)
+        } else if let e = s.rows.first, e.unwritten {
+            HStack(spacing: 10.pt) {
+                Image(systemName: "waveform").foregroundStyle(.orange)
+                Text(e.to).font(Look.strong)
+                Text("\(day(e.at)) \(clock(e.at)), \(length(Int(e.seconds)))").font(Look.small).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button { s.press(.rescue(e)) } label: { Label("Write It", systemImage: "text.append") }.buttonStyle(Quiet(filled: true)).disabled(e.audio == nil)
+            }.font(Look.body).padding(14.pt).modifier(Card()).padding([.horizontal, .top], 18.pt)
+        }
+    }
+}
+
+/// A dictation while it is being said: the shape of the voice so far, and the words as they are made out.
+struct Saying: View {
+    @ObservedObject var s: Showing
+    @ObservedObject var voice: Voice
+    private let shown = 150
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18.pt) {
+            Now(s: s)
+            Wave(peaks: Array(repeating: 0, count: max(shown - voice.past.count, 0)) + voice.past.suffix(shown)).padding(12.pt).frame(height: 120.pt).modifier(Card())
+            ScrollView {
+                Text(voice.words.isEmpty ? " " : voice.words).font(.system(size: 22.pt)).lineSpacing(6).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentTransition(.opacity).animation(Look.move(Look.fast), value: voice.words)
+            }.defaultScrollAnchor(.bottom, for: .sizeChanges)
+        }.padding(24.pt)
+    }
+}
+
+/// Where these words can go next, from the main window.
+struct Sends: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    var body: some View {
+        HStack(spacing: 2.pt) {
+            ForEach(Place.allCases.filter { $0.takes(e) }) { p in
+                Button { s.press(.send(p, e)) } label: { Label(p == .clipboard ? (s.copied == e.id ? "Copied" : "Copy") : s.title(p, e), systemImage: p == .clipboard && s.copied == e.id ? "checkmark" : p.symbol).lineLimit(1) }
+                    .buttonStyle(Quiet(filled: p == .cursor && e.waiting)).disabled(p == .desk && s.busy != nil)
+            }
+        }.font(Look.small).padding(.leading, e.waiting ? 0 : -7.pt)
     }
 }
 
@@ -113,7 +171,7 @@ struct Open: View {
         } else {
             VStack(alignment: .leading, spacing: 5.pt) {
                 Text(d.marks.isEmpty ? "No changes" : "\(d.marks.count) change\(d.marks.count == 1 ? "" : "s")").font(.system(size: 18.pt, weight: .medium))
-                Text(d.marks.isEmpty ? "Typed as it was heard" : "Pick one, or press → to go through them").font(Look.small).foregroundStyle(.secondary)
+                Text(d.marks.isEmpty ? "Typed as heard" : "← →").font(Look.small).foregroundStyle(.secondary)
             }
         }
     }
@@ -121,11 +179,19 @@ struct Open: View {
 
 /// The words as they were typed, and where.
 struct Typed: View {
-    let e: Entry
+    let s: Showing, e: Entry
+    var later: String?                      // what today's steps make of it, when they were not kept
     var body: some View {
         VStack(alignment: .leading, spacing: 5.pt) {
-            HStack(spacing: 6.pt) { Where(e: e); Text(e.to.isEmpty ? "Not sent" : e.to) }.font(Look.small).foregroundStyle(.secondary)
+            HStack(spacing: 6.pt) {
+                Where(e: e)
+                Text(e.to.isEmpty ? "Not sent" : e.to)
+                Spacer(minLength: 4)
+                if e.said != nil && e.before == nil && e.edits == nil && e.flow == nil && e.text != later { Label("Fixed by you", systemImage: "pencil") }
+                else if e.flow == nil && later != nil { Label("Worked out later", systemImage: "clock.arrow.circlepath").help("The steps as they would run today") }
+            }.font(Look.small).foregroundStyle(.secondary)
             ScrollView { Text(e.text).font(.system(size: 14.pt)).lineSpacing(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+            Sends(s: s, e: e)
         }
     }
 }
@@ -185,11 +251,12 @@ private struct TimelineWay: View {
     var body: some View {
         VStack(spacing: 14.pt) {
             GeometryReader { g in
-                let wide = max(g.size.width - label.pt - 8.pt, CGFloat(e.seconds) * 84.pt)
+                let wide = max(g.size.width - label.pt - 8.pt, CGFloat(e.seconds) * 42.pt)         // whole up to 15 seconds or so, then it scrolls
                 HStack(alignment: .top, spacing: 8.pt) {
                     names.frame(width: label.pt, alignment: .leading)
-                    ScrollView(.horizontal) {
+                    ScrollViewReader { scroll in ScrollView(.horizontal) {
                         ZStack(alignment: .topLeading) {
+                            HStack(spacing: 0) { ForEach(0..<max(Int(e.seconds.rounded(.up)), 1), id: \.self) { i in Color.clear.frame(width: wide / max(e.seconds, 1), height: 1).id("second \(i)") } }.accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 6.pt) {
                                 ruler(wide)
                                 Wave(peaks: d.peaks[e.id] ?? []).padding(.vertical, 6.pt).frame(width: wide, height: voice.pt).background(Look.ground, in: RoundedRectangle(cornerRadius: 8))
@@ -197,15 +264,17 @@ private struct TimelineWay: View {
                                 ForEach(Stage.allCases) { track($0, wide) }
                             }
                             Playhead(d: d, player: d.s.player, head: d.s.player.head, e: e, wide: wide).allowsHitTesting(false)
-                        }.frame(width: wide)
+                            Following(player: d.s.player, head: d.s.player.head, e: e, scroll: scroll)
+                        }.frame(width: wide, alignment: .leading)
                     }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .onChange(of: d.mark) { _, _ in if let m = d.open, d.s.player.id != e.id { withAnimation(Look.move(Look.slow)) { scroll.scrollTo("second \(Int(d.time(m.first.from)))", anchor: .center) } } } }
                 }
                 .onChange(of: g.size.height, initial: true) { _, h in lane = min(max((h / 1.pt - 56) / 7, 38), 62) }
             }
             HStack(alignment: .top, spacing: 22.pt) {
                 Open(d: d, e: e).frame(maxWidth: .infinity, alignment: .topLeading)
                 Divider()
-                Typed(e: e).frame(maxWidth: .infinity, alignment: .topLeading)
+                Typed(s: d.s, e: e, later: flow.step(.changes)?.text).frame(maxWidth: .infinity, alignment: .topLeading)
             }.padding(16.pt).frame(height: foot.pt, alignment: .top).modifier(Card())
         }.padding(18.pt)
     }
@@ -294,6 +363,18 @@ private struct Playhead: View {
     }
 }
 
+/// Keeps the place that is playing in sight.
+private struct Following: View {
+    @ObservedObject var player: Player
+    @ObservedObject var head: Head
+    let e: Entry, scroll: ScrollViewProxy
+    var body: some View {
+        Color.clear.frame(width: 1, height: 1).onChange(of: player.id == e.id && player.running ? Int(head.at) : -1) { _, t in
+            if t >= 0 { withAnimation(Look.move(Look.slow)) { scroll.scrollTo("second \(t)", anchor: .center) } }
+        }
+    }
+}
+
 struct Wave: View {
     let peaks: [Float]
     var body: some View {
@@ -355,9 +436,9 @@ private struct ProofWay: View {
                 margin.frame(width: 216.pt)
             }.modifier(Card())
             HStack(alignment: .top, spacing: 16.pt) {
-                Typed(e: e)
-                Spend(flow: flow).frame(width: 210.pt)
-            }.padding(14.pt).frame(height: 118.pt).background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                Typed(s: d.s, e: e, later: flow.step(.changes)?.text)
+                if flow.step(.heard)?.ms != nil { Spend(flow: flow, sent: !e.to.isEmpty).frame(width: 210.pt) }      // not known for one worked out again later
+            }.padding(14.pt).frame(height: 142.pt).background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
         }.padding(18.pt)
     }
 
@@ -419,7 +500,7 @@ struct Lines: Layout {
 
 /// Where the time went, one stretch for each step.
 private struct Spend: View {
-    let flow: Flow
+    let flow: Flow, sent: Bool
     var body: some View {
         let parts = Stage.allCases.compactMap { k in flow.step(k)?.ms.map { (k, $0) } }.filter { $0.1 > 0 }, all = parts.reduce(0) { $0 + $1.1 }
         VStack(alignment: .trailing, spacing: 6.pt) {
@@ -427,7 +508,7 @@ private struct Spend: View {
             GeometryReader { g in
                 HStack(spacing: 2) { ForEach(parts, id: \.0) { k, ms in Capsule().fill(k.tint).frame(width: max(ms / max(all, 1) * (g.size.width - 8), 3)).help("\(k.title)  \(took(ms))") } }
             }.frame(height: 7.pt)
-            Text("from letting go to typed").font(Look.small).foregroundStyle(.secondary)
+            Text(sent ? "until typed" : "until written").font(Look.small).foregroundStyle(.secondary)
         }
     }
 }
@@ -442,7 +523,7 @@ private struct SignalWay: View {
         if k == .heard { return "\(flow.heard.count) words" }
         if k == .typed { return e.text.contains("\n") ? "\(e.text.split(separator: "\n").count) lines" : "1 line" }
         let n = made(k).count
-        return n == 0 ? "nothing to do" : n == 1 ? made(k)[0].title : "\(n) changes"
+        return n == 0 ? "none" : n == 1 ? made(k)[0].title : "\(n) changes"
     }
 
     var body: some View {

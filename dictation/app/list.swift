@@ -33,7 +33,7 @@ struct Row: View {
                 Where(e: e)
                 Text(e.to.isEmpty ? "Not sent" : e.to).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(clock(e.at)).monospacedDigit()
+                Text(clock(e.at)).monospacedDigit().help(Date(timeIntervalSince1970: e.at).formatted(date: .complete, time: .standard))
             }
             .font(Look.small)
             .foregroundStyle(.secondary)
@@ -101,7 +101,6 @@ struct Rows: View {
             VStack(spacing: 8.pt) {
                 Image(systemName: s.rows.isEmpty ? "waveform.badge.mic" : "magnifyingglass").font(.system(size: 26.pt, weight: .light)).foregroundStyle(.tertiary)
                 Text(s.rows.isEmpty ? "Nothing said yet" : "No match").foregroundStyle(.secondary)
-                if s.rows.isEmpty { Text("What you say shows here, by day").font(Look.small).foregroundStyle(.secondary) }
             }
         } else {
             ScrollViewReader { scroll in

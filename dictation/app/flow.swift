@@ -101,6 +101,10 @@ final class Studio: ObservableObject {
     @Published var peaks: [String: [Float]] = [:]
     @Published var bench = Bench()
     @Published var presets = Presets()
+    @Published var failed = Set<String>()   // dictations whose steps could not be worked out
+    @Published var searching = 0            // goes up to put the cursor in the Test bench's search
+    @Published var keysShown = false
+    @Published var undo: Undo?
     private var asked = Set<String>(), watch: AnyCancellable?
     var quiet = false                       // a picture or a rehearsal, which saves nothing and asks nothing
     /// Runs one `lm` command away from the screen and gives back what it said.
@@ -117,6 +121,7 @@ final class Studio: ObservableObject {
     var marks: [Mark] { flow?.marks ?? [] }
     var open: Mark? { marks.first { $0.id == mark } }
 
+    func again(_ e: Entry) { failed.remove(e.id); fetch() }
     func show(_ e: Entry) { (chosen, mark, page) = (e.id, nil, .pipeline); fetch() }
 
     /// Get what the page needs for this dictation and does not have: its steps, when each word was said, and its shape.
@@ -126,7 +131,7 @@ final class Studio: ObservableObject {
             guard asked.insert("flow \(e.id)").inserted else { return }
             let field = e.app.map { "{\"app\": \"\($0)\"}" } ?? "{}"
             run(["hear", "desk", "--if-called", "--dry-run", "--json", "--field", field, "--text", e.said ?? e.before ?? e.text], 60) { [weak self] data in
-                guard let f = Self.flow(in: data) else { self?.asked.remove("flow \(e.id)"); return }
+                guard let f = Self.flow(in: data) else { self?.asked.remove("flow \(e.id)"); self?.failed.insert(e.id); return }
                 self?.flows[e.id] = f
                 self?.fetch()
             }

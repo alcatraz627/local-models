@@ -26,7 +26,8 @@ import settings  # noqa: E402
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
 SOURCES = [*sorted((ROOT / "dictation" / "app").glob("*.swift")),
-           *sorted((ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacKit").glob("*.swift"))]
+           *sorted((ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacKit").glob("*.swift")), ROOT / "dictation" / "app" / "Widget" / "VoiceState.swift"]
+WIDGET = [*sorted((ROOT / "dictation" / "app" / "Widget").glob("*")), *sorted((ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacWidget").glob("*"))]      # a program of its own, inside the app
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"
@@ -100,7 +101,7 @@ def icon():
 def stamp():
     """What the source is now, to compare with what the app was built from."""
     notes = [line for line in (ROOT / "CHANGELOG.md").read_text().splitlines() if "dictation" in line.lower()]      # shown in About
-    return hashlib.sha256(b"".join(f.read_bytes() for f in [*SOURCES, ROOT / "VERSION"]) + "\n".join(notes).encode()).hexdigest()[:16]
+    return hashlib.sha256(b"".join(f.read_bytes() for f in [*SOURCES, *WIDGET, ROOT / "VERSION"]) + "\n".join(notes).encode()).hexdigest()[:16]
 
 
 def current():
@@ -130,6 +131,10 @@ def build():
     shutil.copy(ROOT / "CHANGELOG.md", APP / "Contents" / "Resources")
     if not BUILD:
         icon()
+        # Before the app is signed, and the app never with --deep, which would drop the widget's sandbox.
+        r = subprocess.run(["bash", str(ROOT / "dictation" / "app" / "Widget" / "build-widget.sh"), str(APP)], capture_output=True, text=True, env=dict(os.environ, W_SIGN=signer()))
+        if r.returncode:
+            print(f"lm hear key: the desktop widget was not built; the rest works\n  {(r.stderr or r.stdout).strip()[-300:]}", file=sys.stderr)
         r = subprocess.run(["codesign", "--force", "--sign", signer(), str(APP)], capture_output=True, text=True)
         if r.returncode:
             raise DictateError("sign_failed", f"the dictation program could not be signed: {r.stderr.strip()[:200]}")

@@ -32,6 +32,7 @@
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
+import Combine
 
 // MARK: - The program
 
@@ -94,7 +95,7 @@ struct Recording {
     var worthKeeping: Bool { voiced || seconds >= Machine.worthKeeping }
 }
 
-final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     static let longest = 300.0, undoable = 10.0, forgotten = 40.0       // seconds of one recording, to take back a removal, and of quiet before hands free ends
     static var patience = 90.0
     static var board = NSPasteboard.general
@@ -142,7 +143,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         return d
     }()
-    lazy var studioWindow = MainActor.assumeIsolated { StudioWindow(studio, preferences, windows, closed: { [weak self] in self?.giveBack() }) }
+    lazy var studioWindow = MainActor.assumeIsolated { StudioWindow(studio, preferences, windows, left: { [weak self] in self?.leftStudio() }, closed: { [weak self] in self?.giveBack() }) }
+
+    private var host: WidgetHost?, rowsChanged: AnyCancellable?
 
     var s: Showing { windows.s }
     var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -170,6 +173,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         menus()
         follow()
+        host = MainActor.assumeIsolated { let h = WidgetHost(folder: "zdictator"); h.start(); return h }
+        rowsChanged = s.$rows.debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { [weak self] _ in self?.tellWidget() }
         // launchd asks a program to end with this signal. Close the recording so that the next start finds it whole.
         signal(SIGTERM, SIG_IGN)
         ending = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -284,6 +289,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         r.isMeteringEnabled = true
         (s.voice.level, s.voice.seconds, s.voice.words, s.worded) = (0, 0, "", false)
+        s.voice.past = []
         s.mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone"
         (recorder, floor, spoke, take) = (r, 0, 0, Recording(id: id, file: url, mic: s.mic))
         escape?.on(code: kVK_Escape)
@@ -474,6 +480,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if s.picked == e.id { s.picked = nil }
             s.removed = e
             on(.removed(e))
+            if windows.main() != nil && !machine.phase.busy { on(.close) }         // the row is gone from the page that is open; no other window is needed
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoable) { if self.s.removed?.id == e.id { self.gone() } }
         case .undelete:
             guard let e = s.removed else { return }
@@ -510,7 +517,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func done() {
         (s.noting, s.fixing, s.changing) = (nil, nil, nil)
         windows.refit()
-        if machine.shape == .floater { windows.yield(); giveBack() }
+        if machine.shape == .floater && windows.main() == nil { windows.yield(); giveBack() }
     }
 
     /// Undo, redo or reword one change, and write the words again from what was said.
@@ -641,6 +648,12 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if preferences.wasOpen() { showSettings() }          // a new key restarts the program, which must not close its window
     }
 
+    /// ⌘1 to ⌘4 are pages while the main window is in front, so the two small windows have ⌥ as well then.
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        if [#selector(showFloater), #selector(showList)].contains(i.action) && !i.keyEquivalent.isEmpty { i.keyEquivalentModifierMask = windows.main() == nil ? .command : [.command, .option] }
+        return true
+    }
+
     func item(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
         let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
         i.target = self
@@ -670,7 +683,15 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Everything again at a new text size.
     func resized() { windows.resize(); MainActor.assumeIsolated { if studioWindow.isOpen { studioWindow.fill() } } }
-    func showStudio(_ page: Studio.Page?) { MainActor.assumeIsolated { studioWindow.show(page) } }
+    /// The main window, with the floating ones put away so that they do not lie over it.
+    func showStudio(_ page: Studio.Page?) {
+        if machine.shape != .closed && !machine.phase.busy { on(.close) }
+        windows.inside = { [weak self] in self.map { d in MainActor.assumeIsolated { d.studioWindow.follows } } ?? false }
+        windows.main = { [weak self] in self.flatMap { d in MainActor.assumeIsolated { d.studioWindow.keyed } } }
+        MainActor.assumeIsolated { studioWindow.show(page) }
+    }
+    /// Someone went from the main window to another while it was showing a dictation: the small panel takes over, or lets it go.
+    func leftStudio() { if machine.phase.busy { windows.draw(machine) } else if machine.shape == .floater { on(.close) } }
     @objc func openStudio() { showStudio(nil) }
     @objc func showSettings() { MainActor.assumeIsolated { settingsWindow.show(beside: windows.frame) } }
     @objc func start() { pressed(.start) }
@@ -797,6 +818,18 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// What the desktop widget shows: whether the owner can talk now, how many dictations wait, and the day so far. Never a word.
+    func tellWidget() {
+        guard let host else { return }
+        let day = s.rows.filter { Calendar.current.isDateInToday(Date(timeIntervalSince1970: $0.at)) }
+        var v = VoiceState(ready: true, today: day.count, minutes: day.reduce(0) { $0 + $1.seconds } / 60)
+        v.needs = AVCaptureDevice.authorizationStatus(for: .audio) != .authorized ? "Microphone off" : !AXIsProcessTrusted() ? "Typing off" : registered && (bare.isEmpty || watching) ? "" : "Key in use"
+        v.ready = v.needs.isEmpty
+        v.waiting = day.filter { $0.waiting && $0.to != "Not typed" }.count
+        v.hours = (0..<24).map { h in day.filter { Calendar.current.component(.hour, from: Date(timeIntervalSince1970: $0.at)) == h }.count }
+        MainActor.assumeIsolated { host.publish(v, headline: v.headline) }
+    }
+
     /// What `lm hear key` shows: written to a file because this program has no window to ask.
     func report() {
         let mic: String
@@ -810,6 +843,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let d = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) {
             try? d.write(to: URL(fileURLWithPath: config.status), options: .atomic)
         }
+        tellWidget()
     }
 }
 

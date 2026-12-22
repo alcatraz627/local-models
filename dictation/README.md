@@ -82,7 +82,8 @@ Something" makes a new one. The three tabs show the same dictation and keep the 
 | Proof | the words you said with the edits written over them, and a note for each |
 | Signal | the steps in a row with their times; open one to see the words going in and coming out |
 
-← → goes from change to change, u undoes one, space plays, ⌃⇥ changes the tab.
+While you talk, the page shows your voice and the words as they come. Under the result, "Type in ...", "Frontdesk" and "Copy" send it on. A recording
+that got no words shows at the top, with "Write It". ⌘/ lists the keys of each page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/window-dark.png">
@@ -91,8 +92,8 @@ Something" makes a new one. The three tabs show the same dictation and keep the 
 
 | Page | For |
 |---|---|
-| Test bench ⌘2 | type what you would say and see what it becomes; keep it as a test; run them all with ⌘R. 95 made-up ones come with it, from recordings in nine voices. Yours stay on this Mac |
-| History ⌘3 | everything you said, with the same keys as the floating history. "Open in Pipeline" and "Keep as a Test" |
+| Test bench ⌘2 | type what you would say and see what it becomes; keep it as a test, and write what it should have been; run them all with ⌘R. 95 made-up ones come with it, from recordings in nine voices. Yours stay on this Mac |
+| History ⌘3 | everything you said, with the same keys as the floating history. Return opens one in Pipeline, ⌘return types it again |
 | Presets ⌘4 | what to write in which app: Prompts in terminals and editors, Messages in chats, Notes and mail, As I said it, and Everywhere else. Each switch shows an example |
 
 ## What it writes for you

@@ -12,7 +12,7 @@ struct VoiceEntry: TimelineEntry {
     var cost: AppCost?
 
     static func now() -> VoiceEntry {
-        let read = WidgetFiles.state("Dictation", as: VoiceState.self, while: app)
+        let read = WidgetFiles.state("zdictator", as: VoiceState.self, while: app)
         var state = read?.value
         // The counts are of the day they were written on.
         if let at = read?.at, !Calendar.current.isDateInToday(at) { state?.today = 0; state?.minutes = 0; state?.hours = nil }
@@ -43,7 +43,7 @@ struct VoiceView: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "mic.slash").font(.system(size: 24)).foregroundStyle(.tertiary)
-                    Text("Dictation is not running").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text("zdictator is not running").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -120,7 +120,7 @@ struct Sized: View {
 struct VoiceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "\(app).voice", provider: VoiceProvider()) { Sized(entry: $0) }
-            .configurationDisplayName("Dictation")
+            .configurationDisplayName("zdictator")
             .description("Whether you can talk now, and what is waiting for you.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }

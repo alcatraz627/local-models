@@ -122,6 +122,11 @@ func studio(_ state: String, _ s: Showing = Showing()) -> Studio {
     s.take([e] + s.rows)
     d.peaks["flow"] = (0..<170).map { i in Float(0.12 + 0.88 * pow(abs(sin(Double(i) / 170 * 9.4)), 0.6) * (0.35 + 0.65 * abs(sin(Double(i) * 1.9) * cos(Double(i) * 0.7)))) }
     d.starts["flow"] = [0.1, 0.5, 1.0, 1.35, 1.6, 1.9, 2.2, 2.55, 3.1, 3.3, 3.45, 4.3, 5.1, 5.45, 5.9, 6.2, 7.1, 7.7, 8.0, 8.25, 8.6]
+    if state.contains("saying") {
+        s.m = { var m = Machine(); _ = m.on(.start(0)); _ = m.on(.voice); return m }()
+        for i in 0..<110 { s.voice.level = Float(0.1 + 0.8 * pow(abs(sin(Double(i) / 110 * 12)), 0.7) * (0.4 + 0.6 * abs(sin(Double(i) * 1.7)))) }
+        (s.voice.words, s.voice.seconds) = ("First point, ask csync for ten versions of the header. Secondly, run slash code", 6)
+    }
     d.mark = "changes-e0"
     d.page = Studio.Page.allCases.first { state.contains($0.rawValue) } ?? .pipeline
     if let w = Studio.Way.allCases.first(where: { state.contains($0.rawValue) }) { d.way = w } else { d.way = .timeline }
@@ -133,6 +138,13 @@ func studio(_ state: String, _ s: Showing = Showing()) -> Studio {
     d.bench.cases = lines.enumerated().map { .init(id: "t\($0)", heard: $1.0, want: $1.1, app: nil, note: $0 == 2 ? "Two clauses, not a stammer" : nil, mine: $0 == 1) }
     for (i, l) in lines.enumerated() where i < 4 { d.bench.results["t\(i)"] = .init(id: "t\(i)", ok: i != 2, got: i == 2 ? "The second time I ran it was faster." : l.1, ms: 640) }
     d.bench.picked = "t2"
+    if state.contains("failed") { e.flow = nil; s.take([e] + s.rows.dropFirst()); d.failed = ["flow"] }
+    if state.contains("unwritten") { s.take([Entry(id: "u", at: e.at + 60, text: "", to: "No answer from lm hear", seconds: 14, audio: "x")] + s.rows) }
+    if state.contains("hollow") { s.take([]) }
+    if state.contains("long") { (e.seconds, e.at) = (40, e.at + 5); s.take([e] + s.rows.dropFirst()); d.starts["flow"] = d.starts["flow"]!.map { $0 * 4.2 } }
+    if state.contains("keys") { d.keysShown = true }
+    if state.contains("undo") { d.offer("Test removed") {} }
+    if state.contains("editing") { d.bench.editing = "t2" }
     if state.contains("tried") { d.bench.trying = e.flow!.steps[0].text; d.bench.tried = e.flow }
     return d
 }
@@ -410,6 +422,17 @@ func keys() {
     hit(19, "2", .command); hit(15, "r", .command)
     print("bench", d.bench.right, d.bench.wrong, d.bench.running, asked.joined(separator: ","), separator: "|")
     d.keepTest("a", "b"); print("kept", d.bench.picked ?? "none", asked.suffix(2).joined(separator: ","), separator: "|")
+    d.page = .bench; d.bench.picked = "t0"; hit(125); hit(125); hit(126); let test = d.bench.picked ?? "none"
+    d.page = .presets; d.presets.picked = "prompts"; hit(125); print("arrows", test, d.presets.picked, separator: "|")
+    d.offer("gone") { asked.append("put back") }; hit(6, "z", .command); hit(6, "z", .command); print("undo", asked.filter { $0 == "put back" }.count, d.undo == nil, separator: "|")
+    d.page = .history; pressed = []; s.search = "snooze"; hit(53, typing: true); let cleared = s.search.isEmpty
+    s.picked = "a"; hit(36, "\r"); let opened = "\(d.page.rawValue) \(d.chosen ?? "none")"
+    d.page = .history; hit(36, "\r", .command); print("history", cleared, opened, pressed.joined(separator: ","), separator: "|")
+    (d.page, d.chosen, s.search) = (.pipeline, nil, "")
+    d.mark = "changes-e0"; hit(53); let let_go = d.mark == nil
+    d.mark = "changes-e0"
+    s.m = { var m = Machine(); _ = m.on(.start(0)); _ = m.on(.voice); return m }()
+    hit(53); print("escape", let_go, d.mark == nil, separator: "|")
     // Every change is where it was heard, in words that are there.
     let n = d.flow!.heard.count
     print("places", d.marks.allSatisfy { m in m.places.allSatisfy { $0.from <= $0.to && $0.to <= n } }, d.time(n) >= d.time(0), separator: "|")

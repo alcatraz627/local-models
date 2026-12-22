@@ -29,6 +29,7 @@ sessions, so a wrong word costs more than a slow one, and a lost recording costs
 | | `spoken.py`, `edits.py`, `into.py`, `names.py`, `follow.py` | spoken marks, changes of mind and lists, fitting the field, names, live words |
 | | `presets.py`, `cases.py` | what is on in which app; the known sentences |
 | Places | `hear_desk.py`, `hear_form.py` | Frontdesk drafts, form fields |
+| Desktop widget | `app/Widget/` | a program of its own inside the app, built by `build-widget.sh`. It reads counts and one state from `~/Library/Application Support/zdictator`, never words |
 | Install | `dictate.py` | choosing the key; building, signing, installing and starting the app |
 
 | Outside this folder | `lib/hear*.py`, `lib/settings.toml` | the speech models, word times (`hear_times.py`), the loaded model (`hear_serve.py`), the settings |
@@ -137,4 +138,6 @@ It follows the shared Mac app standard, `~/.claude/features/mac-apps/`, and the 
 | Dock icon off by default | On. The owner asked for one that opens and closes the panel. "Show in the Dock" turns it off |
 | A panel hanging from a menu bar icon | No menu bar icon. The Dock icon and the key do its work |
 | "Check for updates" on the About page | "Build Again", shown when the source on this Mac is newer than the app |
-| ⌘N, ⌘S, ⌘Enter | Not bound: there is nothing to make, save or send with them |
+| The app icon beside each window's title | The card at the top of the sidebar carries the icon and the name |
+| ⌘K opens a palette of commands | ⌘K searches the history, the one list here long enough to need it |
+| ⌘N, ⌘S | Not bound: there is nothing to make, save or send with them |
