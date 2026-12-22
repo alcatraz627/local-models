@@ -566,6 +566,11 @@ says = "show dictation in the Dock; a click opens or closes its panel"
 
 [[exempt]]
 tool = "q"
+flags = ["--no-save"]
+reason = "whether one call is private is decided by whoever makes it"
+
+[[exempt]]
+tool = "q"
 flags = ["--no-settings"]
 reason = "it turns the settings off for one call, so it cannot be one"
 

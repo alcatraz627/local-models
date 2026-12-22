@@ -378,10 +378,12 @@ def agreement(a: str, b: str, samples: int = 8):
             "differing_spots": len(diffs), "samples": diffs[::step][:samples]}
 
 
-def ask_q(intent: str, text: str, tier: str, schema: str = "", timeout: int = 900) -> dict:
+def ask_q(intent: str, text: str, tier: str, schema: str = "", timeout: int = 900, keep: bool = True) -> dict:
     """Hand text to the local `q` tool under a named intent and return its JSON reply."""
     cmd = [str(ROOT / "bin" / "q"), "--no-settings", "--intent", intent, "-m", tier, "--json", "--no-route",
            "--ctx", "-", "--max-ctx", "600000", "--timeout", str(timeout)]
+    if not keep:
+        cmd.append("--no-save")
     if schema:
         cmd += ["--format", str(ROOT / "intents" / schema)]
     r = subprocess.run(cmd, input=text, capture_output=True, text=True)
@@ -557,13 +559,23 @@ def only_names(text: str, context: str) -> bool:
     return len(said) >= 3 and all(t in known for t in said)
 
 
+def history_row(payload: dict, src, source: str, private: bool) -> dict:
+    """What the history keeps of a run. A private one says that it happened, what kind it was and how long it took, and none
+    of what was said: an intent carries the words too, so only its kind stays."""
+    row = {k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
+    row |= {"source": source} if source else {}
+    if private:
+        return row | {"intent": {"kind": payload["intent"].get("kind")} if payload.get("intent") else None, "file": None, "ok": True, "snippet": "(not kept)"}
+    return row | {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="lm hear", description="speech to text on this Mac: words, speakers, call digests, spoken intent")
     ap.add_argument("verb_or_file", help="call | intent | check, or a recording to transcribe")
     ap.add_argument("file", nargs="?", help="the recording (audio or video)")
     ap.add_argument("--speakers", action="store_true", help="say who is talking, with times (slower)")
     ap.add_argument("--context", default="", help="names and terms likely to be spoken, to get them spelled right")
-    ap.add_argument("--text", default="", help="intent only: classify this text instead of a recording")
+    ap.add_argument("--text", default="", help="intent only: classify this text instead of a recording; - reads it from stdin")
     ap.add_argument("--against", default="", help="check only: a result.json from an earlier hear run to judge against both transcribers")
     ap.add_argument("--notes", action="store_true", help="live only: keep listening and print each sentence as it ends")
     ap.add_argument("--intent", action="store_true", help="live only: also say what the spoken note is asking for")
@@ -580,6 +592,8 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     a = ap.parse_args()
     a.context = ", ".join(n for n in (a.context, saved("hear.names")) if n)
+    if a.text == "-":           # an argument shows in ps; stdin does not
+        a.text = sys.stdin.read().strip()
 
     verb = a.verb_or_file if a.verb_or_file in ("call", "intent", "check", "live", "history", "show", "again") else "words"
     src = Path(os.path.expanduser(a.file if verb != "words" else a.verb_or_file or "")) if (a.file or verb == "words") else None
@@ -647,7 +661,7 @@ def main() -> int:
                 else transcribe(src, False, a.context, tmp)
             if not tr["text"].strip():
                 raise HearError("no_speech", "nothing was said in that recording")
-            reply = ask_q("voice-intent", tr["text"], "small", "voice-intent.schema.json", 120)
+            reply = ask_q("voice-intent", tr["text"], "small", "voice-intent.schema.json", 120, keep=not a.no_save)
             payload = {"ok": True, "verb": verb, "text": tr["text"], "intent": reply.get("data"), "seconds": tr["seconds"],
                        **{k: tr[k] for k in ("warm", "load_ms", "asr_ms") if k in tr}}
             human = f"{tr['text']}\n→ {json.dumps(reply.get('data'))}\n"
@@ -703,10 +717,7 @@ def main() -> int:
         # Live notes made their own folder as they went. Typed text has nothing to keep.
         if not a.no_save and not payload.get("artifact") and (src or (tmp / "audio.wav").is_file()):
             payload["artifact"] = str(save(name, payload, files, tmp / "audio.wav"))
-        log({k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
-            | ({"source": a.source} if a.source else {})
-            | ({"file": None, "ok": True, "snippet": "(not kept)"} if a.no_save else
-               {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]}))
+        log(history_row(payload, src, a.source, a.no_save))
         if a.json:
             print(json.dumps(payload))
         else:
@@ -716,7 +727,7 @@ def main() -> int:
         return 0
     except HearError as e:
         if verb not in ("history", "show"):   # looking at the history is not itself a run
-            log({"verb": verb, "file": str(src) if src else None, "ok": False, "error": e.code})
+            log({"verb": verb, "file": str(src) if src and not a.no_save else None, "ok": False, "error": e.code})
         if a.json:
             print(json.dumps({"ok": False, "error": e.code, "message": e.message, "remedy": e.remedy}))
         else:

@@ -305,7 +305,9 @@ bfb is the first to use it.
 
 ```bash
 lm hear form --fields form.json                      # listen until Enter
-lm hear form --fields - --text "high, by Friday" --json < form.json
+lm hear form --fields form.json --text "high, by Friday" --json
+lm hear form --fields - --no-save --json < form-and-words.json     # {"fields": [...], "text": "..."}
+lm hear form --warm                                                # load the models while the person is still talking
 ```
 
 ```json
@@ -318,11 +320,13 @@ lm hear form --fields - --text "high, by Friday" --json < form.json
 
 | Part | How it is decided |
 |---|---|
-| Types | HTML input types: text, textarea, email, url, tel, number, date, time, datetime-local, checkbox, select, radio, select-multiple. Any other type is text. |
+| Types | HTML input types: text, textarea, email, url, tel, number, date, month, time, datetime-local, checkbox, select, radio, select-multiple. Also longtext, choice, many and yesno. Any other type is text. |
+| Values | Text, except a list for several choices and true or false for a tick. A choice comes back as the option's value. A field that would not change is left out. |
 | Which field | The small local model pairs words with fields. It can only name fields the form has. |
 | The value | Checked in code. A choice must be on offer, and dates, times, numbers, addresses and lengths are worked out from the words. A value nobody said is dropped. |
 | `left` | Sentences no field took anything from. The caller shows them, so no word is lost. |
 | `never` | Passwords, PINs, one-time codes and card numbers. The model does not see them and they are never filled. |
+| Privacy | With `--no-save` no audio, words or field values reach any history or log. On stdin they do not show in `ps` either. |
 | Submit | Never. The caller lists the changes with an undo. |
 
 "Friday" is the next one and "next Friday" the one in the week after. A time with no am or pm from 1 to 6 is the afternoon.

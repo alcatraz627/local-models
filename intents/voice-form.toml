@@ -15,4 +15,5 @@ Rules:
 - For a field with options, value is the letter of the option they mean, even when they use other words for it.
 - For text, value is their own words for that field, without the words that name the field ("the title is", "for the description"), with normal capitals and punctuation. Do not shorten or improve it.
 - If they correct themselves, give only the final value.
-- Do not put the same words in two fields. If words fit no field, leave them out."""
+- Each thing they said goes in one field, the one it fits best. Never repeat it in a second field. If words fit no field, leave them out.
+- Keep every "not", "no" and "never"."""

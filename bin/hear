@@ -56,11 +56,12 @@ show_help() {
   _opt '--no-save'          'keep no audio and no words, only that a run happened'
   _opt '--dry-run'          'desk: show the cards and save nothing'
   _opt '--fields FILE'      'form: its fields as JSON, or - for stdin: [{id, label, type, options, value}]'
+  _opt '--warm'             'form: load the models now and stop, while someone is still talking'
   _opt '--seconds N'        'live: stop by itself after N seconds'
   _opt '--notes'            'live: keep listening and show each sentence as it ends'
   _opt '--plain'            'live notes: plain lines, no screen'
   _opt '--intent'           'live: also say what the spoken note is asking for'
-  _opt '--text "..."'       'intent: use this typed text instead of a recording'
+  _opt '--text "..."'       'intent: use this typed text instead of a recording; - reads it from stdin'
   _opt '--against FILE'     'check: a result.json from an earlier run, judged against both transcribers'
   _opt '--as KIND'          'again: redo as call, intent, check or voices (rechecks or adds who is who)'
   _less

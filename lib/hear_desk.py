@@ -153,10 +153,10 @@ def words_of(a):
     """What was said: typed with --text, read from a recording, or recorded now."""
     if a.text:
         return {"ok": True, "text": a.text}
-    extra = ["--source", a.source] if a.source else []
+    extra = [*(["--source", a.source] if a.source else []), *(["--no-save"] if getattr(a, "no_save", False) else [])]
     if a.recording:
         return lm_json("lm", "hear", a.recording, "--json", *extra)
-    r = subprocess.run([str(ROOT / "bin" / "lm"), "hear", "live", "--json"], stdout=subprocess.PIPE, text=True)
+    r = subprocess.run([str(ROOT / "bin" / "lm"), "hear", "live", "--json", *extra], stdout=subprocess.PIPE, text=True)
     try:
         return json.loads(r.stdout)
     except ValueError:

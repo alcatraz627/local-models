@@ -98,6 +98,7 @@ show_help() {
   _opt '--max-ctx N'             'read at most N characters of the document (default 16000)'
   _opt '--timeout S'             'stop after S seconds with a timeout error'
   _opt '--intent X'              'the intent as a flag (the same set as the positional word)'
+  _opt '--no-save'               'keep no prompt and no reply in the history, only that a call was made'
   _opt '--no-settings'           'ignore your saved q settings for this call (for scripts)'
   _opt '--dry-run'               'q again: show the plan, run nothing'
   _opt '--again, --check'        'the forms of q again and q check that work inside a pipe'
@@ -293,6 +294,7 @@ intent_handler()   { yq -p toml -r '.handler // "model"' "$INTENT_DIR/$1.toml" 2
 MODEL="$WARM_MODEL"
 THINK=false
 EFFORT=""          # --effort: low = thinking off, medium or high = thinking on (local models have no finer levels)
+NO_SAVE=false      # --no-save: the history row says a call was made, and nothing of what it held
 SYSTEM_ARG=""      # --system: text, or a file holding it; replaces the intent's system prompt
 INTENT=ask
 RAW=false
@@ -347,6 +349,7 @@ while [ $# -gt 0 ]; do
     --web)   WEB=true; shift ;;
     --no-web) WEB=false; shift ;;
     --no-settings) shift ;;      # read above, before the settings are
+    --no-save) NO_SAVE=true; shift ;;
     --diy)   DIY=true; shift ;;
     --no-diy) DIY=false; shift ;;
     --no-stats) STATS=false; shift ;;
@@ -982,10 +985,16 @@ if $GLOW && [ "$MODE" = text ] && [ -t 1 ] && command -v glow >/dev/null 2>&1; t
 mkdir -p "$DIR/logs"
 export LM_DIR="$DIR" Q_SMALL_MODEL="$WARM_MODEL"
 [ "$KEEP" = "0" ] && lm_step q "$MODEL cold load · intent=$INTENT"
-exec python3 - "$MODEL" "$SYS" "$QUERY" "$THINK" "$KEEP" "$INTENT" "$LOG" "$HIST" "$CID" "$MODE" "$TIMEOUT" "$TRUNC" "$OLLAMA_HOST" "$STATS" "$FORMAT" "$GLOW_OK" "$LEASE_HINT" "${DIY_LOG:-}" <<'PY'
+# The prompt and the earlier exchanges go in on their own descriptors: arguments show in ps to anything on this Mac.
+exec python3 - "$MODEL" "$SYS" "$THINK" "$KEEP" "$INTENT" "$LOG" "$CID" "$MODE" "$TIMEOUT" "$TRUNC" "$OLLAMA_HOST" "$STATS" "$FORMAT" "$GLOW_OK" "$LEASE_HINT" "$NO_SAVE" \
+  3< <(printf '%s' "$QUERY") 4< <(printf '%s' "$HIST") 5< <(printf '%s' "${DIY_LOG:-}") <<'PY'
 import sys, os, json, time, signal, urllib.request, urllib.error
-(model, sysp, query, think, keep, intent, logf,
- histjson, cid, mode, timeout, trunc, host, stats, fmt, glow, lease_hint, diyjson) = sys.argv[1:19]
+(model, sysp, think, keep, intent, logf,
+ cid, mode, timeout, trunc, host, stats, fmt, glow, lease_hint, no_save) = sys.argv[1:17]
+query, histjson, diyjson = (open(fd, encoding="utf-8", errors="surrogateescape").read() for fd in (3, 4, 5))
+kept = (lambda s: "(not kept)") if no_save == "true" else (lambda s: s)     # what a history row may hold
+if no_save == "true":
+    diyjson = ""
 truncated = trunc == "true"
 show_trace = os.environ.get("Q_SHOW_TRACE", "true") == "true"
 got_trace = False
@@ -1009,7 +1018,7 @@ def emit_err(code, msg, rc):
         ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with open(logf, "a", encoding="utf-8", errors="backslashreplace") as f:
             f.write(json.dumps({"ts": ts, "cid": cid or ts, "intent": intent, "model": model,
-                                "think": think == "true", "prompt": query,
+                                "think": think == "true", "prompt": kept(query),
                                 "response": "[error: %s]" % code, "error": code, "ms": 0,
                                 "tty": os.environ.get("LM_TTY") or None,
                                 "session": os.environ.get("LM_SESSION") or None}, ensure_ascii=False) + "\n")
@@ -1158,7 +1167,7 @@ try:  # history is best-effort — never break the answer on a log failure
     entry = {
         "ts": ts, "cid": cid or ts,  # chain id: continued -> inherited, fresh -> own ts
         "intent": intent, "model": model, "think": think == "true",
-        "prompt": query, "response": text,
+        "prompt": kept(query), "response": kept(text),
         "ms": ms,
         # keep is non-zero iff the model was resident before this call, so the
         # cold-load rate is derivable from the history (lm doctor reads this).

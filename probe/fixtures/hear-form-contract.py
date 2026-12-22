@@ -35,11 +35,11 @@ class Filling(unittest.TestCase):
         got = self.fill("The title is broken login. High severity, three people, due next Friday, an hour and a half, and it's urgent.",
                         ("The title is broken login", "t", "Broken login"), ("High severity", "sev", "B"), ("three people", "n", "three"),
                         ("due next Friday", "d", "next Friday"), ("an hour and a half", "len", "1.5"), ("it's urgent", "ok", "true"))
-        self.assertEqual(got, {"t": "Broken login", "sev": "3", "n": 3, "d": "2027-01-01", "len": 90, "ok": True})
+        self.assertEqual(got, {"t": "Broken login", "sev": "3", "n": "3", "d": "2027-01-01", "len": "90", "ok": True})
         self.assertEqual(self.left, "")
 
     def test_what_was_not_said_or_not_offered_is_dropped(self):
-        self.assertEqual(self.fill("Three people are coming.", ("make it high", "sev", "B"), ("Three people", "n", "7"), ("Three people", "F99", "x")), {"n": 3}, "an invented quote, a wrong number, a field that is not there")
+        self.assertEqual(self.fill("Three people are coming.", ("make it high", "sev", "B"), ("Three people", "n", "7"), ("Three people", "F99", "x")), {"n": "3"}, "an invented quote, a wrong number, a field that is not there")
         self.assertEqual(self.fill("Severity should be purple.", ("Severity should be purple", "sev", "purple")), {})
         self.assertEqual(self.fill("Sometime soon.", ("Sometime soon", "d", "2027-05-05")), {}, "a date nobody said")
         self.assertEqual(self.left, "Sometime soon.")
@@ -52,15 +52,57 @@ class Filling(unittest.TestCase):
 
     def test_a_change_of_mind_a_question_and_no_change(self):
         two = ("two people", "n", "2"), ("no, four people", "n", "4")
-        self.assertEqual(self.fill("two people, no, four people", *two), {"n": 4})
-        self.assertEqual(self.fill("two people, no, four people", *reversed(two)), {"n": 4}, "in whichever order the model lists them")
+        self.assertEqual(self.fill("two people, no, four people", *two), {"n": "4"})
+        self.assertEqual(self.fill("two people, no, four people", *reversed(two)), {"n": "4"}, "in whichever order the model lists them")
         self.assertEqual(self.fill("Is it meant to be high?", ("meant to be high", "sev", "B")), {})
         self.assertEqual(self.fill("Can you make it high?", ("make it high", "sev", "B")), {"sev": "3"}, "a polite request is not a question")
         self.assertEqual(self.fill("Low severity.", ("Low severity", "sev", "A")), {}, "it already says that")
 
+    def test_the_faults_small_models_make(self):
+        self.assertEqual(self.fill("It's not urgent.", ("It's not urgent", "ok", "true")), {"ok": False}, "a lost not")
+        self.assertEqual(self.fill("The title is do not delete old users.", ("The title is do not delete old users", "t", "Delete old users")), {"t": "The title is do not delete old users"})
+        self.assertEqual(self.fill("Severity, the second one.", ("Severity, the second one", "sev", "A")), {"sev": "3"}, "an option named by its place")
+        fields, _ = h.read_fields([{"id": "a", "label": "Summary", "type": "text"}, {"id": "b", "label": "Steps to repeat", "type": "longtext"}, {"id": "c", "label": "Buyer", "type": "text"}, {"id": "e", "label": "Seller", "type": "text"}])
+        words = "The steps are open the page and press save. Both are Asha."
+        remark = "open the page and press save"
+        fills, _ = h.fill(fields, words, lambda *_: [{"said": "The steps are " + remark, "field": f, "value": remark} for f in ("F1", "F2")] + [{"said": "Both are Asha", "field": f, "value": "Asha"} for f in ("F3", "F4")], TODAY)
+        self.assertEqual({f["id"]: f["value"] for f in fills}, {"b": remark, "c": "Asha", "e": "Asha"}, "a repeated remark stays in one field; a name may be in two")
+
+    def test_several_choices_a_month_and_what_is_already_there(self):
+        form = [{"id": "s", "label": "Skills", "type": "many", "options": ["Go", "Rust", "SQL"], "value": ["Go"]}, {"id": "m", "label": "From", "type": "month"}, {"id": "y", "label": "Urgent", "type": "yesno", "value": True, "group": "Order"}]
+        fields, _ = h.read_fields(form)
+        said = "Go and SQL, from March, and it's urgent."
+        ask = lambda go: lambda *_: [{"said": "Go and SQL", "field": "F1", "value": go}, {"said": "from March", "field": "F2", "value": "March"}, {"said": "it's urgent", "field": "F3", "value": "true"}]
+        got = {f["id"]: f["value"] for f in h.fill(fields, said, ask("A, C"), TODAY)[0]}
+        self.assertEqual(got, {"s": ["Go", "SQL"], "m": "2027-03"}, "urgent is already ticked, so it is not a change")
+        self.assertNotIn("s", {f["id"] for f in h.fill(fields, said, ask("A"), TODAY)[0]})
+        self.assertIn("Order: Urgent", h.sheet(fields, ""))
+
     def test_words_that_fit_no_field_come_back(self):
         self.fill("Three people. Did you see the match? Um, okay.", ("Three people", "n", "3"))
         self.assertEqual(self.left, "Did you see the match?")
+        self.fill("Three people with a view of the harbour if you can.", ("Three people", "n", "3"))
+        self.assertEqual(self.left, "with a view of the harbour if you can", "from a sentence that was partly used too")
+
+    def test_a_day_the_model_passed_over(self):
+        five = ("make it five people", "n", "5")
+        self.assertEqual(self.fill("Six people tomorrow, no, make it five people.", ("Six people", "n", "6"), five), {"n": "5", "d": "2026-12-23"})
+        self.assertEqual(self.fill("Six people, not tomorrow, no, make it five people.", ("Six people", "n", "6"), five), {"n": "5"})
+        self.assertIn("tomorrow", self.left, "handed back when it is not clear what it sets")
+        self.assertEqual(self.fill("I was away yesterday. Make it five people.", five), {"n": "5"}, "a day in another sentence is only talk")
+
+    def test_dropping_a_thing_is_a_no_to_it(self):
+        def ticks(label, said):
+            fields, _ = h.read_fields([{"id": "x", "label": label, "type": "yesno", "value": True}])
+            return [f["value"] for f in h.fill(fields, said, lambda *_: [], TODAY)[0]]
+        self.assertEqual(ticks("Agree with: Window sign", "Drop the window sign, it is too long."), [False])
+        self.assertEqual(ticks("Agree with: Window sign", "We don't want the window sign."), [False])
+        for label, said in (("Agree with: Window sign", "Drop the poster. The window sign is lovely."), ("Remove duplicates", "Remove duplicates."), ("Agree with: Window sign", "Should we drop the window sign?")):
+            self.assertEqual(ticks(label, said), [], said)
+
+    def test_a_postal_pin_code_is_not_a_secret(self):
+        _, never = h.read_fields([{"id": x, "label": x} for x in ("PIN code", "Pin-code", "PIN", "Card PIN")])
+        self.assertEqual(never, ["PIN", "Card PIN"])
 
     def test_days_times_and_numbers_as_people_say_them(self):
         for said, want in {"tomorrow": "2026-12-23", "Friday": "2026-12-25", "next Monday": "2026-12-28", "the twenty eighth of December": "2026-12-28", "January third": "2027-01-03",

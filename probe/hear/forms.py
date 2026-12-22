@@ -85,6 +85,10 @@ HARDER = [
 
 
 def same(got, want):
+    if isinstance(got, list):
+        got = ", ".join(got)
+    if isinstance(want, int) and not isinstance(want, bool):
+        want = str(want)
     plain = isinstance(want, str) and not want[:4].isdigit() and "@" not in want
     return h.flat(got) == h.flat(want) if plain else got == want
 

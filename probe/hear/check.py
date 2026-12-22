@@ -404,6 +404,9 @@ def unit() -> None:
     tone = np.concatenate([np.zeros(16000), 3000 * np.sin(np.arange(32000) / 5), np.zeros(16000), 3000 * np.sin(np.arange(32000) / 5)])
     by = hear_times.by_pauses(tone, 16000, "alpha bravo gamma delta".split())
     check("word times: with no model, words start only where there is sound", len(by) == 4 and abs(by[0] - 1) < 0.2 and 3.5 < by[2] < 4.4 and by == sorted(by), str(by))
+    said = {"verb": "intent", "text": "tell Zoe about the zebra", "intent": {"kind": "reminder", "text": "about the zebra", "target": "zoe"}, "ms": 9}
+    private, plain = (json.dumps(hear.history_row(said, Path("/x/zebra.wav"), "bfb", p)).lower() for p in (True, False))
+    check("a private run leaves none of its words in the history", "zebra" not in private and "zoe" not in private and "reminder" in private and "zebra" in plain, private)
     check("times past an hour keep the hour", hear.stamp(3725) == "1:02:05" and hear.stamp(65) == "01:05")
     md = hear.as_markdown({"text": "x", "segments": [{"start": 61, "end": 62, "text": "Hi.", "speaker": "A1"}]})
     check("transcript line carries time and speaker", md == "[01:01] Speaker A1: Hi.\n", repr(md))

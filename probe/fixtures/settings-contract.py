@@ -483,6 +483,13 @@ def own_calls(rig):
           "q --no-settings drops q's settings and keeps the model classes", str([(b.get("think"), b["model"]) for b in sent]))
     check(any(b.get("think") or len(chats(["bin/q", "--json", "hi"])) > 1 for b in chats(["bin/q", "--json", "hi"])),
           "and without it the same settings do change the call")
+    log = rig.tree / "logs" / "q-history.jsonl"
+    sent = chats(["bin/q", "--no-settings", "--no-save", "--json", "a zebra crossing"])
+    last = json.loads(log.read_text().splitlines()[-1])
+    check("zebra" in json.dumps(sent) and last["prompt"] == last["response"] == "(not kept)" and "zebra" not in json.dumps(last),
+          "q --no-save asks as usual and keeps only that a call was made", json.dumps(last)[:300])
+    chats(["bin/q", "--no-settings", "--json", "a zebra crossing"])
+    check("zebra" in log.read_text().splitlines()[-1], "and without it the history keeps the words")
     sent = chats(["bin/lm", "propose", "a card about q"])
     check(len(sent) == 1 and not sent[0].get("think"), "lm propose makes one plain call whatever q's settings are",
           str([b.get("think") for b in sent]))
