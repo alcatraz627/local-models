@@ -102,6 +102,16 @@ final class Showing: ObservableObject {
         }
     }
 
+    /// What a right click offers, in groups.
+    func choices(_ e: Entry) -> [[(title: String, press: Press)]] {
+        var words: [(String, Press)] = [(target.map { "Type in \($0)" } ?? "Type", .send(.cursor, e))]
+        if Place.desk.takes(e) { words.append(("Send to Frontdesk", .send(.desk, e))) }
+        words.append(("Copy", .send(.clipboard, e)))
+        let mark: (String, Press) = (e.flag == nil ? "Mark as Wrong" : "Edit the Note", .flag(e))
+        let sound: [(String, Press)] = e.audio == nil ? [] : [("Play", .play(e)), ("Show Recording in Finder", .reveal(e))]
+        return [e.unwritten ? [("Write It", .rescue(e))] : words, e.unwritten ? [mark] : [("Fix the Words", .fix(e)), mark], sound, [("Remove", .delete(e))]].filter { !$0.isEmpty }
+    }
+
     /// Pick the row above or below; with none picked, the first or the last.
     func move(_ by: Int) {
         guard !found.isEmpty else { return }

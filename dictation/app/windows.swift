@@ -10,12 +10,33 @@ import SwiftUI
 final class Panel: NSPanel {
     var keys: (NSEvent, Bool) -> Bool = { _, _ in false }      // the event, and whether a text box has the cursor
     var escape: () -> Void = {}
+    var offers: () -> NSMenu? = { nil }     // for a right click on words that can be selected, where macOS would show its own
     var drags = false                       // moves by a drag from anywhere, its words and buttons included
     private var from: NSPoint?, moving = false
     override var canBecomeKey: Bool { true }
+    /// Words that can be selected but not written in. SwiftUI draws them with a view of its own, known only by its name.
+    func words(at p: NSPoint) -> NSView? {
+        guard let v = contentView?.hitTest(p) else { return nil }
+        if let box = v as? NSTextField { return box.isEditable ? nil : v }
+        if let text = v as? NSTextView { return text.isEditable ? nil : v }
+        return String(describing: type(of: v)).contains("TextInteraction") ? v : nil
+    }
     private var typing: Bool { firstResponder is NSTextView && (firstResponder as? NSTextView)?.isFieldEditor == true }
     override func cancelOperation(_ sender: Any?) { escape() }
     override func performKeyEquivalent(with e: NSEvent) -> Bool { typing && edit(e) || keys(e, typing) || super.performKeyEquivalent(with: e) }
+
+    /// Put the cursor in the box that just opened. In a panel that was given the keyboard a moment ago, SwiftUI's own way leaves it
+    /// on the first button instead, or hands it back to the panel while the box is still being laid out. So this looks for two
+    /// seconds, since a busy Mac is slow to draw the box, and is done once the cursor has stayed for a third of one.
+    func takeCursor(_ tries: Int = 60, stayed: Int = 0) {
+        guard tries > 0, stayed < 10 else { return }
+        func boxes(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable && $0.placeholderString != "Search" ? [$0] : [] } ?? v.subviews.flatMap(boxes) }
+        if !typing, let box = contentView.map(boxes)?.last, makeFirstResponder(box) {
+            (firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (box.stringValue as NSString).length, length: 0))
+        }
+        let on = typing
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { self.takeCursor(tries - 1, stayed: on ? stayed + 1 : 0) }
+    }
 
     /// Undo, cut, copy, paste and select all, straight to the box being typed in. The menu bar does this only for the app in front.
     private func edit(_ e: NSEvent) -> Bool {
@@ -37,6 +58,12 @@ final class Panel: NSPanel {
     }
     override func sendEvent(_ e: NSEvent) {
         if e.type == .keyDown && !e.modifierFlags.contains(.command) && keys(e, typing) { return }
+        // With macOS keyboard navigation on, a button can hold the keyboard, and a space typed for a box would press it: once that
+        // started a recording. Every button here has a key of its own, so none is pressed this way.
+        if [.keyDown, .keyUp].contains(e.type) && !typing && ([36, 49, 76].contains(e.keyCode) || [" ", "\r"].contains(e.characters)) { return }
+        if e.type == .rightMouseDown || e.type == .leftMouseDown && e.modifierFlags.contains(.control) {
+            if let under = words(at: e.locationInWindow), let menu = offers() { return NSMenu.popUpContextMenu(menu, with: e, for: under) }
+        }
         if drags && drag(e) { return }
         super.sendEvent(e)
     }
@@ -147,11 +174,28 @@ final class Windows: NSObject, NSWindowDelegate {
         small.level = .statusBar
         tip = Tip(s.hint)
         big.keys = { [weak self] e, typing in self?.key(e, typing) ?? false }
+        big.offers = { [weak self] in self.flatMap { w in w.s.found.first { $0.id == w.s.picked }.map(w.menu) } }
         if !big.setFrameUsingName(Self.frame) { big.setFrameOrigin(corner()) }
         big.setFrameAutosaveName(Self.frame)
     }
 
+    /// The same choices as the right click on any other part of a row.
+    private func menu(_ e: Entry) -> NSMenu {
+        let out = NSMenu()
+        for (i, group) in s.choices(e).enumerated() {
+            if i > 0 { out.addItem(.separator()) }
+            for c in group {
+                let item = NSMenuItem(title: c.title, action: #selector(chose), keyEquivalent: "")
+                (item.target, item.representedObject) = (self, c.press)
+                out.addItem(item)
+            }
+        }
+        return out
+    }
+    @objc private func chose(_ i: NSMenuItem) { if let p = i.representedObject as? Press { s.press(p) } }
+
     var number: Int { (shown == .list ? big : small).windowNumber }
+    var frame: NSRect? { shown == .closed ? nil : (shown == .list ? big : small).frame }
     var hasKeyboard: Bool { small.isKeyWindow || big.isKeyWindow }
 
     /// Put the machine on the screen: the right window, at the right size.
@@ -198,7 +242,11 @@ final class Windows: NSObject, NSWindowDelegate {
     func refit() { if shown == .floater { DispatchQueue.main.async { self.fit(eased: true) } } }
 
     /// Give the keyboard to the window on the screen, for the note and the correction.
-    func type() { (shown == .list ? big : small).makeKeyAndOrderFront(nil) }
+    func type() {
+        let p = shown == .list ? big : small
+        p.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { if self.s.changing != nil || self.s.fixing != nil || self.s.noting != nil { p.takeCursor() } }
+    }
 
     /// Give the list the keyboard, for someone who opened it to use it.
     func focus() { if shown == .list { big.makeKeyAndOrderFront(nil) } }

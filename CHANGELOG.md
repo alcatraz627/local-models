@@ -25,6 +25,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - csync, the watch and Switchboard can load the speech model through `lm net`, for as long as `hear.keep_warm` says.
 - New: `lm see page` finds layout faults in a web page and `lm see video` finds stalls and jumps in a recording.
 - Muse Glimmer 1.5 replaced Qwen 4 as the second model for `lm opencode` (`-m glimmer`).
+- `lm download` no longer fails now and then on a busy Mac, or shows a finished download as interrupted.
 - `lm gemini` attaches images named anywhere in a prompt, and `q` no longer fails on some questions about a file.
 
 ## 2026-12-17

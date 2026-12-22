@@ -136,6 +136,16 @@ def changed(text, old, new, cut):
     if len(was) == len(now) == 1 and len(words(new)) == 1 < len(words(old)):
         new = NUMBER.sub(lambda _: now[0], old)         # "under 200 words" for "150" keeps the rest
     a, b = at[-1], at[-1] + len(old)
+    # Only what differs: "10 variants" for "9 variants" is 10 for 9.
+    was, now = re.findall(r"\S+\s*", old), re.findall(r"\S+\s*", new)
+    while len(was) > 1 and len(now) > 1 and was[-1].strip().lower() == now[-1].strip().lower():
+        b -= len(was.pop())
+        now.pop()
+    while len(was) > 1 and len(now) > 1 and was[0].strip().lower() == now[0].strip().lower():
+        a += len(was.pop(0))
+        now.pop(0)
+    if new:
+        b, new = a + len(text[a:b].rstrip()), "".join(now).rstrip()
     if not new:                             # a thing taken back goes with the word that joined it on
         a = re.search(r"(?:,?\s*\b(?:and|or)\b)?\s*$", text[:a], re.I).start()
     after = re.match(r"\s*[.!?]", text[end:])

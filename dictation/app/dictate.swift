@@ -22,7 +22,7 @@
 //   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
 //   gcc-lm-dictate --cost ROWS             what one tick costs with that many dictations in the history, in milliseconds
 //   gcc-lm-dictate --morph                 the panel's width over time as words arrive
-//   gcc-lm-dictate --keys                  what typing, arrows, return and escape do while a correction is written
+//   gcc-lm-dictate --keys [small]          what typing, arrows, return and escape do while a correction is written
 //   gcc-lm-dictate --undo FILE            remove a dictation and put it back, with FILE as the history
 //   gcc-lm-dictate --field [PID]           what it can tell about the field with the cursor; a selection only by its length
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
@@ -93,7 +93,7 @@ struct Recording {
 }
 
 final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    static let longest = 300.0, undoable = 10.0       // seconds of one recording, and to take back a removal
+    static let longest = 300.0, undoable = 10.0, forgotten = 40.0       // seconds of one recording, to take back a removal, and of quiet before hands free ends
     static var board = NSPasteboard.general
     static let shape = "lastShape"
     let config: Config
@@ -106,6 +106,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var take: Recording?                    // the recording being made, or the one to write next
     let folder: URL                         // recordings whose words are still to come
     var ending: DispatchSourceSignal?
+    var spoke = 0.0                         // when a voice was last heard in this recording
     var floor: Float = 0                    // the quietest this recording has been, in decibels
     var meter: Timer?
     var hotkeys: [Hotkey] = [], escape: Hotkey?
@@ -266,7 +267,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         r.isMeteringEnabled = true
         (s.voice.level, s.voice.seconds, s.voice.words, s.worded) = (0, 0, "", false)
         s.mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone"
-        (recorder, floor, take) = (r, 0, Recording(id: id, file: url, mic: s.mic))
+        (recorder, floor, spoke, take) = (r, 0, 0, Recording(id: id, file: url, mic: s.mic))
         escape?.on(code: kVK_Escape)
         look(id)
         // The speech model loads while the words are being said, and stays for as long as the owner set.
@@ -318,13 +319,15 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s.voice.seconds != Int(long) { s.voice.seconds = Int(long) }
         if long > 0.15 {                    // the first moments of a recording read as silence
             floor = min(floor, loud)
+            if loud > max(floor + 12, -48) { spoke = long }
             if machine.phase == .armed && loud > max(floor + 12, -48) {
                 take?.voiced = true
                 on(.voice)
             }
         }
         if long > 2.5 && machine.phase == .armed && !machine.silent { on(.quiet) }
-        if long > Self.longest { on(.tooLong) }
+        // Hands free and quiet this long means it was forgotten, or started by mistake.
+        if long > Self.longest || machine.latched && long - spoke > Self.forgotten { on(.tooLong) }
     }
 
     func halt() {
@@ -414,24 +417,24 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Marked at once; the note is extra. Marks stay in the history file, where `lm hear marked` reads them.
         case .flag(let e):
             if e.flag == nil { mark(e, "") }
+            if s.noting != e.id { windows.type() }
             s.noting = s.noting == e.id ? nil : e.id
             s.fixing = nil
-            if s.noting != nil { windows.type() }
             windows.refit()
         case .note(let e, let words): mark(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
         case .unflag(let e): mark(e, nil); done()
         case .turn(let e, let edit): alter(e, edit) { $0.off = $0.on }
         case .change(_, let edit):
-            (s.changing, s.fixing, s.noting) = (edit.id, nil, nil)
             windows.type()
+            (s.changing, s.fixing, s.noting) = (edit.id, nil, nil)
             windows.refit()
         case .changed(let e, let edit, let words):
             alter(e, edit) { if !$0.spans.isEmpty { $0.spans[0].now = words.trimmingCharacters(in: .whitespaces) } }
             done()
         case .fix(let e):
             if machine.shape == .list { s.picked = e.id }
-            (s.fixing, s.noting, s.learned, s.changing) = (e.id, nil, nil, nil)
             windows.type()
+            (s.fixing, s.noting, s.learned, s.changing) = (e.id, nil, nil, nil)
             windows.refit()
         case .fixed(let e, let words): fix(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
         case .unfix(let e): s.drafts[e.id] = nil; done()
@@ -571,7 +574,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Remember the app the owner was in, which is where typed words go and who gets the keyboard back.
     func follow() {
         let note = { [weak self] (a: NSRunningApplication?) in
-            guard let self, let a, a != .current else { return }
+            guard let self, let a, a != .current, a.activationPolicy == .regular else { return }       // not a system prompt
             (self.previous, self.s.target) = (a, a.localizedName)
         }
         note(NSWorkspace.shared.frontmostApplication)
@@ -643,7 +646,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
-    @objc func showSettings() { MainActor.assumeIsolated { settingsWindow.show() } }
+    @objc func showSettings() { MainActor.assumeIsolated { settingsWindow.show(beside: windows.frame) } }
     @objc func start() { pressed(.start) }
     @objc func stop() { pressed(.stop) }
     @objc func showFloater() { pressed(.floater); giveBack() }
@@ -786,7 +789,7 @@ enum Program {
             f["selected"] = f["selected"].map { "\($0.count) letters" }
             print(f)
         } else if args.first == "--keys" {
-            keys()
+            args.contains("small") ? smallKeys() : keys()
         } else if args.first == "--undo", args.count > 1 {
             undo(args[1])
         } else if args.first == "--cost", args.count > 1 {

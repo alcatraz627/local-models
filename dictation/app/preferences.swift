@@ -114,7 +114,8 @@ final class PreferencesWindow: NSObject, NSWindowDelegate {
 
     init(_ p: Preferences, resized: @escaping () -> Void, closed: @escaping () -> Void) { (self.p, self.resized, self.closed) = (p, resized, closed) }
 
-    func show() {
+    /// Open in the middle of the screen, or next to the dictation window when that would cover it.
+    func show(beside other: NSRect? = nil) {
         p.load()
         if window == nil {
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -126,7 +127,12 @@ final class PreferencesWindow: NSObject, NSWindowDelegate {
         if let w = window, !w.isVisible {
             // The screen under the pointer, since the main one may be asleep.
             let v = (NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main)?.visibleFrame ?? .zero
-            w.setFrameOrigin(NSPoint(x: v.midX - w.frame.width / 2, y: v.midY - w.frame.height / 2))
+            var at = NSRect(origin: NSPoint(x: v.midX - w.frame.width / 2, y: v.midY - w.frame.height / 2), size: w.frame.size)
+            if let o = other, o.intersects(at) {
+                let left = o.minX - at.width - 16
+                at.origin.x = left >= v.minX ? left : min(o.maxX + 16, v.maxX - at.width)
+            }
+            w.setFrameOrigin(at.origin)
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
@@ -223,7 +229,7 @@ struct PreferencesView: View {
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 6.pt).frame(height: 30.pt)
                         .background(p.page == page ? Look.pressed : .clear, in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).focusEffectDisabled()          // the page in use is marked already
             }
             Spacer()
             HStack(spacing: 4.pt) {
@@ -240,7 +246,7 @@ struct PreferencesView: View {
 
     private func pick<L: View>(_ on: Bool, _ words: String, _ act: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
         Button(action: act) { label().frame(width: 21.pt, height: 22.pt).foregroundStyle(on ? Color.primary : .secondary).background(on ? Look.pressed : .clear, in: RoundedRectangle(cornerRadius: 5)).contentShape(Rectangle()) }
-            .buttonStyle(.plain).help(words).accessibilityLabel(words)
+            .buttonStyle(.plain).focusEffectDisabled().help(words).accessibilityLabel(words)
     }
 
     @ViewBuilder private var content: some View {

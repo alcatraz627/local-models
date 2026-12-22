@@ -233,6 +233,55 @@ extension Windows {
     }
 }
 
+/// What typing does in the small panel's two boxes: every press it leads to, and what the box holds.
+func smallKeys() {
+    _ = NSApplication.shared
+    let w = Windows(), s = w.s
+    sample("edited", s)
+    (s.pointed, w.shown) = (nil, .floater)
+    w.fit()
+    w.small.alphaValue = 0.01
+    w.small.orderFrontRegardless()
+    func settle(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    func hit(_ code: Int, _ text: String) {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            w.small.sendEvent(NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.small.windowNumber,
+                                               context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code))!)
+        }
+        settle(0.06)
+    }
+    var out: [String] = []
+    s.press = { p in
+        switch p {
+        case .changed(_, _, let words): out.append("changed:\(words)")
+        case .fixed(_, let words): out.append("fixed:\(words.suffix(14))")
+        case .start: out.append("START")
+        case .leave: out.append("leave")
+        default: out.append("other:\(p)".prefix(14).description)
+        }
+    }
+    settle(0.5)
+    let e = s.m.phase.entry!
+    s.changing = 0
+    w.small.takeCursor()                     // as type() does, without taking the keyboard from the app in front
+    settle(0.6)
+    out.append("writing:\(s.writing)")
+    for (c, t) in [(28, "8"), (49, " "), (14, "e"), (46, "m")] { hit(c, t) }
+    hit(36, "\r")
+    (s.changing, s.fixing) = (nil, e.id)
+    settle(0.1)
+    w.small.takeCursor()
+    settle(0.6)
+    out.append("writing:\(s.writing)")
+    for (c, t) in [(49, " "), (14, "e"), (46, "m")] { hit(c, t) }
+    hit(36, "\r")
+    s.fixing = nil
+    settle(0.4)
+    out.append("writing:\(s.writing)")
+    hit(49, " ")
+    print(out.joined(separator: "|"))
+}
+
 /// What the keys do in the list while a correction is written: every press they lead to, then whether the picked row moved.
 func keys() {
     _ = NSApplication.shared
@@ -247,7 +296,9 @@ func keys() {
         settle(0.15)
     }
     settle(0.5)
-    var out: [String] = []
+    // Where a right click is on words that can be selected: the picked row's, and never the search box.
+    let tall = w.big.frame.height, on = stride(from: 0, to: tall, by: 6).filter { w.big.words(at: NSPoint(x: 150, y: tall - $0)) != nil }
+    var out = ["words:\(!on.isEmpty && on.min()! > 100 && on.count < 12)"]
     s.press = { p in
         switch p {
         case .fix(let e): s.fixing = e.id; out.append("fix")

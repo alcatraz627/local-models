@@ -66,7 +66,9 @@ struct ListView: View {
     @ObservedObject var s: Showing
     var plain = false                       // for pictures, where the blur cannot be drawn
 
-    var body: some View {
+    var body: some View { list.focusEffectDisabled() }     // no button here is pressed by the keyboard's focus, so none is ringed
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8.pt) {
                 Now(s: s)

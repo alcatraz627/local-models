@@ -189,6 +189,12 @@ print(json.dumps([r["words"] for r in said]))
                 ("So, basically, it works.", ("filler", "basically", "", ""), "So, it works.")):
             self.assertEqual(self.tidied(text, said)[0], want)
 
+    def test_only_the_words_that_differ_are_marked(self):
+        text = "Give me 10 versions of the header, so I can pick. Actually, make that 9 versions of the header."
+        found = edits.edits(text, lambda t: [{"kind": "changed", "old": "10 versions of the header", "new": "9 versions of the header", "cut": "Actually, make that 9 versions of the header."}])
+        a, b, now = found[0]["spans"][0]
+        self.assertEqual((text[a:b], now, edits.splice(text, found)), ("10", "9", "Give me 9 versions of the header, so I can pick."))
+
     def test_an_edit_that_loses_or_invents_something_is_refused(self):
         for text, said in (("We need three tabs. Make that four, add about.", ("changed", "three", "four", "Make that four, add about.")),
                            ("Use the blue one. Actually, make that green.", ("changed", "blue one", "purple one", "Actually, make that green.")),

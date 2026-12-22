@@ -269,7 +269,12 @@ class Rules(unittest.TestCase):
     def test_keys_go_to_the_correction_while_it_is_written(self):
         """Typing adds at the end, the arrows stay in the box, return saves it and does not type the words in another app."""
         out = subprocess.run([self.program, "--keys"], capture_output=True, text=True, timeout=60).stdout.strip()
-        self.assertEqual(out, "fix|undone:true|all:y|fixed:Remind me to clean up the trial models.x|leave|b|Remind me to clean up the trial models.x")
+        self.assertEqual(out, "words:true|fix|undone:true|all:y|fixed:Remind me to clean up the trial models.x|leave|b|Remind me to clean up the trial models.x")
+
+    def test_typing_in_the_small_panels_boxes_presses_no_button(self):
+        out = subprocess.run([self.program, "--keys", "small"], capture_output=True, text=True, timeout=60).stdout.strip()
+        self.assertEqual(out.split("|")[:4], ["writing:true", "changed:nine8 em", "writing:true", "fixed:n pick one. em"])
+        self.assertNotIn("START", out)
 
     def test_a_removed_dictation_can_be_put_back_where_it_was(self):
         out = subprocess.run([self.program, "--undo", os.path.join(tempfile.mkdtemp(dir=self.tmp), "history.jsonl")], capture_output=True, text=True, timeout=60).stdout.splitlines()

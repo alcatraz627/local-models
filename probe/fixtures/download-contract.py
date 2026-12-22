@@ -272,6 +272,12 @@ with tempfile.TemporaryDirectory() as d:
           and not (hf / "part.incomplete").exists(), p.stdout)
     check("clear keeps finished files", kept.exists() and (hf / "whole").exists())
 
+    # The command and its worker save one record at the same moment.
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import download\nfor n in range(400): download.save({'name': 'two:1b', 'done': n})"
+    two = [subprocess.Popen([sys.executable, "-c", code, str(ROOT / "lib")], env=env, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+    ends = [(q.communicate()[1], q.returncode) for q in two]
+    check("two processes can save one record at once", all(c == 0 for _, c in ends) and not list((tmp / "state").glob("*.tmp")), ends)
+
 server.shutdown()
 print(f"{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)

@@ -418,21 +418,10 @@ struct Choices: View {
     let s: Showing
     let e: Entry
     var body: some View {
-        if e.unwritten { Button("Write It") { s.press(.rescue(e)) } } else {
-            Button(s.target.map { "Type in \($0)" } ?? "Type") { s.press(.send(.cursor, e)) }
-            if Place.desk.takes(e) { Button("Send to Frontdesk") { s.press(.send(.desk, e)) } }
-            Button("Copy") { s.press(.send(.clipboard, e)) }
-            Divider()
-            Button("Fix the Words") { s.press(.fix(e)) }
+        ForEach(Array(s.choices(e).enumerated()), id: \.offset) { i, group in
+            if i > 0 { Divider() }
+            ForEach(group, id: \.title) { c in Button(c.title) { s.press(c.press) } }
         }
-        Button(e.flag == nil ? "Mark as Wrong" : "Edit the Note") { s.press(.flag(e)) }
-        if e.audio != nil {
-            Divider()
-            Button("Play") { s.press(.play(e)) }
-            Button("Show Recording in Finder") { s.press(.reveal(e)) }
-        }
-        Divider()
-        Button("Remove", role: .destructive) { s.press(.delete(e)) }
     }
 }
 
@@ -494,7 +483,8 @@ struct FloaterView: View {
     @ObservedObject var s: Showing
     var plain = false                       // for pictures, where the blur cannot be drawn
     private var narrow: Bool { s.m.phase.busy && !s.m.silent && !s.worded }
-    var body: some View {
+    var body: some View { panel.focusEffectDisabled() }
+    private var panel: some View {
         Fill {
             VStack(alignment: .leading, spacing: 8.pt) { Now(s: s); Said(s: s) }
                 .padding(.horizontal, 14.pt)

@@ -69,7 +69,7 @@ def record_path(name):
 
 def save(rec):
     os.makedirs(state_dir(), exist_ok=True)
-    tmp = record_path(rec["name"]) + ".tmp"
+    tmp = f"{record_path(rec['name'])}.{os.getpid()}.tmp"       # its own file: the command and its worker save at the same time
     with open(tmp, "w") as f:
         json.dump(rec, f)
     os.replace(tmp, record_path(rec["name"]))
@@ -381,8 +381,11 @@ def start(name, include, as_json):
     with open(log, "a") as out:
         proc = subprocess.Popen([python, os.path.abspath(__file__), "_run", slug(name)],
                                 stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True)
-    rec["pid"] = proc.pid
-    save(rec)
+    # From here the record is the worker's: written here as well, a download that had already ended would read as running.
+    for _ in range(200):
+        if records().get(name, {}).get("pid") or proc.poll() is not None:
+            break
+        time.sleep(0.05)
     used = footprint()
     if as_json:
         print(json.dumps({"ok": True, "name": name, "store": store, "pid": proc.pid, "log": log, "used_bytes": used}))
