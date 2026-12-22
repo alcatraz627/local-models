@@ -58,12 +58,13 @@ final class Tip {
     /// The next button's phrase follows at once while one is already showing.
     private func change(_ words: String) {
         due?.cancel()
-        let quick = window.isVisible || ProcessInfo.processInfo.systemUptime - hidden < 0.2
+        let quick = hint.at != nil || window.isVisible || ProcessInfo.processInfo.systemUptime - hidden < 0.2
         guard !words.isEmpty else {
             if window.isVisible { hidden = ProcessInfo.processInfo.systemUptime }
             return window.orderOut(nil)
         }
-        let show = DispatchWorkItem { [weak self] in self?.show(words, at: NSEvent.mouseLocation) }
+        let place = hint.at
+        let show = DispatchWorkItem { [weak self] in self?.show(words, at: place ?? NSEvent.mouseLocation) }
         due = show
         DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? 0 : Self.wait), execute: show)
     }

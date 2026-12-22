@@ -68,6 +68,10 @@ class Service(unittest.TestCase):
         self.assertEqual([(k["code"], k["mods"], k["bare"]) for k in c["keys"]], [(49, ["ctrl", "option"], False)])
         self.assertEqual(len(out["needs"]), 2, out["needs"])
         self.assertEqual((c["types"], c["dock"]), (True, True))
+        self.assertFalse(out["stale"])
+        with open(os.path.join(self.home, "built-from"), "w") as f:
+            f.write("older source")
+        self.assertTrue(json.loads(self.lm("hear", "key", "--json").stdout)["stale"], "Settings offers to build it again")
 
     def test_its_other_settings_restart_it_and_install_nothing_alone(self):
         self.lm("settings", "set", "hear.after", "wait")
@@ -213,15 +217,17 @@ class Rules(unittest.TestCase):
         home = tempfile.mkdtemp(dir=self.tmp)
         lm, wav, config = (os.path.join(home, n) for n in ("lm", "said.wav", "config.json"))
         with open(lm, "w") as f:
-            f.write(f"#!/bin/sh\n[ $1 = hear ] && cat <<'EOF'\n{answer}\nEOF\nexit 0\n")
+            f.write("#!/bin/sh\n[ $1 = hear ] && exec sleep 20\n" if answer == "SLOW" else f"#!/bin/sh\n[ $1 = hear ] && cat <<'EOF'\n{answer}\nEOF\nexit 0\n")
         os.chmod(lm, 0o755)
         with open(wav, "wb") as f:
             f.write(b"\0" * 100000)
+        if "full" in how:           # a history that cannot be written, as on a full disk
+            os.mkdir(home + "/history.jsonl")
         with open(config, "w") as f:
             json.dump({"keys": [], "shown": "fn", "lm": lm, "status": home + "/status", "history": home + "/history.jsonl", "types": False, "dock": False}, f)
         r = subprocess.run([self.program, "--rehearse", config, *([wav, *how] if how else [])], capture_output=True, text=True, timeout=30)
         rows = []
-        if os.path.exists(home + "/history.jsonl"):
+        if os.path.isfile(home + "/history.jsonl"):
             with open(home + "/history.jsonl") as f:
                 rows = [json.loads(line) for line in f if line.strip()]
         return r.stdout.strip(), rows, os.listdir(home + "/unwritten"), home, config
@@ -235,10 +241,25 @@ class Rules(unittest.TestCase):
         phase, rows, left, *_ = self.rehearse('{"ok": false, "error": "no_speech"}', "1.5")
         self.assertEqual((phase, rows, left), ("problem", [], []), "a press where nobody spoke leaves nothing")
 
+    def test_an_lm_that_never_answers_is_given_up_on_and_the_recording_kept(self):
+        phase, rows, left, *_ = self.rehearse("SLOW", "1", "voiced", "--hurry")
+        self.assertEqual((phase, rows[0]["to"], left), ("kept", "Took too long", ["rehearsal.wav"]))
+
+    def test_settings_finds_counts_and_lights_what_it_shows(self):
+        out = dict(line.split("|", 1) for line in subprocess.run([self.program, "--settings"], capture_output=True, text=True, timeout=60).stdout.splitlines())
+        self.assertEqual((out["theme"], out["size"], out["update"], out["path"]), ("Theme", "Text size", "What’s new", "Files on this Mac"))
+        self.assertEqual((out["key"].split(",")[0], out["giraffe"]), ("Keys in the history", ""), "a name that starts with the search comes first")
+        self.assertEqual(out["ready"], "2|3|4", "said at 9:00, 9:10, 9:50, 10:15 and 19:00; kept 30 minutes, an hour, and 9 to 11")
+        self.assertEqual(out["lit"], "ctrl,d,f5,fn,option|d,f5")
+        self.assertEqual(out["wave"], "44|0.06,1.00,0.34,1.00", "the newest is last, and a very long one is no taller than a minute")
+        self.assertEqual(out["search"], "0|2|1|2", "picks the newest match, goes back when cleared, and stays on a row the arrows chose")
+        self.assertTrue(out["mark"].startswith("…word"), "a match far into a long dictation is brought into view")
+
     def test_words_are_in_the_history_and_only_then_is_the_recording_let_go(self):
         phase, rows, left, *_ = self.rehearse('{"ok": true, "text": "hello", "artifact": "/runs/1"}', "2", "voiced")
         self.assertEqual((phase, [(r["text"], r["audio"]) for r in rows], left), ("ready", [("hello", "/runs/1/audio.wav")], []))
         self.assertEqual(self.rehearse('{"ok": true, "text": "hello"}', "2", "voiced")[2], ["rehearsal.wav"], "lm kept no copy, so this one stays")
+        self.assertEqual(self.rehearse('{"ok": true, "text": "hello", "artifact": "/runs/1"}', "2", "voiced", "full")[2], ["rehearsal.wav"], "the words were not saved, so it stays")
         phase, rows, *_ = self.rehearse('{"ok": false, "error": "desk", "text": "buy milk", "artifact": "/runs/2"}', "2", "voiced")
         self.assertEqual((phase, rows[0]["text"], rows[0]["to"]), ("problem", "buy milk", "On the clipboard"))
 
@@ -326,7 +347,7 @@ class Rules(unittest.TestCase):
 
     def test_every_state_of_both_views_draws(self):
         floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused playing flagged noting fixing learned worded wordedwriting longworded long tip tipkeys tipdiff edited editedundone editedopen".split()
-        rows = "list list-picked list-removed list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking list-noting list-fixing list-learned list-edited settings-general settings-names settings-speech settings-keys settings-about".split()
+        rows = "list list-picked list-removed list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking list-noting list-fixing list-learned list-edited settings-general settings-names settings-speech settings-keys settings-find settings-about".split()
         for state in floater + rows:
             out = os.path.join(self.tmp, state + ".png")
             subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)

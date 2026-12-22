@@ -188,7 +188,8 @@ struct Spoken: View {
     @ObservedObject var player: Player
     let e: Entry
     var pointed: Int?                       // a change to mark, while the pointer is on it in the list
-    private func marked(_ id: Int) -> AttributedString {
+    var search = ""
+    private func changed(_ id: Int) -> AttributedString {
         e.parts.reduce(into: AttributedString()) { out, p in
             var a = AttributedString(p.words)
             if p.edit == id { a.backgroundColor = .green.opacity(0.32) }
@@ -196,7 +197,7 @@ struct Spoken: View {
         }
     }
     var body: some View {
-        if player.id == e.id && !e.unwritten { Lit(player: player, head: player.head, e: e) } else if let pointed { Text(marked(pointed)) } else { Text(e.words) }
+        if player.id == e.id && !e.unwritten { Lit(player: player, head: player.head, e: e) } else if let pointed { Text(changed(pointed)) } else if !search.isEmpty && !e.unwritten { Text(marked(e.text, search)) } else { Text(e.words) }
     }
     private struct Lit: View {
         let player: Player

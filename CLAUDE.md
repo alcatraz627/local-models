@@ -44,7 +44,7 @@ the rules for adding one. A new doc needs a row there or `scripts/verify.sh` fai
 |---|---|
 | `bin/` | the CLIs — `q` `see` `review` `warm` `lm` are on PATH; `imagine` and the rest are reached as `lm <tool>` |
 | `imagine-kit/` | the standalone image kit (`lm studio`): app, CLI, checks, recipes, workspaces. Own `README.md`, `AGENTS.md`, `CHECKS.md`; uses nothing else in this repo |
-| `dictation/` | the dictation app and what it feeds: the key, spoken commands, Frontdesk and forms by voice. Own `README.md`, `HOW-IT-WORKS.md`, `IDEAS.md`, tests |
+| `dictation/` | the dictation app and what it feeds: the key, spoken commands, Frontdesk and forms by voice. Own `README.md`, `AGENTS.md` (read before changing it), `HOW-IT-WORKS.md`, `IDEAS.md`, tests |
 | `lib/` | the non-CLI machinery — extractors, ledgers, gates (`vis-compare.py`, `vis-ledger.py`, `asset-verify.py`, `findings-gate.py`, `e8-dom.py`) |
 | `intents/` | intents-as-data — a `q` intent is a TOML (system prompt + tier + ctx need) |
 | `probe/fixtures/` | model-free behavior checks (`vis-battery.py`, `table-contract.py`) |

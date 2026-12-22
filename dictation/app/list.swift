@@ -9,11 +9,13 @@ struct Row: View {
     let picked: Bool
     var fixing = false
     var pointed: Int?
+    var search = ""                         // what is being looked for, to mark it
     @State private var over = false
 
     /// Text that can be selected, once the row is picked.
     @ViewBuilder private var words: some View {
-        if picked { Spoken(player: s.player, e: e, pointed: pointed).textSelection(.enabled) } else { Spoken(player: s.player, e: e) }
+        if picked { Spoken(player: s.player, e: e, pointed: pointed, search: search).textSelection(.enabled) } else if search.isEmpty || e.unwritten { Spoken(player: s.player, e: e) }
+        else { Text(marked(near: e.text, search)) }
     }
 
     var body: some View {
@@ -77,19 +79,25 @@ struct ListView: View {
             }
             .animation(Look.move(Look.slow), value: s.m.phase.name)
             .padding(.horizontal, 14.pt)
-            .padding(.top, plain ? 12.pt : 2.pt)
+            .padding(.top, 12.pt)
             .padding(.bottom, 10.pt)
-            .background { Aura(s: s, voice: s.voice).ignoresSafeArea() }
+            .background { Aura(s: s, voice: s.voice) }
             Divider()
             rows.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor))
                 .overlay(alignment: .bottom) { Removed(s: s) }
         }
-        .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover).ignoresSafeArea() } }
+        .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover, cornerRadius: Look.radius) } }
+        .clipShape(RoundedRectangle(cornerRadius: Look.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Look.radius, style: .continuous).strokeBorder(Look.line))
     }
 
     @ViewBuilder private var rows: some View {
         if s.days.isEmpty {
-            Text(s.rows.isEmpty ? "Nothing said yet" : "No match").foregroundStyle(.secondary)
+            VStack(spacing: 8.pt) {
+                Image(systemName: s.rows.isEmpty ? "waveform.badge.mic" : "magnifyingglass").font(.system(size: 26.pt, weight: .light)).foregroundStyle(.tertiary)
+                Text(s.rows.isEmpty ? "Nothing said yet" : "No match").foregroundStyle(.secondary)
+                if s.rows.isEmpty { Text("What you say shows here, by day").font(Look.small).foregroundStyle(.secondary) }
+            }
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
@@ -101,7 +109,7 @@ struct ListView: View {
                                 .padding(.horizontal, 10.pt)
                                 .padding(.top, 10.pt)
                                 .padding(.bottom, 2.pt)
-                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id, fixing: s.fixing == $0.id, pointed: s.picked == $0.id ? s.pointed : nil) }
+                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id, fixing: s.fixing == $0.id, pointed: s.picked == $0.id ? s.pointed : nil, search: s.search) }
                         }
                     }
                     .padding(.horizontal, 6.pt)

@@ -3,6 +3,8 @@
 
 Run it after a change to how the panel looks: .venv/bin/python dictation/pictures.py
 """
+import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +20,7 @@ SHEETS = {"talking": [["worded", "wordedwriting", "typed"]],
           "after": [["playing", "drafted"], ["fixing", "learned"], ["flagged", "dropped"]],
           "changes": [["edited", "editedundone"]],
           "history": [["list-picked", "list-playing"]],
-          "settings": [["settings-general", "settings-names"]]}
+          "settings": [["settings-general", "settings-speech"], ["settings-keys", "settings-about"]]}
 GAP = 40
 
 
@@ -39,7 +41,14 @@ def sheet(rows, shots, back):
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        program = Path(tmp) / "dictation"
+        # In an app of its own, so that Settings has a version and the release notes to show.
+        inside = Path(tmp) / "Dictation.app" / "Contents"
+        program = inside / "MacOS" / "dictation"
+        program.parent.mkdir(parents=True)
+        (inside / "Resources").mkdir()
+        shutil.copy(dictate.ROOT / "CHANGELOG.md", inside / "Resources")
+        (inside / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "lm.dictation.pictures", "CFBundleExecutable": "dictation",
+                                                            "CFBundleShortVersionString": (dictate.ROOT / "VERSION").read_text().strip()}))
         subprocess.run(dictate.compile_line(program), check=True)
         for theme, back in (("dark", (13, 17, 23, 255)), ("light", (246, 248, 250, 255))):
             names = {s for rows in SHEETS.values() for row in rows for s in row}

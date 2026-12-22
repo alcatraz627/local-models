@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Speech turning into typing: voice bars that end in a text cursor. The bars go red while the microphone is on.
 struct Icon: View {
+    static let usual = [150.0, 310, 440, 250]
     var live = false
+    var bars = usual
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 185, style: .continuous)
@@ -11,7 +13,7 @@ struct Icon: View {
                 .frame(width: 824, height: 824)
                 .shadow(color: .black.opacity(0.3), radius: 14, y: 10)
             HStack(spacing: 44) {
-                ForEach(Array([150.0, 310, 440, 250].enumerated()), id: \.offset) { _, h in
+                ForEach(Array(bars.enumerated()), id: \.offset) { _, h in
                     Capsule().fill(live ? Color(red: 1, green: 0.33, blue: 0.30) : Color(red: 0.52, green: 0.80, blue: 1)).frame(width: 58, height: h)
                 }
                 Beam().stroke(.white, style: StrokeStyle(lineWidth: 38, lineCap: .round, lineJoin: .round)).frame(width: 120, height: 440).padding(.leading, 14)

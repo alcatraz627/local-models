@@ -30,13 +30,15 @@ final class Voice: ObservableObject {
 /// The phrase for whatever the pointer is over.
 final class Hint: ObservableObject {
     @Published var words = ""
+    var at: NSPoint?                        // where to show it, when not under the pointer
     var rich: AttributedString?             // the same with colours, for a change to the words
 }
 
 /// What both views read.
 final class Showing: ObservableObject {
     @Published var m = Machine()
-    @Published var search = "" { didSet { if search != oldValue { sort() } } }
+    @Published var search = "" { didSet { if search != oldValue { sort(); aim(from: oldValue) } } }
+    private var left: (was: String?, aimed: String?)?       // what was picked before the search, and what the search picked
     @Published var searching = 0            // goes up to put the cursor in the search box
     @Published var picked: String?
     @Published private(set) var rows: [Entry] = []
@@ -94,6 +96,18 @@ final class Showing: ObservableObject {
         days = out
     }
 
+    /// A search picks its newest match. Leaving it goes back to what was picked before, unless another row was opened.
+    private func aim(from old: String) {
+        if old.isEmpty { left = (picked, nil) }
+        if search.isEmpty {
+            if let l = left, picked == l.aimed { picked = l.was }
+            left = nil
+        } else if left?.aimed == picked || old.isEmpty || !found.contains(where: { $0.id == picked }) {
+            picked = found.first?.id
+            left?.aimed = picked
+        }
+    }
+
     func title(_ p: Place, _ e: Entry) -> String {
         switch p {
         case .cursor: return target.map { "Type in \($0)" } ?? "Type"
@@ -118,4 +132,25 @@ final class Showing: ObservableObject {
         let from = found.firstIndex { $0.id == picked } ?? (by > 0 ? -1 : found.count)
         picked = found[min(max(from + by, 0), found.count - 1)].id
     }
+}
+
+/// Words with every match of a search on them. The search is any number of words, in any order.
+func marked(_ text: String, _ search: String) -> AttributedString {
+    var out = AttributedString(text)
+    for w in search.split(separator: " ") {
+        var from = text.startIndex
+        while let r = text.range(of: w, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {
+            if let a = Range(r, in: out) { out[a].backgroundColor = .yellow.opacity(0.42) }
+            from = r.upperBound
+        }
+    }
+    return out
+}
+
+/// The same for a row of two lines, starting near the first match when that lies further on.
+func marked(near text: String, _ search: String) -> AttributedString {
+    let first = search.split(separator: " ").compactMap { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive])?.lowerBound }.min()
+    guard let first, text.distance(from: text.startIndex, to: first) > 70 else { return marked(text, search) }
+    let back = text.index(first, offsetBy: -30), from = text[back...].firstIndex(of: " ").map { text.index(after: $0) } ?? back
+    return marked("…" + text[from...], search)
 }

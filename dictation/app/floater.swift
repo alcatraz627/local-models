@@ -5,9 +5,10 @@ import SwiftUI
 
 // MARK: - Look
 
-/// The keys that work in the history, for the hint on its keyboard icon.
+/// The keys that work in the history and in the small panel, for ⌘/ and the keyboard icon.
 enum Keys {
-    static let list = "↑ ↓\tChoose\n⏎\tType it\n⌘C\tCopy\nSpace\tPlay\nE\tFix the words\nM\tMark as wrong\n⌫\tRemove\n⌘Z\tUndo\n⌘F\tSearch\n⌘+ ⌘−\tText size\n⌘,\tSettings\nEsc\tClose"
+    static let list = "↑ ↓\tChoose\n⏎\tType it\n⌘C\tCopy\nSpace\tPlay\nE\tFix the words\nM\tMark as wrong\n⌫\tRemove\n⌘Z\tUndo\n⌘F ⌘K\tSearch\n⌘+ ⌘− ⌘0\tText size\n⌘/\tThese keys\n⌘,\tSettings\nEsc\tClose"
+    static let floater = "⌘C\tCopy\nE\tFix the words\nM\tMark as wrong\nSpace\tPlay\n← →\tMove while playing\n⌘+ ⌘− ⌘0\tText size\n⌘/\tThese keys\n⌘,\tSettings\nEsc\tClose"
 }
 
 /// Measurements are written `12.pt` and follow the text size the owner picked.
@@ -15,7 +16,7 @@ extension BinaryInteger { var pt: CGFloat { CGFloat(self) * Look.scale } }
 extension BinaryFloatingPoint { var pt: CGFloat { CGFloat(self) * Look.scale } }
 
 enum Look {
-    static let sizes: [CGFloat] = [0.9, 1, 1.15, 1.3], usual = 1
+    static let sizes: [CGFloat] = [0.9, 1, 1.2], usual = 1
     private(set) static var size = min(max(UserDefaults.standard.object(forKey: "textSize") as? Int ?? usual, 0), sizes.count - 1)
     static var scale: CGFloat { sizes[size] }
     /// True when that changed something.
@@ -57,14 +58,14 @@ struct Quiet: ButtonStyle {
 /// macOS shows no tooltips over an app that is not in front, which this one never is, so windows.swift shows the phrase in one of its own.
 struct Hinted: ViewModifier {
     let s: Showing
-    let words: String
+    let words: String, name: String
     func body(content: Content) -> some View {
-        content.accessibilityLabel(words).onHover { over in
+        content.accessibilityLabel(name).onHover { over in
             if over { (s.hint.rich, s.hint.words) = (nil, words) } else if s.hint.words == words { s.hint.words = "" }
         }.onDisappear { if s.hint.words == words { s.hint.words = "" } }
     }
 }
-extension View { func hint(_ w: String, _ s: Showing) -> some View { modifier(Hinted(s: s, words: w)) } }
+extension View { func hint(_ w: String, _ s: Showing, _ name: String? = nil) -> some View { modifier(Hinted(s: s, words: w, name: name ?? w)) } }
 
 /// Bars that follow the voice, so silence from a wrong microphone shows at once.
 struct Bars: View {
@@ -115,6 +116,16 @@ private struct Elapsed: View {
     var body: some View { Text(length(voice.seconds)).font(Look.small.monospacedDigit()).foregroundStyle(.secondary) }
 }
 
+/// How long the words have been in the works, once that is longer than it should be.
+private struct Waited: View {
+    @State private var since = Date()
+    @State private var long = false
+    var body: some View {
+        ZStack { if long { Text(since, style: .timer).font(Look.small.monospacedDigit()).foregroundStyle(.secondary).fixedSize() } }
+            .task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { long = true } }
+    }
+}
+
 /// The line that says what is happening now. It heads the floater and the list alike.
 struct Now: View {
     @ObservedObject var s: Showing
@@ -133,6 +144,7 @@ struct Now: View {
             case .writing:
                 ProgressView().controlSize(.small).frame(width: 26.pt)
                 Text("Writing").font(Look.strong)
+                Waited()
             case .ready(let e) where e.to.isEmpty:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 Text("Ready").font(Look.strong)
@@ -166,13 +178,11 @@ struct Now: View {
                 if list {
                     Button { s.press(.settings) } label: { Image(systemName: "gearshape") }.hint("Settings  ⌘,", s)
                     Image(systemName: "keyboard").foregroundStyle(.secondary).frame(minWidth: 24.pt, minHeight: 24.pt).contentShape(Rectangle())
-                        .hint(Keys.list, s)
+                        .hint(Keys.list, s, "Keys")
                 }
                 Button { s.press(.start) } label: { Image(systemName: "mic.badge.plus") }.hint("Start listening", s)
-                if !list {
-                    Button { s.press(.list) } label: { Image(systemName: "list.bullet") }.hint("History  ⌘2", s)
-                    Button { s.press(.close) } label: { Image(systemName: "xmark") }.hint("Close", s)
-                }
+                if !list { Button { s.press(.list) } label: { Image(systemName: "list.bullet") }.hint("History  ⌘2", s) }
+                Button { s.press(.close) } label: { Image(systemName: "xmark") }.hint("Close  ⌘W", s)
             }
         }.buttonStyle(Quiet()).font(Look.body).frame(height: 24.pt)
     }

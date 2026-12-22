@@ -85,20 +85,24 @@ final class History {
         rows = Array(rows.sorted { $0.at > $1.at }.prefix(Self.most))
     }
 
-    func put(_ e: Entry) {
+    /// True once it is safely in the file.
+    @discardableResult
+    func put(_ e: Entry) -> Bool {
         if let i = rows.firstIndex(where: { $0.id == e.id }) { rows[i] = e } else { rows.insert(e, at: 0) }
         rows = Array(rows.prefix(Self.most))
-        save()
+        return save()
     }
 
     func sort() { rows.sort { $0.at > $1.at } }
     func restore(_ e: Entry) { rows.append(e); sort(); save() }
     func remove(_ e: Entry) { rows.removeAll { $0.id == e.id }; save() }
 
-    private func save() {
+    @discardableResult
+    private func save() -> Bool {
         let lines = rows.reversed().compactMap { try? String(data: JSONEncoder().encode($0), encoding: .utf8) }
-        try? (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        guard (try? (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)) != nil else { return false }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return true
     }
 }
 

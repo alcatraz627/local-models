@@ -116,9 +116,10 @@ func picture(_ file: String, _ state: String, light: Bool) {
         v.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         return write(v, v.fittingSize, to: file, light: light)
     }
-    if state.hasPrefix("settings-"), let page = Preferences.Page(rawValue: String(state.dropFirst(9))) {
+    if state.hasPrefix("settings-"), let page = Preferences.Page(rawValue: state == "settings-find" ? "keys" : String(state.dropFirst(9))) {
         let p = Preferences(run: { _, done in done(Data()) })
         p.made(page)
+        if state == "settings-find" { (p.search, p.flash) = ("key", "Hold to talk") }
         return write(NSHostingView(rootView: PreferencesView(p: p, plain: true)), PreferencesView.size, to: file, light: light)
     }
     let s = Showing()
@@ -353,6 +354,7 @@ func undo(_ file: String) {
 func morph() {
     _ = NSApplication.shared
     let w = Windows()
+    w.solid = 0.01                          // on the screen, but not to be seen
     func settle(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
     var m = Machine()
     let said = Entry(id: "a", text: "Can you add a snooze to the timers?", to: "Typed in Ghostty", seconds: 4)
@@ -360,7 +362,6 @@ func morph() {
     _ = m.on(.voice)
     w.draw(m)
     settle(0.6)
-    w.small.alphaValue = 0.01               // on the screen, but not to be seen
     _ = m.on(.stop)
     _ = m.on(.heard(said, m.job))
     w.draw(m)
@@ -368,3 +369,27 @@ func morph() {
     for _ in 0..<60 { settle(0.008); widths.append(Int(w.small.frame.width)) }
     print(widths.map(String.init).joined(separator: " "))
 }
+
+/// What Settings finds, counts and lights, and what a search in the history picks, on made-up dictations.
+func settings() {
+    for q in ["theme", "size", "update", "path", "model warm", "key", "giraffe"] { print(q, Preferences.find(q).map(\.title).joined(separator: ","), separator: "|") }
+    let nine = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!.timeIntervalSince1970
+    let rows = [0.0, 10, 50, 75, 600].map { Entry(text: "x", to: "", seconds: 30).at(nine + $0 * 60) }
+    func count(_ warm: String, _ day: (Int, Int)?) -> Int { Preferences.ready(rows, warm: Preferences.seconds(warm), day: day).filter(\.ready).count }
+    print("ready", count("30m", nil), count("1h", nil), count("10m", (9, 11)), separator: "|")
+    let (on, more) = KeyboardPreview.lit(["fn", "ctrl+option+d", "f5", "off"])
+    print("lit", on.sorted().joined(separator: ","), more.joined(separator: ","), separator: "|")
+    let bars = WaveView.heights([60.0, 3, 900].map { Entry(text: "x", to: "", seconds: $0) })
+    print("wave", bars.count, bars.suffix(4).map { String(format: "%.2f", $0) }.joined(separator: ","), separator: "|")
+    let s = Showing()
+    s.take(["the tabs", "a timer", "the list"].enumerated().map { Entry(id: "\($0)", text: $1, to: "") })
+    s.picked = "1"
+    s.search = "the"; let first = s.picked ?? "none"
+    s.search = "the l"; let next = s.picked ?? "none"
+    s.search = ""; let back = s.picked ?? "none"
+    s.search = "the"; s.move(1); s.search = ""
+    print("search", first, next, back, s.picked ?? "none", separator: "|")
+    print("mark", String(marked(near: String(repeating: "word ", count: 30) + "then a Giraffe walked by", "giraffe").characters.prefix(24)), separator: "|")
+}
+
+private extension Entry { func at(_ t: Double) -> Entry { var e = self; e.at = t; return e } }

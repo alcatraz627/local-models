@@ -40,12 +40,12 @@ Two things change, separately: what it is doing (the phase) and what is on the s
 
 Rules that hold in every state:
 
-- The floater can be dragged by any part of it except the playback track.
+- The floater can be dragged by any part of it except the playback track and a box being typed in. The history is dragged by its top row.
 - The panel cannot be closed while the microphone is on or the words are being written.
 - Nothing said is lost. A recording is on disk from its first moment, in `~/.config/lm/dictate/unwritten`, and is let go
   only once its words are in the history. After esc, a failure or a crash it is a row there, with "Write it".
 - Only a press where nobody spoke, under 3 seconds long, is thrown away.
-- Once somebody has spoken, no other key can end the recording except esc.
+- After a voice is heard, typing another key does not end the recording. The talk key, Stop, esc and the time limits do.
 - The words are saved in the history before they are sent anywhere.
 - When nothing came of a recording, the view goes back to what it was.
 - With the panel itself in front there is no cursor to type at, so the words wait in ready.
@@ -53,11 +53,11 @@ Rules that hold in every state:
   go straight on.
 - The panel eases to a new size, one step for each frame of the display. New words fade in where they will stay, and what they replace
   goes at once.
-- What changes many times a second (the microphone's level, the player's place) redraws only the bars and the track. With 500
-  dictations in the history a reading costs under 1 ms; when it redrew the rows it cost 37.
+- What changes many times a second (the microphone's level, the player's place) redraws only the bars and the track. One level
+  reading costs under 1 ms with 500 dictations in the history. Do not let it redraw the rows, which cost 37.
 - Pressing the key wakes a speech model that has been idle for two minutes, so it is ready before you stop talking.
-- The colour drifts while the microphone is on or words are being written. In any other state it makes one slow pass and
-  rests. It costs about 4% of one CPU core while listening and nothing otherwise. Reduce Motion stops the drift.
+- The colour drifts while the microphone hears a voice or waits for one, and while words are being written. In any other state, "No sound"
+  included, it makes one slow pass and rests. It costs about 4% of one CPU core while listening and nothing otherwise. Reduce Motion stops the drift.
 
 Ready is an open gate. `Place` in `app/showing.swift` lists where words can go: the cursor, Frontdesk, the
 clipboard. A new place is one case there and one branch in `Dictation.send`.
@@ -66,10 +66,28 @@ Play opens a track under the words. Click or drag on it, swipe sideways with two
 The word being said is marked and the words around it stand out. Pointing at the track shows the words at that place
 before you go there. The times come from `lm hear times`, which matches the shown words to a small timing model's
 (about 1.5 seconds the first time, then kept beside the recording). In Hindi they are a guess from the pauses, and on
-the owner's clips such guesses were up to 1.8 seconds out.
+the owner's clips such guesses were up to 1.8 seconds out. The arrow keys work in both windows, after a click on the small one.
 
-In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, m marks, Delete removes on the second press,
-⌘F or / searches, and esc clears the search, then closes.
+In the history: ↑↓ or j k choose, return types, ⌘C copies, space plays, e fixes the words, m marks, and ⌫ removes. ⌘Z puts a removed
+one back for 10 seconds. ⌘F, ⌘K or / searches. The search picks its newest match; ↑↓ move while you type; return leaves the box, and a second
+return types the words. Esc clears the search and goes back to the row you were on, then closes.
+
+## Time limits and waking up
+
+| What | Limit | Then |
+|---|---|---|
+| Writing the words | 90 s, and 3 s more for each second said | the recording is kept as "Took too long", with "Write it" |
+| Loading the speech model | 60 s | the words are asked for anyway |
+| Word times for playback | 120 s | the track plays without lighting up the words |
+| Saving a setting | 120 s | Settings shows "Not saved" |
+| Learning a name | 60 s | the fix stays, the name is not learned |
+| Hands free with nobody talking | 40 s | the recording ends and is written |
+| One recording | 5 minutes | it is written |
+
+"Writing" shows a clock after 6 seconds. A model that was idle has to load first, which takes about 2 seconds, and longer when the Mac is busy.
+
+With no window open the app looks at its permissions every five minutes, or every three seconds until it has both, and does nothing else.
+The history keeps the newest 500 dictations.
 
 ## Speaking to Frontdesk
 
@@ -87,7 +105,7 @@ lm hear desk --text "..." --dry-run --json   # the cards, saving none
 | Is it for the desk? | The words open with "Frontdesk" and a pause, or with hey, okay, tell or ask and then "Frontdesk" (`is_for_desk`). A sentence that only mentions Frontdesk is typed as usual. |
 | How many cards | The words say: another place is named, or a sentence opens with "Also", "Another thing", "And can". Anything else stays with the matter before it. |
 | Kind | A question is an ask, a remark such as "I like" or "note that" is a note, and the rest are tasks. |
-| Place | The one place the words name, by its name or by the name of an agent that works there. None or several means unsorted. |
+| Place | The one place the words name, by its name or by the name of an agent that works there. "Also ..." with no place goes with the card before it. Otherwise none or several means unsorted. |
 | Sent? | Never. Every card is a draft, and only the owner sends one. |
 
 No model runs. On 39 of the owner's past cards the small one chose the wrong place 17 times and the right one 14. If Frontdesk is down, the words
@@ -115,11 +133,11 @@ lm hear form --warm                                                # load the mo
 
 | Part | How it is decided |
 |---|---|
-| Types | HTML input types: text, textarea, email, url, tel, number, date, month, time, datetime-local, checkbox, select, radio, select-multiple. Also longtext, choice, many and yesno. Any other type is text. |
+| Types | HTML input types: text, textarea, email, url, tel, number, date, month, time, datetime-local, checkbox, select, radio, select-multiple. Also longtext, choice, many and yesno. A few other names for these are understood, a field with options is always a choice, and anything else is text. At most 60 fields. |
 | Values | Text, except a list for several choices and true or false for a tick. A choice comes back as the option's value. A field that would not change is left out. |
 | Which field | The small local model pairs words with fields. It can only name fields the form has. |
 | The value | Checked in code. A choice must be on offer, and dates, times, numbers, addresses and lengths are worked out from the words. A value nobody said is dropped. |
-| `left` | Sentences no field took anything from. The caller shows them, so no word is lost. |
+| `left` | Sentences, or parts of one, that no field took. The caller shows them. Short ones with no day or number in them are dropped. |
 | `never` | Passwords, PINs, one-time codes and card numbers. The model does not see them and they are never filled. |
 | Privacy | With `--no-save` no audio, words or field values reach any history or log. On stdin they do not show in `ps` either. |
 | Submit | Never. The caller lists the changes with an undo. |

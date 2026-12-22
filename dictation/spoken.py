@@ -101,13 +101,31 @@ def broken(text):
 
 
 def listed(text):
-    """"Bullet, one thing. Bullet, another." and "1. One thing. 2. Another." as lists, one item to a line."""
+    """"Bullet, one thing. Bullet, another.", "1. One thing. 2. Another." and "First point, ... Second point, ..." as lists, one
+    item to a line."""
     mark = r"(^|[.!?,;:]\s+|\n)bullet(?: point)?([,:.]?)\s+(?=\w)"
     said = list(re.finditer(mark, text, re.I))
     if len(said) > 1 or said and said[0][2]:
         text = items(text, [(m.start() + len(m[1]), m.end(), "- ") for m in said])
+    if len(said) < 2 and (order := in_order(text)):
+        plain = all(noun in ("line", "") for *_, noun in order)         # lines are asked for as lines, points as a numbered list
+        return items(text, [(a, b, "" if plain else f"{n}. ") for n, (a, b, _) in enumerate(order, 1)])
     numbers = counted(text)
     return items(text, [(a, b, f"{n}. ") for n, (a, b) in enumerate(numbers, 1)]) if len(numbers) > 1 else text
+
+
+def in_order(text):
+    """Where "First point, ... Second point, ... And third, ..." open their items: each at the start of a sentence, in order. The
+    first has to name what is listed, since "First, open the file. Second, read it." is ordinary talk."""
+    noun, out, at = r"\s+(line|point|thing|item|part|bullet)(?: point)?", [], 0
+    for n, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split()):
+        named = noun if n == 0 else f"(?:{noun})?"
+        m = re.compile(rf"(?:^|(?<=[.!?:;]\s)|(?<=\n))(?:and |then )?(?:then )?(?:the )?{word}{named}[,:.]\s+(?=\w)", re.I).search(text, at)
+        if not m:
+            break
+        out.append((m.start(), m.end(), (m[1] or "").lower()))
+        at = m.end()
+    return out if len(out) > 1 else []
 
 
 def counted(text):

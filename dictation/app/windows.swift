@@ -1,8 +1,8 @@
 // The two windows of dictation, one on the screen at a time.
 //
-// The floater sits near the bottom of the screen and never takes the keyboard. The list is an
-// ordinary titled window that floats, keeps its size and place, and takes keys when it is clicked or
-// opened. Neither one makes this program the active app; only its Dock icon does that.
+// The floater sits near the bottom of the screen and never takes the keyboard. The list floats too, keeps
+// its size and place, takes keys when it is clicked or opened, and is resized by the kit's glowing edge.
+// Neither one makes this program the active app; only its Dock icon does that.
 
 import AppKit
 import SwiftUI
@@ -11,7 +11,7 @@ final class Panel: NSPanel {
     var keys: (NSEvent, Bool) -> Bool = { _, _ in false }      // the event, and whether a text box has the cursor
     var escape: () -> Void = {}
     var offers: () -> NSMenu? = { nil }     // for a right click on words that can be selected, where macOS would show its own
-    var drags = false                       // moves by a drag from anywhere, its words and buttons included
+    var grip: CGFloat = 0                   // how far down from its top it moves by a drag, its words and buttons included
     private var from: NSPoint?, moving = false
     override var canBecomeKey: Bool { true }
     /// Words that can be selected but not written in. SwiftUI draws them with a view of its own, known only by its name.
@@ -64,7 +64,7 @@ final class Panel: NSPanel {
         if e.type == .rightMouseDown || e.type == .leftMouseDown && e.modifierFlags.contains(.control) {
             if let under = words(at: e.locationInWindow), let menu = offers() { return NSMenu.popUpContextMenu(menu, with: e, for: under) }
         }
-        if drags && drag(e) { return }
+        if grip > 0 && drag(e) { return }
         super.sendEvent(e)
     }
 
@@ -74,7 +74,8 @@ final class Panel: NSPanel {
         switch e.type {
         case .leftMouseDown:
             let under = contentView?.hitTest(e.locationInWindow)
-            from = under is TrackView || under is NSText || under is NSTextField ? nil : e.locationInWindow
+            let held = under is TrackView || under is NSText || under is NSTextField || under is ResizeEdge
+            from = held || frame.height - e.locationInWindow.y > grip ? nil : e.locationInWindow
             moving = false
         case .leftMouseDragged:
             guard let from else { return false }
@@ -130,11 +131,12 @@ private final class Glide: NSObject {
 final class Windows: NSObject, NSWindowDelegate {
     let s = Showing()
     let small = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    let big = Panel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 560),
-                            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
+    let big = Panel(contentRect: ResizeEdge.windowFrame(for: NSRect(x: 0, y: 0, width: 420, height: 560)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private let card = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 560))         // the list, inside its edge
     let host: NSHostingView<FloaterView>
     var shown = Shape.closed
     var unseen = false                      // a rehearsal, which puts nothing on the screen
+    var solid: CGFloat = 1                  // how much of a shown window can be seen; the timing check hardly shows it
     var placing = false
     private let glide = Glide()
     private var tip: Tip?
@@ -157,14 +159,15 @@ final class Windows: NSObject, NSWindowDelegate {
         holder.addSubview(host)
         small.contentView = holder
         small.keys = { [weak self] e, typing in self?.floaterKey(e, typing) ?? false }
-        (small.isOpaque, small.backgroundColor, small.hasShadow) = (false, .clear, true)
-        (small.isMovableByWindowBackground, small.drags, small.title) = (false, true, "Dictation")
-        big.contentView = NSHostingView(rootView: ListView(s: s))
-        (big.title, big.titlebarAppearsTransparent, big.isMovableByWindowBackground) = ("Dictation", true, true)
-        (big.minSize, big.isReleasedWhenClosed) = (NSSize(width: 340, height: 320), false)
-        big.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        big.standardWindowButton(.zoomButton)?.isHidden = true
+        (small.title, small.grip) = ("Dictation", .infinity)
+        fill()
+        let edge = ResizeEdge(card)
+        (edge.cornerRadius, edge.minimum) = (Look.radius, NSSize(width: 340, height: 320))
+        edge.ended = { [weak self] in self?.big.saveFrame(usingName: Self.frame) }
+        big.contentView = edge
+        (big.title, big.grip, big.isReleasedWhenClosed) = ("Dictation", ResizeEdge.outside + 46, false)
         for p in [small, big] {
+            (p.isOpaque, p.backgroundColor, p.hasShadow, p.isMovableByWindowBackground) = (false, .clear, true, false)
             (p.level, p.hidesOnDeactivate, p.becomesKeyOnlyIfNeeded) = (.floating, false, true)
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.animationBehavior = .none
@@ -175,8 +178,17 @@ final class Windows: NSObject, NSWindowDelegate {
         tip = Tip(s.hint)
         big.keys = { [weak self] e, typing in self?.key(e, typing) ?? false }
         big.offers = { [weak self] in self.flatMap { w in w.s.found.first { $0.id == w.s.picked }.map(w.menu) } }
-        if !big.setFrameUsingName(Self.frame) { big.setFrameOrigin(corner()) }
+        // Forced, or macOS would put back only the place of a window that has no resizing of its own. And a screen that has gone away
+        // would leave it out of sight.
+        if !big.setFrameUsingName(Self.frame, force: true) || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(big.frame.insetBy(dx: 60, dy: 60)) }) { big.setFrameOrigin(corner()) }
         big.setFrameAutosaveName(Self.frame)
+    }
+
+    /// Draw the list again, at the text size in use.
+    private func fill() {
+        let v = NSHostingView(rootView: ListView(s: s))
+        (v.frame, v.autoresizingMask, v.sizingOptions) = (card.bounds, [.width, .height], [])
+        card.subviews = [v]
     }
 
     /// The same choices as the right click on any other part of a row.
@@ -195,7 +207,7 @@ final class Windows: NSObject, NSWindowDelegate {
     @objc private func chose(_ i: NSMenuItem) { if let p = i.representedObject as? Press { s.press(p) } }
 
     var number: Int { (shown == .list ? big : small).windowNumber }
-    var frame: NSRect? { shown == .closed ? nil : (shown == .list ? big : small).frame }
+    var frame: NSRect? { shown == .closed ? nil : shown == .list ? ResizeEdge.contentFrame(for: big.frame) : small.frame }
     var hasKeyboard: Bool { small.isKeyWindow || big.isKeyWindow }
 
     /// Put the machine on the screen: the right window, at the right size.
@@ -234,7 +246,7 @@ final class Windows: NSObject, NSWindowDelegate {
     /// Everything again at the text size the owner just picked.
     func resize() {
         host.rootView = FloaterView(s: s)
-        big.contentView = NSHostingView(rootView: ListView(s: s))
+        fill()
         refit()
     }
 
@@ -259,10 +271,10 @@ final class Windows: NSObject, NSWindowDelegate {
     private func fade(_ p: NSPanel, out: Bool) {
         if !out { (p.alphaValue) = 0; p.orderFrontRegardless() }
         let done = { if out { p.orderOut(nil); p.alphaValue = 1 } }
-        guard Look.move(1) != nil else { p.alphaValue = 1; return done() }
+        guard Look.move(1) != nil else { p.alphaValue = solid; return done() }
         NSAnimationContext.runAnimationGroup({ c in
             (c.duration, c.timingFunction) = (out ? Look.fast : Look.slow, CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1))
-            p.animator().alphaValue = out ? 0 : 1
+            p.animator().alphaValue = out ? 0 : solid
         }, completionHandler: { if out && (p === self.small ? self.shown != .floater : self.shown != .list) { done() } })
     }
 
@@ -276,6 +288,7 @@ final class Windows: NSObject, NSWindowDelegate {
             if e.charactersIgnoringModifiers == "c" && !entry.unwritten { s.press(.send(.clipboard, entry)); return true }
             return shared(e)
         }
+        if s.player.id != nil, e.keyCode == 123 || e.keyCode == 124 { s.player.seek(s.player.at + (e.keyCode == 123 ? -2 : 2)); return true }
         switch e.charactersIgnoringModifiers {
         case "e" where !entry.unwritten: s.press(.fix(entry))
         case "m": s.press(.flag(entry))
@@ -291,6 +304,7 @@ final class Windows: NSObject, NSWindowDelegate {
         switch e.charactersIgnoringModifiers {
         case "w": s.press(.close)
         case ",": s.press(.settings)
+        case "/", "?": keysShown()
         case "=", "+": s.press(.size(1))
         case "-": s.press(.size(-1))
         case "0": s.press(.size(0))
@@ -299,12 +313,24 @@ final class Windows: NSObject, NSWindowDelegate {
         return true
     }
 
+    /// The list of keys beside its icon, until the same press or any other.
+    private func keysShown() {
+        let words = shown == .list ? Keys.list : Keys.floater, on = s.hint.words == words, f = frame ?? .zero
+        (s.hint.rich, s.hint.at) = (nil, NSPoint(x: f.maxX - 70.pt, y: f.maxY - 16.pt))
+        s.hint.words = on ? "" : words
+        s.hint.at = nil
+    }
+
     private func key(_ e: NSEvent, _ typing: Bool) -> Bool {
         let command = e.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command)
+        if s.hint.words == Keys.list && !(command && ["/", "?"].contains(e.charactersIgnoringModifiers)) {
+            s.hint.words = ""
+            if e.keyCode == 53 { return true }
+        }
         let picked = s.found.first { $0.id == s.picked }
         if command {
             switch e.charactersIgnoringModifiers {
-            case "f", "l": s.searching += 1; return true
+            case "f", "k", "l": s.searching += 1; return true
             case "c" where !typing && picked?.unwritten == false: s.press(.send(.clipboard, picked!)); return true
             case "z" where !typing && s.removed != nil: s.press(.undelete); return true
             default: return shared(e)
@@ -317,6 +343,8 @@ final class Windows: NSObject, NSWindowDelegate {
         case 53: back(); return true                            // escape
         case 123 where !typing && s.player.id != nil: s.player.seek(s.player.at - 2); return true     // left and right
         case 124 where !typing && s.player.id != nil: s.player.seek(s.player.at + 2); return true
+        // From the search box, return goes to the row found. Typing its words into another app takes a second one.
+        case 36 where typing: big.makeFirstResponder(nil); return true
         case 36 where picked != nil: s.press(picked!.unwritten ? .rescue(picked!) : .send(.cursor, picked!)); return true
         default: break
         }

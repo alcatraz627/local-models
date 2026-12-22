@@ -253,6 +253,8 @@ class AsTyped(unittest.TestCase):
                 "Three things new line first, fix it, new line second, push it.": "Three things\nFirst, fix it\nSecond, push it.",
                 "Done. New paragraph. Now the rest.": "Done.\n\nNow the rest.",
                 "Bullet, check the logs. Bullet, restart it.": "- Check the logs\n- Restart it",
+                "Two asks. First point, the tabs. Second, the icons. And third point, how? End list. Thanks.": "Two asks.\n1. The tabs\n2. The icons\n3. How?\n\nThanks.",
+                "First line, check the logs. Second line, restart it.": "Check the logs\nRestart it",
                 "Do these. 1. The tabs are wrong. 2. The icons are missing.": "Do these.\n1. The tabs are wrong\n2. The icons are missing",
                 "One, the tabs. Two, the icons. End list. Then push.": "1. The tabs\n2. The icons\n\nThen push.",
                 "Stop, open parain only on the Mac, close parain, and wait.": "Stop (only on the Mac), and wait.",
@@ -262,7 +264,7 @@ class AsTyped(unittest.TestCase):
             self.assertEqual(sn.as_typed(said, self.NAMES), want)
 
     def test_talking_about_a_mark_is_not_using_it(self):
-        for said in ("Add a new line at the end.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
+        for said in ("Add a new line at the end.", "First, open the file. Second, read it.", "First line is too long. Second line, fine.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
                      "Scratch that idea off the list.", "Titles in all caps look bad.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
             self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
 

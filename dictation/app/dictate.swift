@@ -15,16 +15,17 @@
 //
 //   gcc-lm-dictate CONFIG.json            run
 //   gcc-lm-dictate                        opened from Finder or the Dock: start the installed one
-//   gcc-lm-dictate --replay "EVENT ..."   the state machine over written-down events, for tests
+//   gcc-lm-dictate --replay "EVENTS"      the state machine over written-down events, for tests
 //   gcc-lm-dictate --picture FILE STATE [--light]   draw one state to a PNG, unseen
 //   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
-//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced] [--live] [--fix WORDS]]   write that recording as if it had just been said, with no window
+//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced] [--live] [--edits] [--hurry] [--fix WORDS]]   write that recording as if it had just been said, with no window
 //   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
 //   gcc-lm-dictate --cost ROWS             what one tick costs with that many dictations in the history, in milliseconds
 //   gcc-lm-dictate --morph                 the panel's width over time as words arrive
 //   gcc-lm-dictate --keys [small]          what typing, arrows, return and escape do while a correction is written
 //   gcc-lm-dictate --undo FILE            remove a dictation and put it back, with FILE as the history
 //   gcc-lm-dictate --field [PID]           what it can tell about the field with the cursor; a selection only by its length
+//   gcc-lm-dictate --settings              what Settings and the searches work out, on made-up dictations
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
@@ -94,6 +95,7 @@ struct Recording {
 
 final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let longest = 300.0, undoable = 10.0, forgotten = 40.0       // seconds of one recording, to take back a removal, and of quiet before hands free ends
+    static var patience = 90.0
     static var board = NSPasteboard.general
     static let shape = "lastShape"
     let config: Config
@@ -122,14 +124,11 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var preferences = Preferences { [weak self] args, done in
         guard let self else { return }
         DispatchQueue.global(qos: .userInitiated).async {
-            let pipe = Pipe()
-            let p = self.launch(args, into: pipe, errors: true)
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            p?.waitUntilExit()
-            DispatchQueue.main.async { done(data) }
+            let data = self.answer(args, within: 120, errors: true)
+            DispatchQueue.main.async { done(data ?? Data()) }
         }
     }
-    lazy var settingsWindow = MainActor.assumeIsolated { PreferencesWindow(preferences, resized: { [weak self] in self?.windows.resize() }, closed: { [weak self] in self?.giveBack() }) }
+    lazy var settingsWindow = MainActor.assumeIsolated { PreferencesWindow(preferences, windows.s, resized: { [weak self] in self?.windows.resize() }, closed: { [weak self] in self?.giveBack() }) }
 
     var s: Showing { windows.s }
     var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -148,11 +147,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s.player.ask = { [weak self] e, done in
             guard let self, let f = e.audio else { return done(nil) }
             DispatchQueue.global(qos: .utility).async {
-                let pipe = Pipe()
-                let p = self.launch(["hear", "times", f, "--text", e.text, "--json"], into: pipe)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                p?.waitUntilExit()
-                let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                let got = (try? JSONSerialization.jsonObject(with: self.answer(["hear", "times", f, "--text", e.text, "--json"], within: 120) ?? Data())) as? [String: Any]
                 DispatchQueue.main.async { done((got?["starts"] as? [NSNumber])?.map(\.doubleValue)) }
             }
         }
@@ -177,12 +172,21 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hotkeys.append(key)
         }
         report()
-        // Permissions are given while this runs, so look again until they are there.
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        ask()
+    }
+
+    /// Permissions are given and taken away while this runs, and macOS says nothing. So look often until they are there, then
+    /// once in five minutes, which costs nothing that can be measured.
+    func ask() {
+        let whole = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized && AXIsProcessTrusted()
+        let t = Timer(timeInterval: whole ? 300 : 3, repeats: false) { [weak self] _ in
             guard let self else { return }
             if !self.bare.isEmpty && !self.watching && AXIsProcessTrusted() { self.watch() }
             self.report()
+            self.ask()
         }
+        t.tolerance = t.timeInterval * 0.2
+        RunLoop.main.add(t, forMode: .common)
     }
 
     func applicationWillTerminate(_ n: Notification) { halt() }
@@ -354,7 +358,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let job = machine.job
         let aim = (try? JSONSerialization.data(withJSONObject: field)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         DispatchQueue.global(qos: .userInitiated).async {
-            self.warming?.waitUntilExit()              // asking while it loads would load a second copy
+            // Asking while the model loads would load a second copy, so wait for it, but not for ever.
+            let until = Date().addingTimeInterval(60)
+            while self.warming?.isRunning == true && Date() < until { usleep(20000) }
             let got = self.read(["hear", "desk", t.file.path, "--if-called", "--json", "--field", aim, "--source", "dictation, \(t.mic)"], seconds: t.seconds)
             DispatchQueue.main.async { self.came(got, of: t, job) }
         }
@@ -366,8 +372,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             var e = e
             (e.id, e.to) = (t.id, to ?? e.to)
             e.at = history.rows.first { $0.id == t.id }?.at ?? e.at
-            if e.audio == nil { e.audio = t.file.path } else { forget(t) }
-            history.put(e)
+            let copied = e.audio != nil
+            if !copied { e.audio = t.file.path }
+            if history.put(e) && copied { forget(t) }
             return e
         }
         switch got {
@@ -524,11 +531,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         on(.sent(e))
         let unknown = Self.unknown(words).joined(separator: " ")
         DispatchQueue.global(qos: .utility).async {
-            let pipe = Pipe()
-            let p = self.launch(["hear", "names", "--was", was, "--now", words, "--unknown", unknown, "--json"], into: pipe)
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            p?.waitUntilExit()
-            guard let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let new = got["learned"] as? [String], !new.isEmpty else { return }
+            let data = self.answer(["hear", "names", "--was", was, "--now", words, "--unknown", unknown, "--json"], within: 60)
+            guard let got = (try? JSONSerialization.jsonObject(with: data ?? Data())) as? [String: Any], let new = got["learned"] as? [String], !new.isEmpty else { return }
             DispatchQueue.main.async { self.s.learned = (e.id, new, got["replaced"] as? [String: String] ?? [:]); self.windows.refit() }
         }
     }
@@ -655,6 +659,21 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Running lm
 
+    /// What one `lm` command says, or nil when it could not start or took longer than this. Nothing here waits for ever.
+    func answer(_ args: [String], within limit: Double, errors: Bool = false) -> Data? {
+        let pipe = Pipe(), over = DispatchSemaphore(value: 0)
+        var data = Data()
+        pipe.fileHandleForReading.readabilityHandler = { h in
+            let more = h.availableData
+            if more.isEmpty { h.readabilityHandler = nil; over.signal() } else { data.append(more) }
+        }
+        guard let p = launch(args, into: pipe, errors: errors) else { pipe.fileHandleForReading.readabilityHandler = nil; return nil }
+        if over.wait(timeout: .now() + limit) == .success { return data }
+        pipe.fileHandleForReading.readabilityHandler = nil
+        p.terminate()
+        return nil
+    }
+
     func launch(_ args: [String], into pipe: Pipe? = nil, errors: Bool = false) -> Process? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: config.lm)
@@ -670,10 +689,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The answer from `lm hear`, which also keeps the audio and logs the run.
     func read(_ args: [String], seconds: Double) -> Heard {
-        let pipe = Pipe()
-        guard let p = launch(args, into: pipe) else { return .lost("lm not found", "Run lm hear key restart") }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        guard FileManager.default.isExecutableFile(atPath: config.lm) else { return .lost("lm not found", "Run lm hear key restart") }
+        // Many times what a busy Mac has needed. The recording is kept either way.
+        guard let data = answer(args, within: Self.patience + seconds * 3) else { return .lost("Took too long", "The Mac is busy. Try again in a minute") }
         guard let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return .lost("No answer from lm hear", "Run lm doctor")
         }
@@ -790,6 +808,8 @@ enum Program {
             print(f)
         } else if args.first == "--keys" {
             args.contains("small") ? smallKeys() : keys()
+        } else if args.first == "--settings" {
+            settings()
         } else if args.first == "--undo", args.count > 1 {
             undo(args[1])
         } else if args.first == "--cost", args.count > 1 {
@@ -817,10 +837,12 @@ enum Program {
 
     /// Everything after the microphone, on a recording from a file. For the tests that no failure loses one.
     @MainActor static func rehearse(_ args: [String]) {
-        guard let data = FileManager.default.contents(atPath: args[0]), let config = try? JSONDecoder().decode(Config.self, from: data) else { exit(2) }
+        guard let data = FileManager.default.contents(atPath: args[0]), var config = try? JSONDecoder().decode(Config.self, from: data) else { exit(2) }
+        config.types = false                // whatever the file says: nothing is typed into the app in front
         let d = Dictation(config)
         d.windows.unseen = true
         Dictation.board = NSPasteboard(name: .init("dictation-rehearsal"))      // never the owner's clipboard
+        if args.contains("--hurry") { Dictation.patience = 1 }
         if args.count > 2 {
             let file = d.folder.appendingPathComponent("rehearsal.wav")
             try? FileManager.default.copyItem(atPath: args[1], toPath: file.path)

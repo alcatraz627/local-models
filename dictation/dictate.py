@@ -26,7 +26,7 @@ import settings  # noqa: E402
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
 SOURCES = [*sorted((ROOT / "dictation" / "app").glob("*.swift")),
-           *(ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacKit" / f for f in ("AppMenu.swift", "VisualEffect.swift"))]
+           *sorted((ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacKit").glob("*.swift"))]
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"
@@ -95,14 +95,24 @@ def icon():
                 raise DictateError("icon_failed", f"the dictation icon was not made: {r.stderr.strip()[:200]}")
 
 
+def stamp():
+    """What the source is now, to compare with what the app was built from."""
+    notes = [line for line in (ROOT / "CHANGELOG.md").read_text().splitlines() if "dictation" in line.lower()]      # shown in About
+    return hashlib.sha256(b"".join(f.read_bytes() for f in [*SOURCES, ROOT / "VERSION"]) + "\n".join(notes).encode()).hexdigest()[:16]
+
+
+def current():
+    """True when the app was built from the source as it is now."""
+    mark = HOME / "built-from"
+    return PROGRAM.exists() and mark.is_file() and mark.read_text() == stamp()
+
+
 def build():
     """Build the app when its source changed. True when it was built."""
-    stamp = hashlib.sha256(b"".join(f.read_bytes() for f in SOURCES)).hexdigest()[:16]
-    mark = HOME / "built-from"
-    if PROGRAM.exists() and mark.is_file() and mark.read_text() == stamp:
+    if current():
         return False
     PROGRAM.parent.mkdir(parents=True, exist_ok=True)
-    part = HOME / "gcc-lm-dictate.new"
+    part = HOME / f"gcc-lm-dictate.new.{os.getpid()}"
     try:
         r = subprocess.run(compile_line(part), capture_output=True, text=True)
     except FileNotFoundError:
@@ -121,7 +131,7 @@ def build():
         r = subprocess.run(["codesign", "--force", "--sign", signer(), str(APP)], capture_output=True, text=True)
         if r.returncode:
             raise DictateError("sign_failed", f"the dictation program could not be signed: {r.stderr.strip()[:200]}")
-    mark.write_text(stamp)
+    (HOME / "built-from").write_text(stamp())
     return True
 
 
@@ -184,7 +194,7 @@ def apply():
 
 def status():
     name = chosen()
-    out = {"key": name, "shown": name if name == "off" else settings.show_keys(name), "running": running()}
+    out = {"key": name, "shown": name if name == "off" else settings.show_keys(name), "running": running(), "stale": name != "off" and not current()}
     if out["running"]:
         try:
             got = json.loads(STATUS.read_text())

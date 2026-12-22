@@ -16,19 +16,25 @@ It is built for one person's way of working: talking to Claude sessions, sending
 
 ## Use it
 
+The key is off until you choose one: `lm hear key press`, then press it. macOS asks for two permissions, [below](#commands).
+
 | Do this | And |
 |---|---|
 | Hold fn, or right ⌥ on a keyboard whose Fn the Mac cannot see | talk, let go, and the words appear at the cursor |
-| Watch the panel while you talk | your words, about a second behind; what gets typed comes from one pass over the whole recording |
+| Watch the panel while you talk | your words appear about a second behind you. What gets typed is a second, better read of the whole recording |
 | Tap the key, talk, tap again | the same, hands free |
 | Start with "Frontdesk, ..." | the words become Frontdesk drafts; nothing is sent |
-| Press esc | the recording stops and is kept, with "Write it" |
-| Click Dictation in the Dock | the panel opens or closes |
+| Press esc | the recording stops and is kept, with "Write it". A press of under 3 seconds where nobody spoke is thrown away |
+| Click Dictation in the Dock | the panel opens or closes. A right click starts, stops, or copies one of the last three |
+| Click "Type in ...", "Frontdesk" or the copy icon | sends any dictation again, there |
 | Change your mind out loud: "ten of them. Actually, make that nine." | "nine of them" is typed. Each change is listed under the words: point at it to see before and after, undo it, or reword it |
 | Click the pencil, or press e in the history | a box to put a misheard word right; a name in it is remembered, with "Undo" |
 | Right-click a dictation | everything that can be done with it |
-| Press ⌫ on one in the history | it is removed, and ⌘Z puts it back |
-| Press ⌘, | Settings: the key, names, languages, text size, appearance |
+| Press ⌫ on one in the history | it is removed. ⌘Z puts it back for 10 seconds |
+| Press ⌘F in the history | search: every word has to match, matches are marked, and the newest is picked |
+| Press ⌘/ | the keys that work here. In the small panel they work after a click on it |
+| Press ⌘1 or ⌘2 | the small panel or the history. ⌘W closes either |
+| Press ⌘, | Settings |
 | Press ⌘+ or ⌘− | bigger or smaller text |
 | Click the flag | the dictation is marked as wrong, with a note if you want one |
 
@@ -42,7 +48,7 @@ It is built for one person's way of working: talking to Claude sessions, sending
   <img alt="Three changes listed under the words, and the same with one of them undone" src="pictures/changes-light.png">
 </picture>
 
-Everything you said is in the history, by day, with search and playback.
+The last 500 dictations are in the history, by day, with search and playback. Drag its top to move it, and any edge to resize it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/history-dark.png">
@@ -51,8 +57,12 @@ Everything you said is in the history, by day, with search and playback.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/settings-dark.png">
-  <img alt="Settings, with the key and permissions on one page and the names it knows on another" src="pictures/settings-light.png">
+  <img alt="Four pages of Settings: a preview of the panel, the last week against the times the speech model was ready, the talk keys on a keyboard, and About" src="pictures/settings-light.png">
 </picture>
+
+Three pages of Settings show what they change. General previews the panel with an example sentence, Speech charts your last week against the
+times the speech model is ready, and Keyboard lights up your talk keys. ⌘F finds any setting. Add as many talk keys as you like. The last one
+cannot be taken out there; `lm hear key off` stops dictation.
 
 ## What it writes for you
 
@@ -61,6 +71,7 @@ Everything you said is in the history, by day, with search and playback.
 | "new line", "new paragraph" | the break, as shift+return, so it sends nothing |
 | "bullet, check the logs. Bullet, restart it." | a `-` list, one item to a line |
 | "one, the tabs. Two, the icons." | a numbered list; "end list" goes back to ordinary words |
+| "first point, the tabs. Second point, the icons. And third, the docs." | the same numbered list. "First line, ... Second line, ..." gives plain lines |
 | "open bracket only on the Mac close bracket" | `(only on the Mac)` |
 | "quote nothing heard unquote" | `"nothing heard"` |
 | "idle arrow armed arrow listening" | `idle -> armed -> listening`; one arrow alone stays a word |
@@ -86,17 +97,17 @@ The marks above are fixed rules, no model, so they take no time and never reword
 line at the end" stays as it is. Tried on 6,486 prompts the owner had typed, none of the new marks fired by mistake.
 See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
 
-**Changes of mind** are the one thing a model helps with: the small local one, on this Mac. It is asked only when the words hold a
+**Changes of mind** are the one thing a model helps with: the small local one, on this Mac. The model is asked only when the words hold a
 sign such as "actually", "sorry", "no" or "I mean", which is about one in eight of your prompts, and it adds about a second. It only
-proposes. [`edits.py`](edits.py) refuses an edit that is not in what you said, adds a word you did not say, or would lose something you
-asked for. No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
+suggests: [`edits.py`](edits.py) rejects an edit that is not in what you said, adds a word you did not say, or would lose something you
+asked for. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
 none. "Tidy what I say" in Settings turns it off (`hear.tidy`).
 
 It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. They are looked
 up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
 
 Putting a misheard name right adds it there, with "Undo". It has to sound like the word it replaced and be unknown to the
-Mac's own spelling checker, so ordinary words, contractions and numbers teach nothing. A name the checker happens to know,
+Mac's spelling checker and word list, so ordinary words, contractions and numbers teach nothing. A name the checker happens to know,
 such as Clanky, is not learned; add it in Settings, Names.
 
 ## Commands
@@ -120,48 +131,23 @@ lm hear form --fields form.json        # fill in a form from one spoken line
 | `hear.tidy` | makes the edits you would have typed |
 | `hear.dock` | the Dock icon |
 | `hear.languages` | words heard in any other language are shown, not typed |
-| `hear.auto` | keeps the speech model loaded, so words come in about a quarter of a second, not two |
+| `hear.names` | your own names, spelled as you want them |
+| `hear.keep_warm` | how long the speech model stays loaded after you talk |
+| `hear.auto` | keeps it loaded all day, from `hear.auto_from` to `hear.auto_until`, so words come in about a quarter of a second, not two |
 
 macOS asks for two permissions. **Microphone** is needed for everything. **Accessibility** lets it type; without it the
 words go to the clipboard, and a key such as right ⌥ does nothing.
 
-The app starts at login as `gcc-lm-dictate`, and Switchboard lists it. Recordings and history stay in `~/.config/lm/dictate`
-and `outputs/`, outside git.
+The app starts at login as `gcc-lm-dictate`, and Switchboard lists it. Recordings and history stay on this Mac, in
+`~/.config/lm/dictate` and `outputs/`, with the start of each one in `logs/`. All three are outside git.
 
-## What is in this folder
+## The docs
 
-| Path | Holds |
+| Read | For |
 |---|---|
-| `spoken.py` | turning spoken marks into typed ones |
-| `edits.py` | carrying out a change of mind, and the rules that refuse a bad edit |
-| `into.py` | fitting the words to the app and field they go to, and quoting what is selected |
-| `follow.py` | the words while you are still talking |
-| `names.py` | the names to spell right: looked up, and learned from a correction |
-| `dictate.py` | choosing the key; building, installing and starting the app |
-| `hear_desk.py`, `hear_form.py` | words into Frontdesk drafts, and into the fields of a form |
-| `app/machine.swift` | every state and rule, with no screen or microphone |
-| `app/dictate.swift` | keys, microphone, `lm`, typing, the Dock |
-| `app/floater.swift`, `app/list.swift` | the panel, and the history |
-| `app/showing.swift`, `app/history.swift` | what both views read, and the file that keeps every dictation |
-| `app/field.swift` | which app and field has the cursor, and what is selected there |
-| `app/windows.swift` | the two windows, and how they move |
-| `app/preferences.swift` | the Settings window; its values are the ones in `lm settings` |
-| `app/tip.swift` | the phrase for the button under the pointer |
-| `app/checks.swift` | pictures, timings and made-up presses, for the tests |
-| `app/aura.swift`, `app/playback.swift`, `app/icon.swift` | the colour behind the panel, the player, the icon |
-| `app/Vendor/ClaudeMacKit/` | the shared Mac menu and backdrop; edit them in the kit, never here |
-| `tests/` | the app, Frontdesk and form tests; `scripts/verify.sh` runs all three |
-| `pictures.py` | draws the pictures above from the app, with made-up dictations |
-| `HOW-IT-WORKS.md` | the states, the rules, and how cards and form values are decided |
+| [HOW-IT-WORKS.md](HOW-IT-WORKS.md) | what the panel may do in each state, and how drafts and form values are decided |
+| [IDEAS.md](IDEAS.md) | what it could understand next, and what was left out |
+| [AGENTS.md](AGENTS.md) | changing it: the files, the tests, what must not break |
+| [the speech doc](../docs/11-speech-lane.md) | the speech models behind it |
 
-It uses `lib/settings.py` and `lib/hear_pair.py` and the `lm` commands. The speech models are in [the speech doc](../docs/11-speech-lane.md).
-
-## Change it
-
-```bash
-python3 dictation/tests/test_app.py             # about a minute; never touches your key or clipboard
-python3 dictation/tests/test_desk.py            # spoken marks and Frontdesk cards
-python3 dictation/tests/test_form.py
-.venv/bin/python dictation/pictures.py          # after a change to how it looks
-lm hear key restart                             # your copy, from the new source
-```
+After a change to the app's source, `lm hear key restart` builds and starts it. Settings, About, shows "Build Again" when one is owed.
