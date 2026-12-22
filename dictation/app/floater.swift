@@ -321,7 +321,7 @@ struct Change: View {
     @State private var over = false
     private var now: String { edit.spans.first?.now ?? "" }
     private var isList: Bool { edit.kind == "list" }
-    private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear", "back": "eraser", "list": "list.number"][edit.kind] ?? "pencil" }
+    private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear", "back": "eraser", "list": edit.listTitle == "Bullet list" ? "list.bullet" : "list.number"][edit.kind] ?? "pencil" }
 
     var body: some View {
         HStack(spacing: 6.pt) {
@@ -337,7 +337,7 @@ struct Change: View {
             } else {
                 HStack(spacing: 5.pt) {
                     if isList {
-                        Text("Numbered list").strikethrough(!edit.on).foregroundStyle(edit.on ? Color.primary : .secondary)
+                        Text(edit.listTitle).strikethrough(!edit.on).foregroundStyle(edit.on ? Color.primary : .secondary)
                     } else {
                         Text(e.was(edit)).strikethrough(edit.on).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
@@ -359,7 +359,7 @@ struct Change: View {
             s.hint.words = on ? "change \(e.id) \(edit.id)" : ""
             s.pointed = on && (edit.on || edit.isDoubt) ? edit.id : nil
         }
-        .accessibilityElement(children: .contain).accessibilityLabel(edit.isDoubt ? "\(e.was(edit)) or \(now)" : isList ? "Set out as a numbered list" : now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
+        .accessibilityElement(children: .contain).accessibilityLabel(edit.isDoubt ? "\(e.was(edit)) or \(now)" : isList ? edit.listTitle : now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
     }
 
     /// The words around a change, with what went struck through in red and what came in green.

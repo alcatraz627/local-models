@@ -803,7 +803,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIt
     private func breakLine(_ source: CGEventSource?) {
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Return), keyDown: down)
-            e?.flags = .maskShift
+            e?.flags = down ? .maskShift : []       // or shift would still count as held
             e?.post(tap: .cghidEventTap)
         }
         usleep(12000)

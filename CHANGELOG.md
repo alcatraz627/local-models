@@ -10,6 +10,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - Test bench runs 95 known sentences through dictation, and any you keep. Type one to see what it becomes. `lm hear test` does the same.
 - Presets say what dictation writes in which app, such as no commands or lists in chats. `lm hear presets` lists and changes them.
 - List things in your own words and dictation numbers them: "so the first thing is ... the other issue ... and the last thing is ...", or "two questions. ...". One undo puts the sentence back.
+- Ask for a list by name and say what goes in it: "put a bullet list: the tabs, the icons and the speed" types three bullets. "A numbered list" gives numbers.
 - Dictation drops a phrase you started over: "can we make, can we make the header blue".
 - **Fixed: dictation could turn an order round.** "Push it to main. Actually, don't push it" was typed as "Push it." Words like that now go out as you said them. So does a rule that a change would narrow, such as "never merge without asking me".
 - A word the two speech models heard differently has a dotted line under it, and the other word is one press away: "lags or logs".

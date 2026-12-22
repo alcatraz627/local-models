@@ -35,6 +35,7 @@ struct Edit: Codable, Identifiable, Equatable {
     var off: Bool?                          // undone
     var on: Bool { off != true }
     var isDoubt: Bool { kind == "doubt" }
+    var listTitle: String { spans.first?.now.contains("- ") == true ? "Bullet list" : "Numbered list" }
 }
 
 extension Entry {

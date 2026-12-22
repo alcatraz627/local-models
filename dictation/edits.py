@@ -48,6 +48,8 @@ COUNT = re.compile(rf"""(?:(?:so|okay|ok|well|right|now|and|then|oh|plus|also),?
   | (?:first|second|third|fourth|fifth|sixth|last)ly\b | finally\b | first\ (?:of\ all|off)\b | (?:to\ (?:begin|start)\ with|after\ that|for\ (?:one|another|starters)|last\ but\ not\ least)(?=,)
   | (?:one\ more\ thing|another\ (?:one|{NOUN}))(?=\ is\b|[,:])
 )(?:\ is\b(?:\ that\b|\ to\b)?)?[,:]?\s+(?=\S)""", re.I | re.X)
+# "Put a bullet list: the tabs, the icons and the speed." Asking for "a bullet list of the open bugs" lists nothing.
+ASKED = re.compile(r"\b(?:(?:bullet(?:ed)?(?: point)?|(numbered)) (?:list|points)|bullet points)\b", re.I)
 JOIN = re.compile(r"(?:(?:and|also|then|plus),?\s+)+(?=\S)", re.I)
 BEFORE = re.compile(r"(?:(?:^|(?<=[.!?]\s))(?:(?:so|okay|ok|well|right|now|hey|yeah)[,\s]+)+|\band\s+|\bthen\s+)+$", re.I)
 # Words that only announce a change, or say to keep or name something, and may go with it.
@@ -283,6 +285,26 @@ def as_said(phrase):
     return r"[^\w'’]+".join(map(re.escape, words(phrase)))
 
 
+def asked_for(text):
+    """A list the speaker asked for by name, with its items said after a colon: three or more, each a few words."""
+    m = ASKED.search(text)
+    colon = re.compile(r":\s*(?=\S)").search(text, m.end()) if m else None
+    if not colon or len(re.findall(r"[.!?]\s", text[m.end():colon.start()])) > 1:
+        return None
+    end = (re.compile(r"[.!?](?=\s|$)|\n").search(text, colon.end()) or re.compile(r"$").search(text)).start()
+    between = list(re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+").finditer(text, colon.end(), end))
+    starts, ends = [colon.end(), *(b.end() for b in between)], [*(b.start() for b in between), end]
+    if len(starts) < 3 or not all(0 < len(words(text[a:b])) <= 6 for a, b in zip(starts, ends)):
+        return None
+    spans = [[a, b + 1, f"\n{f'{n}.' if m[1] else '-'} " + spoken.capital(text[b:])[0]] for n, (a, b) in enumerate(zip([colon.start() + 1, *ends], starts), 1)]
+    rest = re.compile(r"[.!?]?\s*").match(text, end)
+    if rest.end() < len(text):
+        spans.append([end, rest.end() + 1, "\n\n" + spoken.capital(text[rest.end():])[0]])
+    elif rest.end() > end:
+        spans.append([end, rest.end(), ""])
+    return {"kind": "list", "spans": spans}
+
+
 def laid_out(text, items, after):
     """The things listed, each on a numbered line, as one edit. Only marks, spaces and words that announce an item are taken out."""
     starts, at, counted = [], 0, 0
@@ -349,7 +371,9 @@ def edits(text, ask=ask, ask_lists=ask_lists, lines=True, back=True):
     made = by_rule(text, back)
     if changing(text):
         made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for e in within(until, ask, text) or []]
-    if lines and listing(text):
+    if lines and (asked := asked_for(text)):
+        made.append(asked)
+    elif lines and listing(text):
         got = within(until, ask_lists, text)
         made.append(laid_out(text, got["items"], got["after"]) if got else None)
     out, taken = [], []

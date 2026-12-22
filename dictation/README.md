@@ -140,6 +140,10 @@ A list needs no set words. "So the first thing is ... The other issue ... And th
 become numbered lists. The model says where each item starts, and the rules check it: every item must be in what you said, they have to be
 counted out or announced ("two things", and then two of them), and only the words that announce an item may go. "Also" on its own is talk and stays
 as it is. The panel shows "Numbered list" with one undo. Of 6,818 past prompts it would have changed 4, each of them a list.
+
+Ask for one by name and say its items after a pause: "put a bullet list: the tabs, the icons and the speed" gives three bullets, and "a numbered
+list" gives numbers. It takes three items or more, each a few words, so "make a bullet list of the open bugs" stays a sentence. This needs no
+model. None of 23,121 past prompts would have changed.
 See every step for some words with `python3 dictation/pipeline.py "words"`.
 
 It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. Ordinary words such as "local models"

@@ -69,12 +69,16 @@ func sample(_ state: String, _ s: Showing) {
         if many { e.edits! += [("Take", "Check"), ("mac", "mark"), ("court", "quote"), ("player", "flair")].enumerated().map { Edit(id: $0 + 1, kind: "doubt", spans: [at($1.0, $1.1)], off: true) } }
         e.text = e.edited
         run(.start(0), .stop, .heard(e, 1)); rows[0] = e
-    case "listed", "listedundone":
+    case "listed", "listedundone", "bulleted":
         let was = "Two things. First, the tabs are too wide. And secondly, the icons do not line up."
         func at(_ w: String, _ now: String) -> Edit.Span { let r = was.range(of: w)!; let a = was[..<r.lowerBound].unicodeScalars.count; return .init(from: a, to: a + w.unicodeScalars.count, now: now) }
         var e = Entry(id: "a", at: noon - 20, text: "", to: "Typed in Ghostty", seconds: 7, audio: "x", app: "com.mitchellh.ghostty")
         e.before = was
         e.edits = [Edit(id: 0, kind: "list", spans: [at(" First, t", "\n1. T"), at(". And secondly, t", "\n2. T"), .init(from: was.count - 1, to: was.count, now: "")])]
+        if name == "bulleted" {
+            e.before = "Put a bullet list: the tabs, the icons and the speed."
+            e.edits = [Edit(id: 0, kind: "list", spans: [.init(from: 18, to: 20, now: "\n- T"), .init(from: 27, to: 30, now: "\n- T"), .init(from: 38, to: 44, now: "\n- T"), .init(from: 52, to: 53, now: "")])]
+        }
         if name == "listedundone" { e.edits![0].off = true }
         e.text = e.edited
         run(.start(0), .stop, .heard(e, 1)); rows[0] = e

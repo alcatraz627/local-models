@@ -48,7 +48,7 @@ struct Mark: Identifiable, Equatable {
     var isList: Bool { first.kind == "list" }
     var isDoubt: Bool { first.kind == "doubt" }
     /// What stands there now, without the line break that shows only as a new line.
-    var now: String { isList ? "Numbered list" : first.now.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var now: String { isList ? (first.now.contains("- ") ? "Bullet list" : "Numbered list") : first.now.trimmingCharacters(in: .whitespacesAndNewlines) }
     var was: String { first.was.trimmingCharacters(in: .whitespacesAndNewlines) }
     var title: String { now.isEmpty ? (first.now.contains("\n") ? "New line" : "“\(was)” out") : now }
     var why: String {
@@ -60,7 +60,7 @@ struct Mark: Identifiable, Equatable {
         case (_, "back"): return "You took it back"
         case (_, "filler"): return "Only a filler"
         case (_, "misheard"): return "Often misheard"
-        case (_, "list"): return "You counted them out"
+        case (_, "list"): return "You asked for a list"
         default:
             if now.hasPrefix("/") { return "A command you use" }
             if first.now.contains("\n") || now.hasSuffix(".") && now.dropLast().allSatisfy(\.isNumber) || now == "-" { return "You asked for lines" }
