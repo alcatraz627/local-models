@@ -52,7 +52,7 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 ## Qwen 4, with its own setup
 
-`lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
+`lm opencode -m glimmer` runs Muse Glimmer 1.5 as it was tested in December 2026, when it matched or beat Qwen 4 on all eight standard jobs. `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
 
 It is an option, not the default. In 26 real sessions (December 2026) it was a fair backup for small, clearly worded jobs, and not safe with work that keeps growing:
 

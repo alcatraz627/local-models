@@ -75,15 +75,16 @@ TOOLS = {
 
 
 # How a local model is set up for coding work, by the part of its name before the colon. effort is how
-# hard it thinks, rules is a page in share/opencode that it reads. Measured with probe/arena; the
-# numbers are in docs/model-notes.md.
-TUNED = {"qwen4": {"label": "Qwen4 35B-A3B (tuned)", "context": 262144, "output": 32768, "effort": "low", "rules": "qwen4.md"}}
+# hard it thinks, rules is a page in share/opencode that it reads; a model without them did best with
+# neither. The measurements are in docs/model-notes.md.
+TUNED = {"qwen4": {"label": "Qwen4 35B-A3B (tuned)", "context": 262144, "output": 32768, "effort": "low", "rules": "qwen4.md"},
+         "muse-glimmer-1.5": {"label": "Muse Glimmer 1.5 30B", "context": 190000, "output": 32768}}
 
 
 def tuned(name):
-    """The coding setup for a local model, with the full path of its rules page, or None when it has none."""
+    """The coding setup for a local model, with the full path of its rules page if it has one, or None."""
     t = TUNED.get(name.split(":", 1)[0])
-    return dict(t, rules=os.path.join(ROOT, "share", "opencode", t["rules"])) if t else None
+    return dict(t, rules=os.path.join(ROOT, "share", "opencode", t["rules"])) if t and t.get("rules") else t
 
 
 def opencode_setup(name):
@@ -91,8 +92,10 @@ def opencode_setup(name):
     t = tuned(name)
     if not t:
         return {}
-    model = {"name": t["label"], "limit": {"context": t["context"], "output": t["output"]}, "options": {"reasoningEffort": t["effort"]}}
-    return {"instructions": [t["rules"]], "provider": {"ollama": {"models": {name: model}}}}
+    model = {"name": t["label"], "limit": {"context": t["context"], "output": t["output"]}}
+    if t.get("effort"):
+        model["options"] = {"reasoningEffort": t["effort"]}
+    return {**({"instructions": [t["rules"]]} if t.get("rules") else {}), "provider": {"ollama": {"models": {name: model}}}}
 
 
 class Refusal(Exception):

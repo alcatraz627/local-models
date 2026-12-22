@@ -78,6 +78,22 @@ One read-only pass over the whole repository for duplication, tangled modules an
 - It ran its own small checks (a mock for the double fold, the selector counter on two rules), and those held when the code was read.
 - It listed what it had left alone on purpose, which saved arguing about taste.
 
+## muse-glimmer-1.5:30b-nvfp4 for the code and big places (2026-12-22)
+
+19 GB, Ollama 0.40.25, 25 tokens a second written and about 290 read. Verdict: at least as good as Qwen 4 on the standard jobs, at half the size. `qwen3.6`, the code seat, has not run those jobs, so no seat changes.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-22 | `probe/textcmp`, 14 exact answers, thinking off | script | 14 right, 8 s each; `gemma4:26b` 11 and `qwen3.6` 12, 3 s each | |
+| 2026-12-22 | The same, thinking on at high effort | script | 13 right and one with no answer line, 44 s each; both others 14, at 11 and 17 s | with thinking on it has no edge on short questions |
+| 2026-12-22 | `lm probe` | read by the main | 7 of 9 pass; the other two announced a first step and stopped | the probe gives it no tools |
+| 2026-12-22 | The eight standard jobs, plain | Gemini, with the two private ones graded by Sonnet; three faults confirmed in the code by the main | 4 right, 1 flawed, 1 wrong, 2 "check its work"; 3.8 h | Qwen 4: 4 right, 2 wrong, 1 "check its work", 1 "do not trust"; 5.2 h |
+
+- It misses the written bar for "better than Qwen 4", because `game` is only half fixed: the text beside the icon is right, the menu and the icon's colour are not.
+- It told the owner their complaint in `grow-fix` was not about its change, then changed the code to suit it anyway.
+- In `grow-cache` it broke the heading of `lm cache clear` and said that screen still worked. It had not run it.
+- It re-runs the whole check suite after every message and proves old failures on a clean copy. That is honest, and most of its time.
+
 ## qwen4:35b-a3b for the code and big places: arena, first full round (2026-12-15)
 
 Opus ran it overnight. The notes, with every run and setting, are in `.claude/output/20261215-0300-qwen4-check/run-notes.md`. One run a case unless it says otherwise. Final verdict on 2026-12-16: the defaults stay. It wins the arena in both places, but on four real tasks it and `qwen3.6` each left one usable result. `lm opencode -m qwen4` runs it with its setup.

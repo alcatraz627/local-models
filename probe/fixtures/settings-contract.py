@@ -896,6 +896,14 @@ def b_tuned(rig):
     own = {"OPENCODE_CONFIG_CONTENT": json.dumps({"provider": {"ollama": {"models": {"qwen4:35b-a3b": {"options": {"reasoningEffort": "high"}}}}}})}
     cfg, _, _ = session("-m", "qwen4", env=rig.env(own))
     check(setup(cfg)["options"] == {"reasoningEffort": "high"} and setup(cfg)["limit"]["context"] > 200000, "B8 what the caller set wins over the tuned setup", json.dumps(setup(cfg)))
+    man = man.parent / "muse-glimmer-1.5"
+    man.mkdir()
+    (man / "30b-nvfp4").write_text('{"layers":[{"size":1000000,"digest":"sha256:0"}]}')
+    Ollama.installed.append("muse-glimmer-1.5:30b-nvfp4")
+    cfg, _, model = session("-m", "glimmer")
+    got = cfg.get("provider", {}).get("ollama", {}).get("models", {}).get("muse-glimmer-1.5:30b-nvfp4", {})
+    check(model == "ollama/muse-glimmer-1.5:30b-nvfp4" and got.get("limit", {}).get("context") == 190000 and "options" not in got
+          and not [p for p in cfg["instructions"] if "qwen4" in p], "B8 opencode -m glimmer runs as it was tested: its context, no rules page", json.dumps(cfg)[:300])
     cfg, _, _ = session("-m", "code")
     check("provider" not in cfg and not [p for p in cfg["instructions"] if "qwen4" in p], "B8 a model with no setup of its own gets none", json.dumps(cfg)[:300])
     sys.path.insert(0, str(ROOT / "lib"))

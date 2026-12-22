@@ -71,7 +71,7 @@ def patch_calls(tool_input):
 COMMAND = (r"(?:^|[;&|(\n`{]|\b(?:do|then|else)\b)\s*"
            r"(?:\w+=\S*\s+|(?:env|time|nohup|command|exec|xargs)\s+(?:-\S+\s+)*|timeout\s+(?:-\S+\s+)*\S+\s+"
            r"|with-token\s+\S+\s+(?:--\s+)?)*(?:[^\s;&|()]*/)?")
-LOCAL_PICK = re.compile(r"\s(?:-m|--model)[= ]+['\"]?(?:small|big|code|sweep|qwen4|ollama/|qwen|gemma|granite)")
+LOCAL_PICK = re.compile(r"\s(?:-m|--model)[= ]+['\"]?(?:small|big|code|sweep|qwen4|ollama/|qwen|gemma|granite|muse|glimmer)")
 HELP = r"(?!\s+(?:-h|--help|help|--version|-v|history|show|-m\s*$)(?:\s|$))(?=\s|$)"
 OUTSIDE = [(re.compile(COMMAND + cmd + HELP), who) for cmd, who in (
     (r"claude", "Claude"), (r"(?:codex(?:-gcc)?|lm\s+gpt)", "GPT through Codex"),

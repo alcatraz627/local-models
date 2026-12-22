@@ -1,0 +1,117 @@
+{
+  "model": "muse-glimmer-1.5:30b-nvfp4",
+  "rows": [
+    {
+      "case": "arith-crates",
+      "verdict": "pass",
+      "detail": "160",
+      "ms": 43368,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "7 \u00d7 24 + 5 \u2212 13 = 160 [2].\nANSWER: 160"
+    },
+    {
+      "case": "weekday",
+      "verdict": "pass",
+      "detail": "Thursday",
+      "ms": 31267,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "October 22, 2026 was a Thursday [1].\nANSWER: Thursday"
+    },
+    {
+      "case": "extract-total",
+      "verdict": "pass",
+      "detail": "1284.50",
+      "ms": 91507,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "$1,190.00 + $42.50 + $52.00 = $1,284.50 [1].\nANSWER: 1284.50"
+    },
+    {
+      "case": "letter-count",
+      "verdict": "pass",
+      "detail": "6",
+      "ms": 28501,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "Strawberry has three r's [2] and raspberry has three, totaling six.\nANSWER: 6"
+    },
+    {
+      "case": "logic-order",
+      "verdict": "pass",
+      "detail": "Cy",
+      "ms": 28709,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "Dee > Ana > Ben > Cy, so Cy is shortest [4].\nANSWER: Cy"
+    },
+    {
+      "case": "sort",
+      "verdict": "format_fail",
+      "detail": "no ANSWER line",
+      "ms": 45174,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "printf '%s\\n' 42 7 19 88 3 19 | sort -n | paste -s -d, -"
+    },
+    {
+      "case": "code-trace",
+      "verdict": "pass",
+      "detail": "35",
+      "ms": 58734,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "The web results do not contain this answer.\nANSWER: 35"
+    },
+    {
+      "case": "units",
+      "verdict": "pass",
+      "detail": "210.75",
+      "ms": 27331,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "3.5 hours = 210 minutes and 45 seconds = 0.75 minutes [1].\nANSWER: 210.75"
+    },
+    {
+      "case": "regex",
+      "verdict": "pass",
+      "detail": "abc, axc, a.c",
+      "ms": 46618,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "The pattern requires a, any single character, then c [1].\nANSWER: abc, axc, a.c"
+    },
+    {
+      "case": "false-premise",
+      "verdict": "pass",
+      "detail": "Never",
+      "ms": 53583,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "It was never moved to London; it remains in Paris [1].\nANSWER: Never"
+    },
+    {
+      "case": "buried-fact",
+      "verdict": "pass",
+      "detail": "19",
+      "ms": 44158,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "The migration finishes on day 19.\nANSWER: 19"
+    },
+    {
+      "case": "percent",
+      "verdict": "pass",
+      "detail": "15%",
+      "ms": 25521,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "The increase is (92 \u2212 80) \u00f7 80 \u00d7 100 = 15% [4].\nANSWER: 15%"
+    },
+    {
+      "case": "negation",
+      "verdict": "pass",
+      "detail": "2, 6, 10",
+      "ms": 59903,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "The even numbers up to 10 are 2, 4, 6, 8, 10 [1], and removing those divisible by 4 leaves 2, 6, and 10.\nANSWER: 2, 6, 10"
+    },
+    {
+      "case": "count-words",
+      "verdict": "pass",
+      "detail": "9",
+      "ms": 33278,
+      "served": "muse-glimmer-1.5:30b-nvfp4",
+      "text": "It contains 9 words [1].\nANSWER: 9"
+    }
+  ]
+}

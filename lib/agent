@@ -85,7 +85,8 @@ PINNED = -1
 
 # Local models this layer can lease, with the context opencode is told about (docs/opencode.md).
 LOCAL_LIMITS = {"gemma4:e4b-it-qat": (131072, 8192), "granite4:tiny-h": (262144, 8192),
-                "gemma4:26b": (262144, 16384), "qwen3.6:35b-a3b": (262144, 32768), "qwen4:35b-a3b": (262144, 32768)}
+                "gemma4:26b": (262144, 16384), "qwen3.6:35b-a3b": (262144, 32768), "qwen4:35b-a3b": (262144, 32768),
+                "muse-glimmer-1.5:30b": (190000, 32768)}
 
 INSTRUCTIONS = """# lm agent
 
@@ -719,7 +720,7 @@ def build_config(spec, private):
             ctx, out = local_limits(m["id"])
             models[m["id"]] = {"name": m["id"], "limit": {"context": ctx, "output": out}}
             setup = tuned(m["id"])
-            if setup:
+            if setup and setup.get("effort"):
                 models[m["id"]]["settings"] = {"reasoningEffort": setup["effort"]}
         cfg["providers"]["ollama"] = {"name": "Ollama (local)", "package": "aisdk:@ai-sdk/openai-compatible",
                                       "settings": {"baseURL": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") + "/v1",
