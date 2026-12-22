@@ -192,19 +192,17 @@ def snapshot():
     return out
 
 
-before = snapshot()
-for name, j in jobs.items():
-    kind = j.get("kind")
-    if kind == "topic":
-        argv = [LM, "help", name]
-    else:
-        argv = [LM, name, "-h"]
-    rc, _, err = run(argv, timeout=30)
-    check(f"{' '.join(argv[1:])} exits 0", rc == 0, f"rc={rc} {err[:120]}")
-for argv in ([WARM, "on", "-h"], [Q, "show", "-h"], [IMAGINE, "refine", "-h"], [LM, "warm", "on", "-h"]):
-    rc, _, err = run(argv, timeout=30)
-    check(f"{' '.join(os.path.basename(a) for a in argv[:3])} -h exits 0", rc == 0, f"rc={rc} {err[:120]}")
-after = snapshot()
+helps = [([LM, "help", n] if j.get("kind") == "topic" else [LM, n, "-h"]) for n, j in jobs.items()]
+helps += [[WARM, "on", "-h"], [Q, "show", "-h"], [IMAGINE, "refine", "-h"], [LM, "warm", "on", "-h"]]
+for go in (1, 2):           # a second look, because a dictation or another agent may write a log meanwhile
+    before = snapshot()
+    for argv in helps:
+        rc, _, err = run(argv, timeout=30)
+        if go == 1:
+            check(f"{' '.join(os.path.basename(a) for a in argv)} exits 0", rc == 0, f"rc={rc} {err[:120]}")
+    after = snapshot()
+    if before == after:
+        break
 check("-h left logs/ and outputs/ untouched", before == after,
       str([k for k in set(before) | set(after) if before.get(k) != after.get(k)][:3]))
 

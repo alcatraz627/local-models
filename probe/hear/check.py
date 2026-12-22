@@ -395,6 +395,15 @@ def unit() -> None:
         segs, _ = hear.run_model((model(first, language), model(second)), "words", Path("x.wav"), "Claude")
         check(f"two models: {language} {first!r} beside {second!r}", " ".join(s["text"] for s in segs) == want, str(segs))
 
+    import hear_times
+    heard = [["Hey", 0.5], ["so", 1.0], ["see", 3.0], ["comes", 4.0]]
+    got_t = hear_times.matched("Hey, so I'll see it comes.".split(), heard, [0, 1, 2, 3, 3.5, 4], 5.0)
+    check("word times: a word heard the same takes the model's time, one it missed goes between its neighbours",
+          [got_t[i] for i in (0, 1, 3, 5)] == [0.5, 1.0, 3.0, 4.0] and 1.0 < got_t[2] < 3.0 < got_t[4] < 4.0, str(got_t))
+    check("word times: another language is not forced to match", hear_times.matched("यह हिंदी में है".split(), heard, [0, 1, 2, 3], 5.0) is None)
+    tone = np.concatenate([np.zeros(16000), 3000 * np.sin(np.arange(32000) / 5), np.zeros(16000), 3000 * np.sin(np.arange(32000) / 5)])
+    by = hear_times.by_pauses(tone, 16000, "alpha bravo gamma delta".split())
+    check("word times: with no model, words start only where there is sound", len(by) == 4 and abs(by[0] - 1) < 0.2 and 3.5 < by[2] < 4.4 and by == sorted(by), str(by))
     check("times past an hour keep the hour", hear.stamp(3725) == "1:02:05" and hear.stamp(65) == "01:05")
     md = hear.as_markdown({"text": "x", "segments": [{"start": 61, "end": 62, "text": "Hi.", "speaker": "A1"}]})
     check("transcript line carries time and speaker", md == "[01:01] Speaker A1: Hi.\n", repr(md))

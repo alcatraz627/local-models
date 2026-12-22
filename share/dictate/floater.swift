@@ -85,6 +85,7 @@ final class Showing: ObservableObject {
     @Published var removing: String?        // pressed delete once; the second press removes it
     @Published var hint = ""
     @Published var target: String?          // the app that was in front, where "Type" would put the words
+    let player = Player()
     var mic = "Microphone"
     var keys = "fn"
     var press: (Press) -> Void = { _ in }
@@ -282,15 +283,25 @@ struct Actions: View {
                 .buttonStyle(Quiet(filled: p == .cursor && e.waiting)).disabled(p == .desk && s.busy != nil)
             }
             Spacer(minLength: 0)
-            if e.audio != nil {
-                Button { s.press(.play(e)) } label: { Image(systemName: "play.fill") }.hint("Play the recording", s)
-            }
+            Replay(s: s, player: s.player, e: e)
             if row {
                 Button { s.press(.delete(e)) } label: {
                     if s.removing == e.id { Text("Confirm removal").foregroundStyle(.red).fixedSize() } else { Image(systemName: "trash") }
                 }.hint("Remove from the history", s)
             }
         }.font(Look.small).buttonStyle(Quiet()).labelStyle(.titleAndIcon).padding(.horizontal, e.waiting || e.unwritten ? 0 : -7)
+    }
+}
+
+/// The play button, which gives way to the track once that is open.
+struct Replay: View {
+    @ObservedObject var s: Showing
+    @ObservedObject var player: Player
+    let e: Entry
+    var body: some View {
+        if e.audio != nil && player.id != e.id {
+            Button { s.press(.play(e)) } label: { Image(systemName: "play.fill") }.hint("Play the recording", s).onHover { if $0 { player.times(e) } }
+        }
     }
 }
 
@@ -301,10 +312,12 @@ struct Said: View {
     var body: some View {
         switch s.m.phase {
         case .ready(let e) where s.m.shape != .list, .doubt(let e) where s.m.shape != .list:
-            Text(e.text).font(Look.body).lineLimit(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Spoken(player: s.player, e: e).font(Look.body).lineLimit(8).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
         case .kept(let e, let help) where s.m.shape != .list:
             if !help.isEmpty { Text(help).font(Look.small).foregroundStyle(.secondary) }
+            Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
         case .problem(_, let fix) where !fix.isEmpty:
             Text(fix).font(Look.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -340,14 +353,17 @@ struct Row: View {
     private var picked: Bool { s.picked == e.id }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(e.words).font(Look.body).foregroundStyle(e.unwritten ? .secondary : .primary).lineLimit(picked ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
+            Spoken(player: s.player, e: e).font(Look.body).foregroundStyle(e.unwritten ? .secondary : .primary).lineLimit(picked ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 Where(e: e)
                 Text(e.to.isEmpty ? "Not sent" : e.to).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(clock(e.at)).monospacedDigit()
             }.font(Look.small).foregroundStyle(.secondary)
-            if picked { Actions(s: s, e: e, row: true).transition(.opacity) }
+            if picked {
+                Deck(s: s, player: s.player, e: e)
+                Actions(s: s, e: e, row: true).transition(.opacity)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(picked ? Look.fill : over ? Look.fill.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -378,7 +394,7 @@ struct ListView: View {
             Divider()
             pane.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor))
             Divider()
-            Text(!s.hint.isEmpty ? s.hint : s.found.isEmpty ? " " : "↑↓ choose   ⏎ type   ⌘C copy   space play   ⌘F search")
+            Text(!s.hint.isEmpty ? s.hint : s.found.isEmpty ? " " : "↑↓ choose   ⏎ type   ⌘C copy   space play   ←→ move   ⌘F search")
                 .font(Look.small).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 14).frame(height: 26)
         }
         .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover).ignoresSafeArea() } }

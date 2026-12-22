@@ -239,8 +239,8 @@ class Rules(unittest.TestCase):
             self.assertEqual(sorted((r["id"], r["to"]) for r in map(json.loads, f)), [("cut-off", "Not written"), ("rehearsal", "No answer from lm hear")])
 
     def test_every_state_of_both_views_draws(self):
-        floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused".split()
-        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch".split()
+        floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused playing".split()
+        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking".split()
         for state in floater + rows:
             out = os.path.join(self.tmp, state + ".png")
             subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)

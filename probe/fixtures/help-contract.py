@@ -116,7 +116,7 @@ SCREENS = [
     spec("review", [BIN("review")], ["bin/review"], subs=["history", "show"], extra=["-i"]),
     spec("review", [LM, "review"], ["bin/review"], title="review", extra=["-i"]),
     spec("lm imagine", [LM, "imagine"], ["bin/imagine"], subs="history show star prune gallery critique redo vary refine".split()),
-    spec("lm hear", [LM, "hear"], ["lib/hear.py", "bin/hear", "lib/hear_desk.py"], subs="desk call intent check live history show again browse".split(),
+    spec("lm hear", [LM, "hear"], ["lib/hear.py", "bin/hear", "lib/hear_desk.py", "lib/hear_form.py", "lib/hear_times.py"], subs="desk form times call intent check live history show again browse".split(),
          skip={"--__feed": "a test hook, hidden from argparse help", "--__feed-speed": "a test hook, hidden from argparse help",
                "--state": "the live screen hands this to the listener; not typed", "--if-called": "the dictation key's own flag, hidden from argparse help",
                "--project": "an argument to Frontdesk's desk", "--verb": "an argument to Frontdesk's desk", "--draft": "an argument to Frontdesk's desk"}),

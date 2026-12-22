@@ -64,6 +64,7 @@ final class Windows: NSObject, NSWindowDelegate {
         let was = shown
         if let e = m.phase.entry, e.id != s.m.phase.entry?.id { s.picked = e.id }
         (s.m, shown) = (m, m.shape)
+        if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
         if m.shape != .list { (s.search, s.picked, s.hint, s.removing) = ("", nil, "", nil) }
         if was != m.shape {
             if was == .floater { fade(small, out: true) }
@@ -81,6 +82,9 @@ final class Windows: NSObject, NSWindowDelegate {
             }
         }
     }
+
+    /// Make room when something opened inside the floater.
+    func refit() { if shown == .floater { DispatchQueue.main.async { self.fit() } } }
 
     /// Give the list the keyboard, for someone who opened it to use it.
     func focus() { if shown == .list { big.makeKeyAndOrderFront(nil) } }
@@ -118,6 +122,8 @@ final class Windows: NSObject, NSWindowDelegate {
         case 125: s.move(1); return true                        // down
         case 126: s.move(-1); return true                       // up
         case 53: back(); return true                            // escape
+        case 123 where !typing && s.player.id != nil: s.player.seek(s.player.at - 2); return true     // left and right
+        case 124 where !typing && s.player.id != nil: s.player.seek(s.player.at + 2); return true
         case 36 where picked != nil: s.press(picked!.unwritten ? .rescue(picked!) : .send(.cursor, picked!)); return true
         default: break
         }
@@ -212,6 +218,12 @@ func sample(_ state: String, _ s: Showing) {
     case "problem": run(.trouble("Frontdesk did not answer", "The words are on the clipboard"))
     case "refused": run(.start(0), .refused)
     case "picked": s.picked = "c"
+    case "playing", "peeking":
+        // Made-up times: a word every third of a second.
+        let e = name == "playing" && m.shape == .floater ? said[0] : said[3]
+        if m.shape == .floater { run(.start(0), .stop, .heard(e, 1)) } else { s.picked = e.id }
+        s.player.know(e, (0..<Player.words(e.text).count).map { Double($0) * 0.33 })
+        s.player.rehearse(e, at: 2.8, of: Double(Player.words(e.text).count) * 0.33, peek: name == "peeking" ? 5.6 : nil)
     case "removing": (s.picked, s.removing) = ("b", "b")
     case "empty": s.rows = []
     case "nomatch": s.search = "giraffe"

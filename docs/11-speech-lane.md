@@ -209,6 +209,7 @@ the wait after you let go from about 2 seconds to a quarter of one.
 | `dictate.swift` | keys, microphone, `lm`, typing, the Dock |
 | `floater.swift` | both views and the icon |
 | `aura.swift` | the slow colour behind the panel |
+| `playback.swift` | the player: its track, and the words lighting up |
 | `windows.swift` | the two windows, and `--picture` and `--show` for looking at any state |
 | `Vendor/ClaudeMacKit/` | the shared Mac menu and backdrop; edit them in the kit, never here |
 
@@ -264,6 +265,12 @@ Rules that hold in every state:
 Ready is an open gate. `Place` in `floater.swift` lists where words can go: the cursor, Frontdesk, the
 clipboard. A new place is one case there and one branch in `Dictation.send`.
 
+Play opens a track under the words. Click or drag on it, swipe sideways with two fingers, or press ← → to move two seconds.
+The word being said is marked and the words around it stand out. Pointing at the track shows the words at that place
+before you go there. The times come from `lm hear times`, which matches the shown words to a small timing model's
+(about 1.5 seconds the first time, then kept beside the recording). In Hindi they are a guess from the pauses, and on
+the owner's clips such guesses were up to 1.8 seconds out.
+
 In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, Delete removes on the second press,
 ⌘F or / searches, and esc clears the search, then closes.
 
@@ -290,6 +297,39 @@ No model runs. On 39 of the owner's past cards the small one chose the wrong pla
 are copied to the clipboard. The code is `lib/hear_desk.py` and the test `probe/fixtures/hear-desk-contract.py`.
 
 `--no-save` on any `lm hear` call keeps no audio and no words, for a program that keeps its own.
+
+### Speaking into a form
+
+One spoken line can fill several fields. A program sends the form and gets back a value for each field it heard about.
+bfb is the first to use it.
+
+```bash
+lm hear form --fields form.json                      # listen until Enter
+lm hear form --fields - --text "high, by Friday" --json < form.json
+```
+
+```json
+{"fields": [{"id": "sev", "label": "Severity", "type": "select", "options": ["Low", "High"], "value": "Low"},
+            {"id": "due", "label": "Fix by", "type": "date"}]}
+{"ok": true, "text": "high, by Friday", "left": "", "never": [],
+ "fills": [{"id": "sev", "label": "Severity", "value": "High", "was": "Low", "said": "high"},
+           {"id": "due", "label": "Fix by", "value": "2026-12-25", "was": "", "said": "by Friday"}]}
+```
+
+| Part | How it is decided |
+|---|---|
+| Types | HTML input types: text, textarea, email, url, tel, number, date, time, datetime-local, checkbox, select, radio, select-multiple. Any other type is text. |
+| Which field | The small local model pairs words with fields. It can only name fields the form has. |
+| The value | Checked in code. A choice must be on offer, and dates, times, numbers, addresses and lengths are worked out from the words. A value nobody said is dropped. |
+| `left` | Sentences no field took anything from. The caller shows them, so no word is lost. |
+| `never` | Passwords, PINs, one-time codes and card numbers. The model does not see them and they are never filled. |
+| Submit | Never. The caller lists the changes with an undo. |
+
+"Friday" is the next one and "next Friday" the one in the week after. A time with no am or pm from 1 to 6 is the afternoon.
+
+On 32 made-up lines, 89 values were right, 3 wrong and 1 missed, in about 5 seconds a line (`python3 probe/hear/forms.py`).
+The second half of those lines was written to be hard, and three faults it showed were then fixed, so expect a little less
+on a form it has not seen. The code is `lib/hear_form.py` and the test `probe/fixtures/hear-form-contract.py`.
 
 ## Keeping the model loaded
 

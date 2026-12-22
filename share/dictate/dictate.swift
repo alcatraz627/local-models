@@ -105,7 +105,6 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var registered = true
     var watching = false
     var warming: Process?
-    var sound: NSSound?
     var previous: NSRunningApplication?     // the app the owner was in before this one
     var reopened = 0.0
     let born = ProcessInfo.processInfo.systemUptime
@@ -124,6 +123,17 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         adopt()
         (s.keys, s.rows) = (c.shown, history.rows)
         s.press = { [weak self] in self?.pressed($0) }
+        s.player.ask = { [weak self] e, done in
+            guard let self, let f = e.audio else { return done(nil) }
+            DispatchQueue.global(qos: .utility).async {
+                let pipe = Pipe()
+                let p = self.launch(["hear", "times", f, "--text", e.text, "--json"], into: pipe)
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                p?.waitUntilExit()
+                let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                DispatchQueue.main.async { done((got?["starts"] as? [NSNumber])?.map(\.doubleValue)) }
+            }
+        }
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -337,13 +347,14 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .microphone: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
         case .send(let place, let e): send(e, to: place)
         case .play(let e):
-            sound?.stop()
-            sound = e.audio.flatMap { NSSound(contentsOfFile: $0, byReference: true) }
-            if sound?.play() != true { on(.trouble("Recording not found", "")) }
+            if machine.shape == .list { s.picked = e.id }
+            if !s.player.toggle(e) { on(.trouble("Recording not found", "")) }
+            windows.refit()
         case .delete(let e) where s.removing != e.id:
             s.removing = e.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.s.removing == e.id { self.s.removing = nil } }
         case .delete(let e):
+            if s.player.id == e.id { s.player.close() }
             history.remove(e)
             if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
             (s.rows, s.removing, s.picked) = (history.rows, nil, nil)

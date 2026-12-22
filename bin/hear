@@ -17,6 +17,7 @@ show_help() {
   _cmd 'lm hear live'                 'talk, press Enter, get the words'
   _cmd 'lm hear key press'            'choose a key: hold it anywhere, talk, and the words are typed'
   _cmd 'lm hear desk [recording]'     'say what needs doing; each thing becomes a Frontdesk draft'
+  _cmd 'lm hear form --fields F'      'say what goes in a form; each value lands in its field'
   _cmd 'lm hear call <recording>'     'a transcript plus a digest; each point cites a time'
   _cmd 'lm hear intent <recording>'   'what a spoken note asks for; it runs nothing'
   _cmd 'lm hear check <recording>'    'two unrelated transcribers, and where they differ'
@@ -27,6 +28,7 @@ show_help() {
   _cmd 'lm hear meeting build F'      'a Meet recording with names on speakers, ready to question'
   _cmd 'lm hear meeting turns DIR'    'read it back by --name, --grep or time'
   _cmd 'lm hear key [NAME|off]'       'the dictation key, and whether it is ready'
+  _cmd 'lm hear times F --text "..."' 'when each of those words was said, for a player'
   _cmd 'lm hear browse'               'past runs on one screen, with the transcript beside the list'
   _cmd 'lm hear history [N]'          'your recent runs, numbered'
   _cmd 'lm hear show [N]'             'open run N; no number means the latest'
@@ -39,6 +41,7 @@ show_help() {
   _more
   _ex 'lm hear live --intent'         '# the words, and what you were asking for'
   _ex 'lm hear desk --text "add a snooze" --dry-run' '# the cards, saving none'
+  _ex 'lm hear form --fields f.json --text "high, by Friday"' '# the fields those words fill'
   _ex 'lm hear live --notes --plain'  '# live notes as plain lines'
   _ex 'lm hear intent --text "mute slack"' '# what it asks for'
   _ex 'lm hear again 12 --speakers'   '# run 12 over, with speaker labels'
@@ -52,6 +55,7 @@ show_help() {
   _opt '--source NAME'      'where the recording came from (phone, watch, Bose), kept in the history'
   _opt '--no-save'          'keep no audio and no words, only that a run happened'
   _opt '--dry-run'          'desk: show the cards and save nothing'
+  _opt '--fields FILE'      'form: its fields as JSON, or - for stdin: [{id, label, type, options, value}]'
   _opt '--seconds N'        'live: stop by itself after N seconds'
   _opt '--notes'            'live: keep listening and show each sentence as it ends'
   _opt '--plain'            'live notes: plain lines, no screen'
@@ -77,7 +81,9 @@ case "${1:-}" in
   ''|help) show_help; exit 0 ;;
   browse) shift; exec "$DIR/lib/hear-screen" browse "$@" ;;
   desk) shift; exec python3 "$DIR/lib/hear_desk.py" "$@" ;;
+  form) shift; exec python3 "$DIR/lib/hear_form.py" "$@" ;;
   key) shift; exec python3 "$DIR/lib/dictate.py" "$@" ;;
+  times) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/hear_times.py" "$@" ;;
   meeting) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/meeting.py" "$@" ;;
   live)
     # Live notes on a terminal open the screen. Plain lines stay for pipes, --json and --plain,

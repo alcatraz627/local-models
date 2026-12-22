@@ -24,7 +24,7 @@ import settings  # noqa: E402
 
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
-SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "machine.swift", "floater.swift", "windows.swift", "aura.swift",
+SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "machine.swift", "floater.swift", "windows.swift", "aura.swift", "playback.swift",
                                                     "Vendor/ClaudeMacKit/AppMenu.swift", "Vendor/ClaudeMacKit/VisualEffect.swift")]
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
