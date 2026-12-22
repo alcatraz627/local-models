@@ -151,6 +151,9 @@ no_index = { remedy = "nothing is indexed yet; build the index first with lm rag
 search_failed = { remedy = "retrieval failed; check the index with lm rag status", next = "lm rag status" }
 answer_failed = { remedy = "the answer step failed; try again, or check the server", next = "lm doctor" }
 uv_missing = { remedy = "install uv, which fetches the browser driver: brew install uv", next = "" }
+page_failed = { remedy = "the page did not open; check the address and that its server is running", next = "" }
+not_a_video = { remedy = "give a screen recording macOS can play, such as a .mov or .mp4", next = "" }
+frames_failed = { remedy = "the frame reader failed; if it could not be built, run xcode-select --install", next = "" }
 ax_missing = { remedy = "install the accessibility reader: cargo install --git https://github.com/watzon/ax-cli", next = "" }
 ax_failed = { remedy = "the accessibility tree could not be read; check the app name", next = "" }
 img_unreadable_ui = { remedy = "the screenshot could not be found; check the path", next = "" }
@@ -255,6 +258,7 @@ examples = [
   { cmd = "see shot.png --ui --json", says = "a structured list of the buttons and labels", keywords = ["buttons", "ui elements"] },
   { cmd = 'lm ui-verify shot.png "Save is disabled"', says = "check one claim about a screenshot", keywords = ["verify a claim"] },
   { cmd = "see page localhost:5000", says = "layout faults on a web page, measured", keywords = ["check a web page", "cut off text", "layout faults", "overlapping text"] },
+  { cmd = "see video clip.mov", says = "where a recording stalls or jumps", keywords = ["screen recording", "stutter", "jank", "animation smooth"] },
 ]
 
 [[job]]

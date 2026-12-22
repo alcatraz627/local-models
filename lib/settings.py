@@ -108,6 +108,8 @@ def takes(row):
         return f"a model {row['tools'][0]} can run"
     if kind == "models":
         return "model names separated by commas, or none"
+    if kind == "names":
+        return "names separated by commas, or none"
     return "a model's full name, such as gemma4:26b"
 
 
@@ -163,6 +165,11 @@ def validate(row, raw):
             if err:
                 return None, err
         return text, None
+    if kind == "names":
+        names = [t.strip() for t in text.split(",") if t.strip() and t.strip() != "none"]
+        if not text.isprintable() or len(names) > 100 or any(len(n) > 60 for n in names):
+            return None, f"{row['key']} takes up to 100 names of 60 letters or fewer, on one line, separated by commas"
+        return ", ".join(names), None
     if TEXT.match(text):
         return text, None
     return None, f"{row['key']} takes a model name such as gemma4:26b, not '{text}'"
@@ -402,9 +409,9 @@ def table(rows, data, environ):
     out = []
     for r in rows:
         value, source = resolve(r, data, environ)
-        out.append({"key": r["key"], "value": to_env(r, value), "default": to_env(r, r["default"]), "source": source,
+        out.append({"key": r["key"], "title": r.get("label") or r["key"].split(".", 1)[1].replace("_", " "), "value": to_env(r, value), "default": to_env(r, r["default"]), "source": source,
                     "type": r["type"], "tools": r["tools"], "flags": r.get("flags", []) + ([r["arg"]] if r.get("arg") else []),
-                    "env": r["env"], "says": r["says"], **({"choices": r["choices"]} if r.get("choices") else {})})
+                    "env": r["env"], "says": r["says"], **{k: r[k] for k in ("choices", "presets") if r.get(k)}})
     return out
 
 
@@ -452,6 +459,9 @@ def cmd_get(args):
 
 
 def cmd_set(args):
+    """Save one value. With --json the answer is the setting as `list --json` shows it, and what is left to do."""
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
     if len(args) != 2:
         return usage_error('set takes a key and a value: lm settings set q.effort high')
     key, raw = args
@@ -468,8 +478,12 @@ def cmd_set(args):
     table_name, name = key.split(".", 1)
     data.setdefault(table_name, {})[name] = value
     write_file(data)
-    print(f"{key} = {to_env(rows[key], value) or '(default)'}")
-    say_left(apply_service([key]))
+    left = apply_service([key])
+    if as_json:
+        print(json.dumps({"ok": True, **table([rows[key]], read_file(), os.environ)[0], "to_do": left}))
+    else:
+        print(f"{key} = {to_env(rows[key], value) or '(default)'}")
+        say_left(left)
     env = rows[key]["env"]
     if os.environ.get(env) and env not in applied_vars(os.environ):
         print(f"{env} is set in this environment and wins over the file until it is unset", file=sys.stderr)

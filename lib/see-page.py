@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+import verbs  # noqa: E402
 CHECK = (ROOT / "lib" / "page-check.js").read_text()
 HEIGHT = 900
 QUIET_MS, PATIENCE_MS = 700, 12000
@@ -75,14 +77,14 @@ def look(url, widths, themes, folder):
         try:
             browser = p.chromium.launch(channel="chrome", headless=True)
         except Error as exc:
-            raise Refusal("capture_failed", f"cannot start Chrome: {str(exc).splitlines()[0]}", 10)
+            raise Refusal("page_failed", f"cannot start Chrome: {str(exc).splitlines()[0]}", 10)
         for width in widths:
             for theme in themes:
                 page = browser.new_page(viewport={"width": width, "height": HEIGHT}, color_scheme=theme)
                 try:
                     reply = page.goto(url, timeout=20000)
                     if reply and reply.status >= 400:
-                        raise Refusal("capture_failed", f"{url} answered {reply.status}", 10)
+                        raise Refusal("page_failed", f"{url} answered {reply.status}", 10)
                     settled = True
                     try:                      # "Loading" sits still too, so the network has to go quiet first
                         page.wait_for_load_state("networkidle", timeout=PATIENCE_MS)
@@ -97,7 +99,7 @@ def look(url, widths, themes, folder):
                     shot = folder / f"page-{theme}-{width}.png"
                     page.screenshot(path=str(shot), full_page=True)
                 except Error as exc:
-                    raise Refusal("capture_failed", f"{url} did not load: {str(exc).splitlines()[0]}", 10)
+                    raise Refusal("page_failed", f"{url} did not load: {str(exc).splitlines()[0]}", 10)
                 finally:
                     page.close()
                 views.append({"width": width, "theme": theme, "settled": settled, "screenshot": str(shot), **{k: found[k] for k in ("texts", "faults")}})
@@ -158,7 +160,7 @@ def main():
         views = look(url, [int(w) for w in a.width.split(",")], themes, folder)
     except Refusal as exc:
         if as_json:
-            print(json.dumps({"ok": False, "code": exc.code, "message": str(exc)}))
+            print(json.dumps({"ok": False, "code": exc.code, "message": str(exc), **verbs.remedy_for(verbs.load(), exc.code)}))
         else:
             print(f"see page: {exc}", file=sys.stderr)
         return exc.exit_code

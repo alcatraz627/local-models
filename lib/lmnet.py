@@ -55,6 +55,8 @@ ASK_TIMEOUT_S, ASK_MAX_CHARS, ASK_MAX_BODY, ASK_LEASE_MIN = 120, 60_000, 512 * 1
 # bin/warm DEFAULT_LEASE). "Forever" is set only at the machine itself.
 SMALL_CAP_MIN, OTHER_CAP_MIN = 120, 60
 LOAD_GRACE_S = 15               # how long past warm's own load deadline before lm net stops waiting
+SPEECH = "hear"                 # the speech model's name in a wake or a release; lm warm takes the same word
+SHARED_SETTINGS = ("hear.keep_warm", "hear.key")   # the only settings another device may see and change
 PINNED_AFTER_S = 365 * 86400    # a model pinned forever reports an unload time centuries away
 MODEL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9._:/-]{0,127}")
 WARM_EXITS = {1: "load_failed", 2: "bad_lease", 10: "server_down", 11: "model_missing", 13: "load_timeout",
@@ -466,7 +468,8 @@ class Host:
 
     ROUTES = {"/v1/see/read": ("see", "see_read"), "/v1/see/diff": ("see", "see_diff"),
               "/v1/imagine/render": ("imagine", "imagine_render")}
-    MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release"}
+    MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release", "/v1/settings": "change_setting"}
+    READ_ROUTES = {"/v1/status": "status", "/v1/models": "models", "/v1/settings": "settings"}
 
     # Managing the models on this machine, for a device the owner marked with `lm net manage`.
 
@@ -507,7 +510,57 @@ class Host:
                   "loaded": resident(state, model) is not None} for tier, model in Settings.tiers.items()]
         return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
                 "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage")),
-                "coding": coding_servers()}
+                "coding": coding_servers(), "speech": self.speech(state)}
+
+    def speech(self, state):
+        """The speech model behind lm hear: loaded or not, until when, and how long a start keeps it."""
+        held = state.get("hear")
+        until = held and held.get("until")
+        hours = next((r["value"] for r in self.shared_settings() if r["key"] == "hear.keep_warm"), "30m")
+        return {"name": SPEECH, "loaded": bool(held), "pinned": bool(held) and not until,
+                "unloads_in_min": max(0, round((until - time.time()) / 60)) if until else None,
+                "minutes": int(hours[:-1]) * (60 if hours[-1] == "h" else 1), "max_minutes": SMALL_CAP_MIN}
+
+    def lm_settings(self, *args):
+        """Run `lm settings`, the same one the owner types, so both follow one set of rules."""
+        return subprocess.run([sys.executable, str(REPO / "lib" / "settings.py"), *args], capture_output=True, text=True, timeout=60)
+
+    def shared_settings(self):
+        try:
+            rows = {r["key"]: r for r in json.loads(self.lm_settings("list", SPEECH, "--json").stdout)}
+        except (ValueError, OSError, subprocess.SubprocessError):
+            raise NetError("settings_unread", f"{self.name} could not read its settings.", 502)
+        return [self.shown(rows[k]) for k in SHARED_SETTINGS]
+
+    @staticmethod
+    def shown(row):
+        """One setting as another device gets it: enough to draw a control, and nothing about this Mac's files."""
+        return {**{k: row[k] for k in ("key", "title", "value", "default", "says")},
+                "choices": row.get("choices") or ["off", *row.get("presets", [])]}
+
+    def settings(self, row):
+        """The settings another device may change, each with the values it can offer."""
+        if not row.get("manage"):
+            raise refusal("not_manager", self.name)
+        return {"host": self.name, "settings": self.shared_settings()}
+
+    def change_setting(self, body, device):
+        """Change one shared setting to one of the values offered for it."""
+        key, value = body.get("key"), body.get("value")
+        self.take_turn(device)
+        try:
+            row = next((r for r in self.shared_settings() if r["key"] == key), None)
+            if row is None:
+                raise NetError("bad_setting", "Only these can be changed from another device: " + ", ".join(SHARED_SETTINGS) + ".")
+            if value not in row["choices"]:
+                raise NetError("bad_value", f"{key} takes one of: {', '.join(row['choices'])}.")
+            try:
+                saved = json.loads(self.lm_settings("set", key, value, "--json").stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError, OSError, subprocess.SubprocessError):
+                raise NetError("not_saved", f"{self.name} could not save that setting.", 502)
+            return dict(self.shown(saved), to_do=saved["to_do"])
+        finally:
+            self.managing.release()
 
     def models(self, row):
         """Every model this Mac can answer a chat with, for a phone's model list and picker.
@@ -545,7 +598,7 @@ class Host:
                         "unloads_in_min": res.get("unloads_in_min") if res else None,
                         "pinned": bool(res.get("pinned")) if res else False})
         return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
-                "may_manage": bool(row.get("manage")), "models": out}
+                "may_manage": bool(row.get("manage")), "models": out, "speech": self.speech(state)}
 
     def need_gb(self, model):
         """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
@@ -575,6 +628,8 @@ class Host:
 
     def wake(self, body, device):
         """Load one model for a set time. Never shortens a lease already running and never touches a pin."""
+        if body.get("model") == SPEECH:
+            return self.wake_speech(body.get("minutes"), device)
         model = pick_model(body)
         minutes = body.get("minutes")
         cap = lease_cap(model)
@@ -584,6 +639,41 @@ class Host:
         self.take_turn(device)
         try:
             return self._wake(model, minutes)
+        finally:
+            self.managing.release()
+
+    def wake_speech(self, minutes, device):
+        """Load the speech model. With no time given it stays as long as the hear.keep_warm setting says."""
+        if minutes is not None and (type(minutes) is not int or not 0 < minutes <= SMALL_CAP_MIN):
+            raise NetError("bad_lease", f"The speech model takes a whole number of minutes from 1 to {SMALL_CAP_MIN}.")
+        self.take_turn(device)
+        try:
+            before = self.speech(self.loaded())
+            minutes = minutes or before["minutes"]
+            if before["pinned"] or (before["loaded"] and before["unloads_in_min"] > minutes):
+                return dict(before, model=SPEECH, changed=False, why="pinned" if before["pinned"] else "longer_lease")
+            code, _ = self.warm("on", SPEECH, f"{minutes}m", "--json", timeout=Settings.load_timeout + LOAD_GRACE_S)
+            if code != 0:
+                raise refusal("load_timeout" if code is None else "load_failed", self.name)
+            after = self.speech(self.loaded())
+            if not after["loaded"]:
+                raise refusal("load_failed", self.name)
+            return dict(after, model=SPEECH, changed=True)
+        finally:
+            self.managing.release()
+
+    def release_speech(self, device):
+        """Unload the speech model now, unless it was loaded for good at this machine."""
+        self.take_turn(device)
+        try:
+            before = self.speech(self.loaded())
+            if before["pinned"]:
+                raise refusal("pinned", self.name)
+            if before["loaded"]:
+                self.warm("off", SPEECH, timeout=60)
+                if self.speech(self.loaded())["loaded"]:
+                    raise refusal("release_failed", self.name)
+            return {"model": SPEECH, "released": before["loaded"]}
         finally:
             self.managing.release()
 
@@ -613,6 +703,8 @@ class Host:
 
     def release(self, body, device):
         """Unload exactly the one model named, now. A model pinned at this machine stays."""
+        if body.get("model") == SPEECH:
+            return self.release_speech(device)
         model = pick_model(body)
         self.take_turn(device)
         try:
@@ -850,10 +942,8 @@ def make_handler(host):
             path = self.path.split("?")[0]
             if path.startswith("/v1/oc/"):
                 return self.oc_proxy()
-            if path == "/v1/status":
-                return self.status()
-            if path == "/v1/models":
-                return self.models()
+            if path in host.READ_ROUTES:
+                return self.read_out(path)
             if path != "/v1/hello":
                 return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
             name, secret, ip = self.who()
@@ -868,30 +958,17 @@ def make_handler(host):
                              "device": {"name": row["name"], "state": row["state"]} if row else None,
                              "busy": host.busy.locked(), "free_gb": round(free_gb(), 1)})
 
-        def status(self):
-            """What is loaded and what could be, for any approved device. It never waits behind a job."""
+        def read_out(self, path):
+            """Answer a question about this machine, for any approved device. It never waits behind a job."""
             name, secret, ip = self.who()
             try:
-                row = host.admit(name, secret, ip, "/v1/status")
-                out = host.status(row)
-                log_request(row["name"], "/v1/status", "ok")
+                row = host.admit(name, secret, ip, path)
+                out = getattr(host, host.READ_ROUTES[path])(row)
+                log_request(row["name"], path, "ok")
                 self.reply(200, dict(out, ok=True))
             except NetError as err:
                 if err.code not in ("waiting", "switched_off"):
-                    log_request(name or "unknown", "/v1/status", "failed: " + err.code)
-                self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
-
-        def models(self):
-            """Every model a chat on this Mac can use, for any approved device."""
-            name, secret, ip = self.who()
-            try:
-                row = host.admit(name, secret, ip, "/v1/models")
-                out = host.models(row)
-                log_request(row["name"], "/v1/models", "ok")
-                self.reply(200, dict(out, ok=True))
-            except NetError as err:
-                if err.code not in ("waiting", "switched_off"):
-                    log_request(name or "unknown", "/v1/models", "failed: " + err.code)
+                    log_request(name or "unknown", path, "failed: " + err.code)
                 self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
 
         def do_POST(self):
@@ -921,7 +998,7 @@ def make_handler(host):
                 if not isinstance(body, dict):
                     raise ValueError("the body is not a JSON object")
                 if manage:
-                    detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes") if k in body)
+                    detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes", "key", "value") if k in body)
                     if not row.get("manage"):
                         raise refusal("not_manager", host.name)
                     out = getattr(host, manage)(body, row["name"])

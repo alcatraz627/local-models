@@ -75,6 +75,19 @@ def long_digest_unit() -> None:
         hear.ask_q = real
 
 
+WEBM = """
+import sys, av, numpy as np
+with av.open(sys.argv[1], "w") as box:
+    out = box.add_stream("libopus", rate=48000, layout="mono")
+    tone = (12000 * np.sin(np.arange(96000) * 2 * np.pi * 440 / 48000)).astype("int16")
+    for i in range(0, 96000, 960):
+        f = av.AudioFrame.from_ndarray(tone[None, i:i + 960], format="s16", layout="mono")
+        f.sample_rate, f.pts = 48000, i
+        box.mux(out.encode(f))
+    box.mux(out.encode(None))
+"""
+
+
 def unit() -> None:
     # The audit must report full agreement on identical text and catch a single changed word.
     same = hear.agreement("ship it next wednesday", "Ship it next Wednesday.")
@@ -98,6 +111,24 @@ def unit() -> None:
     check("digest check: a name above its own points is not a point, and one with none under it is",
           grouped["points"] == 3 and grouped["uncited"] == ["* **Sam:**", "* Nobody said this:"], str(grouped))
     long_digest_unit()
+
+    # webm with Opus sound is what a browser records, and macOS cannot open it. This one holds a tone.
+    import shutil
+    import tempfile
+    import wave
+    if shutil.which("uv"):
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["uv", "run", "-q", "--no-project", "--with", "av", "--with", "numpy", "python3", "-c", WEBM, f"{td}/take.webm"], check=True)
+            with wave.open(str(hear.to_wav(Path(td) / "take.webm", Path(td))), "rb") as w:
+                secs, sound = w.getnframes() / w.getframerate(), max(memoryview(w.readframes(w.getnframes())).cast("h"))
+            check("a browser recording (webm) is read, with its sound", 1.9 < secs < 2.1 and sound > 3000 and w.getframerate() == hear.RATE, f"{secs} s, peak {sound}")
+            junk = Path(td) / "notes.webm"
+            junk.write_text("not a recording")
+            try:
+                hear.to_wav(junk, Path(td) / "x")
+                check("a file with no sound is refused", False)
+            except hear.HearError as e:
+                check("a file with no sound is refused", e.code == "audio_unreadable", e.code)
 
     # Two windows of one call. The second starts at 540 s and numbers the same two people
     # the other way round; both talk in the shared minute (540 to 600).

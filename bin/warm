@@ -210,9 +210,8 @@ if [ "$cmd" = on ] || [ "$cmd" = off ]; then
   if $wants_hear; then
     if [ "$cmd" = off ]; then hear_serve stop --by-hand
     else
-      lease="${given:-$DEFAULT_LEASE}"
-      require_ttl "$lease"
-      secs="$(ka_seconds "$lease")"
+      secs=default                       # no time given: the hear.keep_warm setting
+      if [ -n "$given" ]; then require_ttl "$given"; secs="$(ka_seconds "$given")"; fi
       hear_serve start "${secs:-forever}" $($JSON_OUT && echo --json) || exit $?
     fi
     [ "${#others[@]}" -gt 0 ] || exit 0
@@ -341,7 +340,7 @@ case "$cmd" in
     _sec USAGE
     _cmd 'warm on [NAME...] [TIME]'  "load models for TIME (default lease: small $WARM_KEEP_ALIVE, others $DEFAULT_LEASE)"
     _cmd 'warm off [NAME...]'        'unload the small model, one or more tiers or models, or all'
-    _cmd 'warm on hear [TIME]'       'keep the speech model loaded, so lm hear answers at once'
+    _cmd 'warm on hear [TIME]'       'load the speech model, so lm hear answers at once (30m unless set)'
     _cmd 'warm auto'                 'load or unload it to match lm settings hear.auto and its hours'
     _cmd 'warm status'               'what is loaded, how much memory it holds, when it unloads'
     _cmd 'warm restart'              'unload the small model, then load it again'

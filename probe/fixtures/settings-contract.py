@@ -169,7 +169,7 @@ def static_checks():
     check(len(rows) > 20, f"the schema has settings ({len(rows)})")
     keys = [r["key"] for r in rows]
     check(len(keys) == len(set(keys)), "setting keys are unique", str([k for k in keys if keys.count(k) > 1]))
-    types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models", "key"}
+    types = {"choice", "bool", "text", "number", "duration", "lease", "model", "models", "names", "key"}
     if os.path.exists("/usr/bin/python3"):
         # macOS's own python3 has no tomllib; a shell that finds it first must still work.
         sysp = subprocess.run(["/usr/bin/python3", str(ROOT / "lib" / "settings.py"), "path"],

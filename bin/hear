@@ -44,7 +44,7 @@ show_help() {
   _less
   _sec OPTIONS
   _opt '--speakers'         'label each turn with a speaker (about a quarter of the audio length)'
-  _opt '--context "A, B"'   'names and terms to spell right'
+  _opt '--context "A, B"'   'names to spell right, beside those in lm settings hear.names'
   _opt '--json'             'one JSON object on stdout'
   _more
   _opt '--source NAME'      'where the recording came from (phone, watch, Bose), kept in the history'
@@ -57,7 +57,7 @@ show_help() {
   _opt '--as KIND'          'again: redo as call, intent, check or voices (rechecks or adds who is who)'
   _less
   _sec NOTES
-  _note 'It reads anything macOS can open: mp4, mov, m4a, mp3 and wav. mkv and webm need ffmpeg.'
+  _note 'It reads mp4, mov, m4a, mp3 and wav, and webm and mkv through uv.'
   _more
   _note 'A long call is read in 10-minute windows. Stop it and run it again: it picks up where it stopped.'
   _note 'Every run keeps its audio in outputs/hear/ and is logged to logs/hear-history.jsonl. Design: docs/11-speech-lane.md'

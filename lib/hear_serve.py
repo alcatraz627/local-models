@@ -5,7 +5,7 @@
 time is up. It listens on a private socket under ~/.config/lm (LM_HEAR_HOME moves it), never on
 the network. It reads one recording at a time, and answers everything else meanwhile.
 
-    hear_serve.py start SECONDS|forever [--json] | stop [--by-hand] | status [--json] | auto
+    hear_serve.py start SECONDS|default|forever [--json] | stop [--by-hand] | status [--json] | auto
 
 `auto` is what `lm warm auto` runs: it loads or unloads the model to match the settings hear.auto,
 hear.auto_from and hear.auto_until. A model you loaded yourself is left alone.
@@ -188,7 +188,16 @@ def footprint_gb(pid: int):
     return None
 
 
+def keep_warm_secs() -> int:
+    """How long a start with no time given lasts: the hear.keep_warm setting."""
+    import settings
+    text = settings.resolve(settings.rows_by_key()["hear.keep_warm"], settings.read_file())[0]
+    return int(text[:-1]) * {"m": 60, "h": 3600}[text[-1]]
+
+
 def start(lease: str, as_json: bool, auto: bool = False, until: float = None) -> int:
+    if lease == "default":
+        lease = keep_warm_secs()
     if until is None:
         until = 0 if lease == "forever" else time.time() + int(lease)
     if not auto:

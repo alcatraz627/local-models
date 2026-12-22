@@ -32,7 +32,7 @@ lm hear live --notes                 # keeps listening; prints each sentence as 
 | `--json` | one JSON object |
 | `--context "Priya, Speedway, PIM"` | names and terms spelled right |
 
-Input is any audio or video file macOS can open: mp4, mov, m4a, mp3, wav. mkv and webm need ffmpeg, which is not installed.
+Input is any audio or video file macOS can open: mp4, mov, m4a, mp3, wav. webm and mkv go through `lib/any-audio.py`, a decoder that `uv` fetches once and that runs on this Mac.
 
 Each run is saved under `outputs/hear/<time>-<name>/` and logged to `logs/hear-history.jsonl`.
 
@@ -185,6 +185,18 @@ While it is up, `lm hear <clip>` and `lm hear live` use it (`lib/hear_serve.py`,
 under `~/.config/lm`). Without it they load the model themselves, as before. Each run records
 `warm`, `load_ms` and `asr_ms` in the history, and `lm hear history` shows the time taken.
 The 19:00 `warm off all` sweep turns off a model you loaded yourself.
+
+With no time given it stays loaded for `hear.keep_warm`, 30 minutes unless you change it. Csync and the
+watch start it through `lm net` with the same setting (`docs/CAPABILITIES.md`, "From another device").
+
+### Names it should know
+
+```bash
+lm settings set hear.names "Cloud Run, Ollama, csync"
+```
+
+Every recording, dictation included, is read with this list, beside any `--context`. On the owner's five
+test lines it fixed all three misheard terms.
 
 ### On by the clock
 

@@ -66,7 +66,11 @@ with open(calls, "a") as f:
 up = st["server"] == "up"
 if args == ["status", "--json"]:
     print(json.dumps({{"server": st["server"], "resident": st["resident"] if up else [],
-                      "installed": st["installed"] if up else None}}))
+                      "installed": st["installed"] if up else None, "hear": st.get("hear")}}))
+    sys.exit(0)
+if args[1:2] == ["hear"]:                       # the speech model, which is not one of the model server's
+    st["hear"] = {{"model": "speech", "until": time.time() + 60 * int(args[2][:-1])}} if args[0] == "on" else None
+    state_file.write_text(json.dumps(st))
     sys.exit(0)
 if args[0] == "on":
     time.sleep(st["sleep"])
@@ -88,7 +92,7 @@ print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.
 """)
 os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q),
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
-                  LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
+                  LM_SETTINGS_FILE=str(TMP / "settings.toml"), LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
 for tier_var in ("WARM_MODEL", "BIG_MODEL", "CODE_MODEL", "SWEEP_MODEL"):
     os.environ.pop(tier_var, None)
@@ -500,6 +504,40 @@ class Contract(unittest.TestCase):
         self.assertEqual(warm_calls("off"), [])
         fake(server="down")
         self.assertEqual(self.ask("/v1/release", {"model": "small"})["server"], "down")
+
+    def test_the_speech_model_is_started_and_stopped_from_another_device(self):
+        fake()
+        self.as_device("wrist")
+        lmnet.call(self.url, "/v1/hello")
+        self.host.devices.decide("wrist", "approved")
+        self.assertFalse(self.ask("/v1/status")["speech"]["loaded"], "any approved device can see it")
+        self.assertEqual(self.refused("/v1/warm", {"model": "hear"}).code, "not_manager")
+        self.assertEqual(self.refused("/v1/settings").code, "not_manager")
+        self.host.devices.mark("wrist", True)
+        got = self.ask("/v1/warm", {"model": "hear"})
+        self.assertEqual((got["changed"], got["loaded"], warm_calls("on")), (True, True, [["on", "hear", "30m", "--json"]]))
+        self.assertIn(self.ask("/v1/models")["speech"]["unloads_in_min"], (29, 30))
+        self.assertEqual(self.ask("/v1/warm", {"model": "hear", "minutes": 5})["why"], "longer_lease")
+        for bad in (0, 121, "30", True):
+            self.assertEqual(self.refused("/v1/warm", {"model": "hear", "minutes": bad}).code, "bad_lease", bad)
+        self.assertTrue(self.ask("/v1/release", {"model": "hear"})["released"])
+        self.assertFalse(self.ask("/v1/release", {"model": "hear"})["released"], "nothing left to stop")
+        fake(hear={"model": "speech", "until": 0})
+        self.assertEqual(self.refused("/v1/release", {"model": "hear"}).code, "pinned")
+        self.assertEqual(self.ask("/v1/warm", {"model": "hear"})["why"], "pinned")
+
+    def test_a_managing_device_changes_only_the_shared_settings_and_only_to_offered_values(self):
+        fake()
+        self.as_manager("tuner")
+        rows = {r["key"]: r for r in self.ask("/v1/settings")["settings"]}
+        self.assertEqual(sorted(rows), ["hear.keep_warm", "hear.key"])
+        self.assertEqual((rows["hear.keep_warm"]["value"], rows["hear.key"]["choices"][0]), ("30m", "off"))
+        self.assertEqual(self.ask("/v1/settings", {"key": "hear.keep_warm", "value": "1h"})["value"], "1h")
+        self.assertEqual(self.ask("/v1/warm", {"model": "hear"})["minutes"], 60, "a start uses the new time")
+        self.assertEqual(self.refused("/v1/settings", {"key": "q.effort", "value": "high"}).code, "bad_setting")
+        self.assertEqual(self.refused("/v1/settings", {"key": "hear.keep_warm", "value": "forever"}).code, "bad_value")
+        self.assertEqual(self.refused("/v1/settings", {"key": "hear.keep_warm", "value": ["1h"]}).code, "bad_value")
+        self.ask("/v1/settings", {"key": "hear.keep_warm", "value": "30m"})
 
     def test_switching_a_device_off_wins_over_a_request_already_in_flight(self):
         self.as_device("racer")

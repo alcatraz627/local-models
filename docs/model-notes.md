@@ -9,6 +9,19 @@ One entry per real run of an off-lane model, so a later choice of seat can rest 
 
 Newest first.
 
+## Opus 5.6 and astra 6.3 as eyes for visual testing (2026-12-22)
+
+**Verdict: Opus for screenshots, astra for video that may leave this Mac, `see video` plus Opus for video that may not.** One run each, on planted faults, graded by a script against a key neither model was given. Both logs were read to confirm that.
+
+| Task | Opus | Astra | Local models |
+|---|---|---|---|
+| 23 questions about pictures with overlap, off-centre and status faults | 23 of 23 | 23 of 23 | most miss the overlap and off-centre ones |
+| 34 s screen recording with 11 planted faults | 11 of 11, from the pictures `see video` lays out | 11 of 11, with its own video tool | not tried |
+| False alarms on the recording | 0 | 0 | not tried |
+
+- **Not shown by this:** small faults. The planted picture faults were 20 px or more. For small ones on a web page, `see page` measures the layout and needs no model.
+- **What leaves the Mac:** astra's clip goes to OpenAI. With `see video` only still pictures go to Anthropic, and none if a local model reads them.
+
 ## qwen4:35b-a3b as a coding agent to work with: 26 real sessions (2026-12-16 to 17)
 
 **Verdict: a backup for small, clearly worded jobs whose result you check.** Use it offline, or when the Claude and Codex plans are used up. Do not give it work that keeps growing, and do not take its own tests as proof. The default code model stays as it is.

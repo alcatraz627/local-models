@@ -69,6 +69,8 @@ if ! command -v uv >/dev/null 2>&1; then skip "see page: needs uv"; else
 PG="$(uv run -q --with playwright python3 probe/fixtures/page-check-contract.py 2>&1)" \
   && ok "see page: finds each planted layout fault, none on a clean page, waits for a slow one: $(printf '%s' "$PG" | tail -n 1)" || bad "see page contract: $(printf '%s' "$PG" | rg -m 3 FAIL | tr '\n' ' ')"
 fi
+SV="$(.venv/bin/python probe/fixtures/see-video-contract.py 2>&1)" \
+  && ok "see video: finds planted stalls, steps and jolts in a recording: $(printf '%s' "$SV" | tail -n 1)" || bad "see video contract: $(printf '%s' "$SV" | rg -m 3 FAIL | tr '\n' ' ')"
 LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
   && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
 RC="$(python3 probe/fixtures/research-contract.py 2>&1)" \
@@ -119,6 +121,8 @@ echo "── memory room: a big model gets a zrecover grant before it loads (no 
 # the session's, so it is never released here: the guard would stop the model mid-answer.
 if command -v zrecover >/dev/null 2>&1; then
   room_held() { zrecover grants --json 2>/dev/null | jq -e --arg n "lm: $1" 'any(.[]?; .note == $n)' >/dev/null; }
+  # The sizes come from the model server, which stops itself after a few idle minutes.
+  bash -c 'source ./bin/_lib.sh; ollama_ensure' || bad "mem-room: the model server did not start"
   room_model="$(bash -c 'source ./config.sh; echo "$CODE_MODEL"')"
   room_need="$(./lib/mem-room --need "$room_model")"
   room_id="$(./lib/mem-room "$room_model" 60)"

@@ -60,6 +60,19 @@ Inside an `lm opencode` session, a call to GPT, Gemini or Claude waits for the o
 
 If two fit, take the read-only one. `lm opencode` and `lm agent` use the same harness, but only `lm agent` limits what the model can do.
 
+## Visual testing
+
+Measure first, then have a model judge what the measuring cannot settle.
+
+| You have | Pick | Leaves this Mac |
+|---|---|---|
+| A web page | `see page ADDRESS`, then read its boxed screenshots | nothing until a cloud model reads them |
+| A screenshot | the Claude session itself (Opus); `see --ocr` for exact text | the picture, to Anthropic |
+| A recording that may leave | astra through Codex, asked to look at 60 stills a second | the clip, to OpenAI |
+| A recording that may not | `see video CLIP`, then read its pictures in the Claude session | still pictures, to Anthropic |
+
+Local vision models are for reading text and facts. Most of them miss overlapping and off-centre items. The scores are in `docs/model-notes.md`.
+
 ## The primary session
 
 The session the owner chose owns edits, verification and the final claim. Either driver can delegate review and mechanical checks. When Codex calls `lm gpt`, the reviewer also uses OpenAI. Choose a different provider when provider independence matters.

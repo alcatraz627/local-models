@@ -61,15 +61,22 @@ class HearError(Exception):
 
 
 def to_wav(src: Path, tmp: Path) -> Path:
-    """Get 16 kHz mono audio out of any file macOS can read (mp4, mov, m4a, mp3, wav)."""
+    """Get 16 kHz mono audio out of a recording.
+
+    macOS reads mp4, mov, m4a, mp3 and wav itself. Anything else, such as the webm a browser records,
+    goes to a decoder that uv fetches once and that runs on this Mac.
+    """
     if not src.is_file():
         raise HearError("no_such_file", f"no such file: {src}")
     dst = tmp / "audio.wav"
     r = subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{RATE}", "-c", "1", str(src), str(dst)],
                        capture_output=True, text=True)
+    if (r.returncode != 0 or not dst.is_file()) and shutil.which("uv"):
+        r = subprocess.run(["uv", "run", "-q", "--no-project", "--with", "av", "python3", str(ROOT / "lib" / "any-audio.py"), str(src), str(dst)],
+                           capture_output=True, text=True)
     if r.returncode != 0 or not dst.is_file():
-        raise HearError("audio_unreadable", f"macOS could not read audio from {src.name}",
-                        "mkv and webm need converting first: brew install ffmpeg, then ffmpeg -i IN -vn out.m4a")
+        raise HearError("audio_unreadable", f"could not read audio from {src.name}",
+                        "check that the file plays and has sound" if shutil.which("uv") else "webm and mkv need uv: brew install uv")
     return dst
 
 
@@ -512,6 +519,13 @@ def audio_of(n: int, r: dict) -> Path:
     raise HearError("no_audio", f"run {n} kept no audio and its source file is gone", "lm hear history")
 
 
+def names_to_know() -> str:
+    """The owner's standing list of names, from the hear.names setting."""
+    sys.path.insert(0, str(ROOT / "lib"))
+    import settings
+    return settings.resolve(settings.rows_by_key()["hear.names"], settings.read_file())[0]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="lm hear", description="speech to text on this Mac: words, speakers, call digests, spoken intent")
     ap.add_argument("verb_or_file", help="call | intent | check, or a recording to transcribe")
@@ -533,6 +547,7 @@ def main() -> int:
     ap.add_argument("--source", default="", help="where the recording came from, such as phone or watch; kept in the history")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     a = ap.parse_args()
+    a.context = ", ".join(n for n in (a.context, names_to_know()) if n)
 
     verb = a.verb_or_file if a.verb_or_file in ("call", "intent", "check", "live", "history", "show", "again") else "words"
     src = Path(os.path.expanduser(a.file if verb != "words" else a.verb_or_file or "")) if (a.file or verb == "words") else None

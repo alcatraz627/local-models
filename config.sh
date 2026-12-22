@@ -178,6 +178,9 @@ LM_CACHE_OLLAMA_RM="${LM_CACHE_OLLAMA_RM:-}"
 LM_HEAR_HOME="${LM_HEAR_HOME:-}"
 # lm warm auto: the hear.auto settings (empty means off, from 09:00, until 19:00).
 LM_HEAR_AUTO="${LM_HEAR_AUTO:-}"; LM_HEAR_FROM="${LM_HEAR_FROM:-}"; LM_HEAR_UNTIL="${LM_HEAR_UNTIL:-}"
+# How long the speech model stays loaded once started, and the names every recording is read with
+# (empty means the hear.keep_warm and hear.names settings).
+LM_HEAR_KEEP_WARM="${LM_HEAR_KEEP_WARM:-}"; LM_HEAR_NAMES="${LM_HEAR_NAMES:-}"
 # lm hear key: the hear.key setting (empty means off), and stand-ins for the LaunchAgents folder,
 # ~/.config/lm/dictate, launchctl and swiftc, so the contract test never installs anything.
 LM_HEAR_KEY="${LM_HEAR_KEY:-}"

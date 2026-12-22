@@ -202,6 +202,8 @@ see diff a.png b.png --only E5 --grid 32        # slice rerun of one extractor â
 see diff a.png b.png --mlx                      # judged read by Qwen3-VL on MLX instead of the 17 GB gemma tier
 see count dots.png --filled-only --json         # EXACT object count by pixel measurement, no model; hollow rings dropped
 see count squares.png --color red               # count only objects of one colour (name or #hex)
+see page localhost:5000                         # layout faults on a web page, phone and desktop, light and dark
+see video clip.mov                              # where a screen recording stalls, steps or jolts, as pictures
 see odd grid.png --json | jq .data              # the one item that differs among repeated items; "ambiguous" + 2 candidates when unsure
 see more "what does the badge say?"             # drill into the LAST image (from its artifact copy)
 see photo.png --glow                            # rendered read
@@ -228,6 +230,14 @@ candidates when the runner-up is close, and the same for touching objects in `co
 (with a `range`). Use it for plain shapes on a plain background; a busy scene where the
 items touch or overlap other art (a rug border photo, say) comes back ambiguous, not guessed.
 Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
+
+**`see page` / `see video` (visual testing).** No model runs in either.
+- `see page ADDRESS|FILE.html` opens the page in Chrome at 390 and 1280 px, light and dark, and measures the
+  layout: text cut off, over other text or outside its box, items out of line or off the page, sideways scroll.
+  Faults with one cause are one line, each boxed on a screenshot. Exit 1 when it finds any.
+- `see video CLIP` measures every frame of a screen recording (180 s at most) and lays out an overview plus every
+  frame around each stall, stepped movement, scroll jolt or sudden change. It exits 0 either way, because a
+  sudden change is often an ordinary one: read the pictures. Pointer lag shows only in the overview.
 
 **`see diff` evidence layer (L1).** A diff runs deterministic `$0` extractors
 (`lib/vis-compare.py`, pure PIL â€” no numpy/opencv) and returns the full pack under
@@ -436,6 +446,14 @@ machine and on Tailscale, not on the home network (`--bind ADDR` overrides).
 `unloads_in_min` and `max_minutes`, the longest it may be woken for. Beside the rows are `server`,
 `free_gb` and `may_manage`. Wake, release and `/v1/ask` take any local row's `name`. A row with
 `leaves_mac` is a cloud model: it cannot be woken, and `/v1/ask` does not answer with it.
+
+The speech model behind `lm hear` is `speech` in both answers: `loaded`, `unloads_in_min`, `pinned`,
+`minutes` (how long a start keeps it) and `max_minutes`. A managing device starts it with
+`POST /v1/warm` and `{"model": "hear"}`, which uses `minutes` unless the call names a time, and stops
+it with `POST /v1/release`. `GET /v1/settings` lists the settings that device may change, each with its
+`value` and `choices`; `POST /v1/settings` with `{"key": ..., "value": ...}` changes one, and `to_do`
+names anything a person still has to allow. The two are `hear.keep_warm` and `hear.key`. A program on
+this Mac uses `lm warm status --json`, `lm warm on|off hear` and `lm settings list|set` instead.
 
 Rules for a client:
 

@@ -490,6 +490,27 @@ service = true
 says = "the hour it unloads; the same hour as auto from means all day"
 
 [[setting]]
+key = "hear.keep_warm"
+tools = ["hear"]
+label = "loaded for"
+type = "choice"
+choices = ["10m", "15m", "30m", "45m", "1h", "2h"]
+default = "30m"
+env = "LM_HEAR_KEEP_WARM"
+service = true
+says = "how long the speech model stays loaded once started, here or from another device"
+
+[[setting]]
+key = "hear.names"
+tools = ["hear"]
+label = "names to know"
+type = "names"
+default = ""
+env = "LM_HEAR_NAMES"
+service = true
+says = "names and terms every recording is read with, separated by commas"
+
+[[setting]]
 key = "hear.key"
 tools = ["hear"]
 label = "dictation key"

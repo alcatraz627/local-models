@@ -67,6 +67,7 @@ show_help() {
   _cmd 'see count <img> [--color C]' 'count objects by measuring pixels: exact, instant, no model'
   _cmd 'see diff <A> <B>'           'what changed between two images, and where'
   _cmd 'see page <address>'         'layout faults on a web page: cut-off, overlapping, misplaced'
+  _cmd 'see video <clip>'           'where a screen recording stalls or jumps, laid out as pictures'
   _cmd 'see more ["q"]'             'follow up on the last image you read'
   _more
   _cmd 'see odd <img>'              'the one item that differs among repeated items, or ambiguous'
@@ -91,6 +92,7 @@ show_help() {
   _ex 'see diff a.png b.png --no-read --json' '# evidence only, no model'
   _ex 'see count dots.png --filled-only --json' '# solid dots only'
   _ex 'see page localhost:5000 --width 390' '# phone width only; also takes a .html file'
+  _ex 'see video clip.mov --json'             '# clips up to three minutes'
   _ex 'see odd grid.png --json'               '# the outlier among repeated items'
   _ex 'see --menubar "which app is focused?"' '# grab and read the menu-bar strip'
   _ex 'see panel.png --ui --json'             '# the elements as data for an agent'
@@ -261,12 +263,16 @@ case "${1:-}" in
            exit 0 ;;
   # A web page is measured in a browser, not read as an image, so it has its own program.
   page)    shift
+           case " $* " in *" -h "*|*" --help "*) show_help; exit 0 ;; esac
            command -v uv >/dev/null 2>&1 || emit_error uv_missing "see page needs uv: brew install uv" 12
            exec uv run -q --with playwright python3 "$DIR/lib/see-page.py" "$@" ;;
   # Re-capture a loop's candidate image from the recipe recorded at loop-open
   # time, so a fix round is one command instead of hand-composed capture shell.
   # The recipe pins what "the same shot" means; a capture that comes back a
   # different size is refused before it can feed the ledger noise.
+  video)   shift
+           case " $* " in *" -h "*|*" --help "*) show_help; exit 0 ;; esac
+           exec "$DIR/.venv/bin/python" "$DIR/lib/see-video.py" "$@" ;;
   reshoot) shift
            LOOPDIR="${1:-}"
            [ -n "$LOOPDIR" ] && [ -d "$LOOPDIR" ] \
