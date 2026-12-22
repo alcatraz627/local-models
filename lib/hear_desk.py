@@ -13,6 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import spoken_names as spoken  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 UNSORTED = "unsorted"
 HUM = r"\W*(?:(?:so|um|uh|ah|oh)\W+)*"
@@ -180,6 +183,9 @@ def main(argv):
         else:
             print(f"lm hear desk: {heard.get('message') or heard.get('error')}", file=sys.stderr)
         return 10
+    typed = spoken.as_typed(heard["text"])
+    if typed != heard["text"]:
+        heard["said"], heard["text"] = heard["text"], typed
     if a.if_called and not is_for_desk(heard["text"]):
         print(json.dumps(heard))
         return 0

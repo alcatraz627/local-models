@@ -19,6 +19,7 @@
 //   gcc-lm-dictate --picture FILE STATE [--light]   draw one state to a PNG, unseen
 //   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
 //   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced]]   write that recording as if it had just been said, with no window
+//   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
@@ -350,6 +351,14 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if machine.shape == .list { s.picked = e.id }
             if !s.player.toggle(e) { on(.trouble("Recording not found", "")) }
             windows.refit()
+        // Marked at once; the note is extra. Marks stay in the history file, where `lm hear marked` reads them.
+        case .flag(let e):
+            if e.flag == nil { mark(e, "") }
+            s.noting = s.noting == e.id ? nil : e.id
+            if s.noting != nil { windows.type() }
+            windows.refit()
+        case .note(let e, let words): mark(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
+        case .unflag(let e): mark(e, nil); done()
         case .delete(let e) where s.removing != e.id:
             s.removing = e.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.s.removing == e.id { self.s.removing = nil } }
@@ -359,6 +368,21 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
             (s.rows, s.removing, s.picked) = (history.rows, nil, nil)
         }
+    }
+
+    func mark(_ e: Entry, _ note: String?) {
+        var e = history.rows.first { $0.id == e.id } ?? e
+        e.flag = note
+        history.put(e)
+        s.rows = history.rows
+        on(.sent(e))                        // the same words with a mark on them, so the panel shows that too
+    }
+
+    /// The note is written, so the keyboard goes back where it was.
+    func done() {
+        s.noting = nil
+        windows.refit()
+        if machine.shape == .floater { windows.yield(); giveBack() }
     }
 
     /// The one place words leave from. The entry remembers where it went last.
@@ -507,6 +531,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static func sort(_ reply: [String: Any], seconds: Double) -> Heard {
         let text = (reply["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var e = Entry(text: text, to: "", seconds: seconds, language: reply["language"] as? String)
+        e.said = reply["said"] as? String
         if let folder = reply["artifact"] as? String { e.audio = folder + "/audio.wav" }
         guard reply["ok"] as? Bool == true else {
             if text.isEmpty { return reply["error"] as? String == "no_speech" ? .silence : .lost("Could not read that", "Run lm doctor") }
@@ -582,6 +607,8 @@ enum Program {
             picture(args[1], args[2], light: args.contains("--light"))
         } else if args.first == "--show", args.count > 2 {
             show(args[1], seconds: Double(args[2]) ?? 5, dark: args.contains("--dark"))
+        } else if args.first == "--grab", args.count > 1 {
+            grab(args[1])
         } else if args.first == "--rehearse", args.count > 1 {
             rehearse(Array(args.dropFirst()))
         } else if args.first == "--icon", args.count > 1 {

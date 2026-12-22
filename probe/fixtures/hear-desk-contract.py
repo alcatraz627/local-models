@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 import hear_desk as hd  # noqa: E402
+import spoken_names as sn  # noqa: E402
 
 PROJECTS = {"projects": [
     {"slug": "phone-app", "path": "/w/phone-app", "live": []},
@@ -100,6 +101,27 @@ else:
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper.", "--json", broken=True)
         got = json.loads(r.stdout)
         self.assertEqual((r.returncode, got["ok"], got["error"], got["text"]), (10, False, "desk_refused", "Hey Frontdesk, robo should whisper."))
+
+
+class AsTyped(unittest.TestCase):
+    NAMES = ["adversarial-review", "skeptical-review", "core-dump", "catchup", "page", "plan", "ui", "ui-loop", "test", "magi", "code-review"]
+
+    def test_a_command_said_aloud_is_written_as_typed(self):
+        for said, want in {
+                "Also run slash adversarial review on all the screenshots and give it context.": "Also run /adversarial-review on all the screenshots and give it context.",
+                "Slash core dump, then slash catch up.": "/core-dump, then /catchup.", "Do a slash sceptical review of this.": "Do a /skeptical-review of this.",
+                "Use slash UI loop here.": "Use /ui-loop here.", "Run /adversarial review.": "Run /adversarial-review.", "Try forward slash plan first.": "Try /plan first.",
+                "Slash magi: should we?": "/magi: should we?", "Ask ipc equals csync about it.": "Ask ipc=csync about it.", "Run it with dash dash force.": "Run it with --force."}.items():
+            self.assertEqual(sn.as_typed(said, self.NAMES), want)
+
+    def test_an_ordinary_slash_and_ordinary_words_stay(self):
+        for said in ("It is on the home slash page tab.", "Yes slash no is fine.", "Use a back slash plan.", "An adversarial review would help.", "Look in /tmp/page now.",
+                     "The slash is too long.", "Slash the prices.", "Open https://a.b/plan please.", "Take a core dump.", "Slash and burn."):
+            self.assertEqual(sn.as_typed(said, self.NAMES), said)
+
+    def test_the_real_skills_do_not_catch_ordinary_words(self):
+        for said in ("Slash the prices.", "Slash and burn.", "The slash is too long.", "Use a slash between them.", "Put a slash in front of it."):
+            self.assertEqual(sn.as_typed(said), said)
 
 
 if __name__ == "__main__":

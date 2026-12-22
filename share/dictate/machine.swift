@@ -118,7 +118,12 @@ struct Machine: Equatable {
             (phase, before) = (.problem(what, fix), shape)
             if shape == .closed { shape = .floater }
         case .sent(let e):
-            if phase.entry?.id == e.id { phase = .ready(e) }
+            guard phase.entry?.id == e.id else { return [] }
+            switch phase {                      // a mark on it changes the entry and not what became of it
+            case .kept(_, let help) where e.text.isEmpty: phase = .kept(e, help)
+            case .doubt where e.to == "Not typed": phase = .doubt(e)
+            default: phase = .ready(e)
+            }
         case .rescue:
             guard !phase.busy else { return [] }
             (phase, job) = (.writing, job + 1)

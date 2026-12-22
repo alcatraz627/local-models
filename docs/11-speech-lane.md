@@ -247,8 +247,16 @@ Two things change, separately: what it is doing (the phase) and what is on the s
 | problem | what went wrong and what clears it | closed, or the next recording; "Nothing heard" goes by itself |
 | refused | "Microphone not allowed", and a button to the setting | the same |
 
+Asked for by the owner, not built yet:
+
+- New lines and bullet points by voice. A new line typed into a Claude session sends it, so this needs a paste or shift+return.
+- "Capture this screenshot" and the like, understood as an instruction.
+- Words appearing while you still talk, with a clean-up pass at the end, if it works well. One 18-second clip took 33 seconds
+  on 22 December and the next, as long, took 1, so find that wait first.
+
 Rules that hold in every state:
 
+- The floater can be dragged by any part of it except the playback track.
 - The panel cannot be closed while the microphone is on or the words are being written.
 - Nothing said is lost. A recording is on disk from its first moment, in `~/.config/lm/dictate/unwritten`, and is let go
   only once its words are in the history. After esc, a failure or a crash it is a row there, with "Write it".
@@ -271,7 +279,18 @@ before you go there. The times come from `lm hear times`, which matches the show
 (about 1.5 seconds the first time, then kept beside the recording). In Hindi they are a guess from the pauses, and on
 the owner's clips such guesses were up to 1.8 seconds out.
 
-In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, Delete removes on the second press,
+The words are written as you would type them to a Claude session (`lib/spoken_names.py`):
+
+| Said | Typed |
+|---|---|
+| "slash adversarial review" | `/adversarial-review`, for any skill in `~/.claude/skills` and Claude Code's own commands |
+| "ipc equals csync" | `ipc=csync` |
+| "dash dash force" | `--force` |
+
+The flag marks a dictation as wrong, with a note if you want one. `lm hear marked` lists them with the recording and the
+words as they were first heard.
+
+In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, m marks, Delete removes on the second press,
 ⌘F or / searches, and esc clears the search, then closes.
 
 ### Speaking to Frontdesk

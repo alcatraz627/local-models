@@ -246,7 +246,31 @@ def settled():
     return s
 
 
+def marked():
+    """The dictations the owner marked as wrong, newest first: what was shown, what was heard, the note and the recording."""
+    try:
+        rows = [json.loads(line) for line in (HOME / "history.jsonl").read_text().splitlines() if line.strip()]
+    except OSError:
+        return []
+    return [{"at": time.strftime("%Y-%m-%d %H:%M", time.localtime(r["at"])), "note": r["flag"], "text": r["text"], "heard": r.get("said") or r["text"],
+             "went": r["to"], "seconds": round(r.get("seconds", 0), 1), "audio": r.get("audio")} for r in sorted(rows, key=lambda r: -r["at"]) if r.get("flag") is not None]
+
+
+def say_marked(as_json):
+    rows = marked()
+    if as_json:
+        print(json.dumps({"ok": True, "marked": rows}, ensure_ascii=False))
+        return 0
+    for r in rows:
+        print(f"{r['at']}  {r['note'] or '(no note)'}\n    {r['text'] or r['went']}\n    {r['audio']}")
+    if not rows:
+        print("nothing marked; the flag on a dictation marks it")
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["marked"]:
+        return say_marked("--json" in argv)
     as_json = "--json" in argv
     words = [a for a in argv if a != "--json"]
     try:

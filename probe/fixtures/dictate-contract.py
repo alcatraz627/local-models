@@ -105,6 +105,15 @@ class Service(unittest.TestCase):
             self.assertFalse(os.path.exists(self.plist), gone)
             self.assertFalse(json.loads(self.lm("hear", "key", "--json").stdout)["running"], gone)
 
+    def test_marked_dictations_can_be_read_with_their_notes(self):
+        os.makedirs(self.home)
+        rows = [{"id": "1", "at": 100, "text": "fine", "to": "Typed", "seconds": 1}, {"id": "2", "at": 200, "text": "Run /plan.", "said": "Run slash plan.", "flag": "", "to": "Typed", "seconds": 2, "audio": "/a.wav"},
+                {"id": "3", "at": 300, "text": "x", "flag": "wrong name", "to": "Typed", "seconds": 1}]
+        with open(self.home + "/history.jsonl", "w") as f:
+            f.write("\n".join(map(json.dumps, rows)))
+        got = json.loads(self.lm("hear", "marked", "--json").stdout)["marked"]
+        self.assertEqual([(r["note"], r["heard"]) for r in got], [("wrong name", "x"), ("", "Run slash plan.")])
+
     def test_a_key_you_type_with_is_refused_and_installs_nothing(self):
         for bad in ("d", "cmd+c", "nosuch"):
             r = self.lm("hear", "key", bad)
@@ -238,9 +247,15 @@ class Rules(unittest.TestCase):
         with open(home + "/history.jsonl") as f:
             self.assertEqual(sorted((r["id"], r["to"]) for r in map(json.loads, f)), [("cut-off", "Not written"), ("rehearsal", "No answer from lm hear")])
 
+    def test_the_floater_drags_from_anywhere_and_a_drag_presses_nothing(self):
+        for state, least in (("idle", 1), ("listening", 1), ("writing", 1), ("typed", 1), ("ready", 1), ("dropped", 1), ("playing", 0.8)):
+            share, clicks = subprocess.run([self.program, "--grab", state], capture_output=True, text=True, timeout=60).stdout.split()
+            self.assertGreaterEqual(float(share), least, state)        # the track is for moving through the recording
+            self.assertEqual(int(clicks) > 0, state not in ("listening", "writing"), "a plain click still presses the buttons")
+
     def test_every_state_of_both_views_draws(self):
-        floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused playing".split()
-        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking".split()
+        floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused playing flagged noting".split()
+        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking list-noting".split()
         for state in floater + rows:
             out = os.path.join(self.tmp, state + ".png")
             subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)

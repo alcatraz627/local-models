@@ -10,13 +10,41 @@ import SwiftUI
 private final class Panel: NSPanel {
     var keys: (NSEvent, Bool) -> Bool = { _, _ in false }      // the event, and whether a text box has the cursor
     var escape: () -> Void = {}
+    var drags = false                       // moves by a drag from anywhere, its words and buttons included
+    private var from: NSPoint?, moving = false
     override var canBecomeKey: Bool { true }
     private var typing: Bool { firstResponder is NSTextView && (firstResponder as? NSTextView)?.isFieldEditor == true }
     override func cancelOperation(_ sender: Any?) { escape() }
     override func performKeyEquivalent(with e: NSEvent) -> Bool { keys(e, typing) || super.performKeyEquivalent(with: e) }
     override func sendEvent(_ e: NSEvent) {
         if e.type == .keyDown && !e.modifierFlags.contains(.command) && keys(e, typing) { return }
+        if drags && drag(e) { return }
         super.sendEvent(e)
+    }
+
+    /// macOS moves a window by its background only where nothing under the pointer wants the press, and words and
+    /// buttons do. So a press that travels a few points becomes a move here, and whatever was pressed is let go of.
+    private func drag(_ e: NSEvent) -> Bool {
+        switch e.type {
+        case .leftMouseDown:
+            let under = contentView?.hitTest(e.locationInWindow)
+            from = under is TrackView || under is NSText || under is NSTextField ? nil : e.locationInWindow
+            moving = false
+        case .leftMouseDragged:
+            guard let from else { return false }
+            let (dx, dy) = (e.locationInWindow.x - from.x, e.locationInWindow.y - from.y)
+            if !moving && hypot(dx, dy) < 4 { return true }
+            if !moving, let away = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -9999, y: -9999), modifierFlags: [], timestamp: e.timestamp,
+                                                      windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) { super.sendEvent(away) }
+            moving = true
+            setFrameOrigin(NSPoint(x: frame.minX + dx, y: frame.minY + dy))
+            return true
+        case .leftMouseUp:
+            defer { (from, moving) = (nil, false) }
+            return moving
+        default: break
+        }
+        return false
     }
 }
 
@@ -36,7 +64,7 @@ final class Windows: NSObject, NSWindowDelegate {
         super.init()
         small.contentView = host
         (small.isOpaque, small.backgroundColor, small.hasShadow) = (false, .clear, true)
-        (small.isMovableByWindowBackground, small.title) = (true, "Dictation")
+        (small.isMovableByWindowBackground, small.drags, small.title) = (false, true, "Dictation")
         big.contentView = NSHostingView(rootView: ListView(s: s))
         (big.title, big.titlebarAppearsTransparent, big.isMovableByWindowBackground) = ("Dictation", true, true)
         (big.minSize, big.isReleasedWhenClosed) = (NSSize(width: 340, height: 320), false)
@@ -56,6 +84,44 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     var number: Int { (shown == .list ? big : small).windowNumber }
+    /// The share of points in the floater that a drag can start from, and how many plain clicks pressed a button. Each try
+    /// is a made-up press, drag and release.
+    func grip(_ m: Machine) -> (Double, Int) {
+        (s.m, shown) = (m, .floater)
+        fit()
+        small.alphaValue = 0.01                 // on the screen, since buttons answer only there, but not to be seen
+        small.orderFrontRegardless()
+        func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        settle(0.3)
+        var moved = 0, all = 0, pressed = 0
+        s.press = { _ in pressed += 1 }
+        func send(_ kind: NSEvent.EventType, _ at: NSPoint) {
+            small.sendEvent(NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: small.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+        for x in stride(from: 8.0, to: host.bounds.width, by: 24) {
+            for y in stride(from: 6.0, to: host.bounds.height, by: 12) {
+                let was = small.frame.origin, at = NSPoint(x: x, y: y)
+                send(.leftMouseDown, at)
+                send(.leftMouseDragged, NSPoint(x: x + 9, y: y + 7))
+                send(.leftMouseUp, at)
+                settle(0.002)
+                all += 1
+                if small.frame.origin == NSPoint(x: was.x + 9, y: was.y + 7) { moved += 1 }
+            }
+        }
+        guard pressed == 0 else { return (-1, pressed) }                    // a drag must never press a button
+        for x in stride(from: 8.0, to: host.bounds.width, by: 18) {
+            for y in stride(from: 6.0, to: host.bounds.height, by: 12) {
+                send(.leftMouseDown, NSPoint(x: x, y: y))
+                settle(0.002)
+                send(.leftMouseUp, NSPoint(x: x, y: y))
+                settle(0.002)
+            }
+        }
+        settle(0.2)
+        return (Double(moved) / Double(max(all, 1)), pressed)
+    }
     var hasKeyboard: Bool { small.isKeyWindow || big.isKeyWindow }
 
     /// Put the machine on the screen: the right window, at the right size.
@@ -66,6 +132,7 @@ final class Windows: NSObject, NSWindowDelegate {
         (s.m, shown) = (m, m.shape)
         if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
         if m.shape != .list { (s.search, s.picked, s.hint, s.removing) = ("", nil, "", nil) }
+        if m.shape == .closed || m.phase.capturing { s.noting = nil }
         if was != m.shape {
             if was == .floater { fade(small, out: true) }
             if was == .list { fade(big, out: true) }
@@ -85,6 +152,9 @@ final class Windows: NSObject, NSWindowDelegate {
 
     /// Make room when something opened inside the floater.
     func refit() { if shown == .floater { DispatchQueue.main.async { self.fit() } } }
+
+    /// Give the keyboard to the window on the screen, for the note box.
+    func type() { (shown == .list ? big : small).makeKeyAndOrderFront(nil) }
 
     /// Give the list the keyboard, for someone who opened it to use it.
     func focus() { if shown == .list { big.makeKeyAndOrderFront(nil) } }
@@ -131,6 +201,7 @@ final class Windows: NSObject, NSWindowDelegate {
         switch e.charactersIgnoringModifiers {
         case "j": s.move(1)
         case "k": s.move(-1)
+        case "m" where picked != nil: s.press(.flag(picked!))
         case " " where picked?.audio != nil: s.press(.play(picked!))
         case "/": s.searching += 1
         case "\u{7F}" where picked != nil: s.press(.delete(picked!))
@@ -210,6 +281,11 @@ func sample(_ state: String, _ s: Showing) {
     case "drafted": run(.start(0), .stop, .heard(said[1], 1))
     case "sorting": run(.start(0), .stop, .heard(said[0], 1)); s.busy = said[0].id
     case "doubt": run(.start(0), .stop, .doubted(Entry(text: "Selamat pagi, apa kabar?", to: "Not typed", language: "Malay"), 1))
+    case "flagged", "noting":
+        var e = said[0]
+        e.flag = name == "flagged" ? "It wrote slash as a word" : ""
+        run(.start(0), .stop, .heard(e, 1)); s.rows[0] = e
+        if name == "noting" { s.noting = e.id }
     case "dropped": run(.start(0), .voice, .escape(42), .unwritten(lost, "", 1)); s.rows.insert(lost, at: 0)
     case "unanswered":
         let e = Entry(id: "e", at: noon, text: "", to: "No answer from lm hear", seconds: 12, audio: "x")
@@ -256,6 +332,15 @@ func picture(_ file: String, _ state: String, light: Bool) {
     let view = NSHostingView(rootView: FloaterView(s: s, plain: true))
     view.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
     write(view, view.fittingSize, to: file, light: light)
+}
+
+/// How much of the floater can be taken hold of to move it, in one state: the share of points whose view lets the window move.
+func grab(_ state: String) {
+    _ = NSApplication.shared
+    let w = Windows()
+    sample(state, w.s)
+    let (share, clicks) = w.grip(w.s.m)
+    print(String(format: "%.2f %d", share, clicks))
 }
 
 /// The icon as a 1024 px PNG, which the build turns into the app's icon file.

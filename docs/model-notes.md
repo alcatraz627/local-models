@@ -19,6 +19,7 @@ Newest first.
 | 34 s screen recording with 11 planted faults | 11 of 11, from the pictures `see video` lays out | 11 of 11, with its own video tool | not tried |
 | False alarms on the recording | 0 | 0 | not tried |
 
+- **A real phone, same day:** astra at high effort watched a 33 s recording of an old Redmi the owner called slow, and ranked eight slow or rough moments in under 10 minutes. Its best find was the app drawer opening a search page and the keyboard on every swipe; the phone's settings confirmed it and one switch fixed it. The rest were cold app starts, which it said no setting would fix; timing six runs under three settings agreed.
 - **Not shown by this:** small faults. The planted picture faults were 20 px or more. For small ones on a web page, `see page` measures the layout and needs no model.
 - **What leaves the Mac:** astra's clip goes to OpenAI. With `see video` only still pictures go to Anthropic, and none if a local model reads them.
 

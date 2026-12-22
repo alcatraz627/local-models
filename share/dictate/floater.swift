@@ -19,6 +19,8 @@ struct Entry: Codable, Identifiable, Equatable {
     var audio: String?
     var language: String?
     var app: String?                        // the app they were typed in, for its icon
+    var said: String?                       // the words as they were heard, when some were rewritten the way they are typed
+    var flag: String?                       // marked as wrong, with the owner's note, which may be empty
     var drafted: Bool { to.hasPrefix("Draft") || to.contains(" drafts") }
     var waiting: Bool { to.isEmpty || to == "Not typed" }
     var unwritten: Bool { text.isEmpty }     // a recording whose words are still to come; `to` says why
@@ -70,7 +72,7 @@ enum Place: CaseIterable, Identifiable {
 
 // MARK: - What both views read
 
-enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry) }
+enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), flag(Entry), note(Entry, String), unflag(Entry) }
 
 final class Showing: ObservableObject {
     @Published var m = Machine()
@@ -83,6 +85,7 @@ final class Showing: ObservableObject {
     @Published var busy: String?            // the entry being sorted into Frontdesk drafts
     @Published var copied: String?
     @Published var removing: String?        // pressed delete once; the second press removes it
+    @Published var noting: String?          // the entry whose note is being written
     @Published var hint = ""
     @Published var target: String?          // the app that was in front, where "Type" would put the words
     let player = Player()
@@ -283,6 +286,8 @@ struct Actions: View {
                 .buttonStyle(Quiet(filled: p == .cursor && e.waiting)).disabled(p == .desk && s.busy != nil)
             }
             Spacer(minLength: 0)
+            Button { s.press(.flag(e)) } label: { Image(systemName: e.flag == nil ? "flag" : "flag.fill").foregroundStyle(e.flag == nil ? Color.primary : .orange) }
+                .hint(e.flag == nil ? "Mark as wrong" : "Edit the note", s)
             Replay(s: s, player: s.player, e: e)
             if row {
                 Button { s.press(.delete(e)) } label: {
@@ -290,6 +295,30 @@ struct Actions: View {
                 }.hint("Remove from the history", s)
             }
         }.font(Look.small).buttonStyle(Quiet()).labelStyle(.titleAndIcon).padding(.horizontal, e.waiting || e.unwritten ? 0 : -7)
+    }
+}
+
+/// What is wrong with a marked dictation: the note, or the box to write it in.
+struct Note: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    @State private var words = ""
+    @FocusState private var typing: Bool
+    var body: some View {
+        if s.noting == e.id {
+            HStack(spacing: 6) {
+                Image(systemName: "flag.fill").foregroundStyle(.orange)
+                TextField("Note", text: $words, prompt: Text("What went wrong? (optional)").foregroundStyle(.secondary))
+                    .textFieldStyle(.plain).focused($typing).onSubmit { s.press(.note(e, words)) }
+                Button { s.press(.note(e, words)) } label: { Text("Save") }.buttonStyle(Quiet(filled: true))
+                Button { s.press(.unflag(e)) } label: { Text("Unmark") }.buttonStyle(Quiet())
+            }
+            .font(Look.small).padding(.leading, 8).padding(.trailing, 3).frame(height: 30).background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
+            .onAppear { (words, typing) = (e.flag ?? "", true) }
+        } else if let note = e.flag, !note.isEmpty {
+            Label { Text(note).foregroundStyle(.secondary) } icon: { Image(systemName: "flag.fill").foregroundStyle(.orange) }
+                .font(Look.small).lineLimit(2)
+        }
     }
 }
 
@@ -312,13 +341,15 @@ struct Said: View {
     var body: some View {
         switch s.m.phase {
         case .ready(let e) where s.m.shape != .list, .doubt(let e) where s.m.shape != .list:
-            Spoken(player: s.player, e: e).font(Look.body).lineLimit(8).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Spoken(player: s.player, e: e).font(Look.body).lineLimit(8).fixedSize(horizontal: false, vertical: true)
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
+            Note(s: s, e: e)
         case .kept(let e, let help) where s.m.shape != .list:
             if !help.isEmpty { Text(help).font(Look.small).foregroundStyle(.secondary) }
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
+            Note(s: s, e: e)
         case .problem(_, let fix) where !fix.isEmpty:
             Text(fix).font(Look.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .refused:
@@ -363,7 +394,8 @@ struct Row: View {
             if picked {
                 Deck(s: s, player: s.player, e: e)
                 Actions(s: s, e: e, row: true).transition(.opacity)
-            }
+                Note(s: s, e: e)
+            } else if e.flag != nil { Note(s: s, e: e) }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(picked ? Look.fill : over ? Look.fill.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 8))

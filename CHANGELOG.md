@@ -6,6 +6,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 - Dictation has a Dock icon. A click opens and closes its panel: a small floater, or a window with everything you said, by day, with search and keys. Dictation follows one written set of states (`docs/11-speech-lane.md`).
 - Playing a dictation back shows a track you can move around on, with the words lit as they are said.
+- Dictation writes commands as you type them: "slash adversarial review" becomes `/adversarial-review`. A flag marks a dictation as wrong, with a note, and `lm hear marked` lists them. The small panel can be dragged from anywhere on it.
 - Nothing you say to dictation is lost. A recording stopped with esc, cut off by a crash or not understood stays in the list with "Write it". With `hear.after wait`, words wait for you to say where they go. When Frontdesk does not answer, the words stay in the history.
 - New: `lm hear form` fills in a form from what you say. It never fills a password and never submits.
 - `lm cache clear` leaves models you chose to keep. `lm cache keep NAME` adds one, and the tuned `lm opencode` models are always kept. Naming a model still deletes it.
