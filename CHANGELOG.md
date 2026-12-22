@@ -4,10 +4,11 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-23
 
+- Dictation no longer loses a word from "when I ran it, it was slow".
 - Dictation's Settings has a search (⌘F), and pictures of what it changes: the panel after an example sentence, your last week against the times the speech model was ready, and your talk keys on a keyboard. The card at the top is drawn from your last dictations.
 - Add a dictation key without losing the ones you have, and take any out but the last.
 - The dictation history has an edge you can catch, which glows, and keeps its size. Its search marks the matches and picks the newest, and ⌘/ lists the keys.
-- Say "first point, ... second point, ... and third, ..." to dictation and it types a numbered list. "First line, ... second line, ..." gives plain lines.
+- Say "first point, ... second point, ... and third, ..." to dictation and it types a numbered list; "secondly" and "third is" count too. "First line, ... second line, ..." gives plain lines.
 - Dictation gives up on an answer that never comes, keeps the recording and offers "Write it". "Writing" shows a clock after six seconds.
 - `dictation/AGENTS.md` says how the app is put together and what must not break.
 

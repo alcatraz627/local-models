@@ -120,7 +120,9 @@ def in_order(text):
     noun, out, at = r"\s+(line|point|thing|item|part|bullet)(?: point)?", [], 0
     for n, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split()):
         named = noun if n == 0 else f"(?:{noun})?"
-        m = re.compile(rf"(?:^|(?<=[.!?:;]\s)|(?<=\n))(?:and |then )?(?:then )?(?:the )?{word}{named}[,:.]\s+(?=\w)", re.I).search(text, at)
+        said = rf"{word}{'' if n == 0 else '(?:ly)?'}{named}(?: is)?"
+        # Said twice, as in "Third is, third is what do you think?", it is still one mark.
+        m = re.compile(rf"(?:^|(?<=[.!?:;]\s)|(?<=\n))(?:and |then )?(?:then )?(?:the )?{said}[,:.]\s+(?:{word}(?:ly)?(?: is)?,?\s+)?(?=\w)", re.I).search(text, at)
         if not m:
             break
         out.append((m.start(), m.end(), (m[1] or "").lower()))

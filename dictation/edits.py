@@ -26,7 +26,7 @@ MARK = re.compile(r"\b(?:actually|sorry|no|wait|rather|i mean|i meant|make (?:th
 FILLER = {"you know", "like", "i mean", "you know like", "basically", "sort of", "kind of"}
 LEADING = set("in on at to for from with by of into".split())
 NUMBER = re.compile(r"\b(?:\d[\d.,:]*\d|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|hundred)\b", re.I)
-TWICE = re.compile(r"\b(the|a|an|to|of|in|is|and|i|we|it|can you|i think|do you|should we|we should),? \1\b", re.I)
+TWICE = re.compile(r"\b(?:(the|a|an|and|i|we|can you|i think|do you|should we|we should),? \1|(to|of|in|is|it) \2)\b", re.I)
 # Words that only announce a change, or say to keep or name something, and may go with it.
 SPENT = set("actually sorry no wait rather i mean meant make that it instead correction or the a an to do don't not keep leave call should be is was let's lets just "
             "hmm well oh please of for in on at and one ones".split())
@@ -166,7 +166,7 @@ def filler(text, old):
 
 def by_rule(text):
     """What needs no model: a small word said twice, and words the speech models are known to mishear."""
-    out = [{"kind": "twice", "spans": [[m.start(), m.end(), m[1]]]} for m in TWICE.finditer(text)]
+    out = [{"kind": "twice", "spans": [[m.start(), m.end(), m[1] or m[2]]]} for m in TWICE.finditer(text)]
     return out + [{"kind": "misheard", "spans": [[*m.span(), name]]} for rule, name in HEARD_AS for m in rule.finditer(text)]
 
 

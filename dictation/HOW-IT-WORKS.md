@@ -7,6 +7,36 @@ reader: a developer or agent changing dictation
 What the panel may do in each state, how words become Frontdesk drafts, and how one spoken line fills a form.
 To use it, read [README.md](README.md).
 
+## From voice to text
+
+```text
+ KEY DOWN    microphone ─┬─▶ recording, on disk from the first moment
+                         ├─▶ live words, about 1 s behind, shown and never typed
+                         └─▶ wakes the speech models
+ KEY UP      recording
+                 │
+                 ▼
+             two speech models ── Qwen3-ASR: 30 languages, and your names
+                 │                Cohere Transcribe: the English words
+                 ▼
+             names put in, spelled your way          lib/hear_pair.py
+                 │
+                 ├── opens with "Frontdesk" ───▶ draft cards
+                 ▼
+             spoken marks, then the box it is in     spoken.py, into.py
+                 │
+                 ▼
+             changes of mind, only when one is heard edits.py
+                 │
+                 ▼
+             saved in the history ───▶ typed at the cursor
+
+ A name you fix with the pencil joins the names list, which both models' words are matched to.
+```
+
+21 seconds of talking took 574 ms with the models loaded, 526 ms of it in the two speech models. A change of mind adds about
+0.6 s. Loading the models adds about 2 s.
+
 ## The panel
 
 Two things change, separately: what it is doing (the phase) and what is on the screen (the view).

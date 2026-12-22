@@ -205,6 +205,7 @@ print(json.dumps([r["words"] for r in said]))
 
     def test_the_model_is_asked_only_when_there_is_a_sign_of_a_change(self):
         self.assertEqual(self.tidied("The the panel is too wide, and it is very, very slow."), ("The panel is too wide, and it is very, very slow.", False))
+        self.assertEqual(self.tidied("The second time I ran it, it was faster.")[0], "The second time I ran it, it was faster.", "two clauses, not a stammer")
         self.assertEqual(self.tidied("Call an open sub agent for this."), ("Call an Opus sub agent for this.", False))
         self.assertEqual(self.tidied("Wait for the build, then push it."), ("Wait for the build, then push it.", True))
         with unittest.mock.patch.dict(os.environ, OLLAMA_HOST="http://127.0.0.1:9"):
@@ -255,6 +256,7 @@ class AsTyped(unittest.TestCase):
                 "Bullet, check the logs. Bullet, restart it.": "- Check the logs\n- Restart it",
                 "Two asks. First point, the tabs. Second, the icons. And third point, how? End list. Thanks.": "Two asks.\n1. The tabs\n2. The icons\n3. How?\n\nThanks.",
                 "First line, check the logs. Second line, restart it.": "Check the logs\nRestart it",
+                "First point, fix the tabs. Secondly, the icons. Third is, third is what is missing?": "1. Fix the tabs\n2. The icons\n3. What is missing?",
                 "Do these. 1. The tabs are wrong. 2. The icons are missing.": "Do these.\n1. The tabs are wrong\n2. The icons are missing",
                 "One, the tabs. Two, the icons. End list. Then push.": "1. The tabs\n2. The icons\n\nThen push.",
                 "Stop, open parain only on the Mac, close parain, and wait.": "Stop (only on the Mac), and wait.",
@@ -264,7 +266,7 @@ class AsTyped(unittest.TestCase):
             self.assertEqual(sn.as_typed(said, self.NAMES), want)
 
     def test_talking_about_a_mark_is_not_using_it(self):
-        for said in ("Add a new line at the end.", "First, open the file. Second, read it.", "First line is too long. Second line, fine.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
+        for said in ("Add a new line at the end.", "First, open the file. Second, read it.", "First, open the file. Secondly, read it.", "First line is too long. Second line, fine.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
                      "Scratch that idea off the list.", "Titles in all caps look bad.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
             self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
 
