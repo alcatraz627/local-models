@@ -754,7 +754,6 @@ opencode_help() {
   _sec EXAMPLES
   _ex 'lm opencode'                    '# loads the code model, releases it on quit'
   _ex 'lm opencode -m neon'            '# a cloud model: nothing to load'
-  _ex 'lm opencode -m qwen4'           '# Qwen 4 with its tuned setup'
   _ex 'lm opencode -m glimmer'         '# Muse Glimmer 1.5, half the size'
   _ex 'lm opencode run -m big "fix the failing test"' '# one task on the big model'
   _sec OPTIONS

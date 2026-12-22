@@ -38,7 +38,7 @@ Each model was given the same task through opencode: read a file, write a second
 | `-m` | Model | Loaded size | Result | Use it for |
 |---|---|---|---|---|
 | `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
-| `qwen4` | `qwen4:35b-a3b`, tuned | 24 to 27 GB | see below | one small, clear job, where a wrong "done" costs more than a slow run |
+| `glimmer` | `muse-glimmer-1.5:30b-nvfp4` | 19 GB | see below | one clear job, where a wrong "done" costs more than a slow run |
 | `big` | `gemma4:26b` | 21 GB or more | passed, 25 s | explaining code, writing prose and docs |
 | `small` | `gemma4:e4b-it-qat` | under the 20 GB limit | passed, 20 s | quick single-file edits and questions |
 | `sweep` | `granite4:tiny-h` | 8 GB | passed, 9 s | simple mechanical edits |
@@ -50,9 +50,13 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 `small` means `gemma4:e4b-it-qat`, not the `gemma4-e4b-warm` model that `q` uses. The warm one is built with an 8k context, which is smaller than opencode's own instructions.
 
+## Muse Glimmer 1.5
+
+`lm opencode -m glimmer` runs it as it was tested on 22 December 2026. It matched or beat Qwen 4 on all eight standard jobs. Look over its work: three of the eight needed a check or a fix, and one was wrong. Results: `docs/model-notes.md`.
+
 ## Qwen 4, with its own setup
 
-`lm opencode -m glimmer` runs Muse Glimmer 1.5 as it was tested in December 2026, when it matched or beat Qwen 4 on all eight standard jobs. `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
+The owner had it deleted on 22 December 2026. The setup stays in `lib/models.py` for anyone who downloads it again: `lm opencode -m qwen4` runs Qwen 4 with the settings that did best in the arena (`probe/arena/`). Plain Qwen 4 thinks too long and skips edge cases, so do not judge it by a bare `opencode` run.
 
 It is an option, not the default. In 26 real sessions (December 2026) it was a fair backup for small, clearly worded jobs, and not safe with work that keeps growing:
 
