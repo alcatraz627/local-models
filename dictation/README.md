@@ -19,15 +19,21 @@ It is built for one person's way of working: talking to Claude sessions, sending
 | Do this | And |
 |---|---|
 | Hold fn, or right ⌥ on a keyboard whose Fn the Mac cannot see | talk, let go, and the words appear at the cursor |
+| Watch the panel while you talk | your words, about a second behind; what gets typed comes from one pass over the whole recording |
 | Tap the key, talk, tap again | the same, hands free |
 | Start with "Frontdesk, ..." | the words become Frontdesk drafts; nothing is sent |
 | Press esc | the recording stops and is kept, with "Write it" |
 | Click Dictation in the Dock | the panel opens or closes |
+| Click the pencil, or press e in the history | a box to put a misheard word right; a name in it is remembered, with "Undo" |
+| Right-click a dictation | everything that can be done with it |
+| Press ⌫ on one in the history | it is removed, and ⌘Z puts it back |
+| Press ⌘, | Settings: the key, names, languages, text size, appearance |
+| Press ⌘+ or ⌘− | bigger or smaller text |
 | Click the flag | the dictation is marked as wrong, with a note if you want one |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/after-dark.png">
-  <img alt="Playing a dictation back, a Frontdesk draft, a marked dictation, and a stopped recording that was kept" src="pictures/after-light.png">
+  <img alt="Playing a dictation back, a Frontdesk draft, a correction being typed, the name it taught, a marked dictation, and a stopped recording that was kept" src="pictures/after-light.png">
 </picture>
 
 Everything you said is in the history, by day, with search and playback.
@@ -35,6 +41,11 @@ Everything you said is in the history, by day, with search and playback.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/history-dark.png">
   <img alt="The history window, with a dictation picked and one playing" src="pictures/history-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/settings-dark.png">
+  <img alt="Settings, with the key and permissions on one page and the names it knows on another" src="pictures/settings-light.png">
 </picture>
 
 ## What it writes for you
@@ -53,14 +64,28 @@ Everything you said is in the history, by day, with search and playback.
 | "PR number 471", "FD 75" | `PR #471`, `FD-75` |
 | "tilde slash code slash local models" | `~/Code/local-models`, when it is really there |
 | "ipc equals csync", "dash dash force" | `ipc=csync`, `--force` |
+| "look at this screenshot" | `this screenshot (/path/to/the newest.png)`, when it was taken in the last 10 minutes; "my last two screenshots" goes back a day |
+| "about this, why is it slow?" with text selected | the selected text as a quote, then the question |
 | "uh", "um" | nothing |
+
+Where the words are going matters too:
+
+| Into | Changes |
+|---|---|
+| a chat such as Slack | no full stop at the very end |
+| a search box or the address bar | no full stop, no capital on an ordinary first word |
+| any box of one line | "new line" and lists stay as words, because return would submit it |
 
 Fixed rules, no model, so they take no time and never reword anything. Talking about a mark does not trigger it: "add a new
 line at the end" stays as it is. Tried on 6,486 prompts the owner had typed, none of the new marks fired by mistake.
 See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
 
 It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. They are looked
-up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` adds your own.
+up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
+
+Putting a misheard name right adds it there, with "Undo". It has to sound like the word it replaced and be unknown to the
+Mac's own spelling checker, so ordinary words, contractions and numbers teach nothing. A name the checker happens to know,
+such as Clanky, is not learned; add it in Settings, Names.
 
 ## Commands
 
@@ -70,6 +95,7 @@ lm hear key fn right-option      # choose one or several keys
 lm hear key press                # press the key you want in the window that opens
 lm hear key restart              # build it again after a change, and restart it
 lm hear key off                  # stop it and take it out of login
+lm hear names                    # the names it spells right; --forget NAME takes one out
 lm hear marked                   # what you marked as wrong, with your notes and the recordings
 lm hear desk --text "..." --dry-run    # the Frontdesk cards some words would make
 lm hear form --fields form.json        # fill in a form from one spoken line
@@ -94,13 +120,19 @@ and `outputs/`, outside git.
 | Path | Holds |
 |---|---|
 | `spoken.py` | turning spoken marks into typed ones |
+| `into.py` | fitting the words to the app and field they go to, and quoting what is selected |
+| `follow.py` | the words while you are still talking |
+| `names.py` | the names to spell right: looked up, and learned from a correction |
 | `dictate.py` | choosing the key; building, installing and starting the app |
 | `hear_desk.py`, `hear_form.py` | words into Frontdesk drafts, and into the fields of a form |
 | `app/machine.swift` | every state and rule, with no screen or microphone |
 | `app/dictate.swift` | keys, microphone, `lm`, typing, the Dock |
 | `app/floater.swift`, `app/list.swift` | the panel, and the history |
 | `app/showing.swift`, `app/history.swift` | what both views read, and the file that keeps every dictation |
+| `app/field.swift` | which app and field has the cursor, and what is selected there |
 | `app/windows.swift` | the two windows, and how they move |
+| `app/preferences.swift` | the Settings window; its values are the ones in `lm settings` |
+| `app/tip.swift` | the phrase for the button under the pointer |
 | `app/checks.swift` | pictures, timings and made-up presses, for the tests |
 | `app/aura.swift`, `app/playback.swift`, `app/icon.swift` | the colour behind the panel, the player, the icon |
 | `app/Vendor/ClaudeMacKit/` | the shared Mac menu and backdrop; edit them in the kit, never here |

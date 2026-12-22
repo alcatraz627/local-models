@@ -7,16 +7,26 @@ struct Row: View {
     let s: Showing
     let e: Entry
     let picked: Bool
+    var fixing = false
     @State private var over = false
 
+    /// Text that can be selected, once the row is picked.
+    @ViewBuilder private var words: some View {
+        if picked { Spoken(player: s.player, e: e).textSelection(.enabled) } else { Spoken(player: s.player, e: e) }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Spoken(player: s.player, e: e)
-                .font(Look.body)
-                .foregroundStyle(e.unwritten ? .secondary : .primary)
-                .lineLimit(picked ? nil : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4.pt) {
+            if fixing {
+                Fix(s: s, e: e)
+            } else {
+                words
+                    .font(Look.body)
+                    .foregroundStyle(e.unwritten ? .secondary : .primary)
+                    .lineLimit(picked ? nil : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 6.pt) {
                 Where(e: e)
                 Text(e.to.isEmpty ? "Not sent" : e.to).lineLimit(1)
                 Spacer(minLength: 8)
@@ -24,15 +34,16 @@ struct Row: View {
             }
             .font(Look.small)
             .foregroundStyle(.secondary)
-            if picked { Opened(s: s, e: e).transition(.opacity) }
+            if picked && !fixing { Opened(s: s, e: e).transition(.opacity) }
             if picked || e.flag != nil { Note(s: s, e: e) }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10.pt)
+        .padding(.vertical, 8.pt)
         .background(picked ? Look.fill : over ? Look.fill.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
         .onHover { over = $0 }
         .onTapGesture { s.picked = picked ? nil : e.id }
+        .contextMenu { Choices(s: s, e: e) }
     }
 }
 
@@ -41,9 +52,10 @@ private struct Opened: View {
     let s: Showing
     let e: Entry
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4.pt) {
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e, row: true)
+            Learned(s: s, e: e)
         }
     }
 }
@@ -54,19 +66,19 @@ struct ListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8.pt) {
                 Now(s: s)
                 Said(s: s)
                 SearchBox(s: s)
             }
             .animation(Look.move(Look.slow), value: s.m.phase.name)
-            .padding(.horizontal, 14)
-            .padding(.top, plain ? 12 : 2)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 14.pt)
+            .padding(.top, plain ? 12.pt : 2.pt)
+            .padding(.bottom, 10.pt)
             .background { Aura(s: s, voice: s.voice).ignoresSafeArea() }
             Divider()
             rows.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor))
-                .overlay(alignment: .bottom) { Tip(hint: s.hint) }
+                .overlay(alignment: .bottom) { Removed(s: s) }
         }
         .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover).ignoresSafeArea() } }
     }
@@ -77,19 +89,19 @@ struct ListView: View {
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 2.pt) {
                         ForEach(s.days) { day in
                             Text(day.id)
                                 .font(Look.small.weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.top, 10)
-                                .padding(.bottom, 2)
-                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id) }
+                                .padding(.horizontal, 10.pt)
+                                .padding(.top, 10.pt)
+                                .padding(.bottom, 2.pt)
+                            ForEach(day.rows) { Row(s: s, e: $0, picked: s.picked == $0.id, fixing: s.fixing == $0.id) }
                         }
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, 6.pt)
+                    .padding(.bottom, 8.pt)
                     .animation(Look.move(Look.fast), value: s.picked)
                     .animation(Look.move(Look.slow), value: s.rows.count)
                 }
@@ -105,7 +117,7 @@ private struct SearchBox: View {
     @ObservedObject var s: Showing
     @FocusState private var typing: Bool
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 6.pt) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Search", text: $s.search, prompt: Text("Search").foregroundStyle(.secondary)).textFieldStyle(.plain).focused($typing)
             if !s.search.isEmpty {
@@ -116,31 +128,34 @@ private struct SearchBox: View {
             }
         }
         .font(Look.body)
-        .padding(.horizontal, 9)
-        .frame(height: 28)
+        .padding(.horizontal, 9.pt)
+        .frame(height: 28.pt)
         .background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
         .onChange(of: s.searching) { _, _ in typing = true }
     }
 }
 
-/// Says what the pointer is over, at the foot of the list, since macOS shows no tooltips on a panel like this.
-private struct Tip: View {
-    @ObservedObject var hint: Hint
+/// The last removal, for as long as it can be taken back.
+private struct Removed: View {
+    @ObservedObject var s: Showing
     var body: some View {
         ZStack {
-            if !hint.words.isEmpty {
-                Text(hint.words)
-                    .font(Look.small)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Look.line))
-                    .transition(.opacity)
+            if s.removed != nil {
+                HStack(spacing: 10.pt) {
+                    Label("Removed", systemImage: "trash")
+                    Button { s.press(.undelete) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(Quiet(filled: true)).hint("Undo  ⌘Z", s)
+                }
+                .font(Look.small)
+                .padding(.leading, 12.pt)
+                .padding(.trailing, 4.pt)
+                .frame(height: 32.pt)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Look.line))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+                .transition(.opacity)
             }
         }
-        .padding(.bottom, 8)
-        .animation(Look.move(Look.fast), value: hint.words.isEmpty)
-        .allowsHitTesting(false)
+        .padding(.bottom, 10.pt)
+        .animation(Look.move(Look.fast), value: s.removed)
     }
 }

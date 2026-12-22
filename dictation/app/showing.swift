@@ -17,12 +17,14 @@ enum Place: CaseIterable, Identifiable {
     func takes(_ e: Entry) -> Bool { !e.unwritten && (self != .desk || !e.drafted) }
 }
 
-enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), flag(Entry), note(Entry, String), unflag(Entry) }
+enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), undelete, reveal(Entry), settings, size(Int), flag(Entry), note(Entry, String), unflag(Entry),
+                 fix(Entry), fixed(Entry, String), unfix(Entry), leave, forget(String) }
 
 /// The microphone's reading, many times a second. Apart from the rest, so that only the bars, the time and the colour redraw for it.
 final class Voice: ObservableObject {
     @Published var level: Float = 0
     @Published var seconds = 0
+    @Published var words = ""               // what it has made out so far; the typed words come from a second, whole pass
 }
 
 /// The phrase for whatever the pointer is over.
@@ -40,8 +42,18 @@ final class Showing: ObservableObject {
     @Published private(set) var days: [Day] = []
     @Published var busy: String?            // the entry being sorted into Frontdesk drafts
     @Published var copied: String?
-    @Published var removing: String?        // pressed delete once; the second press removes it
+    @Published var removed: Entry?          // just taken out of the history, and can still be put back
     @Published var noting: String?          // the entry whose note is being written
+    @Published var fixing: String?          // the entry whose words are being corrected
+    @Published var learned: (id: String, names: [String], replaced: [String: String])?     // the names a correction has just taught
+    var drafts: [String: String] = [:]      // corrections not saved yet, kept when the panel goes away
+    @Published var worded = false           // the first words of this recording are in, so the panel is wide
+    private var writer: UUID?               // the box with the cursor, the note or the correction, so keys are for it
+    var writing: Bool { writer != nil }
+    /// A box that lost the cursor clears only its own claim: another may have it already.
+    func writes(_ box: UUID, _ on: Bool) { if on { writer = box } else if writer == box { writer = nil } }
+    var resized: () -> Void = {}
+    var toEnd: () -> Void = {}              // put the cursor after the last word
     @Published var target: String?          // the app that was in front, where "Type" would put the words
     let player = Player()
     let voice = Voice()
@@ -82,7 +94,7 @@ final class Showing: ObservableObject {
     func title(_ p: Place, _ e: Entry) -> String {
         switch p {
         case .cursor: return target.map { "Type in \($0)" } ?? "Type"
-        case .desk: return "To Frontdesk"
+        case .desk: return "Frontdesk"
         case .clipboard: return copied == e.id ? "Copied" : "Copy"
         }
     }

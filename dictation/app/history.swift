@@ -41,6 +41,7 @@ final class History {
     }
 
     func sort() { rows.sort { $0.at > $1.at } }
+    func restore(_ e: Entry) { rows.append(e); sort(); save() }
     func remove(_ e: Entry) { rows.removeAll { $0.id == e.id }; save() }
 
     private func save() {

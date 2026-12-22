@@ -15,7 +15,26 @@ final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
     private var typing: Bool { firstResponder is NSTextView && (firstResponder as? NSTextView)?.isFieldEditor == true }
     override func cancelOperation(_ sender: Any?) { escape() }
-    override func performKeyEquivalent(with e: NSEvent) -> Bool { keys(e, typing) || super.performKeyEquivalent(with: e) }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool { typing && edit(e) || keys(e, typing) || super.performKeyEquivalent(with: e) }
+
+    /// Undo, cut, copy, paste and select all, straight to the box being typed in. The menu bar does this only for the app in front.
+    private func edit(_ e: NSEvent) -> Bool {
+        let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command || flags == [.command, .shift], let box = firstResponder as? NSTextView else { return false }
+        switch (e.charactersIgnoringModifiers?.lowercased(), flags.contains(.shift)) {
+        case ("a", false): box.selectAll(nil)
+        case ("x", false): box.cut(nil)
+        case ("c", false): box.copy(nil)
+        case ("v", false): box.pasteAsPlainText(nil)
+        case ("z", let again):
+            guard let undo = box.undoManager else { return false }
+            guard again ? undo.canRedo : undo.canUndo else { return true }
+            again ? undo.redo() : undo.undo()
+            box.didChangeText()                 // or what is saved would still be the words from before
+        default: return false
+        }
+        return true
+    }
     override func sendEvent(_ e: NSEvent) {
         if e.type == .keyDown && !e.modifierFlags.contains(.command) && keys(e, typing) { return }
         if drags && drag(e) { return }
@@ -91,16 +110,26 @@ final class Windows: NSObject, NSWindowDelegate {
     var unseen = false                      // a rehearsal, which puts nothing on the screen
     var placing = false
     private let glide = Glide()
+    private var tip: Tip?
     private static let place = "floaterPlace", frame = "DictationList"
 
     override init() {
         host = NSHostingView(rootView: FloaterView(s: s))
         super.init()
+        s.resized = { [weak self] in self?.refit() }
+        // macOS selects everything in a box that gets the cursor, and then one key would replace all of it.
+        s.toEnd = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, let box = (self.shown == .list ? self.big : self.small).firstResponder as? NSTextView else { return }
+                box.setSelectedRange(NSRange(location: (box.string as NSString).length, length: 0))
+            }
+        }
         // Inside a plain view: as the window's own content it would force the window to its new size at once, with no easing.
         let holder = NSView()
         host.autoresizingMask = [.width, .height]
         holder.addSubview(host)
         small.contentView = holder
+        small.keys = { [weak self] e, typing in self?.floaterKey(e, typing) ?? false }
         (small.isOpaque, small.backgroundColor, small.hasShadow) = (false, .clear, true)
         (small.isMovableByWindowBackground, small.drags, small.title) = (false, true, "Dictation")
         big.contentView = NSHostingView(rootView: ListView(s: s))
@@ -116,6 +145,7 @@ final class Windows: NSObject, NSWindowDelegate {
             p.escape = { [weak self] in self?.back() }
         }
         small.level = .statusBar
+        tip = Tip(s.hint)
         big.keys = { [weak self] e, typing in self?.key(e, typing) ?? false }
         if !big.setFrameUsingName(Self.frame) { big.setFrameOrigin(corner()) }
         big.setFrameAutosaveName(Self.frame)
@@ -131,8 +161,12 @@ final class Windows: NSObject, NSWindowDelegate {
         if let e = m.phase.entry, e.id != s.m.phase.entry?.id { s.picked = e.id }
         (s.m, shown) = (m, m.shape)
         if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
-        if m.shape != .list { (s.search, s.picked, s.hint.words, s.removing) = ("", nil, "", nil) }
-        if m.shape == .closed || m.phase.capturing { s.noting = nil }
+        if m.shape != .list { (s.search, s.picked, s.hint.words) = ("", nil, "") }
+        if m.shape == .closed || m.phase.capturing {
+            let box = s.noting != nil || s.fixing != nil
+            (s.noting, s.fixing, s.learned) = (nil, nil, nil)
+            if box && was == .floater && small.isKeyWindow { yield() }          // or the new words would find no cursor to go to
+        }
         if was != m.shape {
             if was == .floater { fade(small, out: true) }
             if was == .list { fade(big, out: true) }
@@ -153,10 +187,17 @@ final class Windows: NSObject, NSWindowDelegate {
     /// Show the list at once, for timing it.
     func present() { (shown, big.alphaValue) = (.list, 0.01); big.orderFrontRegardless() }
 
+    /// Everything again at the text size the owner just picked.
+    func resize() {
+        host.rootView = FloaterView(s: s)
+        big.contentView = NSHostingView(rootView: ListView(s: s))
+        refit()
+    }
+
     /// Make room when something opened inside the floater.
     func refit() { if shown == .floater { DispatchQueue.main.async { self.fit(eased: true) } } }
 
-    /// Give the keyboard to the window on the screen, for the note box.
+    /// Give the keyboard to the window on the screen, for the note and the correction.
     func type() { (shown == .list ? big : small).makeKeyAndOrderFront(nil) }
 
     /// Give the list the keyboard, for someone who opened it to use it.
@@ -177,8 +218,38 @@ final class Windows: NSObject, NSWindowDelegate {
         }, completionHandler: { if out && (p === self.small ? self.shown != .floater : self.shown != .list) { done() } })
     }
 
-    /// Escape clears the search, then closes.
-    private func back() { s.search.isEmpty ? s.press(.close) : (s.search = "") }
+    /// Escape leaves the box being written in, then clears the search, then closes.
+    private func back() { s.writing ? s.press(.leave) : s.search.isEmpty ? s.press(.close) : (s.search = "") }
+
+    /// The floater has the keyboard only after a click on it or while something is typed there.
+    private func floaterKey(_ e: NSEvent, _ typing: Bool) -> Bool {
+        guard let entry = s.m.phase.entry, !s.writing else { return shared(e) }
+        if e.modifierFlags.contains(.command) {
+            if e.charactersIgnoringModifiers == "c" && !entry.unwritten { s.press(.send(.clipboard, entry)); return true }
+            return shared(e)
+        }
+        switch e.charactersIgnoringModifiers {
+        case "e" where !entry.unwritten: s.press(.fix(entry))
+        case "m": s.press(.flag(entry))
+        case " " where entry.audio != nil: s.press(.play(entry))
+        default: return false
+        }
+        return true
+    }
+
+    /// The keys that mean the same in both windows.
+    private func shared(_ e: NSEvent) -> Bool {
+        guard e.modifierFlags.contains(.command) else { return false }
+        switch e.charactersIgnoringModifiers {
+        case "w": s.press(.close)
+        case ",": s.press(.settings)
+        case "=", "+": s.press(.size(1))
+        case "-": s.press(.size(-1))
+        case "0": s.press(.size(0))
+        default: return false
+        }
+        return true
+    }
 
     private func key(_ e: NSEvent, _ typing: Bool) -> Bool {
         let command = e.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command)
@@ -187,10 +258,11 @@ final class Windows: NSObject, NSWindowDelegate {
             switch e.charactersIgnoringModifiers {
             case "f", "l": s.searching += 1; return true
             case "c" where !typing && picked?.unwritten == false: s.press(.send(.clipboard, picked!)); return true
-            case "w": s.press(.close); return true
-            default: return false
+            case "z" where !typing && s.removed != nil: s.press(.undelete); return true
+            default: return shared(e)
             }
         }
+        if s.writing { return false }                           // every other key is for the note or the correction
         switch Int(e.keyCode) {
         case 125: s.move(1); return true                        // down
         case 126: s.move(-1); return true                       // up
@@ -204,6 +276,7 @@ final class Windows: NSObject, NSWindowDelegate {
         switch e.charactersIgnoringModifiers {
         case "j": s.move(1)
         case "k": s.move(-1)
+        case "e" where picked?.unwritten == false: s.press(.fix(picked!))
         case "m" where picked != nil: s.press(.flag(picked!))
         case " " where picked?.audio != nil: s.press(.play(picked!))
         case "/": s.searching += 1

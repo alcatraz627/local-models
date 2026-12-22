@@ -34,9 +34,9 @@ A rule fires only on a clear mark. The words as first heard are always kept, and
 | 11 | "PR number 471", "FD 75", "VER 230" | `PR #471`, `FD-75`, `VER-230` | 8% name a pull request or issue | built |
 | 12 | "state dot M D" | `docs/STATE.md`, when this project has just one | 9% name a file | the name is right, the folder is missing |
 | 13 | "tilde slash code slash ..." | `~/Code/...`, when it exists | 8% have a path | built |
-| 14 | "this screenshot", "my last screenshot" | the path of the newest one | 5% point at a picture | typed as words |
+| 14 | "this screenshot", "my last screenshot" | the words, then the path of the newest one | 5% point at a picture | built |
 | 15 | "capture this window" | takes the picture, types its path | the same 5% | typed as words; needs the Screen Recording permission |
-| 16 | "about this: ..." with text selected | the selection as a quote, then your words | common when answering a long reply | nothing |
+| 16 | "about this: ..." with text selected | the selection as a quote, then your words | common when answering a long reply | built |
 
 ## By app
 
@@ -46,9 +46,9 @@ The app in front is already known. In a browser the site would be needed too.
 |---|---|
 | Ghostty with Claude | Everything above. A new line must not send the prompt: Claude Code takes ctrl+J for that. |
 | Ghostty at a shell prompt | Lower case, no full stop, "dash dash" flags and paths. Never presses Return. Telling it from Claude needs the tab's title. |
-| Slack and other chat | No full stop at the end, short lines, plain lists. |
+| Slack and other chat | No full stop at the end. Built. |
 | Email and documents | Paragraphs, straight sentences, no `->` or `/`. |
-| Search and address bars | No capital, no full stop. |
+| Search and address bars | No capital, no full stop, and nothing that would press return. Built. |
 | A web form | The page half already exists in bfb. |
 
 ## Getting names right
@@ -57,7 +57,7 @@ The voice test heard csync as "psync" and "telk sync". Names matter more than an
 
 | # | Idea | From |
 |---|---|---|
-| 17 | Correct a word in the panel once, and it joins the names `lm hear` always knows | Wispr Flow's dictionary, which learns your words by itself |
+| 17 | Correct a word in the panel once, and it joins the names `lm hear` always knows. Built on 22 December | Wispr Flow's dictionary, which learns your words by itself |
 | 18 | Know the names of the live agents and projects by itself. Built on 22 December. File names could follow | Claude Code's own voice mode adds the project and branch names |
 
 ## Going further
@@ -66,7 +66,7 @@ The voice test heard csync as "psync" and "telk sync". Names matter more than an
 |---|---|---|
 | 19 | "send it" as the very last words presses Return | Aqua Voice does this, and only at the very end. Off until you ask, since a mistake cannot be taken back. |
 | 20 | "Tell csync ..." reaches that agent without changing tab | 4% of prompts mention messaging another agent. Best as a draft you confirm. |
-| 21 | Words appearing while you talk | Commit a word once two passes agree, then redo the whole clip at the end. Find the 33-second wait first. |
+| 21 | Words appearing while you talk. Built | Each sentence is read once it ends, the open one again and again, and the whole clip once more at the end. |
 | 22 | Your own endings: words go to a script | VoiceInk "Custom Commands". One more place in the panel, such as a note. |
 
 ## Looked at and left out
@@ -82,10 +82,10 @@ The voice test heard csync as "psync" and "telk sync". Names matter more than an
 ## Suggested order
 
 1. **Marks:** 1 to 9, 11 and 13. Built on 22 December.
-2. **Names:** 17 and 18.
-3. **Files and pictures:** 12, 14, 15 and 16.
-4. **By app:** Slack, the shell and search bars.
-5. **When the rest is trusted:** 19 to 22.
+2. **Names:** 17 and 18. Built on 22 December.
+3. **Files and pictures:** 12 and 15. 14 and 16 are built.
+4. **By app:** the shell prompt. Chat and search are built.
+5. **When the rest is trusted:** 19, 20 and 22.
 
 ## Sources
 

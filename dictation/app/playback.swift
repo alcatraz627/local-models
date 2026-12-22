@@ -80,6 +80,8 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
+    /// The words changed, so their times are looked up again.
+    func forget(_ e: Entry) { (starts[e.id], _) = (nil, asked.remove(e.id)) }
     func know(_ e: Entry, _ s: [Double]) { starts[e.id] = s }
     func rehearse(_ e: Entry, at t: Double, of n: Double, peek p: Double?) {
         (id, running, at, length, peek) = (e.id, true, t, n, p)
@@ -93,8 +95,8 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     /// The words with light on them: the one being said, and the ones around the pointer or around it.
     func lit(_ e: Entry) -> AttributedString {
         var out = AttributedString(e.text)
-        guard id == e.id, let from = starts[e.id] else { return out }
         let all = Self.words(e.text), t = peek ?? at
+        guard id == e.id, let from = starts[e.id], from.count == all.count else { return out }
         out.foregroundColor = .secondary
         for (i, r) in all.enumerated() {
             guard let a = Range(r, in: out) else { continue }
@@ -203,12 +205,12 @@ struct Deck: View {
     let e: Entry
     var body: some View {
         if player.id == e.id {
-            HStack(spacing: 8) {
+            HStack(spacing: 8.pt) {
                 Button { s.press(.play(e)) } label: { Image(systemName: player.running ? "pause.fill" : "play.fill") }
                     .buttonStyle(Quiet(filled: true)).hint(player.running ? "Pause" : "Play", s)
-                Track(player: player, head: player.head).frame(height: 26).accessibilityLabel("Recording")
+                Track(player: player, head: player.head).frame(height: 26.pt).accessibilityLabel("Recording")
                 Time(player: player, head: player.head)
-            }.frame(height: 30)
+            }.frame(height: 30.pt)
         }
     }
     private struct Time: View {

@@ -18,10 +18,13 @@
 //   gcc-lm-dictate --replay "EVENT ..."   the state machine over written-down events, for tests
 //   gcc-lm-dictate --picture FILE STATE [--light]   draw one state to a PNG, unseen
 //   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
-//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced]]   write that recording as if it had just been said, with no window
+//   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced] [--live] [--fix WORDS]]   write that recording as if it had just been said, with no window
 //   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
 //   gcc-lm-dictate --cost ROWS             what one tick costs with that many dictations in the history, in milliseconds
 //   gcc-lm-dictate --morph                 the panel's width over time as words arrive
+//   gcc-lm-dictate --keys                  what typing, arrows, return and escape do while a correction is written
+//   gcc-lm-dictate --undo FILE            remove a dictation and put it back, with FILE as the history
+//   gcc-lm-dictate --field [PID]           what it can tell about the field with the cursor; a selection only by its length
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
@@ -90,7 +93,7 @@ struct Recording {
 }
 
 final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    static let longest = 300.0
+    static let longest = 300.0, undoable = 10.0       // seconds of one recording, and to take back a removal
     static var board = NSPasteboard.general
     static let shape = "lastShape"
     let config: Config
@@ -99,6 +102,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var machine: Machine
     var held: Int?                          // the key that started this recording; none when a button did
     var recorder: AVAudioRecorder?
+    var field: [String: String] = [:]       // where the cursor was when the key went down
     var take: Recording?                    // the recording being made, or the one to write next
     let folder: URL                         // recordings whose words are still to come
     var ending: DispatchSourceSignal?
@@ -108,10 +112,23 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var registered = true
     var watching = false
     var warming: Process?
+    var follower: Process?                  // reads the recording while it is being made
     var previous: NSRunningApplication?     // the app the owner was in before this one
     var reopened = 0.0
     let born = ProcessInfo.processInfo.systemUptime
     lazy var live = MainActor.assumeIsolated { Icon.image(live: true) }     // the Dock icon while the microphone is on
+
+    lazy var preferences = Preferences { [weak self] args, done in
+        guard let self else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pipe = Pipe()
+            let p = self.launch(args, into: pipe, errors: true)
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p?.waitUntilExit()
+            DispatchQueue.main.async { done(data) }
+        }
+    }
+    lazy var settingsWindow = MainActor.assumeIsolated { PreferencesWindow(preferences, resized: { [weak self] in self?.windows.resize() }, closed: { [weak self] in self?.giveBack() }) }
 
     var s: Showing { windows.s }
     var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -247,13 +264,47 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return on(.broken("Microphone unavailable", "Choose another in System Settings, Sound, Input"))
         }
         r.isMeteringEnabled = true
-        (s.voice.level, s.voice.seconds) = (0, 0)
+        (s.voice.level, s.voice.seconds, s.voice.words, s.worded) = (0, 0, "", false)
         s.mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone"
         (recorder, floor, take) = (r, 0, Recording(id: id, file: url, mic: s.mic))
         escape?.on(code: kVK_Escape)
+        look(id)
         // The speech model loads while the words are being said, and stays for as long as the owner set.
         warming = launch(["warm", "on", "hear", "--json"])
+        follow(url, id)
         meter = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in self?.listen() }
+    }
+
+    /// Show the words while they are being said. Only shown: nothing is typed from it.
+    func follow(_ file: URL, _ id: String) {
+        let pipe = Pipe()
+        follower = launch(["hear", "follow", file.path], into: pipe)
+        var rest = Data()
+        pipe.fileHandleForReading.readabilityHandler = { h in
+            let new = h.availableData
+            if new.isEmpty { return h.readabilityHandler = nil }
+            rest.append(new)
+            guard let end = rest.lastIndex(of: 10) else { return }
+            let line = rest[..<end].split(separator: 10).last ?? Data()
+            rest = Data(rest[rest.index(after: end)...])
+            guard let words = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["words"] as? String else { return }
+            DispatchQueue.main.async {
+                guard self.take?.id == id, self.machine.phase.busy else { return }
+                self.s.voice.words = words
+                if !self.s.worded { self.s.worded = true; self.windows.refit() }
+            }
+        }
+    }
+
+    /// Note which app and field have the cursor and what is selected there, before talking changes any of it. A slow app
+    /// must not hold up the microphone, so this happens beside it.
+    func look(_ id: String) {
+        field = [:]
+        guard AXIsProcessTrusted(), !NSApp.isActive, let app = NSWorkspace.shared.frontmostApplication else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let got = Field.read(app)
+            DispatchQueue.main.async { if self.take?.id == id { self.field = got } }
+        }
     }
 
     /// One look at the microphone. A voice is a sound well above the quietest this recording has been.
@@ -280,6 +331,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         meter?.invalidate()
         recorder?.stop()
         recorder = nil
+        follower?.terminate()
+        follower = nil
         escape?.off()
     }
 
@@ -296,9 +349,10 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func write() {
         guard let t = take else { return }
         let job = machine.job
+        let aim = (try? JSONSerialization.data(withJSONObject: field)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         DispatchQueue.global(qos: .userInitiated).async {
             self.warming?.waitUntilExit()              // asking while it loads would load a second copy
-            let got = self.read(["hear", "desk", t.file.path, "--if-called", "--json", "--source", "dictation, \(t.mic)"], seconds: t.seconds)
+            let got = self.read(["hear", "desk", t.file.path, "--if-called", "--json", "--field", aim, "--source", "dictation, \(t.mic)"], seconds: t.seconds)
             DispatchQueue.main.async { self.came(got, of: t, job) }
         }
     }
@@ -341,6 +395,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .stop: on(.stop)
         case .rescue(let e):
             guard !machine.phase.busy, let f = e.audio, FileManager.default.fileExists(atPath: f) else { return on(.trouble("Recording not found", "")) }
+            field = [:]
+            (s.voice.words, s.worded) = ("", false)
             take = Recording(id: e.id, file: URL(fileURLWithPath: f), mic: "kept recording", seconds: e.seconds, voiced: true)
             warming = launch(["warm", "on", "hear", "--json"])
             on(.rescue)
@@ -359,20 +415,53 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .flag(let e):
             if e.flag == nil { mark(e, "") }
             s.noting = s.noting == e.id ? nil : e.id
+            s.fixing = nil
             if s.noting != nil { windows.type() }
             windows.refit()
         case .note(let e, let words): mark(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
         case .unflag(let e): mark(e, nil); done()
-        case .delete(let e) where s.removing != e.id:
-            s.removing = e.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.s.removing == e.id { self.s.removing = nil } }
+        case .fix(let e):
+            if machine.shape == .list { s.picked = e.id }
+            (s.fixing, s.noting, s.learned) = (e.id, nil, nil)
+            windows.type()
+            windows.refit()
+        case .fixed(let e, let words): fix(e, words.trimmingCharacters(in: .whitespacesAndNewlines)); done()
+        case .unfix(let e): s.drafts[e.id] = nil; done()
+        case .leave: done()
+        case .forget(let name):
+            _ = launch(["hear", "names", "--forget", name, "--restore", s.learned?.replaced[name] ?? ""])
+            s.learned?.names.removeAll { $0 == name }
+            windows.refit()
         case .delete(let e):
+            let e = history.rows.first { $0.id == e.id } ?? e
+            gone()
             if s.player.id == e.id { s.player.close() }
+            if s.picked == e.id { s.move(1); if s.picked == e.id { s.move(-1) } }
             history.remove(e)
-            if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
             s.take(history.rows)
-            (s.removing, s.picked) = (nil, nil)
+            if s.picked == e.id { s.picked = nil }
+            s.removed = e
+            on(.removed(e))
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoable) { if self.s.removed?.id == e.id { self.gone() } }
+        case .undelete:
+            guard let e = s.removed else { return }
+            s.removed = nil
+            history.restore(e)
+            s.take(history.rows)
+            s.picked = e.id
+        case .reveal(let e):
+            guard let f = e.audio, FileManager.default.fileExists(atPath: f) else { return on(.trouble("Recording not found", "")) }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)])
+        case .settings: showSettings()
+        case .size(let by): if Look.set(by == 0 ? Look.usual : Look.size + by) { windows.resize() }
         }
+    }
+
+    /// The last removal can no longer be taken back. A recording that never got its words goes to the Trash with it.
+    func gone() {
+        guard let e = s.removed else { return }
+        s.removed = nil
+        if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
     }
 
     func mark(_ e: Entry, _ note: String?) {
@@ -383,11 +472,42 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         on(.sent(e))                        // the same words with a mark on them, so the panel shows that too
     }
 
-    /// The note is written, so the keyboard goes back where it was.
+    /// The note or the correction is written, so the keyboard goes back where it was.
     func done() {
-        s.noting = nil
+        (s.noting, s.fixing) = (nil, nil)
         windows.refit()
         if machine.shape == .floater { windows.yield(); giveBack() }
+    }
+
+    /// The words the Mac's spelling checker does not know, which is where a new name would be.
+    static func unknown(_ text: String) -> [String] {
+        let checker = NSSpellChecker.shared
+        return text.split { $0.isWhitespace || $0 == "-" }.map { $0.trimmingCharacters(in: .punctuationCharacters) }.filter { w in
+            !w.isEmpty && checker.checkSpelling(of: w, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+        }
+    }
+
+    /// Put the owner's words in place of the heard ones, and let `lm hear` learn any name among them.
+    func fix(_ old: Entry, _ words: String) {
+        s.drafts[old.id] = nil
+        var e = history.rows.first { $0.id == old.id } ?? old
+        guard !words.isEmpty, words != e.text else { return }
+        let was = e.text
+        (e.said, e.text) = (e.said ?? was, words)
+        history.put(e)
+        s.player.forget(e)
+        if s.player.id == e.id { s.player.times(e) }
+        s.take(history.rows)
+        on(.sent(e))
+        let unknown = Self.unknown(words).joined(separator: " ")
+        DispatchQueue.global(qos: .utility).async {
+            let pipe = Pipe()
+            let p = self.launch(["hear", "names", "--was", was, "--now", words, "--unknown", unknown, "--json"], into: pipe)
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p?.waitUntilExit()
+            guard let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let new = got["learned"] as? [String], !new.isEmpty else { return }
+            DispatchQueue.main.async { self.s.learned = (e.id, new, got["replaced"] as? [String: String] ?? [:]); self.windows.refit() }
+        }
     }
 
     /// The one place words leave from. The entry remembers where it went last.
@@ -471,8 +591,10 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @MainActor func menus() {
-        AppMenu.install(appName: "Dictation", menus: [("View", [
+        AppMenu.install(appName: "Dictation", settings: (self, #selector(showSettings)), menus: [("View", [
             item("Show Floater", #selector(showFloater), "1"), item("Show History", #selector(showList), "2")])])
+        preferences.restyle()
+        if preferences.wasOpen() { showSettings() }          // a new key restarts the program, which must not close its window
     }
 
     func item(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
@@ -487,6 +609,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if !machine.phase.busy { menu.addItem(item("Start Dictation", #selector(start))) }
         menu.addItem(item("Show Floater", #selector(showFloater)))
         menu.addItem(item("Show History", #selector(showList)))
+        menu.addItem(item("Settings…", #selector(showSettings)))
         let recent = history.rows.filter { !$0.unwritten }.prefix(3)
         if !recent.isEmpty {
             menu.addItem(.separator())
@@ -500,6 +623,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
+    @objc func showSettings() { MainActor.assumeIsolated { settingsWindow.show() } }
     @objc func start() { pressed(.start) }
     @objc func stop() { pressed(.stop) }
     @objc func showFloater() { pressed(.floater); giveBack() }
@@ -508,7 +632,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Running lm
 
-    func launch(_ args: [String], into pipe: Pipe? = nil) -> Process? {
+    func launch(_ args: [String], into pipe: Pipe? = nil, errors: Bool = false) -> Process? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: config.lm)
         p.arguments = args
@@ -516,7 +640,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         p.environment = env
         p.standardOutput = pipe ?? FileHandle.nullDevice as Any
-        p.standardError = FileHandle.nullDevice
+        p.standardError = errors ? (pipe ?? FileHandle.nullDevice as Any) : FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
         return (try? p.run()) == nil ? nil : p
     }
@@ -566,8 +690,10 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let front = NSWorkspace.shared.frontmostApplication, text = e.text
         guard AXIsProcessTrusted() else { copy(text); e.to = "On the clipboard"; return e }
         let source = CGEventSource(stateID: .privateState)
+        // The cursor may have moved since the words were said, so ask again.
+        let flat = text.contains("\n") && Field.oneLine(front)
         for (i, line) in text.components(separatedBy: "\n").enumerated() {
-            if i > 0 { breakLine(source) }
+            if i > 0 { flat ? type(" ", source) : breakLine(source) }
             type(line, source)
         }
         (e.to, e.app) = ("Typed in \(front?.localizedName ?? "the app in front")", front?.bundleIdentifier)
@@ -631,6 +757,15 @@ enum Program {
             show(args[1], seconds: Double(args[2]) ?? 5, dark: args.contains("--dark"))
         } else if args.first == "--morph" {
             morph()
+        } else if args.first == "--field" {
+            let app = args.count > 1 ? NSRunningApplication(processIdentifier: Int32(args[1]) ?? 0) : NSWorkspace.shared.frontmostApplication
+            var f = app.map(Field.read) ?? [:]
+            f["selected"] = f["selected"].map { "\($0.count) letters" }
+            print(f)
+        } else if args.first == "--keys" {
+            keys()
+        } else if args.first == "--undo", args.count > 1 {
+            undo(args[1])
         } else if args.first == "--cost", args.count > 1 {
             cost(Int(args[1]) ?? 500)
         } else if args.first == "--grab", args.count > 1 {
@@ -665,8 +800,20 @@ enum Program {
             try? FileManager.default.copyItem(atPath: args[1], toPath: file.path)
             d.take = Recording(id: "rehearsal", file: file, mic: "test", seconds: Double(args[2]) ?? 0, voiced: args.contains("voiced"))
             _ = d.machine.on(.start(0))
+            if args.contains("--live") {
+                d.follow(file, "rehearsal")
+                let until = Date().addingTimeInterval(5)
+                while d.s.voice.words.isEmpty && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+                print("live|\(d.s.voice.words)")
+            }
             d.on(.stop)
             while d.machine.phase.busy { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            if let i = args.firstIndex(of: "--fix"), i + 1 < args.count, let e = d.machine.phase.entry {
+                d.pressed(.fixed(e, args[i + 1]))
+                let until = Date().addingTimeInterval(5)
+                while d.s.learned == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+                print(d.machine.phase.entry?.text ?? "", d.s.learned?.names.joined(separator: ",") ?? "", separator: "|")
+            }
         }
         print(d.machine.phase.name)
     }

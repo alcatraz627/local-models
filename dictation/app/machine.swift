@@ -46,6 +46,7 @@ enum Event {
     case broken(String, String), refused    // the microphone did not start
     case trouble(String, String)            // something else went wrong: a recording that will not play, Frontdesk not answering
     case sent(Entry)                        // the words went somewhere, from the panel or the list
+    case removed(Entry)                     // taken out of the history; the list is where that can be undone
     case rescue                             // write a kept recording after all
     case dock, open(Shape), close
     case fade                               // "Nothing heard" has been up long enough
@@ -124,6 +125,9 @@ struct Machine: Equatable {
             case .doubt where e.to == "Not typed": phase = .doubt(e)
             default: phase = .ready(e)
             }
+        case .removed(let e):
+            guard phase.entry?.id == e.id else { return [] }
+            (phase, shape) = (.idle, .list)
         case .rescue:
             guard !phase.busy else { return [] }
             (phase, job) = (.writing, job + 1)
@@ -198,6 +202,7 @@ func replay(_ story: String, bare: Bool) {
         case "trouble": event = .trouble("Recording not found", "")
         case "sent": event = .sent(Entry(id: "1", text: "hello", to: "Copied"))
         case "rescue": event = .rescue
+        case "removed": event = .removed(said)
         case "dock": event = .dock
         case "list": event = .open(.list)
         case "floater": event = .open(.floater)

@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "dictation"))
 import hear_desk as hd  # noqa: E402
+import into  # noqa: E402
+import names  # noqa: E402
 import spoken as sn  # noqa: E402
 
 PROJECTS = {"projects": [
@@ -63,7 +65,7 @@ class Sorting(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    def run_desk(self, *args, broken=False):
+    def run_desk(self, *args, broken=False, tool="hear_desk.py"):
         with tempfile.TemporaryDirectory() as d:
             kept = Path(d) / "kept.jsonl"
             kept.touch()
@@ -78,7 +80,7 @@ else:
     print(json.dumps({{"card": {{"ref": 70}}}}))
 """)
             fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-            r = subprocess.run([sys.executable, str(ROOT / "dictation" / "hear_desk.py"), *args], capture_output=True, text=True,
+            r = subprocess.run([sys.executable, str(ROOT / "dictation" / tool), *args], capture_output=True, text=True,
                                env=dict(os.environ, LM_DESK=str(fake), LM_DICTATE_HOME=d), timeout=120)
             self.known = json.loads((Path(d) / "names.json").read_text()) if (Path(d) / "names.json").exists() else None
             return r, [json.loads(line) for line in kept.read_text().splitlines()]
@@ -90,17 +92,96 @@ else:
         self.assertEqual(len(kept), 1)
         self.assertEqual((kept[0][0][:4], kept[0][1]), (["--as", "lm hear", "add", "--draft"], "Robo should whisper."))
 
+    def test_fixing_a_word_teaches_a_name_and_only_a_name(self):
+        for was, now, want in (("Send it to telk sync now.", "Send it to csync now.", ["csync"]), ("Ask see sync now.", "Ask csync now.", ["csync"]), ("I don't use any desk now.", "I don't use AnyDesk now.", ["AnyDesk"]),
+                               ("The diploma failed.", "The deploy failed.", []), ("Tell sys monitor.", "Tell sys-monitor.", ["sys-monitor"]), ("Ask Olama.", "Ask Ollama.", ["Ollama"]),
+                               ("Send it to Ana.", "Send it to bfb.", []), ("It is fine.", "It is fine. Ship it.", []), ("Run slash plan.", "Run /plan.", []), ("See telk sync's log.", "See csync's log.", ["csync"])):
+            self.assertEqual(names.fixed(was, now), want, (was, now))
+        for was, now in (("We are done here.", "We're done here."), ("I will check it.", "I'll check it."), ("You can do it.", "You can't do it."), ("I think your right.", "I think you're right."),
+                         ("Do not merge it.", "Do NOT merge it."), ("Wait 15 seconds.", "Wait 50 seconds."), ("A read only view.", "A read-only view."), ("The query are slow.", "The queries are slow."),
+                         ("Call at 2pm.", "Call at 3pm.")):
+            self.assertEqual(names.fixed(was, now), [], (was, now))
+        self.assertEqual(names.fixed("Look at the logs.", "Look at the blogs.", []), [], "a word the Mac knows is no name")
+        self.assertEqual(names.fixed("Ask see sync.", "Ask csync.", ["csync"]), ["csync"])
+
+    def test_a_learned_name_is_saved_once_and_can_be_taken_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, LM_SETTINGS_FILE=d + "/settings.toml", LM_DICTATE_HOME=d, NO_COLOR="1")
+            def run(*args):
+                return json.loads(subprocess.run([sys.executable, str(ROOT / "dictation" / "names.py"), *args, "--json"], capture_output=True, text=True, env=env, timeout=60).stdout)
+            before = run()["saved"]
+            self.assertEqual(run("--was", "Ask Olama.", "--now", "Ask Ollama.")["learned"], ["Ollama"])
+            self.assertEqual(run("--was", "ask a llama", "--now", "ollama")["learned"], [], "the same name without its capital")
+            self.assertEqual(run()["saved"], [*before, "Ollama"])
+            got = run("--was", "Ask ollama.", "--now", "Ask OLlama.")
+            self.assertEqual((got["learned"], got["replaced"], run()["saved"]), (["OLlama"], {"OLlama": "Ollama"}, [*before, "OLlama"]))
+            run("--forget", "OLlama", "--restore", "Ollama")
+            self.assertEqual(run()["saved"], [*before, "Ollama"], "undo brings the older spelling back")
+            run("--forget", "Ollama")
+            self.assertEqual(run()["saved"], before)
+
+    def test_words_are_fitted_to_where_they_go(self):
+        slack, search, line = {"app": "com.tinyspeck.slackmacgap"}, {"role": "AXTextField", "label": "Address and search bar"}, {"app": "com.apple.finder", "role": "AXTextField"}
+        for field, said, want in (({}, "The tabs. It works.", "The tabs. It works."), (slack, "The tabs. It works.", "The tabs. It works"), (slack, "Does it work?", "Does it work?"), (slack, "Wait...", "Wait..."), (slack, "Meet at 5 p.m.", "Meet at 5 p.m."),
+                                  (search, "Weather in Pune.", "weather in Pune"), (search, "Ollama release notes.", "Ollama release notes"), (search, "I am late.", "I am late"),
+                                  ({"role": "AXTextArea"}, "First new line second.", "First\nSecond."), (line, "First new line second.", "First new line second."), (slack, "First new line second.", "First\nSecond")):
+            self.assertEqual(into.fitted(said, field), want, (field, said))
+
+    def test_what_is_selected_is_quoted_only_when_asked(self):
+        field = {"app": "com.mitchellh.ghostty", "role": "AXTextArea", "selected": "    if slow:\n        wait()   \n\n    done\n"}
+        self.assertEqual(into.fitted("About this, why does it wait?", field), "> if slow:\n>     wait()\n>\n> done\n\nWhy does it wait?")
+        for said in ("On this, I agree.", "About this bug, it is back.", "Tell me about this. Now."):
+            self.assertEqual(into.fitted(said, field), said)
+        self.assertEqual(into.fitted("About this, why?", {}), "About this, why?", "nothing is selected")
+        long = into.fitted("About this: shorten it.", dict(field, selected="x\n" * 500)).splitlines()
+        self.assertEqual((len(long), long[40]), (43, "> ..."))
+        self.assertEqual(into.fitted("About this, slash plan", dict(field, selected="run slash plan")), "> run slash plan\n\n/plan", "the quote itself is left as it is")
+
+    def test_a_quoted_selection_never_sends_the_words_to_frontdesk(self):
+        field = json.dumps({"role": "AXTextArea", "selected": "Frontdesk: the card list is slow"})
+        r, kept = self.run_desk("--text", "About this, why is it slow?", "--if-called", "--json", "--field", field)
+        got = json.loads(r.stdout)
+        self.assertEqual((got["text"], "cards" in got, kept), ("> Frontdesk: the card list is slow\n\nWhy is it slow?", False, []))
+
+    def test_words_are_followed_while_the_recording_grows(self):
+        """Two sentences with a pause, written to disk a bit at a time. Each finished one is read once, the open one again and
+        again, and it ends by itself. The stand-in model says how many seconds it was given."""
+        code = """
+import sys, threading, time, wave, json
+import numpy as np
+sys.path[:0] = [sys.argv[1] + "/dictation", sys.argv[1] + "/lib"]
+import follow
+follow.LOOK, follow.AGAIN, follow.GONE = 0.02, 0.05, 1.5
+tone = (np.sin(np.arange(16000 * 2) / 8) * 8000).astype(np.int16)
+sound = np.concatenate([np.zeros(8000, np.int16), tone, np.zeros(24000, np.int16), tone]).tobytes()
+w = wave.open(sys.argv[2], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.close()
+def grow():
+    with open(sys.argv[2], "ab", buffering=0) as f:
+        for i in range(0, len(sound), 3201):        # an odd size, so a sample is split between two looks
+            f.write(sound[i:i + 3201]); time.sleep(0.02)
+threading.Thread(target=grow).start()
+said = []
+follow.follow(sys.argv[2], "", said.append, lambda audio, names: f"{len(audio) / 16000:.0f}s.")
+print(json.dumps([r["words"] for r in said]))
+"""
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run([str(ROOT / ".venv" / "bin" / "python"), "-c", code, str(ROOT), d + "/a.wav"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        said = json.loads(r.stdout)
+        self.assertEqual(said[-1], "3s. 2s", "the first sentence with its pause, then the open one with no full stop")
+        self.assertIn("1s", said, "the open sentence shows before it ends")
+
     def test_a_card_stays_on_one_line(self):
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper. New line. Quietly.", "--if-called", "--json")
         self.assertNotIn("\n", json.loads(r.stdout)["cards"][0]["text"])
 
-    def test_it_learns_the_names_of_projects_and_agents(self):
-        self.run_desk("--learn-names")
+    def test_it_looks_up_the_names_of_projects_and_agents(self):
+        self.run_desk("--look-up", tool="names.py")
         self.assertEqual(self.known, ["phone-app", "chat-bot", "robo-opus"], "not cb, too short to be told from a word, nor the folder of every project")
-        self.run_desk("--learn-names", broken=True)
+        self.run_desk("--look-up", tool="names.py", broken=True)
         self.assertIsNone(self.known, "nothing is written when Frontdesk is down")
-        got = hd.names_in_use({"projects": [{"slug": "csync", "live": [{"alias": "csync-0975c694"}, {"alias": "cx-demo"}, {"alias": "opus"}, {"alias": "gcc-work"}]}],
-                               "sessions": [{"alias": "sm", "cwd": "/w/sys-monitor"}, {"alias": "audit-every-month", "cwd": "/w/csync"}]}, ["CSync"])
+        got = names.in_use({"projects": [{"slug": "csync", "live": [{"alias": "csync-0975c694"}, {"alias": "cx-demo"}, {"alias": "opus"}, {"alias": "gcc-work"}]}],
+                            "sessions": [{"alias": "sm", "cwd": "/w/sys-monitor"}, {"alias": "audit-every-month", "cwd": "/w/csync"}]}, ["CSync"])
         self.assertEqual(got, ["sys-monitor", "gcc-work"], "saved names, session numbers and models are left out")
 
     def test_a_dry_run_saves_nothing(self):
@@ -145,6 +226,20 @@ class AsTyped(unittest.TestCase):
         for said in ("Add a new line at the end.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
                      "Scratch that idea off the list.", "Titles in all caps look bad.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
             self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
+
+    def test_a_screenshot_is_named_when_there_is_a_recent_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            shots = [Path(d) / f"{n}.png" for n in ("new", "newer", "old")]
+            for p, age in zip(shots, (90, 30, 7200)):
+                p.touch()
+                os.utime(p, (1e6 - age, 1e6 - age))
+            new, newer, old = map(str, shots)
+            for said, want in {"Look at this screenshot and fix it.": f"Look at this screenshot ({newer}) and fix it.", "Use my last two screenshots.": f"Use my last two screenshots ({newer}, {new}).",
+                               "That screenshot feature is broken.": "That screenshot feature is broken.", "This screenshot's colours are off.": "This screenshot's colours are off.",
+                               "Compare these screenshots.": f"Compare these screenshots ({newer}, {new}).", "Take a screenshot of it.": "Take a screenshot of it."}.items():
+                self.assertEqual(sn.screenshots(said, d, 1e6), want)
+            self.assertEqual(sn.screenshots("Look at this screenshot.", d, 1e6 - 50), f"Look at this screenshot ({new}).", "never one taken after the words were said")
+            self.assertEqual(sn.screenshots("Look at this screenshot.", d, 1e6 + 3600), "Look at this screenshot.", "an old one is not the one meant")
 
     def test_a_path_is_written_only_when_it_is_there(self):
         with tempfile.TemporaryDirectory() as home:

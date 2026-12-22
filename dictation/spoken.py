@@ -6,8 +6,11 @@ Each rule here turns one spoken mark into a typed one: "new line", "bullet", "op
 not know. No model runs. The full list is in README.md, and `spoken.py "WORDS"` shows what some words become.
 """
 import difflib
+import os
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -20,6 +23,7 @@ BUILT_IN = ("add-dir agents btw clear code-review compact config context copy co
             "mcp memory model output-style permissions plugin rename resume rewind schedule security-review ship simplify skills status statusline "
             "steward tasks theme usage vim").split()
 MOST_WORDS = 5
+JUST_NOW, LATELY = 600, 86400      # how old "this screenshot" and "my last screenshot" may be, in seconds
 SOUNDS_LIKE = 0.86      # "sceptical review" is skeptical-review; "slash the page" is not a command
 # Words that lead into a command. After any other word, "home slash page" is just a slash.
 LEAD = set("run use do the a an with invoke call type then and please try start to or skill command say like also via for named called now just first load "
@@ -28,14 +32,16 @@ LEAD = set("run use do the a an with invoke call type then and please try start 
 NAMING = set("a an the this that these those each every one another any no per of my your its and or with other extra blank empty dropdown up down left right back".split())
 
 
-def as_typed(text, names=None, lines=True):
-    """The words with every spoken mark written as it is typed. `lines=False` leaves line breaks and lists alone."""
+def as_typed(text, names=None, lines=True, when=None):
+    """The words with every spoken mark written as it is typed. `lines=False` leaves line breaks and lists alone; WHEN is when
+    it was said, for "this screenshot"."""
     text = without_hums(text)
     text = taken_back(text)
     text = paths(text)
     text = slashes(text, commands() if names is None else names)
     text = settings_and_flags(text)
     text = references(text)
+    text = screenshots(text, now=when)
     text = pairs(text)
     text = emphasis(text)
     return listed(broken(text)) if lines else text
@@ -137,6 +143,33 @@ def items(text, marks):
 def references(text):
     text = re.sub(r"\b(PR|pull request|issue)(?: number| no\.?)? #?(\d{1,6})\b(?![.:]\d)", lambda m: f"{m[1]} #{m[2]}", text)
     return re.sub(r"\b(FD|VER)[ -]?(\d{1,5})\b", r"\1-\2", text)
+
+
+def screenshots(text, folder=None, now=None):
+    """"Look at this screenshot" gets the path of the one just taken after it, "these screenshots" each of the last few minutes',
+    and "my last two screenshots" those two. With none recent enough the words stay alone."""
+    counts = {"two": 2, "three": 3, "four": 4, "five": 5}
+    mark = re.compile(r"\b(?:(this|that|these|those)|(?:my |the )?(?:last|latest|newest|most recent)(?: (two|three|four|five|[2-5]))?) (?:screen ?shots?)\b(?!['’]s| \(| (?:feature|tool|button|test|tests|folder|thing|stuff|app|code|bug|path|name|part|page|shortcut|key|was|taken|you)\b)", re.I)
+    if not mark.search(text):
+        return text
+    folder = Path(folder or os.environ.get("SEE_SCREENSHOT_DIR") or screenshot_folder())
+    now = now or time.time()
+    try:
+        taken = sorted(((p.stat().st_mtime, p) for p in folder.glob("*.png")), reverse=True)
+    except OSError:
+        return text
+
+    def with_path(m):
+        pointed, count = (m[1] or "").lower(), (m[2] or "").lower()
+        recent = [p for t, p in taken if -2 < now - t < (JUST_NOW if pointed else LATELY)]
+        most = counts.get(count) or int(count or 0) or (5 if pointed in ("these", "those") else 1)
+        return f"{m[0]} ({', '.join(str(p) for p in recent[:most])})" if recent else m[0]
+    return mark.sub(with_path, text, count=1)
+
+
+def screenshot_folder():
+    r = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True)
+    return os.path.expanduser(r.stdout.strip() or "~/Desktop")
 
 
 def settings_and_flags(text):

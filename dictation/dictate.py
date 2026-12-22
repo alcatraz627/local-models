@@ -13,6 +13,7 @@ import os
 import pathlib
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -87,7 +88,6 @@ def icon():
         for size in (16, 32, 128, 256, 512):
             for scale, name in ((1, f"icon_{size}x{size}.png"), (2, f"icon_{size}x{size}@2x.png")):
                 lines.append(["sips", "-z", str(size * scale), str(size * scale), big, "--out", os.path.join(folder, name)])
-        (APP / "Contents" / "Resources").mkdir(exist_ok=True)
         lines.append(["iconutil", "-c", "icns", folder, "-o", str(APP / "Contents" / "Resources" / "AppIcon.icns")])
         for line in lines:
             r = subprocess.run(line, capture_output=True, text=True, timeout=60)
@@ -112,8 +112,10 @@ def build():
     os.replace(part, PROGRAM)
     with open(APP / "Contents" / "Info.plist", "wb") as f:
         plistlib.dump({"CFBundleIdentifier": LABEL, "CFBundleName": "Dictation", "CFBundleExecutable": "gcc-lm-dictate",
-                       "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "2.0", "CFBundleIconFile": "AppIcon",
+                       "CFBundlePackageType": "APPL", "CFBundleShortVersionString": (ROOT / "VERSION").read_text().strip(), "CFBundleIconFile": "AppIcon",
                        "NSMicrophoneUsageDescription": "Turns what you say into text on this Mac while you use the dictation key."}, f)
+    (APP / "Contents" / "Resources").mkdir(exist_ok=True)
+    shutil.copy(ROOT / "CHANGELOG.md", APP / "Contents" / "Resources")
     if not BUILD:
         icon()
         r = subprocess.run(["codesign", "--force", "--sign", signer(), str(APP)], capture_output=True, text=True)

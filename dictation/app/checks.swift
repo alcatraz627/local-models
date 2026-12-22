@@ -26,6 +26,15 @@ func sample(_ state: String, _ s: Showing) {
     case "armed": run(.down(0)); s.voice.level = 0.05
     case "silent": run(.down(0), .quiet); s.voice.level = 0
     case "listening": run(.down(0), .voice)
+    case "worded", "wordedwriting":
+        run(.start(0), .voice)
+        if name != "worded" { run(.stop) }
+        s.worded = true
+        (s.voice.words, s.voice.seconds) = ("Can you add a snooze to the timers, and make the photo backup pause when the battery is low? It should say so in one word", 9)
+    case "longworded":
+        run(.start(0), .voice)
+        s.worded = true
+        (s.voice.words, s.voice.seconds) = (Array(repeating: "Can you add a snooze to the timers, and make the photo backup pause when the battery is low?", count: 6).joined(separator: " ") + " This is the end", 41)
     case "handsfree": run(.start(0), .voice)
     case "writing": run(.start(0), .stop)
     case "ready": run(.start(0), .stop, .heard(waiting, 1)); (rows[0], s.picked) = (waiting, "a")
@@ -38,6 +47,8 @@ func sample(_ state: String, _ s: Showing) {
         e.flag = name == "flagged" ? "It wrote slash as a word" : ""
         run(.start(0), .stop, .heard(e, 1)); rows[0] = e
         if name == "noting" { s.noting = e.id }
+    case "fixing": run(.start(0), .stop, .heard(said[0], 1)); s.fixing = "a"
+    case "learned": run(.start(0), .stop, .heard(said[0], 1)); s.learned = ("a", ["csync"], [:])
     case "dropped": run(.start(0), .voice, .escape(42), .unwritten(lost, "", 1)); rows.insert(lost, at: 0)
     case "unanswered":
         let e = Entry(id: "e", at: noon, text: "", to: "No answer from lm hear", seconds: 12, audio: "x")
@@ -46,14 +57,14 @@ func sample(_ state: String, _ s: Showing) {
     case "problem": run(.trouble("Frontdesk did not answer", "The words are on the clipboard"))
     case "refused": run(.start(0), .refused)
     case "picked": s.picked = "c"
-    case "hinted": s.hint.words = "↑↓ choose   ⏎ type   ⌘C copy   space play   m mark   ⌘F search"
     case "playing", "peeking":
         // Made-up times: a word every third of a second.
         let e = name == "playing" && m.shape == .floater ? said[0] : said[3]
         if m.shape == .floater { run(.start(0), .stop, .heard(e, 1)) } else { s.picked = e.id }
         s.player.know(e, (0..<Player.words(e.text).count).map { Double($0) * 0.33 })
         s.player.rehearse(e, at: 2.8, of: Double(Player.words(e.text).count) * 0.33, peek: name == "peeking" ? 5.6 : nil)
-    case "removing": (s.picked, s.removing) = ("b", "b")
+    case "removed": s.removed = lost
+    case "long": run(.start(0), .stop, .heard(Entry(id: "a", at: noon, text: Array(repeating: said[3].text, count: 5).joined(separator: " "), to: "Typed in Ghostty", seconds: 70, audio: "x", app: "com.mitchellh.ghostty"), 1))
     case "empty": rows = []
     case "nomatch": s.search = "giraffe"
     case "search": (s.search, s.picked) = ("the", "c")
@@ -83,6 +94,16 @@ private func write(_ view: NSView, _ size: NSSize, to file: String, light: Bool)
 /// One state drawn to a PNG without showing it, so every state can be looked at.
 func picture(_ file: String, _ state: String, light: Bool) {
     _ = NSApplication.shared
+    if state == "tip" || state == "tipkeys" {
+        let v = NSHostingView(rootView: TipView(words: state == "tip" ? "Fix the words  E" : Keys.list))
+        v.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        return write(v, v.fittingSize, to: file, light: light)
+    }
+    if state.hasPrefix("settings-"), let page = Preferences.Page(rawValue: String(state.dropFirst(9))) {
+        let p = Preferences(run: { _, done in done(Data()) })
+        p.made(page)
+        return write(NSHostingView(rootView: PreferencesView(p: p, plain: true)), PreferencesView.size, to: file, light: light)
+    }
     let s = Showing()
     sample(state, s)
     if s.m.shape == .list { return write(NSHostingView(rootView: ListView(s: s, plain: true)), NSSize(width: 420, height: 480), to: file, light: light) }
@@ -193,6 +214,71 @@ extension Windows {
         settle(0.2)
         return (Double(moved) / Double(max(all, 1)), pressed)
     }
+}
+
+/// What the keys do in the list while a correction is written: every press they lead to, then whether the picked row moved.
+func keys() {
+    _ = NSApplication.shared
+    let w = Windows(), s = w.s
+    sample("list", s)
+    s.picked = "b"
+    w.present()
+    func settle(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    func hit(_ code: Int, _ text: String) {
+        w.big.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.big.windowNumber,
+                                         context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code))!)
+        settle(0.15)
+    }
+    settle(0.5)
+    var out: [String] = []
+    s.press = { p in
+        switch p {
+        case .fix(let e): s.fixing = e.id; out.append("fix")
+        case .fixed(_, let words): out.append("fixed:\(words)")
+        case .leave: out.append("leave")
+        case .send: out.append("send")
+        default: out.append("other")
+        }
+    }
+    hit(14, "e")
+    settle(0.5)
+    hit(7, "x")
+    func command(_ code: Int, _ text: String) {
+        _ = w.big.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.big.windowNumber,
+                                         context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code))!)
+        settle(0.15)
+    }
+    command(6, "z")
+    out.append("undone:\(s.drafts["b"]?.hasSuffix("x") == false)")
+    command(0, "a")
+    hit(7, "y")
+    out.append("all:\(s.drafts["b"] ?? "")")
+    command(6, "z")
+    hit(7, "x")
+    hit(126, "\u{F700}")
+    hit(36, "\r")
+    hit(53, "\u{1B}")
+    print(out.joined(separator: "|"), s.picked ?? "none", s.drafts["b"] ?? "none", separator: "|")
+}
+
+/// Taking a dictation out of the history and putting it back, with the real buttons and a history file of its own.
+func undo(_ file: String) {
+    let config = try! JSONDecoder().decode(Config.self, from: Data("""
+    {"keys": [], "shown": "fn", "lm": "/usr/bin/true", "status": "\(file).status", "history": "\(file)", "types": false, "dock": false}
+    """.utf8))
+    let d = Dictation(config)
+    d.windows.unseen = true
+    func ids() -> String { d.history.rows.map(\.id).joined(separator: ",") }
+    for (i, id) in ["old", "middle", "new"].enumerated() { d.history.put(Entry(id: id, at: Double(i), text: id, to: "Typed")) }
+    d.s.take(d.history.rows)
+    d.s.picked = "middle"
+    d.pressed(.delete(d.history.rows[1]))
+    print(ids(), d.s.picked ?? "none", d.s.removed?.id ?? "none", separator: "|")
+    d.pressed(.undelete)
+    print(ids(), d.s.picked ?? "none", d.s.removed?.id ?? "none", History(URL(fileURLWithPath: file)).rows.count, separator: "|")
+    print([(63, ""), (61, ""), (58, "")].map { c, _ in Preferences.name(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(c))!) ?? "no" }
+        + [(97, "", []), (49, " ", [NSEvent.ModifierFlags.control, .option]), (2, "d", []), (2, "d", [.option, .control])].map { c, t, m in
+            Preferences.name(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: NSEvent.ModifierFlags(m), timestamp: 0, windowNumber: 0, context: nil, characters: t, charactersIgnoringModifiers: t, isARepeat: false, keyCode: UInt16(c))!) ?? "no" })
 }
 
 /// The panel's width every 8 ms while a recording ends and its words arrive, to see that it eases from one size to the next.

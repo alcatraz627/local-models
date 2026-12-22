@@ -5,9 +5,32 @@ import SwiftUI
 
 // MARK: - Look
 
+/// The keys that work in the history, for the hint on its keyboard icon.
+enum Keys {
+    static let list = "↑ ↓\tChoose\n⏎\tType it\n⌘C\tCopy\nSpace\tPlay\nE\tFix the words\nM\tMark as wrong\n⌫\tRemove\n⌘Z\tUndo\n⌘F\tSearch\n⌘+ ⌘−\tText size\n⌘,\tSettings\nEsc\tClose"
+}
+
+/// Measurements are written `12.pt` and follow the text size the owner picked.
+extension BinaryInteger { var pt: CGFloat { CGFloat(self) * Look.scale } }
+extension BinaryFloatingPoint { var pt: CGFloat { CGFloat(self) * Look.scale } }
+
 enum Look {
-    static let width: CGFloat = 380, radius: CGFloat = 14
-    static let body = Font.system(size: 13), small = Font.system(size: 11), strong = Font.system(size: 12, weight: .semibold)
+    static let sizes: [CGFloat] = [0.9, 1, 1.15, 1.3], usual = 1
+    private(set) static var size = min(max(UserDefaults.standard.object(forKey: "textSize") as? Int ?? usual, 0), sizes.count - 1)
+    static var scale: CGFloat { sizes[size] }
+    /// True when that changed something.
+    static func set(_ to: Int) -> Bool {
+        let new = min(max(to, 0), sizes.count - 1)
+        guard new != size else { return false }
+        size = new
+        UserDefaults.standard.set(new, forKey: "textSize")
+        return true
+    }
+    static var width: CGFloat { 380.pt }
+    static let radius: CGFloat = 14
+    static var body: Font { .system(size: 13.pt) }
+    static var small: Font { .system(size: 11.pt) }
+    static var strong: Font { .system(size: 12.pt, weight: .semibold) }
     static let line = Color.primary.opacity(0.10), fill = Color.primary.opacity(0.07), pressed = Color.primary.opacity(0.14)
     static let fast = 0.13, slow = 0.26
     /// The house curve, or no movement when macOS is set to reduce it.
@@ -24,21 +47,21 @@ struct Quiet: ButtonStyle {
         @ViewBuilder let label: () -> L
         @State private var over = false
         var body: some View {
-            label().padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24)
+            label().padding(.horizontal, 7.pt).frame(minWidth: 24.pt, minHeight: 24.pt)
                 .background(on ? Look.pressed : over ? Look.fill.opacity(filled ? 1.6 : 1) : filled ? Look.fill : .clear, in: RoundedRectangle(cornerRadius: 6))
                 .contentShape(Rectangle()).onHover { over = $0 }
         }
     }
 }
 
-/// macOS shows no tooltips on a panel like this, so the phrase goes to the line at the foot of the list.
+/// macOS shows no tooltips over an app that is not in front, which this one never is, so windows.swift shows the phrase in one of its own.
 struct Hinted: ViewModifier {
     let s: Showing
     let words: String
     func body(content: Content) -> some View {
         content.accessibilityLabel(words).onHover { over in
             if over { s.hint.words = words } else if s.hint.words == words { s.hint.words = "" }
-        }
+        }.onDisappear { if s.hint.words == words { s.hint.words = "" } }
     }
 }
 extension View { func hint(_ w: String, _ s: Showing) -> some View { modifier(Hinted(s: s, words: w)) } }
@@ -48,11 +71,11 @@ struct Bars: View {
     @ObservedObject var voice: Voice
     let heard: Bool
     var body: some View {
-        HStack(spacing: 2.5) {
+        HStack(spacing: 2.5.pt) {
             ForEach(Array([0.55, 0.85, 1.0, 0.75, 0.5].enumerated()), id: \.offset) { _, share in
-                Capsule().fill(heard ? Color.primary : Color.secondary).frame(width: 3, height: 4 + CGFloat(voice.level) * 16 * share)
+                Capsule().fill(heard ? Color.primary : Color.secondary).frame(width: 3.pt, height: (4 + CGFloat(voice.level) * 16 * share).pt)
             }
-        }.frame(width: 26, height: 20).animation(.easeOut(duration: 0.08), value: voice.level)
+        }.frame(width: 26.pt, height: 20.pt).animation(.easeOut(duration: 0.08), value: voice.level)
     }
 }
 
@@ -61,9 +84,9 @@ struct Where: View {
     let e: Entry
     var body: some View {
         if let id = e.app, let icon = Self.icon(id) {
-            Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+            Image(nsImage: icon).resizable().frame(width: 16.pt, height: 16.pt)
         } else {
-            Image(systemName: symbol).frame(width: 16, height: 16)
+            Image(systemName: symbol).frame(width: 16.pt, height: 16.pt)
         }
     }
 
@@ -97,7 +120,7 @@ struct Now: View {
     @ObservedObject var s: Showing
     private var list: Bool { s.m.shape == .list }
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 8.pt) {
             switch s.m.phase {
             case .armed:
                 Bars(voice: s.voice, heard: false)
@@ -108,7 +131,7 @@ struct Now: View {
                 Text("Listening").font(Look.strong)
                 Elapsed(voice: s.voice)
             case .writing:
-                ProgressView().controlSize(.small).frame(width: 26)
+                ProgressView().controlSize(.small).frame(width: 26.pt)
                 Text("Writing").font(Look.strong)
             case .ready(let e) where e.to.isEmpty:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -141,16 +164,17 @@ struct Now: View {
                 }
             } else if s.m.phase != .writing {
                 if list {
-                    Image(systemName: "keyboard").foregroundStyle(.secondary).frame(minWidth: 24, minHeight: 24).contentShape(Rectangle())
-                        .hint("↑↓ choose   ⏎ type   ⌘C copy   space play   m mark   ⌘F search", s)
+                    Button { s.press(.settings) } label: { Image(systemName: "gearshape") }.hint("Settings  ⌘,", s)
+                    Image(systemName: "keyboard").foregroundStyle(.secondary).frame(minWidth: 24.pt, minHeight: 24.pt).contentShape(Rectangle())
+                        .hint(Keys.list, s)
                 }
                 Button { s.press(.start) } label: { Image(systemName: "mic.badge.plus") }.hint("Start listening", s)
                 if !list {
-                    Button { s.press(.list) } label: { Image(systemName: "list.bullet") }.hint("Show the history", s)
+                    Button { s.press(.list) } label: { Image(systemName: "list.bullet") }.hint("History  ⌘2", s)
                     Button { s.press(.close) } label: { Image(systemName: "xmark") }.hint("Close", s)
                 }
             }
-        }.buttonStyle(Quiet()).font(Look.body).frame(height: 24)
+        }.buttonStyle(Quiet()).font(Look.body).frame(height: 24.pt)
     }
 }
 
@@ -160,32 +184,34 @@ struct Actions: View {
     let e: Entry
     var row = false
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 2.pt) {
             if e.unwritten {
                 Button { s.press(.rescue(e)) } label: { Label("Write it", systemImage: "text.append") }.buttonStyle(Quiet(filled: true))
             }
-            ForEach(Place.allCases.filter { $0.takes(e) }) { p in
+            ForEach(Place.allCases.filter { $0.takes(e) && $0 != .clipboard }) { p in
                 Button { s.press(.send(p, e)) } label: {
                     if p == .desk && s.busy == e.id {
-                        HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Sorting") }
+                        HStack(spacing: 5.pt) { ProgressView().controlSize(.mini); Text("Sorting") }
                     } else {
-                        Label(s.title(p, e), systemImage: p == .clipboard && s.copied == e.id ? "checkmark" : p.symbol)
-                            .lineLimit(1)
-                            .contentTransition(.symbolEffect(.replace))
+                        Label(s.title(p, e), systemImage: p.symbol).lineLimit(1)
                     }
                 }
                 .buttonStyle(Quiet(filled: p == .cursor && e.waiting)).disabled(p == .desk && s.busy != nil)
             }
             Spacer(minLength: 0)
+            if !e.unwritten {
+                Button { s.press(.send(.clipboard, e)) } label: {
+                    Image(systemName: s.copied == e.id ? "checkmark" : Place.clipboard.symbol).contentTransition(.symbolEffect(.replace))
+                }.hint("\(s.title(.clipboard, e))  ⌘C", s)
+            }
+            if !e.unwritten { Button { s.press(.fix(e)) } label: { Image(systemName: "pencil") }.hint("Fix the words  E", s) }
             Button { s.press(.flag(e)) } label: { Image(systemName: e.flag == nil ? "flag" : "flag.fill").foregroundStyle(e.flag == nil ? Color.primary : .orange) }
-                .hint(e.flag == nil ? "Mark as wrong" : "Edit the note", s)
+                .hint(e.flag == nil ? "Mark as wrong  M" : "Edit the note  M", s)
             Replay(s: s, player: s.player, e: e)
             if row {
-                Button { s.press(.delete(e)) } label: {
-                    if s.removing == e.id { Label("Confirm removal", systemImage: "trash").foregroundStyle(.red).fixedSize() } else { Image(systemName: "trash") }
-                }.hint("Remove from the history", s)
+                Button { s.press(.delete(e)) } label: { Image(systemName: "trash") }.hint("Remove  ⌫", s)
             }
-        }.font(Look.small).buttonStyle(Quiet()).labelStyle(.titleAndIcon).padding(.horizontal, e.waiting || e.unwritten ? 0 : -7)
+        }.font(Look.small).buttonStyle(Quiet()).labelStyle(.titleAndIcon).padding(.horizontal, e.waiting || e.unwritten ? 0 : -7.pt)
     }
 }
 
@@ -194,21 +220,73 @@ struct Note: View {
     @ObservedObject var s: Showing
     let e: Entry
     @State private var words = ""
+    @State private var box = UUID()
     @FocusState private var typing: Bool
     var body: some View {
         if s.noting == e.id {
-            HStack(spacing: 6) {
+            HStack(spacing: 6.pt) {
                 Image(systemName: "flag.fill").foregroundStyle(.orange)
                 TextField("Note", text: $words, prompt: Text("What went wrong? (optional)").foregroundStyle(.secondary))
                     .textFieldStyle(.plain).focused($typing).onSubmit { s.press(.note(e, words)) }
                 Button { s.press(.note(e, words)) } label: { Label("Save", systemImage: "checkmark") }.buttonStyle(Quiet(filled: true))
                 Button { s.press(.unflag(e)) } label: { Label("Unmark", systemImage: "flag.slash") }.buttonStyle(Quiet())
             }
-            .font(Look.small).padding(.leading, 8).padding(.trailing, 3).frame(height: 30).background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
+            .font(Look.small).padding(.leading, 8.pt).padding(.trailing, 3.pt).frame(height: 30.pt).background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
             .onAppear { (words, typing) = (e.flag ?? "", true) }
+            .onChange(of: typing) { _, on in s.writes(box, on) }.onDisappear { s.writes(box, false) }
         } else if let note = e.flag, !note.isEmpty {
             Label { Text(note).foregroundStyle(.secondary) } icon: { Image(systemName: "flag.fill").foregroundStyle(.orange) }
                 .font(Look.small).lineLimit(2)
+        }
+    }
+}
+
+/// The words in a box, to put a misheard one right. Return saves; shift with return starts a line.
+struct Fix: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    @State private var words: String
+    @State private var box = UUID()
+    @FocusState private var typing: Bool
+    init(s: Showing, e: Entry) { (self.s, self.e, _words) = (s, e, State(initialValue: s.drafts[e.id] ?? e.text)) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8.pt) {
+            TextField("Words", text: $words, axis: .vertical)
+                .textFieldStyle(.plain).font(Look.body).lineLimit(1...12).focused($typing)
+                .onSubmit { s.press(.fixed(e, words)) }
+                .padding(.horizontal, 8.pt).padding(.vertical, 7.pt)
+                .background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(typing ? Color.accentColor : Look.line))
+            Deck(s: s, player: s.player, e: e)
+            HStack(spacing: 4.pt) {
+                Button { s.press(.fixed(e, words)) } label: { Label("Save", systemImage: "checkmark") }.buttonStyle(Quiet(filled: true))
+                Button { s.press(.unfix(e)) } label: { Label("Cancel", systemImage: "arrow.uturn.backward") }
+                Spacer(minLength: 0)
+                Replay(s: s, player: s.player, e: e)
+            }.font(Look.small).buttonStyle(Quiet())
+        }
+        .onAppear { typing = true }
+        .onChange(of: words) { _, now in s.drafts[e.id] = now; s.resized() }
+        .onChange(of: typing) { _, on in s.writes(box, on); if on { s.toEnd() } }
+        .onDisappear { s.writes(box, false) }
+    }
+}
+
+/// The names a correction taught, each with a way to take it back.
+struct Learned: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    var body: some View {
+        if let new = s.learned, new.id == e.id {
+            ForEach(new.names, id: \.self) { name in
+                HStack(spacing: 6.pt) {
+                    Image(systemName: "character.book.closed.fill").foregroundStyle(.green)
+                    Text("New name").foregroundStyle(.secondary)
+                    Text(name).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button { s.press(.forget(name)) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(Quiet())
+                }.font(Look.small).padding(.leading, 8.pt).padding(.trailing, 3.pt).frame(height: 30.pt).background(Look.fill, in: RoundedRectangle(cornerRadius: 7))
+            }
         }
     }
 }
@@ -220,8 +298,72 @@ struct Replay: View {
     let e: Entry
     var body: some View {
         if e.audio != nil && player.id != e.id {
-            Button { s.press(.play(e)) } label: { Image(systemName: "play.fill") }.hint("Play the recording", s).onHover { if $0 { player.times(e) } }
+            Button { s.press(.play(e)) } label: { Image(systemName: "play.fill") }.hint("Play the recording  Space", s).onHover { if $0 { player.times(e) } }
         }
+    }
+}
+
+/// As tall as what is inside, up to a limit, and then the lower end of it.
+private struct Tail: Layout {
+    let most: CGFloat
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let whole = subviews[0].sizeThatFits(ProposedViewSize(width: p.width, height: nil))
+        return CGSize(width: whole.width, height: min(whole.height, most))
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: CGPoint(x: b.minX, y: b.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: b.width, height: nil))
+    }
+}
+
+/// The words as they are being said. Only the last lines, since that is where talking has got to.
+struct Live: View {
+    @ObservedObject var voice: Voice
+    let s: Showing
+    var body: some View {
+        if !voice.words.isEmpty {
+            Tail(most: 64.pt) { Text(voice.words).font(Look.body).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }.clipped()
+                .onChange(of: voice.words) { _, _ in s.resized() }.onAppear { s.resized() }
+        }
+    }
+}
+
+/// All the words. Past ten lines or so they scroll, and nothing is cut off.
+struct Words: View {
+    @ObservedObject var s: Showing
+    let e: Entry
+    private var tall: CGFloat {
+        let font = NSFont.systemFont(ofSize: 13.pt)
+        return (e.words as NSString).boundingRect(with: NSSize(width: Look.width - 28.pt, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
+    }
+    var body: some View {
+        let words = Spoken(player: s.player, e: e).font(Look.body).fixedSize(horizontal: false, vertical: true)
+        Group {
+            if tall > 176.pt { ScrollView { words.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14.pt) }.frame(height: 168.pt)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } else { words }
+        }.contextMenu { Choices(s: s, e: e) }
+    }
+}
+
+/// Everything that can be done with one dictation, on a right click.
+struct Choices: View {
+    let s: Showing
+    let e: Entry
+    var body: some View {
+        if e.unwritten { Button("Write It") { s.press(.rescue(e)) } } else {
+            Button(s.target.map { "Type in \($0)" } ?? "Type") { s.press(.send(.cursor, e)) }
+            if Place.desk.takes(e) { Button("Send to Frontdesk") { s.press(.send(.desk, e)) } }
+            Button("Copy") { s.press(.send(.clipboard, e)) }
+            Divider()
+            Button("Fix the Words") { s.press(.fix(e)) }
+        }
+        Button(e.flag == nil ? "Mark as Wrong" : "Edit the Note") { s.press(.flag(e)) }
+        if e.audio != nil {
+            Divider()
+            Button("Play") { s.press(.play(e)) }
+            Button("Show Recording in Finder") { s.press(.reveal(e)) }
+        }
+        Divider()
+        Button("Remove", role: .destructive) { s.press(.delete(e)) }
     }
 }
 
@@ -231,10 +373,14 @@ struct Said: View {
     @ObservedObject var s: Showing
     var body: some View {
         switch s.m.phase {
+        case .armed, .listening, .writing: Live(voice: s.voice, s: s)
+        case .ready(let e) where s.m.shape != .list && s.fixing == e.id, .doubt(let e) where s.m.shape != .list && s.fixing == e.id:
+            Fix(s: s, e: e)
         case .ready(let e) where s.m.shape != .list, .doubt(let e) where s.m.shape != .list:
-            Spoken(player: s.player, e: e).font(Look.body).lineLimit(8).fixedSize(horizontal: false, vertical: true)
+            Words(s: s, e: e)
             Deck(s: s, player: s.player, e: e)
             Actions(s: s, e: e)
+            Learned(s: s, e: e)
             Note(s: s, e: e)
         case .kept(let e, let help) where s.m.shape != .list:
             if !help.isEmpty { Text(help).font(Look.small).foregroundStyle(.secondary) }
@@ -277,15 +423,15 @@ private struct Arriving: ViewModifier {
 struct FloaterView: View {
     @ObservedObject var s: Showing
     var plain = false                       // for pictures, where the blur cannot be drawn
-    private var narrow: Bool { s.m.phase.busy && !s.m.silent }
+    private var narrow: Bool { s.m.phase.busy && !s.m.silent && !s.worded }
     var body: some View {
         Fill {
-            VStack(alignment: .leading, spacing: 8) { Now(s: s); Said(s: s) }
-                .padding(.horizontal, 14)
-                .padding(.vertical, narrow ? 8 : 12)
-                .frame(width: narrow ? 280 : Look.width, alignment: .top)
+            VStack(alignment: .leading, spacing: 8.pt) { Now(s: s); Said(s: s) }
+                .padding(.horizontal, 14.pt)
+                .padding(.vertical, narrow ? 8.pt : 12.pt)
+                .frame(width: narrow ? 280.pt : Look.width, alignment: .top)
                 .modifier(Arriving(at: plain))
-                .id(s.m.phase.name)
+                .id(s.m.phase.busy ? "busy" : s.m.phase.name)
         }
         .background { Aura(s: s, voice: s.voice) }
         .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover, cornerRadius: Look.radius) } }

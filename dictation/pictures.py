@@ -14,9 +14,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import dictate  # noqa: E402
 
-SHEETS = {"talking": [["listening", "writing", "typed"]],
-          "after": [["playing", "drafted"], ["flagged", "dropped"]],
-          "history": [["list-picked", "list-playing"]]}
+SHEETS = {"talking": [["worded", "wordedwriting", "typed"]],
+          "after": [["playing", "drafted"], ["fixing", "learned"], ["flagged", "dropped"]],
+          "history": [["list-picked", "list-playing"]],
+          "settings": [["settings-general", "settings-names"]]}
 GAP = 40
 
 
