@@ -401,7 +401,7 @@ func picture(_ file: String, _ state: String, light: Bool) {
     let now = Date().timeIntervalSince1970
     let said = [Entry(at: now - 20, text: "Can you add a snooze to the timers, and make the photo backup pause when the battery is low?", to: "Typed in Ghostty", seconds: 6, audio: "x", app: "com.mitchellh.ghostty"),
                 Entry(at: now - 300, text: "Remind me to clean up the trial models.", to: "Draft FD-70 · local-models", seconds: 4, audio: "x"),
-                Entry(at: now - 7200, text: "अब मैं हिंदी में बात कर रहा हूं", to: "Typed in Google Chrome", seconds: 3, audio: "x", app: "com.google.Chrome"),
+                Entry(at: now - 7200, text: "कल सुबह दस बजे मीटिंग है", to: "Typed in Google Chrome", seconds: 3, audio: "x", app: "com.google.Chrome"),
                 Entry(at: now - 90000, text: "The demo went well. They want the pricing page by Friday, and somebody has to check the numbers on the second slide before it goes out again.", to: "On the clipboard", seconds: 11)]
     let s = Showing()
     (s.rows, s.level, s.seconds, s.keys) = (said, 0.7, 5, "fn or right ⌥")
@@ -411,7 +411,7 @@ func picture(_ file: String, _ state: String, light: Bool) {
     case "done": s.stage = .done(said[0])
     case "saved": s.stage = .done(said[1])
     case "sorting": (s.stage, s.busy) = (.done(said[0]), said[0].id)
-    case "doubt": s.stage = .doubt(Entry(text: "Wan diok diok negal ginsen", to: "", language: "Malay"))
+    case "doubt": s.stage = .doubt(Entry(text: "Selamat pagi, apa kabar?", to: "", language: "Malay"))
     case "problem": s.stage = .problem("Frontdesk did not answer", "The words are on the clipboard")
     case "refused": s.stage = .refused
     case "history": s.open = true
