@@ -31,7 +31,7 @@ show_help() {
   _cmd 'lm hear names'                'the names it spells right: yours, the agents and the projects'
   _cmd 'lm hear marked'               'dictations you marked as wrong, with your notes and the recordings'
   _cmd 'lm hear presets'              'how dictation writes in each app; set and use change it'
-  _cmd 'lm hear test'                 'known sentences through dictation, and the ones that came out wrong'
+  _cmd 'lm hear test'                 'known sentences through dictation, and which came out wrong'
   _cmd 'lm hear follow F'             'the words of a recording while it is still being made'
   _cmd 'lm hear times F --text "..."' 'when each of those words was said, for a player'
   _cmd 'lm hear browse'               'past runs on one screen, with the transcript beside the list'

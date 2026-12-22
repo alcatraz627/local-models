@@ -191,7 +191,7 @@ LM_DESK="${LM_DESK:-}"
 # ~/.config/lm/dictate, launchctl and swiftc, so the contract test never installs anything.
 LM_HEAR_KEY="${LM_HEAR_KEY:-}"; LM_HEAR_AFTER="${LM_HEAR_AFTER:-}"; LM_HEAR_DOCK="${LM_HEAR_DOCK:-}"
 LM_DICTATE_AGENTS="${LM_DICTATE_AGENTS:-}"; LM_DICTATE_HOME="${LM_DICTATE_HOME:-}"
-LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE_BUILD:-}"
+LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE_BUILD:-}"; LM_DICTATE_APPS="${LM_DICTATE_APPS:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 
