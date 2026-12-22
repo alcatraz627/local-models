@@ -1,0 +1,96 @@
+// What the two views read and what they report. They decide nothing: a press goes to dictate.swift, which asks machine.swift.
+
+import Foundation
+import SwiftUI
+
+/// Somewhere the words can go. A new place is one more case here and one more branch in `Dictation.send`.
+enum Place: CaseIterable, Identifiable {
+    case cursor, desk, clipboard
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .cursor: return "text.cursor"
+        case .desk: return "tray.and.arrow.down"
+        case .clipboard: return "doc.on.doc"
+        }
+    }
+    func takes(_ e: Entry) -> Bool { !e.unwritten && (self != .desk || !e.drafted) }
+}
+
+enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), flag(Entry), note(Entry, String), unflag(Entry) }
+
+/// The microphone's reading, many times a second. Apart from the rest, so that only the bars, the time and the colour redraw for it.
+final class Voice: ObservableObject {
+    @Published var level: Float = 0
+    @Published var seconds = 0
+}
+
+/// The phrase for whatever the pointer is over.
+final class Hint: ObservableObject {
+    @Published var words = ""
+}
+
+/// What both views read.
+final class Showing: ObservableObject {
+    @Published var m = Machine()
+    @Published var search = "" { didSet { if search != oldValue { sort() } } }
+    @Published var searching = 0            // goes up to put the cursor in the search box
+    @Published var picked: String?
+    @Published private(set) var rows: [Entry] = []
+    @Published private(set) var days: [Day] = []
+    @Published var busy: String?            // the entry being sorted into Frontdesk drafts
+    @Published var copied: String?
+    @Published var removing: String?        // pressed delete once; the second press removes it
+    @Published var noting: String?          // the entry whose note is being written
+    @Published var target: String?          // the app that was in front, where "Type" would put the words
+    let player = Player()
+    let voice = Voice()
+    let hint = Hint()
+    var mic = "Microphone"
+    var keys = "fn"
+    var press: (Press) -> Void = { _ in }
+
+    /// The rows said on one day.
+    struct Day: Identifiable, Equatable {
+        let id: String
+        var rows: [Entry]
+    }
+
+    /// The rows the search leaves, newest first.
+    private(set) var found: [Entry] = []
+    private var sorted = Date.distantPast
+
+    /// Take the history as it is now. Sorted again only when it changed, or when "Today" is no longer today.
+    func take(_ new: [Entry]) {
+        guard new != rows || !Calendar.current.isDateInToday(sorted) else { return }
+        rows = new
+        sort()
+    }
+
+    private func sort() {
+        let words = search.lowercased().split(separator: " ")
+        found = words.isEmpty ? rows : rows.filter { e in words.allSatisfy { "\(e.text) \(e.to)".lowercased().contains($0) } }
+        sorted = Date()
+        var out: [Day] = []
+        for e in found {
+            let name = day(e.at)
+            if out.last?.id == name { out[out.count - 1].rows.append(e) } else { out.append(Day(id: name, rows: [e])) }
+        }
+        days = out
+    }
+
+    func title(_ p: Place, _ e: Entry) -> String {
+        switch p {
+        case .cursor: return target.map { "Type in \($0)" } ?? "Type"
+        case .desk: return "To Frontdesk"
+        case .clipboard: return copied == e.id ? "Copied" : "Copy"
+        }
+    }
+
+    /// Pick the row above or below; with none picked, the first or the last.
+    func move(_ by: Int) {
+        guard !found.isEmpty else { return }
+        let from = found.firstIndex { $0.id == picked } ?? (by > 0 ? -1 : found.count)
+        picked = found[min(max(from + by, 0), found.count - 1)].id
+    }
+}

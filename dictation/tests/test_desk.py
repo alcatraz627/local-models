@@ -2,7 +2,7 @@
 """Checks that spoken words become the right Frontdesk drafts and that no word is ever lost or changed.
 
 A stand-in desk records what it is given, so nothing reaches the real Frontdesk. No model runs.
-Run: python3 probe/fixtures/hear-desk-contract.py
+Run: python3 dictation/tests/test_desk.py
 """
 import json
 import os
@@ -14,9 +14,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT / "lib"))
+sys.path.insert(0, str(ROOT / "dictation"))
 import hear_desk as hd  # noqa: E402
-import spoken_names as sn  # noqa: E402
+import spoken as sn  # noqa: E402
 
 PROJECTS = {"projects": [
     {"slug": "phone-app", "path": "/w/phone-app", "live": []},
@@ -78,8 +78,9 @@ else:
     print(json.dumps({{"card": {{"ref": 70}}}}))
 """)
             fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-            r = subprocess.run([sys.executable, str(ROOT / "lib" / "hear_desk.py"), *args], capture_output=True, text=True,
-                               env=dict(os.environ, LM_DESK=str(fake)), timeout=120)
+            r = subprocess.run([sys.executable, str(ROOT / "dictation" / "hear_desk.py"), *args], capture_output=True, text=True,
+                               env=dict(os.environ, LM_DESK=str(fake), LM_DICTATE_HOME=d), timeout=120)
+            self.known = json.loads((Path(d) / "names.json").read_text()) if (Path(d) / "names.json").exists() else None
             return r, [json.loads(line) for line in kept.read_text().splitlines()]
 
     def test_every_card_is_saved_as_a_draft_and_never_sent(self):
@@ -88,6 +89,19 @@ else:
         self.assertEqual([(c["card"], c["place"], c["text"]) for c in got["cards"]], [("FD-70", "chat-bot", "Robo should whisper.")], r.stderr)
         self.assertEqual(len(kept), 1)
         self.assertEqual((kept[0][0][:4], kept[0][1]), (["--as", "lm hear", "add", "--draft"], "Robo should whisper."))
+
+    def test_a_card_stays_on_one_line(self):
+        r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper. New line. Quietly.", "--if-called", "--json")
+        self.assertNotIn("\n", json.loads(r.stdout)["cards"][0]["text"])
+
+    def test_it_learns_the_names_of_projects_and_agents(self):
+        self.run_desk("--learn-names")
+        self.assertEqual(self.known, ["phone-app", "chat-bot", "robo-opus"], "not cb, too short to be told from a word, nor the folder of every project")
+        self.run_desk("--learn-names", broken=True)
+        self.assertIsNone(self.known, "nothing is written when Frontdesk is down")
+        got = hd.names_in_use({"projects": [{"slug": "csync", "live": [{"alias": "csync-0975c694"}, {"alias": "cx-demo"}, {"alias": "opus"}, {"alias": "gcc-work"}]}],
+                               "sessions": [{"alias": "sm", "cwd": "/w/sys-monitor"}, {"alias": "audit-every-month", "cwd": "/w/csync"}]}, ["CSync"])
+        self.assertEqual(got, ["sys-monitor", "gcc-work"], "saved names, session numbers and models are left out")
 
     def test_a_dry_run_saves_nothing(self):
         r, kept = self.run_desk("--text", "robo should whisper", "--dry-run")
@@ -113,6 +127,31 @@ class AsTyped(unittest.TestCase):
                 "Use slash UI loop here.": "Use /ui-loop here.", "Run /adversarial review.": "Run /adversarial-review.", "Try forward slash plan first.": "Try /plan first.",
                 "Slash magi: should we?": "/magi: should we?", "Ask ipc equals csync about it.": "Ask ipc=csync about it.", "Run it with dash dash force.": "Run it with --force."}.items():
             self.assertEqual(sn.as_typed(said, self.NAMES), want)
+
+    def test_spoken_marks_become_typed_ones(self):
+        for said, want in {
+                "Three things new line first, fix it, new line second, push it.": "Three things\nFirst, fix it\nSecond, push it.",
+                "Done. New paragraph. Now the rest.": "Done.\n\nNow the rest.",
+                "Bullet, check the logs. Bullet, restart it.": "- Check the logs\n- Restart it",
+                "Do these. 1. The tabs are wrong. 2. The icons are missing.": "Do these.\n1. The tabs are wrong\n2. The icons are missing",
+                "One, the tabs. Two, the icons. End list. Then push.": "1. The tabs\n2. The icons\n\nThen push.",
+                "Stop, open parain only on the Mac, close parain, and wait.": "Stop (only on the Mac), and wait.",
+                "Put quote nothing heard unquote on it.": 'Put "nothing heard" on it.', "From idle arrow armed arrow listening.": "From idle -> armed -> listening.",
+                "This is all caps not optional.": "This is NOT optional.", "Check PR number 471, FD75 and VER230.": "Check PR #471, FD-75 and VER-230.",
+                "Send it to Sam. Scratch that. Send it to Ana.": "Send it to Ana.", "Uh, can you test, um, that? Uh, yes.": "Can you test that? Yes."}.items():
+            self.assertEqual(sn.as_typed(said, self.NAMES), want)
+
+    def test_talking_about_a_mark_is_not_using_it(self):
+        for said in ("Add a new line at the end.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
+                     "Scratch that idea off the list.", "Titles in all caps look bad.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
+            self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
+
+    def test_a_path_is_written_only_when_it_is_there(self):
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "Code" / "local-models" / "docs").mkdir(parents=True)
+            self.assertEqual(sn.paths("Look at tilde slash code slash local models slash docs, please.", Path(home)), "Look at ~/Code/local-models/docs, please.")
+            for said in ("Look at tilde slash nowhere slash docs.", "A tilde means home."):
+                self.assertEqual(sn.paths(said, Path(home)), said)
 
     def test_an_ordinary_slash_and_ordinary_words_stay(self):
         for said in ("It is on the home slash page tab.", "Yes slash no is fine.", "Use a back slash plan.", "An adversarial review would help.", "Look in /tmp/page now.",

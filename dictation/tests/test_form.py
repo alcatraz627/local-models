@@ -3,7 +3,7 @@
 
 A stand-in plays the model, so its answers can be as wrong as a model's. How well the real one pairs
 words with fields is measured by probe/hear/forms.py.
-Run: python3 probe/fixtures/hear-form-contract.py
+Run: python3 dictation/tests/test_form.py
 """
 import datetime
 import json
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT / "lib"))
+sys.path.insert(0, str(ROOT / "dictation"))
 import hear_form as h  # noqa: E402
 
 TODAY = datetime.date(2026, 12, 22)      # a Tuesday

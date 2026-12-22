@@ -9,7 +9,9 @@ Run `./imagine` for the app, or `./imagine help` for the commands.
 """
 import argparse
 import base64
+import functools
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -1990,6 +1992,28 @@ def app_state():
                 key=lambda f: f.stat().st_mtime, reverse=True)[:40]] if SRC.is_dir() else []}
 
 
+@functools.lru_cache(maxsize=512)
+def small_picture(path, changed):
+    """An image shrunk for a thumbnail, kept in memory and never on disk, so deleting an image leaves nothing behind.
+    None when it cannot be made. `changed` is the file's time, so a file written again is shrunk again."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(path) as im:
+            im.draft("RGB", (640, 640))
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((320, 320))
+            out = io.BytesIO()
+            im.save(out, "WEBP", quality=82)
+        return out.getvalue()
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+class Server(ThreadingHTTPServer):
+    """A page opens with a picture for every thread at once; the usual line of five drops some of them."""
+    request_queue_size = 128
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ImagineKit/" + VERSION
 
@@ -2005,15 +2029,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_file(self, folder, name):
+    def send_file(self, folder, name, small=False):
         path = folder / pathlib.Path(name).name      # the last part only, so a request cannot leave the folder
         if not path.is_file():
             return self.send(404, {"ok": False, "code": "not_found", "message": "No such file."})
+        if small and (picture := small_picture(path, path.stat().st_mtime_ns)):
+            return self.send(200, picture, "image/webp")
         ctype = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
         self.send(200, path.read_bytes(), ctype.get(path.suffix.lower(), "application/octet-stream"))
 
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path, _, asked = self.path.partition("?")
         if path in ("/", "/index.html"):
             return self.send(200, (HOME / "app.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/api/state":
@@ -2021,9 +2047,9 @@ class Handler(BaseHTTPRequestHandler):
         if FAKE and path == "/__frame":      # the screen check's fixed-width frame; never served in real use
             return self.send(200, (HOME / "tests" / "frame.html").read_bytes(), "text/html; charset=utf-8")
         if path.startswith("/img/"):
-            return self.send_file(OUT, path[5:])
+            return self.send_file(OUT, path[5:], asked == "small")
         if path.startswith("/src/"):
-            return self.send_file(SRC, path[5:])
+            return self.send_file(SRC, path[5:], asked == "small")
         self.send(404, {"ok": False, "code": "not_found", "message": "No such page."})
 
     def do_POST(self):
@@ -2122,7 +2148,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(port, open_browser=True):
     for candidate in range(port, port + 20):
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", candidate), Handler)
+            server = Server(("127.0.0.1", candidate), Handler)
             break
         except OSError:
             continue

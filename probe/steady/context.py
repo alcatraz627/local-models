@@ -49,7 +49,7 @@ def free():
 
 
 def corpus():
-    files = [p for d in ("lib", "bin", "docs", "probe", "imagine-kit", "scripts") for p in sorted((ROOT / d).rglob("*")) if p.is_file() and "results" not in p.parts and p.stat().st_size < 400_000]
+    files = [p for d in ("lib", "bin", "docs", "probe", "imagine-kit", "dictation", "scripts") for p in sorted((ROOT / d).rglob("*")) if p.is_file() and "results" not in p.parts and p.stat().st_size < 400_000]
     for p in files:
         try:
             yield f"\n==== {p.relative_to(ROOT)}\n{p.read_text()}"

@@ -1,0 +1,131 @@
+---
+reader: a developer or agent changing dictation
+---
+
+# How dictation works
+
+What the panel may do in each state, how words become Frontdesk drafts, and how one spoken line fills a form.
+To use it, read [README.md](README.md).
+
+## The panel
+
+Two things change, separately: what it is doing (the phase) and what is on the screen (the view).
+
+```text
+            key down           a voice            key up             words
+   IDLE ──────────────▶ ARMED ────────▶ LISTENING ───────▶ WRITING ────────▶ READY
+     ▲                    │                 │                 │                │
+     │ another key, or    │                 │ esc             ├─▶ DOUBT        │ close,
+     ├─ esc, and nobody ──┘                 │                 │   not a        │ or talk
+     │  has spoken                          ▼                 │   language     │ again
+     │                                     KEPT ── write it ─▶│   you speak    │
+     │                                      ▲                 │                │
+     │                                      └─── no words ◀───┘                │
+     └─────────────────────────────────────────────────────────────────────────┘
+
+   CLOSED ◀── Dock icon, esc, close ──▶ FLOATER ◀── list button, Dock while busy ──▶ LIST
+```
+
+| Phase | On screen | Leaves when |
+|---|---|---|
+| idle | "Hold fn and talk" | the key goes down, or the microphone button is pressed |
+| armed | "Mic on"; "No sound" and the microphone's name after 2.5 s | a voice is heard, or as listening |
+| listening | bars that follow the voice, and the time | the key comes up, the next press if it was tapped, stop, or 5 minutes |
+| writing | "Writing" | `lm hear` answers |
+| ready | the words, where they went, and where they can go next | closed, or the next recording |
+| doubt | "Heard as Malay", not typed | the same |
+| kept | why there are no words ("Dropped", "No words found", "No answer from lm hear"), the length, and "Write it" | written, closed, or the next recording |
+| problem | what went wrong and what clears it | closed, or the next recording; "Nothing heard" goes by itself |
+| refused | "Microphone not allowed", and a button to the setting | the same |
+
+Rules that hold in every state:
+
+- The floater can be dragged by any part of it except the playback track.
+- The panel cannot be closed while the microphone is on or the words are being written.
+- Nothing said is lost. A recording is on disk from its first moment, in `~/.config/lm/dictate/unwritten`, and is let go
+  only once its words are in the history. After esc, a failure or a crash it is a row there, with "Write it".
+- Only a press where nobody spoke, under 3 seconds long, is thrown away.
+- Once somebody has spoken, no other key can end the recording except esc.
+- The words are saved in the history before they are sent anywhere.
+- When nothing came of a recording, the view goes back to what it was.
+- With the panel itself in front there is no cursor to type at, so the words wait in ready.
+- A press during a recording never starts a second one. A press while the last words are being written does, so you can
+  go straight on.
+- The panel eases to a new size, one step for each frame of the display. New words fade in where they will stay, and what they replace
+  goes at once.
+- What changes many times a second (the microphone's level, the player's place) redraws only the bars and the track. With 500
+  dictations in the history a reading costs under 1 ms; when it redrew the rows it cost 37.
+- Pressing the key wakes a speech model that has been idle for two minutes, so it is ready before you stop talking.
+- The colour drifts while the microphone is on or words are being written. In any other state it makes one slow pass and
+  rests. It costs about 4% of one CPU core while listening and nothing otherwise. Reduce Motion stops the drift.
+
+Ready is an open gate. `Place` in `app/showing.swift` lists where words can go: the cursor, Frontdesk, the
+clipboard. A new place is one case there and one branch in `Dictation.send`.
+
+Play opens a track under the words. Click or drag on it, swipe sideways with two fingers, or press ← → to move two seconds.
+The word being said is marked and the words around it stand out. Pointing at the track shows the words at that place
+before you go there. The times come from `lm hear times`, which matches the shown words to a small timing model's
+(about 1.5 seconds the first time, then kept beside the recording). In Hindi they are a guess from the pauses, and on
+the owner's clips such guesses were up to 1.8 seconds out.
+
+In the list: ↑↓ or j k choose, Return types, ⌘C copies, Space plays, m marks, Delete removes on the second press,
+⌘F or / searches, and esc clears the search, then closes.
+
+## Speaking to Frontdesk
+
+Open with "Frontdesk, ..." or "Hey Frontdesk" while you hold the key, and the words become Frontdesk drafts instead of being
+typed. The panel shows the card number and its place.
+
+```bash
+lm hear desk                      # listen until Enter, then save drafts
+lm hear desk memo.m4a             # from a recording
+lm hear desk --text "..." --dry-run --json   # the cards, saving none
+```
+
+| Part | How it is decided |
+|---|---|
+| Is it for the desk? | The words open with "Frontdesk" and a pause, or with hey, okay, tell or ask and then "Frontdesk" (`is_for_desk`). A sentence that only mentions Frontdesk is typed as usual. |
+| How many cards | The words say: another place is named, or a sentence opens with "Also", "Another thing", "And can". Anything else stays with the matter before it. |
+| Kind | A question is an ask, a remark such as "I like" or "note that" is a note, and the rest are tasks. |
+| Place | The one place the words name, by its name or by the name of an agent that works there. None or several means unsorted. |
+| Sent? | Never. Every card is a draft, and only the owner sends one. |
+
+No model runs. On 39 of the owner's past cards the small one chose the wrong place 17 times and the right one 14. If Frontdesk is down, the words
+are copied to the clipboard. The code is `hear_desk.py` and the test `tests/test_desk.py`.
+
+## Speaking into a form
+
+One spoken line can fill several fields. A program sends the form and gets back a value for each field it heard about.
+bfb is the first to use it.
+
+```bash
+lm hear form --fields form.json                      # listen until Enter
+lm hear form --fields form.json --text "high, by Friday" --json
+lm hear form --fields - --no-save --json < form-and-words.json     # {"fields": [...], "text": "..."}
+lm hear form --warm                                                # load the models while the person is still talking
+```
+
+```json
+{"fields": [{"id": "sev", "label": "Severity", "type": "select", "options": ["Low", "High"], "value": "Low"},
+            {"id": "due", "label": "Fix by", "type": "date"}]}
+{"ok": true, "text": "high, by Friday", "left": "", "never": [],
+ "fills": [{"id": "sev", "label": "Severity", "value": "High", "was": "Low", "said": "high"},
+           {"id": "due", "label": "Fix by", "value": "2026-12-25", "was": "", "said": "by Friday"}]}
+```
+
+| Part | How it is decided |
+|---|---|
+| Types | HTML input types: text, textarea, email, url, tel, number, date, month, time, datetime-local, checkbox, select, radio, select-multiple. Also longtext, choice, many and yesno. Any other type is text. |
+| Values | Text, except a list for several choices and true or false for a tick. A choice comes back as the option's value. A field that would not change is left out. |
+| Which field | The small local model pairs words with fields. It can only name fields the form has. |
+| The value | Checked in code. A choice must be on offer, and dates, times, numbers, addresses and lengths are worked out from the words. A value nobody said is dropped. |
+| `left` | Sentences no field took anything from. The caller shows them, so no word is lost. |
+| `never` | Passwords, PINs, one-time codes and card numbers. The model does not see them and they are never filled. |
+| Privacy | With `--no-save` no audio, words or field values reach any history or log. On stdin they do not show in `ps` either. |
+| Submit | Never. The caller lists the changes with an undo. |
+
+"Friday" is the next one and "next Friday" the one in the week after. A time with no am or pm from 1 to 6 is the afternoon.
+
+On 32 made-up lines, 89 values were right, 3 wrong and 1 missed, in about 5 seconds a line (`python3 probe/hear/forms.py`).
+The second half of those lines was written to be hard, and three faults it showed were then fixed, so expect a little less
+on a form it has not seen. The code is `hear_form.py` and the test `tests/test_form.py`.

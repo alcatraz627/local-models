@@ -73,7 +73,7 @@ def drift_checks():
     """config.sh is the one place a variable is declared, and the docs name the models it names."""
     config = (ROOT / "config.sh").read_text()
     read = set()
-    for p in (ROOT / "lib").iterdir():
+    for p in [*(ROOT / "lib").iterdir(), *(ROOT / "dictation").iterdir()]:
         if p.is_file() and p.suffix in ("", ".py"):
             read |= set(re.findall(r"""environ(?:\.get\(|\[)["'](LM_[A-Z_]+)""", p.read_text(errors="ignore")))
     missing = sorted(v for v in read - INTERNAL_VARS if not re.search(rf"^\s*(?:.*;\s*)?{v}=", config, re.M))

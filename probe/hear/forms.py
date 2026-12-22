@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "dictation"))
 import hear_form as h  # noqa: E402
 
 BUG = [{"id": "title", "label": "Title", "type": "text"}, {"id": "desc", "label": "What happened", "type": "textarea"},

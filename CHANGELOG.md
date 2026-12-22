@@ -5,6 +5,10 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 ## 2026-12-22
 
 - Dictation has a Dock icon. A click opens and closes its panel: a small floater, or a window with everything you said, by day, with search and keys. Dictation follows one written set of states (`docs/11-speech-lane.md`).
+- Say "new line", "bullet", "one, ... two, ...", "open bracket ... close bracket", "scratch that" or "PR number 471" to dictation and it types the mark. The list is in `dictation/README.md`.
+- The dictation panel eases between sizes instead of jumping, and a long history no longer slows it down. The key wakes an idle speech model while you talk.
+- The image studio no longer drops pictures as it opens, loads small ones for its thumbnails, eases its panels, and stops asking for news every second when nothing is happening.
+- Dictation has its own folder, `dictation/`, with a README, pictures and a list of ideas. The commands are the same.
 - Playing a dictation back shows a track you can move around on, with the words lit as they are said.
 - Dictation writes commands as you type them: "slash adversarial review" becomes `/adversarial-review`. A flag marks a dictation as wrong, with a note, and `lm hear marked` lists them. The small panel can be dragged from anywhere on it.
 - Nothing you say to dictation is lost. A recording stopped with esc, cut off by a crash or not understood stays in the list with "Write it". With `hear.after wait`, words wait for you to say where they go. When Frontdesk does not answer, the words stay in the history.

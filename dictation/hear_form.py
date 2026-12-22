@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "lib"))
+sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
 import hear_desk  # noqa: E402
 
 MOST_FIELDS = 60

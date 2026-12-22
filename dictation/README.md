@@ -1,0 +1,121 @@
+---
+reader: the owner, and an agent working on it
+---
+
+# Dictation
+
+Hold a key anywhere on the Mac, talk, and let go. The words are typed where the cursor is. Everything runs on this Mac.
+
+It is part of `lm` and works through `lm hear`, so it shares its speech models, saved names and history.
+It is built for one person's way of working: talking to Claude sessions, sending things to Frontdesk, and filling in forms.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/talking-dark.png">
+  <img alt="The panel while listening, while writing, and once the words are typed" src="pictures/talking-light.png">
+</picture>
+
+## Use it
+
+| Do this | And |
+|---|---|
+| Hold fn, or right ⌥ on a keyboard whose Fn the Mac cannot see | talk, let go, and the words appear at the cursor |
+| Tap the key, talk, tap again | the same, hands free |
+| Start with "Frontdesk, ..." | the words become Frontdesk drafts; nothing is sent |
+| Press esc | the recording stops and is kept, with "Write it" |
+| Click Dictation in the Dock | the panel opens or closes |
+| Click the flag | the dictation is marked as wrong, with a note if you want one |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/after-dark.png">
+  <img alt="Playing a dictation back, a Frontdesk draft, a marked dictation, and a stopped recording that was kept" src="pictures/after-light.png">
+</picture>
+
+Everything you said is in the history, by day, with search and playback.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/history-dark.png">
+  <img alt="The history window, with a dictation picked and one playing" src="pictures/history-light.png">
+</picture>
+
+## What it writes for you
+
+| You say | It types |
+|---|---|
+| "new line", "new paragraph" | the break, as shift+return, so it sends nothing |
+| "bullet, check the logs. Bullet, restart it." | a `-` list, one item to a line |
+| "one, the tabs. Two, the icons." | a numbered list; "end list" goes back to ordinary words |
+| "open bracket only on the Mac close bracket" | `(only on the Mac)` |
+| "quote nothing heard unquote" | `"nothing heard"` |
+| "idle arrow armed arrow listening" | `idle -> armed -> listening`; one arrow alone stays a word |
+| "all caps not optional" | `NOT optional` |
+| "Send it to Sam. Scratch that. Send it to Ana." | the last sentence only |
+| "slash adversarial review" | `/adversarial-review`, for any skill in `~/.claude/skills` and Claude Code's own commands |
+| "PR number 471", "FD 75" | `PR #471`, `FD-75` |
+| "tilde slash code slash local models" | `~/Code/local-models`, when it is really there |
+| "ipc equals csync", "dash dash force" | `ipc=csync`, `--force` |
+| "uh", "um" | nothing |
+
+Fixed rules, no model, so they take no time and never reword anything. Talking about a mark does not trigger it: "add a new
+line at the end" stays as it is. Tried on 6,486 prompts the owner had typed, none of the new marks fired by mistake.
+See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
+
+It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. They are looked
+up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` adds your own.
+
+## Commands
+
+```bash
+lm hear key                      # the key, and what is still needed before it works
+lm hear key fn right-option      # choose one or several keys
+lm hear key press                # press the key you want in the window that opens
+lm hear key restart              # build it again after a change, and restart it
+lm hear key off                  # stop it and take it out of login
+lm hear marked                   # what you marked as wrong, with your notes and the recordings
+lm hear desk --text "..." --dry-run    # the Frontdesk cards some words would make
+lm hear form --fields form.json        # fill in a form from one spoken line
+```
+
+| Setting | What it does |
+|---|---|
+| `hear.key` | the key or keys; off until you choose one |
+| `hear.after` | `type` the words, or `wait` for you to say where they go |
+| `hear.dock` | the Dock icon |
+| `hear.languages` | words heard in any other language are shown, not typed |
+| `hear.auto` | keeps the speech model loaded, so words come in about a quarter of a second, not two |
+
+macOS asks for two permissions. **Microphone** is needed for everything. **Accessibility** lets it type; without it the
+words go to the clipboard, and a key such as right ⌥ does nothing.
+
+The app starts at login as `gcc-lm-dictate`, and Switchboard lists it. Recordings and history stay in `~/.config/lm/dictate`
+and `outputs/`, outside git.
+
+## What is in this folder
+
+| Path | Holds |
+|---|---|
+| `spoken.py` | turning spoken marks into typed ones |
+| `dictate.py` | choosing the key; building, installing and starting the app |
+| `hear_desk.py`, `hear_form.py` | words into Frontdesk drafts, and into the fields of a form |
+| `app/machine.swift` | every state and rule, with no screen or microphone |
+| `app/dictate.swift` | keys, microphone, `lm`, typing, the Dock |
+| `app/floater.swift`, `app/list.swift` | the panel, and the history |
+| `app/showing.swift`, `app/history.swift` | what both views read, and the file that keeps every dictation |
+| `app/windows.swift` | the two windows, and how they move |
+| `app/checks.swift` | pictures, timings and made-up presses, for the tests |
+| `app/aura.swift`, `app/playback.swift`, `app/icon.swift` | the colour behind the panel, the player, the icon |
+| `app/Vendor/ClaudeMacKit/` | the shared Mac menu and backdrop; edit them in the kit, never here |
+| `tests/` | the app, Frontdesk and form tests; `scripts/verify.sh` runs all three |
+| `pictures.py` | draws the pictures above from the app, with made-up dictations |
+| `HOW-IT-WORKS.md` | the states, the rules, and how cards and form values are decided |
+
+It uses `lib/settings.py` and `lib/hear_pair.py` and the `lm` commands. The speech models are in [the speech doc](../docs/11-speech-lane.md).
+
+## Change it
+
+```bash
+python3 dictation/tests/test_app.py             # about a minute; never touches your key or clipboard
+python3 dictation/tests/test_desk.py            # spoken marks and Frontdesk cards
+python3 dictation/tests/test_form.py
+.venv/bin/python dictation/pictures.py          # after a change to how it looks
+lm hear key restart                             # your copy, from the new source
+```

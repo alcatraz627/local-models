@@ -11,13 +11,16 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import spoken_names as spoken  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
+import spoken  # noqa: E402
+
 UNSORTED = "unsorted"
+KNOWN = Path(os.environ.get("LM_DICTATE_HOME") or Path.home() / ".config" / "lm" / "dictate") / "names.json"
+OLD = 600               # seconds after which the names are looked up again
 HUM = r"\W*(?:(?:so|um|uh|ah|oh)\W+)*"
 HEY = r"(?:hey|hi|okay|ok|tell|ask)\W+"
 WAKE = re.compile(rf"^{HUM}(?:{HEY})?front\s?desk\W+{HUM}(?:to\s+)?", re.I)
@@ -141,6 +144,50 @@ def save(cards):
     return cards
 
 
+# Names it should know without being told
+
+def names_in_use(projects, saved=()):
+    """The names of projects and of the agents at work, spelled as they are written. Ones too short to be told from ordinary
+    words, session numbers, and names the owner has already saved are left out."""
+    known = {re.sub(r"\W", "", n).lower() for n in saved}
+    at_work = projects.get("sessions", [])
+    names = [*(p["slug"] for p in projects["projects"]), *(Path(s["cwd"]).name for s in at_work),
+             *(a["alias"] for a in [*at_work, *(a for p in projects["projects"] for a in p.get("live", []))] if a["alias"].count("-") < 2)]
+    out = []
+    for name in names:
+        plain = re.sub(r"\W", "", name).lower()
+        if len(plain) > 3 and plain not in known | PLAIN and re.fullmatch(r"[A-Za-z]+(?:[-_][A-Za-z]{2,})*", name) and not name.startswith("cx-"):
+            known.add(plain)
+            out.append(name)
+    return out[:40]
+
+
+def learn_names():
+    """Look the names up and keep them for the next recording, so that no recording waits for Frontdesk."""
+    import settings
+    saved = settings.resolve(settings.rows_by_key()["hear.names"], settings.read_file())[0].split(",")
+    try:
+        found = names_in_use(desk("projects", "--json"), saved)
+        part = KNOWN.with_suffix(f".{os.getpid()}")
+        part.write_text(json.dumps(found))
+        part.replace(KNOWN)
+    except (DeskError, OSError):
+        pass                    # the old names still serve
+
+
+def names_known():
+    try:
+        return ", ".join(json.loads(KNOWN.read_text()))
+    except (OSError, ValueError):
+        return ""
+
+
+def learn_if_old():
+    """Bring the names up to date in a process of its own, once the words are out."""
+    if KNOWN.parent.is_dir() and (not KNOWN.exists() or time.time() - KNOWN.stat().st_mtime > OLD):
+        subprocess.Popen([sys.executable, __file__, "--learn-names"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 # The command
 
 def lm_json(*args, feed=None, timeout=900):
@@ -156,7 +203,8 @@ def words_of(a):
     """What was said: typed with --text, read from a recording, or recorded now."""
     if a.text:
         return {"ok": True, "text": a.text}
-    extra = [*(["--source", a.source] if a.source else []), *(["--no-save"] if getattr(a, "no_save", False) else [])]
+    names = names_known()
+    extra = [*(["--context", names] if names else []), *(["--source", a.source] if a.source else []), *(["--no-save"] if getattr(a, "no_save", False) else [])]
     if a.recording:
         return lm_json("lm", "hear", a.recording, "--json", *extra)
     r = subprocess.run([str(ROOT / "bin" / "lm"), "hear", "live", "--json", *extra], stdout=subprocess.PIPE, text=True)
@@ -175,15 +223,21 @@ def main(argv):
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     ap.add_argument("--source", default="", help=argparse.SUPPRESS)
     ap.add_argument("--if-called", action="store_true", help=argparse.SUPPRESS)   # the dictation key: only words that open with "Hey Frontdesk"
+    ap.add_argument("--learn-names", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    if a.learn_names:
+        learn_names()
+        return 0
     heard = words_of(a)
+    if a.if_called and a.recording:
+        learn_if_old()
     if not heard.get("ok"):
         if a.json:
             print(json.dumps(heard))
         else:
             print(f"lm hear desk: {heard.get('message') or heard.get('error')}", file=sys.stderr)
         return 10
-    typed = spoken.as_typed(heard["text"])
+    typed = spoken.as_typed(heard["text"], lines=not is_for_desk(heard["text"]))      # a card is one line
     if typed != heard["text"]:
         heard["said"], heard["text"] = heard["text"], typed
     if a.if_called and not is_for_desk(heard["text"]):

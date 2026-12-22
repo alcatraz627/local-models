@@ -7,11 +7,18 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
+/// Where a recording is, twenty times a second. Apart from the player, so that only the open track and its words redraw for it.
+final class Head: ObservableObject {
+    @Published fileprivate(set) var at = 0.0
+    @Published var peek: Double?            // where the pointer is on the track, whose words are shown before a click
+}
+
 final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var id: String?         // the entry whose track is open
     @Published private(set) var running = false
-    @Published private(set) var at = 0.0
-    @Published var peek: Double?                    // where the pointer is on the track, whose words are shown before a click
+    let head = Head()
+    var at: Double { get { head.at } set { head.at = newValue } }
+    var peek: Double? { get { head.peek } set { head.peek = newValue } }
     private(set) var length = 0.0
     private(set) var peaks: [Float] = []
     @Published private var starts: [String: [Double]] = [:]
@@ -164,7 +171,8 @@ final class TrackView: NSView {
 }
 
 struct Track: NSViewRepresentable {
-    @ObservedObject var player: Player
+    let player: Player
+    @ObservedObject var head: Head
     func makeNSView(context: Context) -> TrackView {
         let v = TrackView()
         v.player = player
@@ -178,13 +186,19 @@ struct Spoken: View {
     @ObservedObject var player: Player
     let e: Entry
     var body: some View {
-        if player.id == e.id && !e.unwritten { Text(player.lit(e)) } else { Text(e.words) }
+        if player.id == e.id && !e.unwritten { Lit(player: player, head: player.head, e: e) } else { Text(e.words) }
+    }
+    private struct Lit: View {
+        let player: Player
+        @ObservedObject var head: Head
+        let e: Entry
+        var body: some View { Text(player.lit(e)) }
     }
 }
 
 /// The open track under the words: play or pause, the recording, and the time.
 struct Deck: View {
-    @ObservedObject var s: Showing
+    let s: Showing
     @ObservedObject var player: Player
     let e: Entry
     var body: some View {
@@ -192,10 +206,17 @@ struct Deck: View {
             HStack(spacing: 8) {
                 Button { s.press(.play(e)) } label: { Image(systemName: player.running ? "pause.fill" : "play.fill") }
                     .buttonStyle(Quiet(filled: true)).hint(player.running ? "Pause" : "Play", s)
-                Track(player: player).frame(height: 26).accessibilityLabel("Recording")
-                Text(clock(player.peek ?? player.at)).font(Look.small.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                Track(player: player, head: player.head).frame(height: 26).accessibilityLabel("Recording")
+                Time(player: player, head: player.head)
             }.frame(height: 30)
         }
     }
-    private func clock(_ t: Double) -> String { "\(length(Int(t))) / \(length(Int(player.length.rounded())))" }
+    private struct Time: View {
+        let player: Player
+        @ObservedObject var head: Head
+        var body: some View {
+            Text("\(length(Int(head.peek ?? head.at))) / \(length(Int(player.length.rounded())))")
+                .font(Look.small.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+        }
+    }
 }

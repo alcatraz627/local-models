@@ -563,6 +563,7 @@ def history_row(payload: dict, src, source: str, private: bool) -> dict:
     """What the history keeps of a run. A private one says that it happened, what kind it was and how long it took, and none
     of what was said: an intent carries the words too, so only its kind stays."""
     row = {k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
+    row["busy"] = round(os.getloadavg()[0], 1)          # a slow answer on a quiet Mac and on a busy one are different faults
     row |= {"source": source} if source else {}
     if private:
         return row | {"intent": {"kind": payload["intent"].get("kind")} if payload.get("intent") else None, "file": None, "ok": True, "snippet": "(not kept)"}

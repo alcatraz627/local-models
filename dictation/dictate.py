@@ -2,7 +2,7 @@
 """Sets the key that starts dictation anywhere on the Mac, and runs the small program behind it.
 
 Choosing a key is what installs the program; choosing off removes it. The program is
-share/dictate/dictate.swift, built here as Dictation.app, started at login by launchd as
+dictation/app/dictate.swift, built here as Dictation.app, started at login by launchd as
 gcc-lm-dictate and listed in Switchboard. The key itself is the setting hear.key.
 
 Usage: lm hear key [--json] · lm hear key press · lm hear key <name>|off · lm hear key restart
@@ -24,8 +24,8 @@ import settings  # noqa: E402
 
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
-SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "machine.swift", "floater.swift", "windows.swift", "aura.swift", "playback.swift",
-                                                    "Vendor/ClaudeMacKit/AppMenu.swift", "Vendor/ClaudeMacKit/VisualEffect.swift")]
+SOURCES = [*sorted((ROOT / "dictation" / "app").glob("*.swift")),
+           *(ROOT / "dictation" / "app" / "Vendor" / "ClaudeMacKit" / f for f in ("AppMenu.swift", "VisualEffect.swift"))]
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"

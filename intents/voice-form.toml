@@ -1,5 +1,5 @@
 # Behind `lm hear form`: pairs what was said with the fields of a form. Its answer is
-# data only. lib/hear_form.py checks each pair against the words and the form before use.
+# data only. dictation/hear_form.py checks each pair against the words and the form before use.
 name = "voice-form"
 summary = "which field of a form each part of what was said belongs to"
 needs_ctx = true

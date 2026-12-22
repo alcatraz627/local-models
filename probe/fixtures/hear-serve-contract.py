@@ -26,6 +26,7 @@ def check(name, ok, detail=""):
 # --context must reach the word model as its list of names: passed as "context" it was silently dropped.
 sys.path.insert(0, str(ROOT / "lib"))
 import hear  # noqa: E402
+import hear_serve  # noqa: E402
 
 
 class Recorder:
@@ -70,6 +71,12 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:      # a socket path has to s
         check("the history keeps where the time went", row.get("warm") is True and "asr_ms" in row, row)
         check("history shows the time a run took", "s warm" in run("hear", "history").stdout)
         pid = state()["pid"]
+        os.environ["LM_HEAR_HOME"] = str(tmp)
+        before = hear_serve.ask({"op": "lease", "until": 0, "idle": 0})
+        time.sleep(1)
+        after = hear_serve.ask({"op": "ping"})
+        check("a model left alone is woken when somebody is about to talk, and that is not counted as a clip",
+              after["used"] > before["used"] and after["served"] == before["served"], (before, after))
         run("warm", "on", "hear", "forever")
         check("asking again moves the end time and starts no second one", state()["pid"] == pid and state()["until"] == 0, state())
         run("warm", "off", "hear")

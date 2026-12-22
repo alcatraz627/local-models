@@ -7,7 +7,7 @@
 //
 // Everything that happens, a key, a click or an answer, is an event. `on` takes one and returns the
 // work it asks for; the panel is drawn from the machine and decides nothing. The table is written out
-// in docs/11-speech-lane.md under "The dictation panel".
+// in ../HOW-IT-WORKS.md under "The panel".
 
 import Foundation
 

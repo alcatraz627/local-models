@@ -528,6 +528,7 @@ def apply_service(keys):
         import subprocess
         subprocess.run(["bash", os.path.join(ROOT, "bin", "warm"), "auto"])
     if {"hear.key", "hear.after", "hear.dock"} & set(keys):
+        sys.path.insert(0, os.path.join(ROOT, "dictation"))
         import dictate
         try:
             dictate.apply()

@@ -6,10 +6,12 @@ place of a render, so every path around the model is exercised: planning a
 request, the exact engine command, history, follow-ups, the web calls and the
 command line. Run: python3 tests/test_kit.py
 """
+import io
 import json
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -1222,7 +1224,7 @@ class Prompts(unittest.TestCase):
 class WebCalls(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = kit.ThreadingHTTPServer(("127.0.0.1", 0), kit.Handler)
+        cls.server = kit.Server(("127.0.0.1", 0), kit.Handler)
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
@@ -1267,6 +1269,29 @@ class WebCalls(unittest.TestCase):
     def test_a_file_that_is_not_an_image_is_refused(self):
         status, got = self.call("/api/upload", raw=b"hello", headers={"X-Filename": "notes.txt"})
         self.assertEqual((status, got["code"]), (400, "not_an_image"))
+
+    def test_a_page_full_of_pictures_loses_none(self):
+        busy = kit.Server(("127.0.0.1", 0), kit.Handler)       # takes no calls yet, as when they all come at once
+        calls = []
+        try:
+            for _ in range(40):
+                calls.append(socket.create_connection(busy.server_address, timeout=2))
+        finally:
+            for c in calls:
+                c.close()
+            busy.server_close()
+
+    def test_a_thumbnail_is_small_and_the_picture_is_not(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        big = io.BytesIO()
+        Image.effect_noise((1200, 900), 80).convert("RGB").save(big, "PNG")
+        url = self.call("/api/upload", raw=big.getvalue(), headers={"X-Filename": "big.png"})[1]["url"]
+        full, small = self.call(url)[1], self.call(url + "?small")[1]
+        self.assertEqual(Image.open(io.BytesIO(small)).size, (320, 240))
+        self.assertGreater(len(full), 10 * len(small))
 
     def test_a_request_cannot_read_outside_the_image_folder(self):
         self.assertEqual(self.call("/img/..%2f..%2fkit.py")[0], 404)

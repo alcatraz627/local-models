@@ -63,9 +63,9 @@ BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \
   && ok "lm browse: search, sizes, sources (saved pages, no network): $(printf '%s' "$BW" | tail -n 1)" || bad "browse contract: $(printf '%s' "$BW" | rg -m 3 FAIL | tr '\n' ' ')"
 HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
   && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
-HK="$(python3 probe/fixtures/hear-desk-contract.py 2>&1)" \
+HK="$(python3 dictation/tests/test_desk.py 2>&1)" \
   && ok "lm hear desk: right cards, drafts only, no word lost (stand-in desk): $(printf '%s' "$HK" | rg -m 1 '^Ran')" || bad "speaking to Frontdesk: $(printf '%s' "$HK" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
-HF="$(python3 probe/fixtures/hear-form-contract.py 2>&1)" \
+HF="$(python3 dictation/tests/test_form.py 2>&1)" \
   && ok "lm hear form: only what was said and offered goes in, never a password (stand-in model): $(printf '%s' "$HF" | rg -m 1 '^Ran')" || bad "speaking into forms: $(printf '%s' "$HF" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
@@ -293,7 +293,7 @@ else
   bad "meeting names: failing tests"
   printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
-DK="$(python3 probe/fixtures/dictate-contract.py 2>&1)"; dkrc=$?
+DK="$(python3 dictation/tests/test_app.py 2>&1)"; dkrc=$?
 if [ "$dkrc" -eq 0 ]; then
   ok "dictation key (what a press records; choosing a key installs it, off removes it; stand-in launchctl, nothing typed):$(printf '%s' "$DK" | awk '/^Ran /')"
 else

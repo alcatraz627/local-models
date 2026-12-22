@@ -6,7 +6,7 @@
 // opens and closes the panel.
 //
 // This file does the work: keys, microphone, `lm`, typing. machine.swift decides what happens next,
-// floater.swift draws it, windows.swift puts it on the screen, and lib/dictate.py builds, installs
+// floater.swift draws it, windows.swift puts it on the screen, and ../dictate.py builds, installs
 // and stops the program.
 //
 // macOS permissions: the microphone, always. Accessibility, to type the words and to watch a
@@ -20,6 +20,8 @@
 //   gcc-lm-dictate --show STATE SECONDS [--dark]   the real window in one state, with made-up rows
 //   gcc-lm-dictate --rehearse CONFIG [WAV SECONDS [voiced]]   write that recording as if it had just been said, with no window
 //   gcc-lm-dictate --grab STATE            how much of the floater can be dragged by, 0 to 1, and whether clicks still press
+//   gcc-lm-dictate --cost ROWS             what one tick costs with that many dictations in the history, in milliseconds
+//   gcc-lm-dictate --morph                 the panel's width over time as words arrive
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
@@ -122,7 +124,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         machine = Machine(last: UserDefaults.standard.string(forKey: Self.shape).flatMap(Shape.init) ?? .list)
         super.init()
         adopt()
-        (s.keys, s.rows) = (c.shown, history.rows)
+        s.keys = c.shown
+        s.take(history.rows)
         s.press = { [weak self] in self?.pressed($0) }
         s.player.ask = { [weak self] e, done in
             guard let self, let f = e.audio else { return done(nil) }
@@ -227,7 +230,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard machine != was || !work.isEmpty else { return }
         if machine.last != was.last { UserDefaults.standard.set(machine.last.rawValue, forKey: Self.shape) }
         if machine.phase.capturing != was.phase.capturing { NSApp.applicationIconImage = machine.phase.capturing ? live : nil }
-        s.rows = history.rows
+        s.take(history.rows)
         windows.draw(machine)
         if case .problem(_, "") = machine.phase, machine.phase != was.phase {
             let seen = machine.phase
@@ -244,7 +247,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return on(.broken("Microphone unavailable", "Choose another in System Settings, Sound, Input"))
         }
         r.isMeteringEnabled = true
-        (s.level, s.seconds, s.mic) = (0, 0, AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone")
+        (s.voice.level, s.voice.seconds) = (0, 0)
+        s.mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? "Microphone"
         (recorder, floor, take) = (r, 0, Recording(id: id, file: url, mic: s.mic))
         escape?.on(code: kVK_Escape)
         // The speech model loads while the words are being said, and stays for as long as the owner set.
@@ -259,8 +263,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let loud = r.averagePower(forChannel: 0)
         let long = r.currentTime
         take?.seconds = long
-        s.level = max(0, min(1, (loud + 50) / 40))
-        if s.seconds != Int(long) { s.seconds = Int(long) }
+        s.voice.level = max(0, min(1, (loud + 50) / 40))
+        if s.voice.seconds != Int(long) { s.voice.seconds = Int(long) }
         if long > 0.15 {                    // the first moments of a recording read as silence
             floor = min(floor, loud)
             if machine.phase == .armed && loud > max(floor + 12, -48) {
@@ -326,7 +330,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .silence: forget(t); on(.nothing(job))
         case .lost(let what, let help): on(.unwritten(keep(t, what), help, job))
         }
-        s.rows = history.rows
+        s.take(history.rows)
     }
 
     // MARK: Buttons
@@ -366,7 +370,8 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if s.player.id == e.id { s.player.close() }
             history.remove(e)
             if e.unwritten, let f = e.audio { try? FileManager.default.trashItem(at: URL(fileURLWithPath: f), resultingItemURL: nil) }
-            (s.rows, s.removing, s.picked) = (history.rows, nil, nil)
+            s.take(history.rows)
+            (s.removing, s.picked) = (nil, nil)
         }
     }
 
@@ -374,7 +379,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var e = history.rows.first { $0.id == e.id } ?? e
         e.flag = note
         history.put(e)
-        s.rows = history.rows
+        s.take(history.rows)
         on(.sent(e))                        // the same words with a mark on them, so the panel shows that too
     }
 
@@ -417,7 +422,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func sent(_ e: Entry) {
         history.put(e)
-        s.rows = history.rows
+        s.take(history.rows)
         on(.sent(e))
     }
 
@@ -561,6 +566,25 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let front = NSWorkspace.shared.frontmostApplication, text = e.text
         guard AXIsProcessTrusted() else { copy(text); e.to = "On the clipboard"; return e }
         let source = CGEventSource(stateID: .privateState)
+        for (i, line) in text.components(separatedBy: "\n").enumerated() {
+            if i > 0 { breakLine(source) }
+            type(line, source)
+        }
+        (e.to, e.app) = ("Typed in \(front?.localizedName ?? "the app in front")", front?.bundleIdentifier)
+        return e
+    }
+
+    /// A line break that sends nothing: shift with return, which chat boxes and Claude Code take as a new line.
+    private func breakLine(_ source: CGEventSource?) {
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Return), keyDown: down)
+            e?.flags = .maskShift
+            e?.post(tap: .cghidEventTap)
+        }
+        usleep(12000)
+    }
+
+    private func type(_ text: String, _ source: CGEventSource?) {
         let units = Array(text.utf16)
         var at = 0
         // macOS carries at most 20 UTF-16 units in one key event. Never split a pair that makes one character.
@@ -577,8 +601,6 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             usleep(4000)
             at = end
         }
-        (e.to, e.app) = ("Typed in \(front?.localizedName ?? "the app in front")", front?.bundleIdentifier)
-        return e
     }
 
     /// What `lm hear key` shows: written to a file because this program has no window to ask.
@@ -607,6 +629,10 @@ enum Program {
             picture(args[1], args[2], light: args.contains("--light"))
         } else if args.first == "--show", args.count > 2 {
             show(args[1], seconds: Double(args[2]) ?? 5, dark: args.contains("--dark"))
+        } else if args.first == "--morph" {
+            morph()
+        } else if args.first == "--cost", args.count > 1 {
+            cost(Int(args[1]) ?? 500)
         } else if args.first == "--grab", args.count > 1 {
             grab(args[1])
         } else if args.first == "--rehearse", args.count > 1 {

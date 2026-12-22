@@ -108,6 +108,7 @@ final class AuraLayerView: NSView {
 
 struct Aura: NSViewRepresentable {
     @ObservedObject var s: Showing
+    @ObservedObject var voice: Voice
     func makeNSView(context: Context) -> AuraLayerView { AuraLayerView() }
-    func updateNSView(_ v: AuraLayerView, context: Context) { v.show(Mood(s.m), s.level) }
+    func updateNSView(_ v: AuraLayerView, context: Context) { v.show(Mood(s.m), voice.level) }
 }

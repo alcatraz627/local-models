@@ -26,6 +26,7 @@ from pathlib import Path
 LIB = Path(__file__).resolve().parent
 ROOT = LIB.parent
 START_SECS = 120     # a first load after a restart reads the model from disk
+IDLE_SECS = 120      # left alone this long, the model is woken when somebody is about to talk
 
 
 def home() -> Path:
@@ -74,6 +75,12 @@ def load():
         mx.clear_cache()
         return segs
 
+    silence(run)
+    return hear.MODELS["words"], run
+
+
+def silence(run):
+    """Read a second of nothing, so the model is in memory and ready before a real recording comes."""
     with tempfile.NamedTemporaryFile(suffix=".wav") as f:
         with wave.open(f.name, "wb") as w:
             w.setnchannels(1)
@@ -81,7 +88,6 @@ def load():
             w.setframerate(16000)
             w.writeframes(b"\0\0" * 16000)
         run(f.name, "")
-    return hear.MODELS["words"], run
 
 
 def serve(until: float) -> int:
@@ -89,7 +95,7 @@ def serve(until: float) -> int:
     t0 = time.time()
     name, run = load()
     state = {"pid": os.getpid(), "model": name, "until": until, "auto": False, "load_s": round(time.time() - t0, 2),
-             "started": time.time(), "served": 0}
+             "started": time.time(), "used": time.time(), "served": 0}
     home().mkdir(parents=True, exist_ok=True)
     path = sock_path()
     if os.path.exists(path):
@@ -142,6 +148,10 @@ def serve(until: float) -> int:
                 return jobs.put((conn, msg))
             if op == "lease":
                 state["until"], state["auto"] = msg["until"], msg.get("auto", False)
+                # Somebody is about to talk. A model left alone for a while may have been moved out of memory, and
+                # this brings it back while they speak.
+                if time.time() - state["used"] > msg.get("idle", IDLE_SECS) and jobs.empty():
+                    jobs.put((None, {"op": "wake"}))
             if op == "stop":
                 leave()
             answer(conn, {"ok": True, **state})
@@ -160,11 +170,17 @@ def serve(until: float) -> int:
             conn, msg = job
             t = time.time()
             try:
+                if msg["op"] == "wake":
+                    silence(run)
+                    state["used"] = time.time()
+                    continue
                 segs = run(msg["wav"], msg.get("context", ""))
+                state["used"] = time.time()
                 state["served"] += 1
                 answer(conn, {"ok": True, "segments": segs, "asr_ms": int((time.time() - t) * 1000), "model": name})
             except Exception as e:      # one bad recording must not take the service down
-                answer(conn, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+                if conn:
+                    answer(conn, {"ok": False, "error": f"{type(e).__name__}: {e}"})
     finally:
         leave()
         server.close()

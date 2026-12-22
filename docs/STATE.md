@@ -323,6 +323,7 @@ Since 2026-11-29 every history writer (`see`, `imagine`, `fleet`, `lm opencode`)
 | `probe/` | checks with known answers |
 | `scripts/verify.sh` | the smoke suite |
 | `docs/` | every doc, indexed in `docs/README.md` |
+| `dictation/` | the dictation app, spoken commands, Frontdesk and forms by voice |
 | `imagine-kit/` | the standalone image kit, which uses nothing else in this repo |
 | `logs/`, `outputs/` | run histories and artifacts |
 

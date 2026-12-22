@@ -1,0 +1,216 @@
+// Looking at the app without using it: pictures of any state, the real windows with made-up rows, and what a drag, a click and
+// a redraw do. Only the tests and pictures.py run these.
+
+import AppKit
+import SwiftUI
+
+/// Made-up dictations and one named state, for pictures and for looking at the real windows.
+func sample(_ state: String, _ s: Showing) {
+    let c = Calendar.current, noon = c.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!.timeIntervalSince1970
+    let said = [Entry(id: "a", at: noon - 20, text: "Can you add a snooze to the timers, and make the photo backup pause when the battery is low?", to: "Typed in Ghostty", seconds: 6, audio: "x", app: "com.mitchellh.ghostty"),
+                Entry(id: "b", at: noon - 300, text: "Remind me to clean up the trial models.", to: "Draft FD-70 · local-models", seconds: 4, audio: "x"),
+                Entry(id: "c", at: noon - 7200, text: "The search box should keep what I typed when I come back to it.", to: "", seconds: 3, audio: "x"),
+                Entry(id: "d", at: noon - 90000, text: "The demo went well. They want the pricing page by Friday, and somebody has to check the numbers on the second slide before it goes out again.", to: "On the clipboard", seconds: 11)]
+    let lost = Entry(id: "e", at: noon - 60, text: "", to: "Dropped", seconds: 42, audio: "x")
+    var waiting = said[0]
+    (waiting.to, waiting.app) = ("", nil)
+    var rows = said
+    (s.voice.level, s.voice.seconds) = (0.7, 5)
+    (s.keys, s.target, s.mic) = ("fn or right ⌥", "Ghostty", "MacBook Pro Microphone")
+    var m = Machine()
+    func run(_ events: Event...) { for e in events { _ = m.on(e) } }
+    let name = state.hasPrefix("list-") ? String(state.dropFirst(5)) : state
+    if name != state || state == "list" { run(.open(.list)) } else { run(.open(.floater)) }
+    switch name {
+    case "idle", "list": break
+    case "armed": run(.down(0)); s.voice.level = 0.05
+    case "silent": run(.down(0), .quiet); s.voice.level = 0
+    case "listening": run(.down(0), .voice)
+    case "handsfree": run(.start(0), .voice)
+    case "writing": run(.start(0), .stop)
+    case "ready": run(.start(0), .stop, .heard(waiting, 1)); (rows[0], s.picked) = (waiting, "a")
+    case "typed": run(.start(0), .stop, .heard(said[0], 1))
+    case "drafted": run(.start(0), .stop, .heard(said[1], 1))
+    case "sorting": run(.start(0), .stop, .heard(said[0], 1)); s.busy = said[0].id
+    case "doubt": run(.start(0), .stop, .doubted(Entry(text: "Selamat pagi, apa kabar?", to: "Not typed", language: "Malay"), 1))
+    case "flagged", "noting":
+        var e = said[0]
+        e.flag = name == "flagged" ? "It wrote slash as a word" : ""
+        run(.start(0), .stop, .heard(e, 1)); rows[0] = e
+        if name == "noting" { s.noting = e.id }
+    case "dropped": run(.start(0), .voice, .escape(42), .unwritten(lost, "", 1)); rows.insert(lost, at: 0)
+    case "unanswered":
+        let e = Entry(id: "e", at: noon, text: "", to: "No answer from lm hear", seconds: 12, audio: "x")
+        run(.start(0), .stop, .unwritten(e, "Run lm doctor", 1)); rows.insert(e, at: 0)
+    case "nothing": run(.start(0), .stop, .nothing(1))
+    case "problem": run(.trouble("Frontdesk did not answer", "The words are on the clipboard"))
+    case "refused": run(.start(0), .refused)
+    case "picked": s.picked = "c"
+    case "hinted": s.hint.words = "↑↓ choose   ⏎ type   ⌘C copy   space play   m mark   ⌘F search"
+    case "playing", "peeking":
+        // Made-up times: a word every third of a second.
+        let e = name == "playing" && m.shape == .floater ? said[0] : said[3]
+        if m.shape == .floater { run(.start(0), .stop, .heard(e, 1)) } else { s.picked = e.id }
+        s.player.know(e, (0..<Player.words(e.text).count).map { Double($0) * 0.33 })
+        s.player.rehearse(e, at: 2.8, of: Double(Player.words(e.text).count) * 0.33, peek: name == "peeking" ? 5.6 : nil)
+    case "removing": (s.picked, s.removing) = ("b", "b")
+    case "empty": rows = []
+    case "nomatch": s.search = "giraffe"
+    case "search": (s.search, s.picked) = ("the", "c")
+    default: FileHandle.standardError.write(Data("no such state: \(state)\n".utf8)); exit(2)
+    }
+    if let e = m.phase.entry { s.picked = e.id }
+    s.take(rows)
+    s.m = m
+}
+
+private func write(_ view: NSView, _ size: NSSize, to file: String, light: Bool) {
+    view.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    window.appearance = view.appearance
+    window.contentView = view
+    view.frame = NSRect(origin: .zero, size: size)
+    view.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    // Twice the size, so a picture is as sharp as a Mac screen.
+    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { exit(1) }
+    rep.size = size
+    view.cacheDisplay(in: view.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+}
+
+/// One state drawn to a PNG without showing it, so every state can be looked at.
+func picture(_ file: String, _ state: String, light: Bool) {
+    _ = NSApplication.shared
+    let s = Showing()
+    sample(state, s)
+    if s.m.shape == .list { return write(NSHostingView(rootView: ListView(s: s, plain: true)), NSSize(width: 420, height: 480), to: file, light: light) }
+    let view = NSHostingView(rootView: FloaterView(s: s, plain: true))
+    view.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+    write(view, view.intrinsicContentSize, to: file, light: light)
+}
+
+/// How much of the floater can be taken hold of to move it, in one state: the share of points whose view lets the window move.
+func grab(_ state: String) {
+    _ = NSApplication.shared
+    let w = Windows()
+    sample(state, w.s)
+    let (share, clicks) = w.grip(w.s.m)
+    print(String(format: "%.2f %d", share, clicks))
+}
+
+/// The icon as a 1024 px PNG, which the build turns into the app's icon file.
+@MainActor func icon(_ file: String, live: Bool) {
+    let r = ImageRenderer(content: Icon(live: live))
+    guard let made = r.cgImage else { exit(1) }
+    try? NSBitmapImageRep(cgImage: made).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+}
+
+/// The real window in one state for a few seconds, with made-up rows, to look at on the real screen. It takes no keys.
+func show(_ state: String, seconds: Double, dark: Bool) {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    if dark { app.appearance = NSAppearance(named: .darkAqua) }
+    let w = Windows()
+    sample(state, w.s)
+    w.draw(w.s.m)
+    if w.s.m.phase == .listening {          // a made-up voice, at the rate the real one is read
+        var t = 0.0
+        Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { _ in t += 0.06; w.s.voice.level = Float(0.5 + 0.45 * sin(t * 5) * sin(t * 1.3)) }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { print(w.number); fflush(stdout) }     // for screencapture -l
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
+    withExtendedLifetime(w) { app.run() }
+}
+
+/// What one tick costs with this many dictations in the history, in milliseconds: the microphone's level, then the player's clock.
+func cost(_ rows: Int) {
+    _ = NSApplication.shared
+    let w = Windows(), s = w.s
+    sample("list", s)
+    let now = Date().timeIntervalSince1970
+    s.take((0..<rows).map { i in
+        Entry(id: "r\(i)", at: now - Double(i) * 5400, text: "Row \(i). Can you add a snooze to the timers, and make the photo backup pause when the battery is low?", to: "Typed in Ghostty", seconds: 6, audio: "x", app: "com.mitchellh.ghostty")
+    })
+    w.present()
+    func settle(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    settle(0.8)
+    func used() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1000 + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1000 }
+    func each(_ n: Int, _ tick: (Int) -> Void) -> Double {
+        let from = used()
+        for i in 0..<n { tick(i); settle(0.012) }
+        return (used() - from) / Double(n)
+    }
+    let idle = each(60) { _ in }
+    let mic = each(60) { s.voice.level = Float($0 % 7) / 7 }
+    let e = s.rows[1]
+    s.picked = e.id
+    s.player.know(e, (0..<Player.words(e.text).count).map { Double($0) * 0.33 })
+    s.player.rehearse(e, at: 0, of: 7, peek: nil)
+    settle(0.5)
+    let play = each(60) { s.player.seek(Double($0) * 0.05) }
+    let move = each(30) { _ in s.move(1) }
+    print(String(format: "rows %d  idle %.2f  microphone %.2f  player %.2f  arrow key %.2f", rows, idle, mic, play, move))
+}
+
+extension Windows {
+    /// The share of points in the floater that a drag can start from, and how many plain clicks pressed a button. Each try
+    /// is a made-up press, drag and release.
+    func grip(_ m: Machine) -> (Double, Int) {
+        (s.m, shown) = (m, .floater)
+        fit()
+        small.alphaValue = 0.01                 // on the screen, since buttons answer only there, but not to be seen
+        small.orderFrontRegardless()
+        func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        settle(0.3)
+        var moved = 0, all = 0, pressed = 0
+        s.press = { _ in pressed += 1 }
+        func send(_ kind: NSEvent.EventType, _ at: NSPoint) {
+            small.sendEvent(NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: small.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+        for x in stride(from: 8.0, to: host.bounds.width, by: 24) {
+            for y in stride(from: 6.0, to: host.bounds.height, by: 12) {
+                let was = small.frame.origin, at = NSPoint(x: x, y: y)
+                send(.leftMouseDown, at)
+                send(.leftMouseDragged, NSPoint(x: x + 9, y: y + 7))
+                send(.leftMouseUp, at)
+                settle(0.002)
+                all += 1
+                if small.frame.origin == NSPoint(x: was.x + 9, y: was.y + 7) { moved += 1 }
+            }
+        }
+        guard pressed == 0 else { return (-1, pressed) }                    // a drag must never press a button
+        for x in stride(from: 8.0, to: host.bounds.width, by: 18) {
+            for y in stride(from: 6.0, to: host.bounds.height, by: 12) {
+                send(.leftMouseDown, NSPoint(x: x, y: y))
+                settle(0.002)
+                send(.leftMouseUp, NSPoint(x: x, y: y))
+                settle(0.002)
+            }
+        }
+        settle(0.2)
+        return (Double(moved) / Double(max(all, 1)), pressed)
+    }
+}
+
+/// The panel's width every 8 ms while a recording ends and its words arrive, to see that it eases from one size to the next.
+func morph() {
+    _ = NSApplication.shared
+    let w = Windows()
+    func settle(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    var m = Machine()
+    let said = Entry(id: "a", text: "Can you add a snooze to the timers?", to: "Typed in Ghostty", seconds: 4)
+    _ = m.on(.start(0))
+    _ = m.on(.voice)
+    w.draw(m)
+    settle(0.6)
+    w.small.alphaValue = 0.01               // on the screen, but not to be seen
+    _ = m.on(.stop)
+    _ = m.on(.heard(said, m.job))
+    w.draw(m)
+    var widths: [Int] = []
+    for _ in 0..<60 { settle(0.008); widths.append(Int(w.small.frame.width)) }
+    print(widths.map(String.init).joined(separator: " "))
+}

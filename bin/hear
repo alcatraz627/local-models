@@ -82,10 +82,10 @@ if wants_help "$@"; then show_help; exit 0; fi
 case "${1:-}" in
   ''|help) show_help; exit 0 ;;
   browse) shift; exec "$DIR/lib/hear-screen" browse "$@" ;;
-  desk) shift; exec python3 "$DIR/lib/hear_desk.py" "$@" ;;
-  form) shift; exec python3 "$DIR/lib/hear_form.py" "$@" ;;
-  key) shift; exec python3 "$DIR/lib/dictate.py" "$@" ;;
-  marked) exec python3 "$DIR/lib/dictate.py" "$@" ;;
+  desk) shift; exec python3 "$DIR/dictation/hear_desk.py" "$@" ;;
+  form) shift; exec python3 "$DIR/dictation/hear_form.py" "$@" ;;
+  key) shift; exec python3 "$DIR/dictation/dictate.py" "$@" ;;
+  marked) exec python3 "$DIR/dictation/dictate.py" "$@" ;;
   times) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/hear_times.py" "$@" ;;
   meeting) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/meeting.py" "$@" ;;
   live)

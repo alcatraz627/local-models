@@ -4,11 +4,12 @@ changing it restarts it, and choosing off removes it.
 
 A stand-in launchctl records every call and the LaunchAgents folder is a temp folder, so the real
 key is never touched, nothing records and nothing is typed.
-Run: python3 probe/fixtures/dictate-contract.py
+Run: python3 dictation/tests/test_app.py
 """
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "lib"))
+sys.path.insert(0, os.path.join(ROOT, "dictation"))
 import dictate  # noqa: E402
 LABEL = "com.alcatraz.gcc-lm-dictate"
 
@@ -253,9 +254,21 @@ class Rules(unittest.TestCase):
             self.assertGreaterEqual(float(share), least, state)        # the track is for moving through the recording
             self.assertEqual(int(clicks) > 0, state not in ("listening", "writing"), "a plain click still presses the buttons")
 
+    def test_a_long_history_costs_no_more_than_a_short_one(self):
+        """One reading of the microphone, many times a second, must not redraw the rows. With the rows redrawn it was 37 ms at 500 and 3 at 5."""
+        def tick(rows):
+            out = subprocess.run([self.program, "--cost", str(rows)], capture_output=True, text=True, timeout=60).stdout
+            return float(re.search(r"microphone ([\d.]+)", out)[1])
+        self.assertLess(tick(500), max(tick(5) * 3, 6))
+
+    def test_the_panel_eases_to_its_new_size(self):
+        widths = [int(w) for w in subprocess.run([self.program, "--morph"], capture_output=True, text=True, timeout=60).stdout.split()]
+        self.assertEqual((min(widths) < 330, widths[-1], widths == sorted(widths)), (True, 380, True), widths)
+        self.assertGreater(len(set(widths)), 4, widths)          # a jump is 1, AppKit's own animation 4, and a busy Mac still gives 7
+
     def test_every_state_of_both_views_draws(self):
         floater = "idle armed silent listening handsfree writing ready typed drafted sorting doubt dropped unanswered nothing problem refused playing flagged noting".split()
-        rows = "list list-picked list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking list-noting".split()
+        rows = "list list-picked list-hinted list-removing list-listening list-ready list-dropped list-search list-empty list-nomatch list-playing list-peeking list-noting".split()
         for state in floater + rows:
             out = os.path.join(self.tmp, state + ".png")
             subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)

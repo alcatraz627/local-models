@@ -116,6 +116,7 @@ lm gemini ingest-repo . && lm gemini ask "list retry handlers with file paths"  
 | [`docs/STATE.md`](docs/STATE.md) | what is true now; the dated history is in docs/LEDGER.md |
 | [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) | the full menu: every ability, grouped, with examples |
 | [`docs/opencode.md`](docs/opencode.md) | running the opencode coding agent on the local models |
+| [`dictation/README.md`](dictation/README.md) | hold a key anywhere on the Mac, talk, and the words are typed; also Frontdesk and forms by voice |
 | [`imagine-kit/README.md`](imagine-kit/README.md) | a standalone image app to share: make and rework images from a prompt and source images |
 | [`docs/q-spec.md`](docs/q-spec.md) | the `q` contract: intents, envelope, constrained decoding |
 | [`docs/03-tool-orchestration-decision.md`](docs/03-tool-orchestration-decision.md) | why the command owns file and tool access |
