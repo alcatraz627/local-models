@@ -17,8 +17,8 @@ enum Place: CaseIterable, Identifiable {
     func takes(_ e: Entry) -> Bool { !e.unwritten && (self != .desk || !e.drafted) }
 }
 
-enum Press { case start, stop, close, list, floater, microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), undelete, reveal(Entry), settings, size(Int), flag(Entry), note(Entry, String), unflag(Entry),
-                 turn(Entry, Edit), change(Entry, Edit), changed(Entry, Edit, String), fix(Entry), fixed(Entry, String), unfix(Entry), leave, forget(String) }
+enum Press { case start, stop, close, list, floater, studio(Studio.Page?), microphone, rescue(Entry), send(Place, Entry), play(Entry), delete(Entry), undelete, reveal(Entry), settings, size(Int), flag(Entry), note(Entry, String), unflag(Entry),
+                 turn(Entry, Edit), change(Entry, Edit), changed(Entry, Edit, String), fix(Entry), fixed(Entry, String), unfix(Entry), leave, forget(String), steps(Entry) }
 
 /// The microphone's reading, many times a second. Apart from the rest, so that only the bars, the time and the colour redraw for it.
 final class Voice: ObservableObject {
@@ -121,6 +121,7 @@ final class Showing: ObservableObject {
         var words: [(String, Press)] = [(target.map { "Type in \($0)" } ?? "Type", .send(.cursor, e))]
         if Place.desk.takes(e) { words.append(("Send to Frontdesk", .send(.desk, e))) }
         words.append(("Copy", .send(.clipboard, e)))
+        words.append(("Show Every Step", .steps(e)))
         let mark: (String, Press) = (e.flag == nil ? "Mark as Wrong" : "Edit the Note", .flag(e))
         let sound: [(String, Press)] = e.audio == nil ? [] : [("Play", .play(e)), ("Show Recording in Finder", .reveal(e))]
         return [e.unwritten ? [("Write It", .rescue(e))] : words, e.unwritten ? [mark] : [("Fix the Words", .fix(e)), mark], sound, [("Remove", .delete(e))]].filter { !$0.isEmpty }

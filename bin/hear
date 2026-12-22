@@ -30,6 +30,8 @@ show_help() {
   _cmd 'lm hear key [NAME|off]'       'the dictation key, and whether it is ready'
   _cmd 'lm hear names'                'the names it spells right: yours, the agents and the projects'
   _cmd 'lm hear marked'               'dictations you marked as wrong, with your notes and the recordings'
+  _cmd 'lm hear presets'              'how dictation writes in each app; set and use change it'
+  _cmd 'lm hear test'                 'known sentences through dictation, and the ones that came out wrong'
   _cmd 'lm hear follow F'             'the words of a recording while it is still being made'
   _cmd 'lm hear times F --text "..."' 'when each of those words was said, for a player'
   _cmd 'lm hear browse'               'past runs on one screen, with the transcript beside the list'
@@ -68,6 +70,7 @@ show_help() {
   _opt '--against FILE'     'check: a result.json from an earlier run, judged against both transcribers'
   _opt '--was A --now B'    'names: what it wrote and what you meant; a name in it is saved'
   _opt '--forget NAME'      'names: take a saved name out again'
+  _opt '--heard T --want T' 'test add: keep a sentence and what it should become, on this Mac'
   _opt '--as KIND'          'again: redo as call, intent, check or voices (rechecks or adds who is who)'
   _less
   _sec NOTES
@@ -91,6 +94,8 @@ case "${1:-}" in
   key) shift; exec python3 "$DIR/dictation/dictate.py" "$@" ;;
   names) shift; exec python3 "$DIR/dictation/names.py" "$@" ;;
   follow) shift; exec "$DIR/.venv/bin/python" "$DIR/dictation/follow.py" "$@" ;;
+  presets) shift; exec python3 "$DIR/dictation/presets.py" "$@" ;;
+  test) shift; exec python3 "$DIR/dictation/cases.py" "$@" ;;
   marked) exec python3 "$DIR/dictation/dictate.py" "$@" ;;
   times) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/hear_times.py" "$@" ;;
   meeting) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/meeting.py" "$@" ;;

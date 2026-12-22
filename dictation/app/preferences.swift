@@ -218,7 +218,7 @@ final class PreferencesWindow: NSObject, NSWindowDelegate {
         UserDefaults.standard.removeObject(forKey: "settingsAt")
         if window == nil {
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-            (w.title, w.titleVisibility, w.titlebarAppearsTransparent, w.isReleasedWhenClosed, w.delegate) = ("Dictation Settings", .hidden, true, false, self)
+            (w.title, w.titleVisibility, w.titlebarAppearsTransparent, w.isReleasedWhenClosed, w.delegate) = ("zdictator Settings", .hidden, true, false, self)
             w.isMovableByWindowBackground = true
             window = w
             fill()

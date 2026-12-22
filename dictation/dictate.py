@@ -2,8 +2,8 @@
 """Sets the key that starts dictation anywhere on the Mac, and runs the small program behind it.
 
 Choosing a key is what installs the program; choosing off removes it. The program is
-dictation/app/dictate.swift, built here as Dictation.app, started at login by launchd as
-gcc-lm-dictate and listed in Switchboard. The key itself is the setting hear.key.
+dictation/app/dictate.swift, built here as zdictator.app in ~/Applications, started at login by
+launchd as gcc-lm-dictate and listed in Switchboard. The key itself is the setting hear.key.
 
 Usage: lm hear key [--json] · lm hear key press · lm hear key <name>|off · lm hear key restart
 """
@@ -32,7 +32,9 @@ HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / "
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"
 BUILD = os.environ.get("LM_DICTATE_BUILD")          # tests: a command that stands in for swiftc
 LOGS = pathlib.Path.home() / ".claude" / "logs" / "launchd"
-APP = HOME / "Dictation.app"                         # the Dock shows this name; the program inside keeps its own
+APPS = pathlib.Path(os.environ.get("LM_DICTATE_APPS") or (HOME if os.environ.get("LM_DICTATE_HOME") else pathlib.Path.home() / "Applications"))
+APP = APPS / "zdictator.app"                         # the Dock shows this name; the program inside keeps its own, and so do its permissions
+BEFORE = HOME / "Dictation.app"                      # where it was until it was called zdictator
 PROGRAM = APP / "Contents" / "MacOS" / "gcc-lm-dictate"
 PLIST = AGENTS / f"{LABEL}.plist"
 CONFIG, STATUS = HOME / "config.json", HOME / "status.json"
@@ -121,7 +123,7 @@ def build():
         raise DictateError("build_failed", f"the dictation program did not build: {r.stderr.strip()[:300]}", "xcode-select --install")
     os.replace(part, PROGRAM)
     with open(APP / "Contents" / "Info.plist", "wb") as f:
-        plistlib.dump({"CFBundleIdentifier": LABEL, "CFBundleName": "Dictation", "CFBundleExecutable": "gcc-lm-dictate",
+        plistlib.dump({"CFBundleIdentifier": LABEL, "CFBundleName": "zdictator", "CFBundleExecutable": "gcc-lm-dictate",
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": (ROOT / "VERSION").read_text().strip(), "CFBundleIconFile": "AppIcon",
                        "NSMicrophoneUsageDescription": "Turns what you say into text on this Mac while you use the dictation key."}, f)
     (APP / "Contents" / "Resources").mkdir(exist_ok=True)
@@ -133,6 +135,12 @@ def build():
             raise DictateError("sign_failed", f"the dictation program could not be signed: {r.stderr.strip()[:200]}")
     (HOME / "built-from").write_text(stamp())
     return True
+
+
+def tidy_up():
+    """Put the app under its old name in the Trash, once the new one runs, so there are never two to open."""
+    if BEFORE.exists() and running() and shutil.which("trash"):
+        subprocess.run(["trash", str(BEFORE)], capture_output=True, timeout=60)
 
 
 def remove():
@@ -189,6 +197,7 @@ def apply():
         raise DictateError("install_failed", f"launchd would not start the dictation program: {r.stderr.strip()[:200]}", "lm hear key restart")
     if fresh:
         scheduler("register", str(PLIST))
+    tidy_up()
     return "started"
 
 
@@ -213,11 +222,11 @@ def needs(s):
         return ["start it: lm hear key restart"]
     out = []
     if s.get("microphone") not in (None, "allowed"):
-        out.append(f"allow Dictation in {PRIVACY}Microphone")
+        out.append(f"allow zdictator in {PRIVACY}Microphone")
     if s.get("accessibility") is False:
         bare = any(settings.keycap().parse(k)["bare"] for k in settings.split_keys(s["key"]))
         why = " (this key needs it)" if bare else ""
-        out.append(f"allow Dictation in {PRIVACY}Accessibility{why}")
+        out.append(f"allow zdictator in {PRIVACY}Accessibility{why}")
     elif s.get("ready") is False:
         out.append(f"another app already uses {s['shown']}; choose a different key")
     return out

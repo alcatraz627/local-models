@@ -16,9 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
 import edits  # noqa: E402
-import into  # noqa: E402
 import names  # noqa: E402
-import spoken  # noqa: E402
+import pipeline  # noqa: E402
+import presets  # noqa: E402
 
 UNSORTED = "unsorted"
 HUM = r"\W*(?:(?:so|um|uh|ah|oh)\W+)*"
@@ -195,12 +195,17 @@ def main(argv):
         when = os.path.getmtime(a.recording) if a.recording else None
     except OSError:
         when = None
-    listed = bool(a.field) and edits.wanted()                               # only for the panel, which lists each change with its undo
-    typed = spoken.as_typed(heard["text"], lines=False, when=when, back=not listed) if for_desk else into.fitted(heard["text"], json.loads(a.field or "{}"), when, back=not listed)      # a card is one line
-    made = edits.edits(typed) if listed else []
-    if made:
-        heard["before"], typed = typed, edits.splice(typed, made)
-        heard["edits"] = [{**e, "spans": [{"from": a, "to": b, "now": now} for a, b, now in e["spans"]]} for e in made]
+    # A card is one line. Changes of mind are carried out only for the panel, which lists each one with its undo.
+    got = pipeline.run(heard, json.loads(a.field or "{}"), when, desk=for_desk, tidy=bool(a.field) and edits.wanted())
+    typed = got["text"]
+    if got["edits"]:
+        heard["before"] = got["before"]
+        heard["edits"] = [{**e, "spans": [{"from": a, "to": b, "now": now} for a, b, now in e["spans"]]} for e in got["edits"]]
+    if a.field:
+        heard["flow"] = {k: got[k] for k in ("steps", "typed", "preset")}
+        after = presets.pick(json.loads(a.field).get("app"))["after"]
+        if after:
+            heard["after"] = after
     if typed != heard["text"]:
         heard["said"], heard["text"] = heard["text"], typed
     if a.if_called and not for_desk:

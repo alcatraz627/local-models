@@ -159,13 +159,13 @@ final class Windows: NSObject, NSWindowDelegate {
         holder.addSubview(host)
         small.contentView = holder
         small.keys = { [weak self] e, typing in self?.floaterKey(e, typing) ?? false }
-        (small.title, small.grip) = ("Dictation", .infinity)
+        (small.title, small.grip) = ("zdictator", .infinity)
         fill()
         let edge = ResizeEdge(card)
         (edge.cornerRadius, edge.minimum) = (Look.radius, NSSize(width: 340, height: 320))
         edge.ended = { [weak self] in self?.big.saveFrame(usingName: Self.frame) }
         big.contentView = edge
-        (big.title, big.grip, big.isReleasedWhenClosed) = ("Dictation", ResizeEdge.outside + 46, false)
+        (big.title, big.grip, big.isReleasedWhenClosed) = ("zdictator history", ResizeEdge.outside + 46, false)
         for p in [small, big] {
             (p.isOpaque, p.backgroundColor, p.hasShadow, p.isMovableByWindowBackground) = (false, .clear, true, false)
             (p.level, p.hidesOnDeactivate, p.becomesKeyOnlyIfNeeded) = (.floating, false, true)
@@ -304,6 +304,7 @@ final class Windows: NSObject, NSWindowDelegate {
         switch e.charactersIgnoringModifiers {
         case "w": s.press(.close)
         case ",": s.press(.settings)
+        case "o": s.press(.studio(nil))
         case "/", "?": keysShown()
         case "=", "+": s.press(.size(1))
         case "-": s.press(.size(-1))
@@ -321,7 +322,7 @@ final class Windows: NSObject, NSWindowDelegate {
         s.hint.at = nil
     }
 
-    private func key(_ e: NSEvent, _ typing: Bool) -> Bool {
+    func key(_ e: NSEvent, _ typing: Bool) -> Bool {
         let command = e.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command)
         if s.hint.words == Keys.list && !(command && ["/", "?"].contains(e.charactersIgnoringModifiers)) {
             s.hint.words = ""

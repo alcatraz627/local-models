@@ -87,10 +87,11 @@ def times(src, text):
     # Kept beside the run's own audio. Only times are written, under a mark of the words they belong to.
     kept = src.parent / "times.json" if src.name == "audio.wav" and hear.OUT in src.resolve().parents else None
     mark = hashlib.sha1(text.encode()).hexdigest()[:16]
-    if kept and kept.is_file():
-        old = json.loads(kept.read_text())
-        if old.get("mark") == mark:
-            return {k: old[k] for k in ("starts", "seconds", "by")}
+    # One set for each wording: the words as heard and the words as typed are both asked for.
+    known = json.loads(kept.read_text()) if kept and kept.is_file() else {}
+    known = known if isinstance(known.get("of"), dict) else {"of": {}}
+    if mark in known["of"]:
+        return known["of"][mark]
     with tempfile.TemporaryDirectory(prefix="hear-times-") as tmp:
         wav = hear.to_wav(src, Path(tmp))
         with wave.open(str(wav)) as w:
@@ -99,7 +100,8 @@ def times(src, text):
         starts = matched(words, listen(wav), guess, seconds)
     got = {"starts": starts or guess, "seconds": seconds, "by": "model" if starts else "pauses"}
     if kept:
-        kept.write_text(json.dumps({"mark": mark, **got}))
+        known["of"] = {**dict(list(known["of"].items())[-3:]), mark: got}
+        kept.write_text(json.dumps(known))
     return got
 
 

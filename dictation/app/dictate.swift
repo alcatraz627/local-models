@@ -26,6 +26,7 @@
 //   gcc-lm-dictate --undo FILE            remove a dictation and put it back, with FILE as the history
 //   gcc-lm-dictate --field [PID]           what it can tell about the field with the cursor; a selection only by its length
 //   gcc-lm-dictate --settings              what Settings and the searches work out, on made-up dictations
+//   gcc-lm-dictate --studio                what the main window's keys and Test bench do, on made-up dictations
 //   gcc-lm-dictate --icon FILE [--live]   the icon as a PNG
 
 import AppKit
@@ -128,7 +129,20 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { done(data ?? Data()) }
         }
     }
-    lazy var settingsWindow = MainActor.assumeIsolated { PreferencesWindow(preferences, windows.s, resized: { [weak self] in self?.windows.resize() }, closed: { [weak self] in self?.giveBack() }) }
+    lazy var settingsWindow = MainActor.assumeIsolated { PreferencesWindow(preferences, windows.s, resized: { [weak self] in self?.resized() }, closed: { [weak self] in self?.giveBack() }) }
+
+    lazy var studio: Studio = {
+        let d = Studio(windows.s)
+        d.run = { [weak self] args, limit, done in
+            guard let self else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let data = self.answer(args, within: limit)
+                DispatchQueue.main.async { done(data ?? Data()) }
+            }
+        }
+        return d
+    }()
+    lazy var studioWindow = MainActor.assumeIsolated { StudioWindow(studio, preferences, windows, closed: { [weak self] in self?.giveBack() }) }
 
     var s: Showing { windows.s }
     var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -381,7 +395,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .words(let e):
             let e = filed(e)
             // With the panel itself in front there is no cursor to type at, so the words wait.
-            guard config.types && !NSApp.isActive && !windows.hasKeyboard else { on(.heard(e, job)); break }
+            guard e.waits.map(!) ?? config.types, !NSApp.isActive, !windows.hasKeyboard else { on(.heard(e, job)); break }
             let done = typed(e)
             history.put(done)
             on(.heard(done, job))
@@ -471,7 +485,9 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let f = e.audio, FileManager.default.fileExists(atPath: f) else { return on(.trouble("Recording not found", "")) }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)])
         case .settings: showSettings()
-        case .size(let by): if Look.set(by == 0 ? Look.usual : Look.size + by) { windows.resize() }
+        case .size(let by): if Look.set(by == 0 ? Look.usual : Look.size + by) { resized() }
+        case .studio(let page): showStudio(page)
+        case .steps(let e): showStudio(.pipeline); studio.show(e)
         }
     }
 
@@ -523,7 +539,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var e = history.rows.first { $0.id == old.id } ?? old
         guard !words.isEmpty, words != e.text else { return }
         let was = e.text
-        (e.said, e.text, e.before, e.edits) = (e.said ?? was, words, nil, nil)       // the places of the changes no longer fit these words
+        (e.said, e.text, e.before, e.edits, e.flow) = (e.said ?? was, words, nil, nil, nil)       // the places of the changes no longer fit these words
         history.put(e)
         s.player.forget(e)
         if s.player.id == e.id { s.player.times(e) }
@@ -601,6 +617,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         reopened = now
+        if MainActor.assumeIsolated({ studioWindow.isOpen }) { showStudio(nil); return false }       // with its window open, the icon brings that forward
         on(.dock)
         machine.shape == .list ? windows.focus() : giveBack()
         return false
@@ -611,15 +628,15 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard now - born > 2 else { return }
         let at = now
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard NSApp.isActive, self.reopened < at - 0.3, self.machine.shape == .closed else { return }
+            guard NSApp.isActive, self.reopened < at - 0.3, self.machine.shape == .closed, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
             self.on(.open(.list))
             self.windows.focus()
         }
     }
 
     @MainActor func menus() {
-        AppMenu.install(appName: "Dictation", settings: (self, #selector(showSettings)), menus: [("View", [
-            item("Show Floater", #selector(showFloater), "1"), item("Show History", #selector(showList), "2")])])
+        AppMenu.install(appName: "zdictator", settings: (self, #selector(showSettings)), menus: [("View", [
+            item("Open zdictator", #selector(openStudio), "o"), item("Show Floater", #selector(showFloater), "1"), item("Show History", #selector(showList), "2")])])
         preferences.restyle()
         if preferences.wasOpen() { showSettings() }          // a new key restarts the program, which must not close its window
     }
@@ -634,6 +651,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         if machine.phase.capturing { menu.addItem(item("Stop and Write", #selector(stop))) }
         else if !machine.phase.busy { menu.addItem(item("Start Dictation", #selector(start))) }
+        menu.addItem(item("Open zdictator", #selector(openStudio)))
         menu.addItem(item("Show Floater", #selector(showFloater)))
         menu.addItem(item("Show History", #selector(showList)))
         menu.addItem(item("Settings…", #selector(showSettings)))
@@ -650,6 +668,10 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
+    /// Everything again at a new text size.
+    func resized() { windows.resize(); MainActor.assumeIsolated { if studioWindow.isOpen { studioWindow.fill() } } }
+    func showStudio(_ page: Studio.Page?) { MainActor.assumeIsolated { studioWindow.show(page) } }
+    @objc func openStudio() { showStudio(nil) }
     @objc func showSettings() { MainActor.assumeIsolated { settingsWindow.show(beside: windows.frame) } }
     @objc func start() { pressed(.start) }
     @objc func stop() { pressed(.stop) }
@@ -702,9 +724,11 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = (reply["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var e = Entry(text: text, to: "", seconds: seconds, language: reply["language"] as? String)
         e.said = reply["said"] as? String
+        e.waits = (reply["after"] as? String).map { $0 == "wait" }
         if let made = reply["edits"], let d = try? JSONSerialization.data(withJSONObject: made), let edits = try? JSONDecoder().decode([Edit].self, from: d) {
             (e.before, e.edits) = (reply["before"] as? String, edits)
         }
+        e.flow = reply["flow"].flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { try? JSONDecoder().decode(Flow.self, from: $0) }
         if let folder = reply["artifact"] as? String { e.audio = folder + "/audio.wav" }
         guard reply["ok"] as? Bool == true else {
             if text.isEmpty { return reply["error"] as? String == "no_speech" ? .silence : .lost("Could not read that", "Run lm doctor") }
@@ -808,6 +832,8 @@ enum Program {
             print(f)
         } else if args.first == "--keys" {
             args.contains("small") ? smallKeys() : keys()
+        } else if args.first == "--studio" {
+            studioKeys()
         } else if args.first == "--settings" {
             settings()
         } else if args.first == "--undo", args.count > 1 {

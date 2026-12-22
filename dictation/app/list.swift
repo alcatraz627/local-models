@@ -83,7 +83,7 @@ struct ListView: View {
             .padding(.bottom, 10.pt)
             .background { Aura(s: s, voice: s.voice) }
             Divider()
-            rows.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor))
+            Rows(s: s).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor))
                 .overlay(alignment: .bottom) { Removed(s: s) }
         }
         .background { if plain { Color(nsColor: .windowBackgroundColor) } else { VisualEffect(material: .popover, cornerRadius: Look.radius) } }
@@ -91,7 +91,12 @@ struct ListView: View {
         .overlay(RoundedRectangle(cornerRadius: Look.radius, style: .continuous).strokeBorder(Look.line))
     }
 
-    @ViewBuilder private var rows: some View {
+}
+
+/// The days and their rows, or what stands there when there are none.
+struct Rows: View {
+    @ObservedObject var s: Showing
+    var body: some View {
         if s.days.isEmpty {
             VStack(spacing: 8.pt) {
                 Image(systemName: s.rows.isEmpty ? "waveform.badge.mic" : "magnifyingglass").font(.system(size: 26.pt, weight: .light)).foregroundStyle(.tertiary)
@@ -125,7 +130,7 @@ struct ListView: View {
     }
 }
 
-private struct SearchBox: View {
+struct SearchBox: View {
     @ObservedObject var s: Showing
     @FocusState private var typing: Bool
     var body: some View {
@@ -148,7 +153,7 @@ private struct SearchBox: View {
 }
 
 /// The last removal, for as long as it can be taken back.
-private struct Removed: View {
+struct Removed: View {
     @ObservedObject var s: Showing
     var body: some View {
         ZStack {

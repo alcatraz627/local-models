@@ -1,0 +1,95 @@
+{"id": "talk-issue-1", "heard": "Check the issue five minutes after the restart.", "want": "Check the issue five minutes after the restart.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-issue-2", "heard": "We had that issue three times this week.", "want": "We had that issue three times this week.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-pr-days", "heard": "I raised the PR two days ago, please review it.", "want": "I raised the PR two days ago, please review it.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-caps-1", "heard": "The title is all caps and it looks bad.", "want": "The title is all caps and it looks bad.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-caps-2", "heard": "Why are the buttons all caps? Make them normal.", "want": "Why are the buttons all caps? Make them normal.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-caps-3", "heard": "The labels are all caps, change them to sentence case.", "want": "The labels are all caps, change them to sentence case.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-newline-1", "heard": "Add new line after each item in the output.", "want": "Add new line after each item in the output.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-newline-2", "heard": "It prints new line twice, so remove one.", "want": "It prints new line twice, so remove one.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-arrow-1", "heard": "The big arrow and the small arrow are misaligned.", "want": "The big arrow and the small arrow are misaligned.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-arrow-2", "heard": "Make the forward arrow bigger and the previous arrow smaller.", "want": "Make the forward arrow bigger and the previous arrow smaller.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-count-1", "heard": "Hello, testing. One, two, three. Can you hear me?", "want": "Hello, testing. One, two, three. Can you hear me?", "note": "Talking about a mark does not set it off"}
+{"id": "mark-newline", "heard": "Fix the header, new line, then fix the footer, new paragraph, thanks.", "want": "Fix the header\nThen fix the footer\n\nThanks.", "note": "Marks"}
+{"id": "mark-bullet-2", "heard": "Bullet check the logs. Bullet restart the server. Bullet tell me what broke.", "want": "- Check the logs\n- Restart the server\n- Tell me what broke", "note": "Marks"}
+{"id": "mark-bracket", "heard": "Stop the server, open bracket only on the Mac close bracket, and wait.", "want": "Stop the server (only on the Mac), and wait.", "note": "Marks"}
+{"id": "mark-quote", "heard": "The button should say quote try again unquote in bold.", "want": "The button should say \"try again\" in bold.", "note": "Marks"}
+{"id": "mark-arrows", "heard": "It goes from idle arrow armed arrow listening arrow writing.", "want": "It goes from idle -> armed -> listening -> writing.", "note": "Marks"}
+{"id": "mark-caps", "heard": "This is all caps not optional.", "want": "This is NOT optional.", "note": "Marks"}
+{"id": "list-point-1", "heard": "First point, the tabs are too wide. Secondly, the icons are gone. Third is the speed.", "want": "1. The tabs are too wide\n2. The icons are gone\n3. The speed", "note": "Lists"}
+{"id": "list-point-3", "heard": "Point number one: The tabs are too wide. Point number 2: The icons are gone.", "want": "1. The tabs are too wide\n2. The icons are gone", "note": "Lists"}
+{"id": "list-num-1", "heard": "1. Fix the tabs. 2. Fix the icons. 3. Run the tests.", "want": "1. Fix the tabs\n2. Fix the icons\n3. Run the tests", "note": "Lists"}
+{"id": "list-num-2", "heard": "Number 1: Fix the tabs. Number 2: Fix the icons. Number 3: Run the tests.", "want": "1. Fix the tabs\n2. Fix the icons\n3. Run the tests", "note": "Lists"}
+{"id": "list-num-4", "heard": "Do these. 1. Move page 2 up. 2. Delete page 1. 3. Push.", "want": "Do these.\n1. Move page 2 up\n2. Delete page 1\n3. Push", "note": "Lists"}
+{"id": "free-2", "heard": "The first issue is that the menu does not close. The other issue is the text is too small. And the last thing is that it crashes when I press escape.", "want": "1. The menu does not close\n2. The text is too small\n3. It crashes when I press escape", "note": "Lists"}
+{"id": "free-3", "heard": "The first thing you broke is the header, and the second thing you missed is the footer.", "want": "The first thing you broke is the header, and the second thing you missed is the footer.", "note": "Lists"}
+{"id": "free-5", "heard": "Two things, do not touch the header, and do not push anything.", "want": "Two things\n1. Do not touch the header\n2. Do not push anything", "note": "Lists"}
+{"id": "free-6", "heard": "I looked at your variants. The second one is too dark, the fourth one is fine, and the last one is broken.", "want": "I looked at your variants. The second one is too dark, the fourth one is fine, and the last one is broken.", "note": "Lists"}
+{"id": "free-7", "heard": "First of all, why is it slow? Then, after that, can you check the memory? And finally, write it up?", "want": "1. Why is it slow?\n2. Can you check the memory?\n3. Write it up?", "note": "Lists"}
+{"id": "free-8", "heard": "First, I opened the app and then I pressed the key, and the second time it worked.", "want": "First, I opened the app and then I pressed the key, and the second time it worked.", "note": "Lists"}
+{"id": "chg-push-1", "heard": "Push it to main. Actually, don't push it.", "want": "Push it to main. Actually, don't push it.", "note": "An order is never turned round"}
+{"id": "chg-push-2", "heard": "Push it to main. Actually no, don't push it yet.", "want": "Push it to main. Actually no, don't push it yet.", "note": "An order is never turned round"}
+{"id": "chg-delete", "heard": "Delete the old branch. No wait, don't delete it.", "want": "Delete the old branch. No wait, don't delete it.", "note": "An order is never turned round"}
+{"id": "chg-target-1", "heard": "Set the width to 10 and the height to 10. Actually, make the width 12.", "want": "Set the width to 12 and the height to 10.", "note": "The change lands on the thing it names"}
+{"id": "chg-target-2", "heard": "Set the timeout to 30 seconds and the retry to 30 seconds. Sorry, the timeout should be 60 seconds.", "want": "Set the timeout to 60 seconds and the retry to 30 seconds.", "note": "The change lands on the thing it names"}
+{"id": "chg-restart", "heard": "Restart the server and then clear the logs. Actually, don't restart the server.", "want": "Restart the server and then clear the logs. Actually, don't restart the server.", "note": "An order is never turned round"}
+{"id": "chg-num", "heard": "Do 10 iterations, 10 variants, and let me pick, actually, make that 9 variants.", "want": "Do 10 iterations, 9 variants, and let me pick.", "note": "A change of mind"}
+{"id": "chg-two", "heard": "Move the button to the left, actually the right, and make it 20 pixels no, 24 pixels.", "want": "Move the button to the right, and make it 24 pixels.", "note": "A change of mind"}
+{"id": "chg-three", "heard": "Use the blue one no, the green one. Send it to Sam, sorry, to Tom. And do it by Friday, I mean Monday.", "want": "Use the green one. Send it to Tom. And do it by Monday.", "note": "A change of mind"}
+{"id": "chg-list", "heard": "First point, make it 10 pixels. Actually, make that 12 pixels. Second point, hide the date.", "want": "1. Make it 12 pixels.\n2. Hide the date", "note": "A change of mind"}
+{"id": "chg-list-2", "heard": "Three things fix the header, fix the footer, and push it. Actually, don't push it.", "want": "Three things fix the header, fix the footer, and push it. Actually, don't push it.", "note": "An order is never turned round"}
+{"id": "talk-actually", "heard": "No, that is not what I asked. I actually wanted the left side, not the right side.", "want": "No, that is not what I asked. I actually wanted the left side, not the right side.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-no", "heard": "There is no header, no footer and no menu. No, I don't know why.", "want": "There is no header, no footer and no menu. No, I don't know why.", "note": "Talking about a mark does not set it off"}
+{"id": "talk-merge", "heard": "If the tests fail, do not merge. Actually, never merge without asking me.", "want": "If the tests fail, do not merge. Actually, never merge without asking me.", "note": "A rule is never narrowed"}
+{"id": "rep-1", "heard": "Update the docs, the docs folder, and the tests.", "want": "Update the docs, the docs folder, and the tests.", "note": "Said twice on purpose"}
+{"id": "rep-2", "heard": "Run the tests, run the tests on the phone and tell me.", "want": "Run the tests, run the tests on the phone and tell me.", "note": "Said twice on purpose"}
+{"id": "rep-5", "heard": "Can we make? Can we make the header blue?", "want": "Can we make the header blue?", "note": "Said twice on purpose"}
+{"id": "rep-6", "heard": "It fails again and again, and it is very, very slow.", "want": "It fails again and again, and it is very, very slow.", "note": "Said twice on purpose"}
+{"id": "field-slack-2", "heard": "I will be there at 5. Actually, make that 6.", "want": "I will be there at 6", "note": "Fits the place", "field": {"app": "com.tinyspeck.slackmacgap", "role": "AXTextArea"}}
+{"id": "field-line", "heard": "First point, the tabs. Second point, the icons.", "want": "First point, the tabs. Second point, the icons.", "note": "Fits the place", "field": {"app": "com.apple.finder", "role": "AXTextField"}}
+{"id": "neg-1", "heard": "Send it to Sam. Actually, don't send it.", "want": "Send it to Sam. Actually, don't send it.", "note": "An order is never turned round"}
+{"id": "neg-2", "heard": "Deploy it to production. Actually don't deploy it.", "want": "Deploy it to production. Actually don't deploy it.", "note": "An order is never turned round"}
+{"id": "neg-4", "heard": "Rename it to backup. No, actually, don't rename it.", "want": "Rename it to backup. No, actually, don't rename it.", "note": "An order is never turned round"}
+{"id": "neg-5", "heard": "Push it to main. Actually, don't push.", "want": "Push it to main. Actually, don't push.", "note": "An order is never turned round"}
+{"id": "neg-6", "heard": "Fix the header and push it to main. Actually, don't push it to main.", "want": "Fix the header and push it to main. Actually, don't push it to main.", "note": "An order is never turned round"}
+{"id": "neg-7", "heard": "Restart the server on staging. Actually, don't restart the server.", "want": "Restart the server on staging. Actually, don't restart the server.", "note": "An order is never turned round"}
+{"id": "neg-8", "heard": "Email it to the team. Actually, do not email it.", "want": "Email it to the team. Actually, do not email it.", "note": "An order is never turned round"}
+{"id": "target-2", "heard": "Make the title 20 pixels and the subtitle 20 pixels. Actually, make the title 24.", "want": "Make the title 24 pixels and the subtitle 20 pixels.", "note": "The change lands on the thing it names"}
+{"id": "target-3", "heard": "Keep the logs for 7 days and the backups for 7 days. Sorry, keep the logs for 14 days.", "want": "Keep the logs for 14 days and the backups for 7 days.", "note": "The change lands on the thing it names"}
+{"id": "multi-2", "heard": "First, set it to 15 minutes. Second, turn off the sound. Actually, make that 50 minutes. Third, push it.", "want": "1. Set it to 50 minutes\n2. Turn off the sound.\n3. Push it", "note": "Lists"}
+{"id": "lead-1", "heard": "The first thing I tested is the search. The second thing I skipped is the login.", "want": "The first thing I tested is the search. The second thing I skipped is the login.", "note": "Lists"}
+{"id": "lead-2", "heard": "The first thing they removed is the backup, and the last thing they added is the pop up.", "want": "The first thing they removed is the backup, and the last thing they added is the pop up.", "note": "Lists"}
+{"id": "lead-3", "heard": "The second option is worse, the last option is best.", "want": "The second option is worse, the last option is best.", "note": "Lists"}
+{"id": "lead-4", "heard": "Three variants. The second one is too dark, the third one is fine, and the first one is broken.", "want": "Three variants. The second one is too dark, the third one is fine, and the first one is broken.", "note": "Lists"}
+{"id": "lead-5", "heard": "The last thing I want is another pop up. The first thing I want is speed.", "want": "The last thing I want is another pop up. The first thing I want is speed.", "note": "Lists"}
+{"id": "num-1", "heard": "Look at the issue 15 minutes after the restart.", "want": "Look at the issue 15 minutes after the restart.", "note": "Talking about a mark does not set it off"}
+{"id": "num-2", "heard": "I opened the PR 12 days ago.", "want": "I opened the PR 12 days ago.", "note": "Talking about a mark does not set it off"}
+{"id": "num-3", "heard": "Close issue 45 and pull request 1202.", "want": "Close issue #45 and pull request #1202.", "note": "Marks"}
+{"id": "mt-1", "heard": "Make the header all caps and bold.", "want": "Make the header all caps and bold.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-2", "heard": "The section names are all caps, right?", "want": "The section names are all caps, right?", "note": "Talking about a mark does not set it off"}
+{"id": "mt-3", "heard": "Put new line before the heading.", "want": "Put new line before the heading.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-4", "heard": "We need new line items for each order.", "want": "We need new line items for each order.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-5", "heard": "The close arrow and the open arrow look the same.", "want": "The close arrow and the open arrow look the same.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-6", "heard": "Test one, two, three.", "want": "Test one, two, three.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-7", "heard": "The open parenthesis is there, but the close parenthesis is missing.", "want": "The open parenthesis is there, but the close parenthesis is missing.", "note": "Talking about a mark does not set it off"}
+{"id": "mt-8", "heard": "Is there an open bracket before the word and a close bracket after it?", "want": "Is there an open bracket before the word and a close bracket after it?", "note": "Talking about a mark does not set it off"}
+{"id": "scratch-1", "heard": "Send it to Sam. Scratch that, send it to Tom.", "want": "Send it to Tom.", "note": "Only what was taken back goes"}
+{"id": "scratch-2", "heard": "Fix the header. Also restart the server. No, scratch that. Only fix the header.", "want": "Fix the header. Only fix the header.", "note": "Only what was taken back goes"}
+{"id": "scratch-3", "heard": "Delete the lags and restart the server. And scratch that. Just restart the server.", "want": "Just restart the server.", "note": "Only what was taken back goes"}
+{"id": "scratch-4", "heard": "Do not touch the database and rename the table. Scratch that, leave the table.", "want": "Do not touch the database and leave the table.", "note": "Only what was taken back goes"}
+{"id": "fast-1", "heard": "First point: fix the tabs. Second point: fix the icons. Third point: run the tests.", "want": "1. Fix the tabs\n2. Fix the icons\n3. Run the tests", "note": "Lists"}
+{"id": "fast-2", "heard": "Number one, fix the tabs. Number two, fix the icons. Number three, run the tests.", "want": "1. Fix the tabs\n2. Fix the icons\n3. Run the tests", "note": "Lists"}
+{"id": "fast-4", "heard": "First point: fix the tabs. Second point: fix the icons. End of list, then push.", "want": "1. Fix the tabs\n2. Fix the icons\n\nThen push.", "note": "Lists"}
+{"id": "fast-5", "heard": "I found two bugs, the menu stays open and the text is cut off.", "want": "I found two bugs\n1. The menu stays open\n2. The text is cut off", "note": "Lists"}
+{"id": "fast-7", "heard": "First, the tabs are too wide. Second, the icons are gone. Third, it is slow.", "want": "1. The tabs are too wide\n2. The icons are gone\n3. It is slow", "note": "Lists"}
+{"id": "again-1", "heard": "Check the header, the header image, and the footer.", "want": "Check the header, the header image, and the footer.", "note": "Said twice on purpose"}
+{"id": "again-2", "heard": "Fix the page, fix the page title, and push it.", "want": "Fix the page, fix the page title, and push it.", "note": "Said twice on purpose"}
+{"id": "again-3", "heard": "Copy the file, the file name, and the date.", "want": "Copy the file, the file name, and the date.", "note": "Said twice on purpose"}
+{"id": "fit-2", "heard": "Docker Compose Restart Policy. Actually, Docker Compose Health Check.", "want": "docker Compose Health Check", "note": "Fits the place", "field": {"app": "com.google.Chrome", "role": "AXTextField", "label": "Address and search bar"}}
+{"id": "fit-3", "heard": "Rename to Budget 2025, No. 2026.", "want": "Rename to Budget 2026.", "note": "Fits the place", "field": {"app": "com.apple.finder", "role": "AXTextField"}}
+{"id": "wd-4", "heard": "Merge it today. Sorry, scratch that. Merge it on Monday.", "want": "Merge it on Monday.", "note": "Only what was taken back goes"}
+{"id": "wd-6", "heard": "Fix the header, do not push, and email Sam. Scratch that, email Tom.", "want": "Fix the header, do not push, and email Tom.", "note": "Only what was taken back goes"}
+{"id": "rule-1", "heard": "Don't push on Friday, actually never push without telling me.", "want": "Don't push on Friday, actually never push without telling me.", "note": "A rule is never narrowed"}
+{"id": "rule-2", "heard": "If it breaks, tell me. Actually, tell me either way.", "want": "If it breaks, tell me. Actually, tell me either way.", "note": "A rule is never narrowed"}
+{"id": "both-1", "heard": "First point, delete the cache. Second point, delete the logs. Actually, don't delete the logs.", "want": "1. Delete the cache\n2. Delete the logs. Actually, don't delete the logs.", "note": "An order is never turned round"}
+{"id": "both-2", "heard": "Push it to main when the tests pass. Actually, don't push it.", "want": "Push it to main when the tests pass. Actually, don't push it.", "note": "An order is never turned round"}
+{"id": "quick-1", "heard": "Tell me about the issue 20 minutes before the crash.", "want": "Tell me about the issue 20 minutes before the crash.", "note": "Talking about a mark does not set it off"}

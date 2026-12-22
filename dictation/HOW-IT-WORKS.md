@@ -23,10 +23,10 @@ To use it, read [README.md](README.md).
                  │
                  ├── opens with "Frontdesk" ───▶ draft cards
                  ▼
-             spoken marks, then the box it is in     spoken.py, into.py
+             spoken marks, then the box it is in     spoken.py, into.py, by presets.py
                  │
                  ▼
-             changes of mind, only when one is heard edits.py
+             changes of mind and lists, when heard   edits.py
                  │
                  ▼
              saved in the history ───▶ typed at the cursor
@@ -35,7 +35,11 @@ To use it, read [README.md](README.md).
 ```
 
 21 seconds of talking took 574 ms with the models loaded, 526 ms of it in the two speech models. A change of mind adds about
-0.6 s. Loading the models adds about 2 s.
+0.6 s, and a list about 1 s. Loading the models adds about 2 s.
+
+`pipeline.py` runs these steps and keeps a record of each: the words after it, how long it took, and its changes. Every change points at places
+in the words as they were heard, so the window can draw it under the moment it was said. The newest 60 dictations keep their record in the history;
+an older one is worked out again when it is opened, without the speech models.
 
 ## The panel
 

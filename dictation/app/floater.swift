@@ -33,6 +33,8 @@ enum Look {
     static var small: Font { .system(size: 11.pt) }
     static var strong: Font { .system(size: 12.pt, weight: .semibold) }
     static let line = Color.primary.opacity(0.10), fill = Color.primary.opacity(0.07), pressed = Color.primary.opacity(0.14)
+    /// Behind lanes and cards in the main window: a shade off the page in dark and in light.
+    static let ground = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.055) : NSColor(white: 0, alpha: 0.035) })
     static let fast = 0.13, slow = 0.26
     /// The house curve, or no movement when macOS is set to reduce it.
     static func move(_ seconds: Double) -> Animation? {
@@ -182,6 +184,7 @@ struct Now: View {
                 }
                 Button { s.press(.start) } label: { Image(systemName: "mic.badge.plus") }.hint("Start listening", s)
                 if !list { Button { s.press(.list) } label: { Image(systemName: "list.bullet") }.hint("History  ⌘2", s) }
+                Button { s.press(.studio(nil)) } label: { Image(systemName: "macwindow") }.hint("Open zdictator  ⌘O", s)
                 Button { s.press(.close) } label: { Image(systemName: "xmark") }.hint("Close  ⌘W", s)
             }
         }.buttonStyle(Quiet()).font(Look.body).frame(height: 24.pt)
@@ -304,7 +307,8 @@ struct Change: View {
     @State private var over = false
     @FocusState private var typing: Bool
     private var now: String { edit.spans.first?.now ?? "" }
-    private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear"][edit.kind] ?? "pencil" }
+    private var isList: Bool { edit.kind == "list" }
+    private var symbol: String { ["changed": "arrow.left.arrow.right", "filler": "scissors", "twice": "repeat", "misheard": "ear", "back": "eraser", "list": "list.number"][edit.kind] ?? "pencil" }
 
     var body: some View {
         HStack(spacing: 6.pt) {
@@ -317,14 +321,18 @@ struct Change: View {
                 Button { s.press(.leave) } label: { Image(systemName: "xmark") }.hint("Cancel  Esc", s)
             } else {
                 HStack(spacing: 5.pt) {
-                    Text(e.was(edit)).strikethrough(edit.on).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    if !now.isEmpty {
+                    if isList {
+                        Text("Numbered list").strikethrough(!edit.on).foregroundStyle(edit.on ? Color.primary : .secondary)
+                    } else {
+                        Text(e.was(edit)).strikethrough(edit.on).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    if !isList && !now.isEmpty {
                         Image(systemName: "arrow.right").font(.system(size: 8.pt, weight: .semibold)).foregroundStyle(.tertiary)
                         Text(now).lineLimit(1).strikethrough(!edit.on).foregroundStyle(edit.on ? Color.primary : .secondary)
                     }
                     Spacer(minLength: 4.pt)
                 }.contentShape(Rectangle())
-                if edit.on { Button { s.press(.change(e, edit)) } label: { Image(systemName: "pencil") }.hint("Edit this change", s) }
+                if edit.on && !isList { Button { s.press(.change(e, edit)) } label: { Image(systemName: "pencil") }.hint("Edit this change", s) }
                 Button { s.press(.turn(e, edit)) } label: { Image(systemName: edit.on ? "arrow.uturn.backward" : "arrow.uturn.forward") }.hint(edit.on ? "Undo this change" : "Make it again", s)
             }
         }
@@ -336,7 +344,7 @@ struct Change: View {
             s.hint.words = on ? "change \(e.id) \(edit.id)" : ""
             s.pointed = on && edit.on ? edit.id : nil
         }
-        .accessibilityElement(children: .contain).accessibilityLabel(now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
+        .accessibilityElement(children: .contain).accessibilityLabel(isList ? "Set out as a numbered list" : now.isEmpty ? "Removed \(e.was(edit))" : "\(e.was(edit)) became \(now)")
     }
 
     /// The words around a change, with what went struck through in red and what came in green.

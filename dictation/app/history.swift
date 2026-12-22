@@ -16,6 +16,8 @@ struct Entry: Codable, Identifiable, Equatable {
     var said: String?                       // the words as they were heard, when some were rewritten the way they are typed
     var before: String?                     // the words before the edits below were made to them
     var edits: [Edit]?                      // what was changed the way the owner would have, each of which can be undone
+    var waits: Bool?                        // the app's preset says to wait, or to type at once, whatever Settings says
+    var flow: Flow?                         // what each step did, for the newest dictations
     var flag: String?                       // marked as wrong, with the owner's note, which may be empty
     var drafted: Bool { to.hasPrefix("Draft") || to.contains(" drafts") }
     var waiting: Bool { to.isEmpty || to == "Not typed" }
@@ -74,7 +76,7 @@ extension Entry {
 
 /// The owner's past dictations, newest first, in one private file on this Mac.
 final class History {
-    static let most = 500
+    static let most = 500, detailed = 60
     let file: URL
     private(set) var rows: [Entry] = []
 
@@ -90,6 +92,7 @@ final class History {
     func put(_ e: Entry) -> Bool {
         if let i = rows.firstIndex(where: { $0.id == e.id }) { rows[i] = e } else { rows.insert(e, at: 0) }
         rows = Array(rows.prefix(Self.most))
+        for i in rows.indices.dropFirst(Self.detailed) where rows[i].flow != nil { rows[i].flow = nil }     // worked out again when it is looked at
         return save()
     }
 

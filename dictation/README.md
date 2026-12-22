@@ -2,9 +2,10 @@
 reader: the owner, and an agent working on it
 ---
 
-# Dictation
+# zdictator
 
-Hold a key anywhere on the Mac, talk, and let go. The words are typed where the cursor is. Everything runs on this Mac.
+Hold a key anywhere on the Mac, talk, and let go. The words are typed where the cursor is. Everything runs on this Mac. Its window shows what
+was done to them, step by step.
 
 It is part of `lm` and works through `lm hear`, so it shares its speech models, saved names and history.
 It is built for one person's way of working: talking to Claude sessions, sending things to Frontdesk, and filling in forms.
@@ -25,7 +26,8 @@ The key is off until you choose one: `lm hear key press`, then press it. macOS a
 | Tap the key, talk, tap again | the same, hands free |
 | Start with "Frontdesk, ..." | the words become Frontdesk drafts; nothing is sent |
 | Press esc | the recording stops and is kept, with "Write it". A press of under 3 seconds where nobody spoke is thrown away |
-| Click Dictation in the Dock | the panel opens or closes. A right click starts, stops, or copies one of the last three |
+| Click zdictator in the Dock | the panel opens or closes. A right click starts, stops, opens the window, or copies one of the last three |
+| Press ⌘O, or the window icon in the panel | the window: Pipeline, Test bench, History and Presets |
 | Click "Type in ...", "Frontdesk" or the copy icon | sends any dictation again, there |
 | Change your mind out loud: "ten of them. Actually, make that nine." | "nine of them" is typed. Each change is listed under the words: point at it to see before and after, undo it, or reword it |
 | Click the pencil, or press e in the history | a box to put a misheard word right; a name in it is remembered, with "Undo" |
@@ -64,6 +66,35 @@ Three pages of Settings show what they change. General previews the panel with a
 times the speech model is ready, and Keyboard lights up your talk keys. ⌘F finds any setting. Add as many talk keys as you like. The last one
 cannot be taken out there; `lm hear key off` stops dictation.
 
+## The window
+
+**Pipeline** shows how one dictation became what was typed, from the record of the run itself. The menu at the top picks which one; "Say
+Something" makes a new one. The three tabs show the same dictation and keep the change you picked:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/pipeline-dark.png">
+  <img alt="One dictation as a timeline under its sound, as a marked-up proof, and as a chain of steps" src="pictures/pipeline-light.png">
+</picture>
+
+| Tab | Shows |
+|---|---|
+| Timeline | each step on its own track under your voice; move along the sound to see what happened there |
+| Proof | the words you said with the edits written over them, and a note for each |
+| Signal | the steps in a row with their times; open one to see the words going in and coming out |
+
+← → goes from change to change, u undoes one, space plays, ⌃⇥ changes the tab.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/window-dark.png">
+  <img alt="The Test bench with one sentence wrong, the History page, and Presets" src="pictures/window-light.png">
+</picture>
+
+| Page | For |
+|---|---|
+| Test bench ⌘2 | type what you would say and see what it becomes; keep it as a test; run them all with ⌘R. 95 made-up ones come with it, from recordings in nine voices. Yours stay on this Mac |
+| History ⌘3 | everything you said, with the same keys as the floating history. "Open in Pipeline" and "Keep as a Test" |
+| Presets ⌘4 | what to write in which app: Prompts in terminals and editors, Messages in chats, Notes and mail, As I said it, and Everywhere else. Each switch shows an example |
+
 ## What it writes for you
 
 | You say | It types |
@@ -89,7 +120,7 @@ Where the words are going matters too:
 
 | Into | Changes |
 |---|---|
-| a chat such as Slack | no full stop at the very end |
+| a chat such as Slack | no full stop at the very end, no commands and no numbered lists. This is the Messages preset, and you can change it |
 | a search box or the address bar | no full stop, no capital on an ordinary first word |
 | any box of one line | "new line" and lists stay as words, because return would submit it |
 
@@ -97,15 +128,20 @@ The marks above are fixed rules, no model, so they take no time and never reword
 line at the end" stays as it is. A review tried 202 made recordings in nine voices against all of this; what it broke is now in the tests.
 See what some words become with `python3 dictation/spoken.py "words"`. What could come next is in [IDEAS.md](IDEAS.md).
 
-**Changes of mind** are the one thing a model helps with: the small local one, on this Mac. The model is asked only when the words hold a
+**Changes of mind and lists** are the two things a model helps with: the small local one, on this Mac. The model is asked only when the words hold a
 sign such as "actually", "sorry", "no" or "I mean", which is about one in eight of your prompts, and it adds about a second. It only
 suggests: [`edits.py`](edits.py) rejects an edit that is not in what you said, adds a word you did not say, or would lose something you
-asked for. An order turned round ("push it. Actually, don't push it") goes out as you said it, and so does a rule that would be narrowed. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
-none. "Tidy what I say" in Settings turns it off (`hear.tidy`).
+asked for. An order turned round ("push it. Actually, don't push it") goes out as you said it, and so does a rule that would be narrowed. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". A phrase started over, "can we make, can we make", is said once. No answer in 6 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
+none. "Tidy what I say" in Settings turns both off (`hear.tidy`).
 
-It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. Ordinary words such as "local models" become a name only when the speech model that knows the
-names wrote one. They are looked
-up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
+A list needs no set words. "So the first thing is ... The other issue ... And the last thing is that ..." and "Two questions. Why ... And do we ..."
+become numbered lists. The model says where each item starts, and the rules check it: every item must be in what you said, they have to be
+counted out or announced ("two things", and then two of them), and only the words that announce an item may go. "Also" on its own is talk and stays
+as it is. The panel shows "Numbered list" with one undo. Of 6,818 past prompts it would have changed 4, each of them a list.
+See every step for some words with `python3 dictation/pipeline.py "words"`.
+
+It knows the names of your projects and of the agents at work, so "sys monitor" comes out as `sys-monitor`. Ordinary words such as "local models"
+become a name only when the speech model that knows the names wrote one. They are looked up from Frontdesk after a dictation, at most every 10 minutes. `hear.names` holds your own.
 
 Putting a misheard name right adds it there, with "Undo". It has to sound like the word it replaced and be unknown to the
 Mac's spelling checker and word list, so ordinary words, contractions and numbers teach nothing. A name the checker happens to know,
@@ -120,6 +156,8 @@ lm hear key press                # press the key you want in the window that ope
 lm hear key restart              # build it again after a change, and restart it
 lm hear key off                  # stop it and take it out of login
 lm hear names                    # the names it spells right; --forget NAME takes one out
+lm hear presets                  # how it writes in each app; `use` picks one for everywhere, `set` turns a switch
+lm hear test                     # the known sentences, and the ones that came out wrong
 lm hear marked                   # what you marked as wrong, with your notes and the recordings
 lm hear desk --text "..." --dry-run    # the Frontdesk cards some words would make
 lm hear form --fields form.json        # fill in a form from one spoken line
@@ -139,7 +177,7 @@ lm hear form --fields form.json        # fill in a form from one spoken line
 macOS asks for two permissions. **Microphone** is needed for everything. **Accessibility** lets it type; without it the
 words go to the clipboard, and a key such as right ⌥ does nothing.
 
-The app starts at login as `gcc-lm-dictate`, and Switchboard lists it. Recordings and history stay on this Mac, in
+The app is `~/Applications/zdictator.app`. It starts at login as `gcc-lm-dictate`, and Switchboard lists it. Recordings and history stay on this Mac, in
 `~/.config/lm/dictate` and `outputs/`, with the start of each one in `logs/`. All three are outside git.
 
 ## The docs

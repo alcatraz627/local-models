@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the README's pictures again, from the app itself with made-up dictations, in dark and light.
 
-Run it after a change to how the panel looks: .venv/bin/python dictation/pictures.py
+Run it after a change to how the panel or the window looks: .venv/bin/python dictation/pictures.py
 """
 import plistlib
 import shutil
@@ -20,6 +20,8 @@ SHEETS = {"talking": [["worded", "wordedwriting", "typed"]],
           "after": [["playing", "drafted"], ["fixing", "learned"], ["flagged", "dropped"]],
           "changes": [["edited", "editedundone"]],
           "history": [["list-picked", "list-playing"]],
+          "pipeline": [["studio-timeline"], ["studio-proof"], ["studio-signal"]],
+          "window": [["studio-bench-tried"], ["studio-history"], ["studio-presets"]],
           "settings": [["settings-general", "settings-speech"], ["settings-keys", "settings-about"]]}
 GAP = 40
 
@@ -42,7 +44,7 @@ def sheet(rows, shots, back):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         # In an app of its own, so that Settings has a version and the release notes to show.
-        inside = Path(tmp) / "Dictation.app" / "Contents"
+        inside = Path(tmp) / "zdictator.app" / "Contents"
         program = inside / "MacOS" / "dictation"
         program.parent.mkdir(parents=True)
         (inside / "Resources").mkdir()

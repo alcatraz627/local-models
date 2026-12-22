@@ -59,6 +59,15 @@ func sample(_ state: String, _ s: Showing) {
         e.text = e.edited
         run(.start(0), .stop, .heard(e, 1)); rows[0] = e
         if name == "editedopen" { s.changing = 0 } else if name == "edited" { s.pointed = 0 }
+    case "listed", "listedundone":
+        let was = "Two things. First, the tabs are too wide. And secondly, the icons do not line up."
+        func at(_ w: String, _ now: String) -> Edit.Span { let r = was.range(of: w)!; let a = was[..<r.lowerBound].unicodeScalars.count; return .init(from: a, to: a + w.unicodeScalars.count, now: now) }
+        var e = Entry(id: "a", at: noon - 20, text: "", to: "Typed in Ghostty", seconds: 7, audio: "x", app: "com.mitchellh.ghostty")
+        e.before = was
+        e.edits = [Edit(id: 0, kind: "list", spans: [at(" First, t", "\n1. T"), at(". And secondly, t", "\n2. T"), .init(from: was.count - 1, to: was.count, now: "")])]
+        if name == "listedundone" { e.edits![0].off = true }
+        e.text = e.edited
+        run(.start(0), .stop, .heard(e, 1)); rows[0] = e
     case "dropped": run(.start(0), .voice, .escape(42), .unwritten(lost, "", 1)); rows.insert(lost, at: 0)
     case "unanswered":
         let e = Entry(id: "e", at: noon, text: "", to: "No answer from lm hear", seconds: 12, audio: "x")
@@ -101,13 +110,40 @@ private func write(_ view: NSView, _ size: NSSize, to file: String, light: Bool)
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
 }
 
+/// The main window with a made-up dictation that went through every step.
+func studio(_ state: String, _ s: Showing = Showing()) -> Studio {
+    sample("list", s)
+    let d = Studio(s)
+    d.quiet = true
+    let reply = #"{"ok": true, "text": "1. Ask csync for 9 versions of the header\n2. Run /code-review.", "before": "1. Ask csync for 10 versions of the header\n2. Run /code-review. Actually, make that 9 versions.", "said": "First point, ask csync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "edits": [{"id": 0, "kind": "changed", "spans": [{"from": 17, "to": 19, "now": "9"}, {"from": 63, "to": 95, "now": ""}]}], "flow": {"steps": [{"id": "heard", "ms": 363, "text": "First point, ask C sync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "other": "First point: Ask CSync for ten versions of the header. Secondly, run /code review. Actually, make that nine versions."}, {"id": "names", "ms": 0.4, "text": "First point, ask csync for 10 versions of the header. Secondly, run slash code review. Actually, make that 9 versions.", "changes": [{"from": 3, "to": 5, "was": "C sync", "now": "csync"}]}, {"id": "marks", "ms": 6, "text": "1. Ask csync for 10 versions of the header\n2. Run /code-review. Actually, make that 9 versions.", "changes": [{"from": 0, "to": 2, "was": "First point,", "now": "1."}, {"from": 11, "to": 12, "was": "Secondly,", "now": "\n2."}, {"from": 13, "to": 16, "was": "slash code review.", "now": "/code-review."}]}, {"id": "changes", "ms": 630, "text": "1. Ask csync for 9 versions of the header\n2. Run /code-review.", "changes": [{"from": 6, "to": 7, "was": "10", "now": "9", "kind": "changed", "edit": 0}, {"from": 16, "to": 21, "was": " Actually, make that 9 versions.", "now": "", "kind": "changed", "edit": 0}]}], "typed": [{"word": "1.", "from": 0, "to": 2}, {"word": "Ask", "from": 2, "to": 3}, {"word": "csync", "from": 3, "to": 5}, {"word": "for", "from": 5, "to": 6}, {"word": "9", "from": 6, "to": 7}, {"word": "versions", "from": 7, "to": 8}, {"word": "of", "from": 8, "to": 9}, {"word": "the", "from": 9, "to": 10}, {"word": "header", "from": 10, "to": 11}, {"word": "2.", "from": 11, "to": 12, "line": true}, {"word": "Run", "from": 12, "to": 13}, {"word": "/code-review.", "from": 13, "to": 16}], "preset": "prompts"}}"#
+    guard case .words(var e) = Dictation.sort((try! JSONSerialization.jsonObject(with: Data(reply.utf8))) as! [String: Any], seconds: 9.5) else { exit(2) }
+    (e.id, e.at, e.to, e.app, e.audio) = ("flow", Calendar.current.startOfDay(for: Date()).addingTimeInterval(43300).timeIntervalSince1970, "Typed in Ghostty", "com.mitchellh.ghostty", "x")
+    if state.hasSuffix("undone") { e.edits![0].off = true; e.text = e.edited }
+    s.take([e] + s.rows)
+    d.peaks["flow"] = (0..<170).map { i in Float(0.12 + 0.88 * pow(abs(sin(Double(i) / 170 * 9.4)), 0.6) * (0.35 + 0.65 * abs(sin(Double(i) * 1.9) * cos(Double(i) * 0.7)))) }
+    d.starts["flow"] = [0.1, 0.5, 1.0, 1.35, 1.6, 1.9, 2.2, 2.55, 3.1, 3.3, 3.45, 4.3, 5.1, 5.45, 5.9, 6.2, 7.1, 7.7, 8.0, 8.25, 8.6]
+    d.mark = "changes-e0"
+    d.page = Studio.Page.allCases.first { state.contains($0.rawValue) } ?? .pipeline
+    if let w = Studio.Way.allCases.first(where: { state.contains($0.rawValue) }) { d.way = w } else { d.way = .timeline }
+    if state.contains("none") { d.mark = nil }
+    if d.page == .history { s.picked = "flow" }
+    d.presets.all = (try! JSONDecoder().decode([Presets.Preset].self, from: Data(#"[{"id": "prompts", "name": "Prompts", "symbol": "terminal", "apps": ["com.mitchellh.ghostty", "com.googlecode.iterm2", "com.apple.Terminal", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.anthropic.claudefordesktop"], "hums": true, "marks": true, "commands": true, "lists": true, "tidy": true, "stop": true, "after": ""}, {"id": "messages", "name": "Messages", "symbol": "bubble.left.and.bubble.right", "apps": ["com.tinyspeck.slackmacgap", "net.whatsapp.WhatsApp", "com.apple.MobileSMS", "com.hnc.Discord", "ru.keepcoder.Telegram", "org.whispersystems.signal-desktop"], "hums": true, "marks": true, "commands": false, "lists": false, "tidy": true, "stop": false, "after": ""}, {"id": "writing", "name": "Notes and mail", "symbol": "note.text", "apps": ["com.apple.Notes", "com.apple.mail", "com.apple.TextEdit", "com.apple.iWork.Pages", "md.obsidian"], "hums": true, "marks": true, "commands": false, "lists": true, "tidy": true, "stop": true, "after": ""}, {"id": "asis", "name": "As I said it", "symbol": "quote.opening", "apps": [], "hums": false, "marks": false, "commands": false, "lists": false, "tidy": false, "stop": true, "after": ""}, {"id": "usual", "name": "Everywhere else", "symbol": "text.cursor", "apps": [], "hums": true, "marks": true, "commands": true, "lists": true, "tidy": true, "stop": true, "after": ""}]"#.utf8)))
+    let lines = [("Two questions. Why is the build slow? And do we still need the cache?", "Two questions.\n1. Why is the build slow?\n2. Do we still need the cache?"), ("Put it on the left. Actually, the right.", "Put it on the right."),
+                 ("The second time I ran it, it was faster.", "The second time I ran it, it was faster."), ("Run slash code review on this.", "Run /code-review on this."), ("Open bracket only on the Mac close bracket.", "(Only on the Mac).")]
+    d.bench.cases = lines.enumerated().map { .init(id: "t\($0)", heard: $1.0, want: $1.1, app: nil, note: $0 == 2 ? "Two clauses, not a stammer" : nil, mine: $0 == 1) }
+    for (i, l) in lines.enumerated() where i < 4 { d.bench.results["t\(i)"] = .init(id: "t\(i)", ok: i != 2, got: i == 2 ? "The second time I ran it was faster." : l.1, ms: 640) }
+    d.bench.picked = "t2"
+    if state.contains("tried") { d.bench.trying = e.flow!.steps[0].text; d.bench.tried = e.flow }
+    return d
+}
+
 /// One state drawn to a PNG without showing it, so every state can be looked at.
 func picture(_ file: String, _ state: String, light: Bool) {
     _ = NSApplication.shared
-    if state == "tipdiff" {
+    if state == "tipdiff" || state == "tiplist" {
         let s = Showing()
-        sample("edited", s)
-        let e = s.m.phase.entry!, v = NSHostingView(rootView: TipView(words: "", rich: Change.shown(e.diff(e.edits![1]))))
+        sample(state == "tipdiff" ? "edited" : "listed", s)
+        let e = s.m.phase.entry!, v = NSHostingView(rootView: TipView(words: "", rich: Change.shown(e.diff(e.edits![state == "tipdiff" ? 1 : 0]))))
         v.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         return write(v, v.fittingSize, to: file, light: light)
     }
@@ -121,6 +157,11 @@ func picture(_ file: String, _ state: String, light: Bool) {
         p.made(page)
         if state == "settings-find" { (p.search, p.flash) = ("key", "Hold to talk") }
         return write(NSHostingView(rootView: PreferencesView(p: p, plain: true)), PreferencesView.size, to: file, light: light)
+    }
+    if state.hasPrefix("studio") {
+        let d = studio(state), p = Preferences(run: { _, done in done(Data()) })
+        p.made(.general)
+        return write(NSHostingView(rootView: StudioView(d: d, s: d.s, p: p, plain: true)), StudioView.size, to: file, light: light)
     }
     let s = Showing()
     sample(state, s)
@@ -328,6 +369,50 @@ func keys() {
     hit(36, "\r")
     hit(53, "\u{1B}")
     print(out.joined(separator: "|"), s.picked ?? "none", s.drafts["b"] ?? "none", separator: "|")
+}
+
+/// What the main window's keys and the Test bench do, on made-up dictations and with nothing on screen. `lm` is a stand-in that
+/// answers like the real one.
+@MainActor func studioKeys() {
+    _ = NSApplication.shared
+    let w = Windows(), d = studio("studio-timeline", w.s), s = w.s
+    let win = StudioWindow(d, Preferences(run: { _, done in done(Data()) }), w, closed: {})
+    var asked: [String] = [], pressed: [String] = []
+    d.run = { args, _, done in
+        asked.append(args.dropFirst().prefix(2).joined(separator: " "))
+        done(Data(args.contains("run") ? args.indices.filter { $0 > 0 && args[$0 - 1] == "--only" }.map { "{\"id\": \"" + args[$0] + "\", \"ok\": true, \"got\": \"x\", \"ms\": 5}" }.joined(separator: "\n").utf8
+            : args.contains("add") ? #"{"ok": true, "id": "my-1", "heard": "a", "want": "b"}"#.utf8 : "".utf8))
+    }
+    s.press = { p in
+        if case .turn(let e, let edit) = p { var e = e; e.edits![e.edits!.firstIndex { $0.id == edit.id }!].off = edit.on; e.text = e.edited; s.take([e] + s.rows.dropFirst()); pressed.append("turn") }
+        else { pressed.append(String(describing: p).prefix { $0.isLetter }.description) }
+    }
+    func hit(_ code: Int, _ text: String = "", _ mods: NSEvent.ModifierFlags = [], typing: Bool = false) {
+        _ = win.press(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code))!, typing: typing)
+    }
+    let mark = d.mark
+    var ways = [d.way.rawValue]
+    for _ in 0..<3 { hit(48, "\t", .control); ways.append(d.way.rawValue) }
+    print("ways", ways.joined(separator: ","), d.mark == mark, separator: "|")
+    d.mark = nil
+    var marks: [String] = []
+    for _ in 0..<6 { hit(124); marks.append(d.mark ?? "none") }
+    hit(123); marks.append(d.mark ?? "none")
+    print("marks", marks.joined(separator: ","), separator: "|")
+    d.mark = "changes-e0"
+    func typed() -> String { d.typed.map(\.word).joined(separator: " ") }
+    hit(32, "u"); print("undone", typed(), s.rows[0].text.contains("10 versions"), separator: "|")
+    hit(32, "u"); print("again", typed(), s.rows[0].text.contains("9 versions"), separator: "|")
+    hit(32, "u", typing: true); hit(49, " "); hit(53); print("play", pressed.joined(separator: ","), d.mark ?? "none", separator: "|")
+    var pages: [String] = []
+    for n in 1...4 { hit(17 + n, "\(n)", .command); pages.append(d.page.rawValue) }
+    print("pages", pages.joined(separator: ","), separator: "|")
+    hit(19, "2", .command); hit(15, "r", .command)
+    print("bench", d.bench.right, d.bench.wrong, d.bench.running, asked.joined(separator: ","), separator: "|")
+    d.keepTest("a", "b"); print("kept", d.bench.picked ?? "none", asked.suffix(2).joined(separator: ","), separator: "|")
+    // Every change is where it was heard, in words that are there.
+    let n = d.flow!.heard.count
+    print("places", d.marks.allSatisfy { m in m.places.allSatisfy { $0.from <= $0.to && $0.to <= n } }, d.time(n) >= d.time(0), separator: "|")
 }
 
 /// Taking a dictation out of the history and putting it back, with the real buttons and a history file of its own.

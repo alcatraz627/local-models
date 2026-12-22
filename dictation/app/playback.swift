@@ -109,7 +109,7 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     static let near = 0.9, bars = 96
     /// How loud each slice of the recording is, 0 to 1.
-    static func shape(_ file: URL) -> [Float] {
+    static func shape(_ file: URL, bars: Int = bars) -> [Float] {
         guard let f = try? AVAudioFile(forReading: file), f.length > 0,
               let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
               (try? f.read(into: b)) != nil, let x = b.floatChannelData?[0] else { return [] }

@@ -2,7 +2,7 @@
 reader: an agent changing the dictation app
 ---
 
-# Dictation agent guide
+# zdictator agent guide
 
 ## Intent
 
@@ -18,12 +18,16 @@ sessions, so a wrong word costs more than a slow one, and a lost recording costs
 | Work | `app/dictate.swift` | keys, microphone, `lm`, typing, the Dock; `Dictation.on` is the one way a state changes |
 | Windows | `app/windows.swift` | the panel and the history: size, place, keys, drag, right click, the cursor in a box |
 | What they draw | `app/floater.swift`, `app/list.swift`, `app/playback.swift`, `app/aura.swift`, `app/tip.swift` | the views; they decide nothing and report a `Press` |
+| The window | `app/studio.swift` (window, sidebar, keys, History page), `app/pipeline.swift` (three views), `app/bench.swift`, `app/ways.swift` (Presets) | pages of the main window |
+| What it reads | `app/flow.swift` | the steps of one dictation, as `pipeline.py` wrote them; nothing is worked out twice |
 | What they read | `app/showing.swift`, `app/history.swift` | the state on screen, search, one dictation, the history file |
 | Settings | `app/preferences.swift`, `app/pages.swift`, `app/previews.swift` | values, window and keys; the pages; the pictures above the controls |
 | The field | `app/field.swift` | which app and field has the cursor, and what is selected |
 | Checks | `app/checks.swift` | pictures, timings and made-up presses |
 | Shared kit | `app/Vendor/ClaudeMacKit/` | app menu, backdrop, resize edge, Settings parts. Edit `~/Code/Claude/claude-mac-kit`, then run its `scripts/kit-sync.sh` |
-| Words | `spoken.py`, `edits.py`, `into.py`, `names.py`, `follow.py` | spoken marks, changes of mind, fitting the field, names, live words |
+| Words | `pipeline.py` | the one path from heard to typed, and the record of each step. The key, the bench and the pictures all use it |
+| | `spoken.py`, `edits.py`, `into.py`, `names.py`, `follow.py` | spoken marks, changes of mind and lists, fitting the field, names, live words |
+| | `presets.py`, `cases.py` | what is on in which app; the known sentences |
 | Places | `hear_desk.py`, `hear_form.py` | Frontdesk drafts, form fields |
 | Install | `dictate.py` | choosing the key; building, signing, installing and starting the app |
 
@@ -40,11 +44,12 @@ which ends a recording in progress (it is kept, unwritten). Check that the owner
 lm hear key restart                       # build, sign, install and start; "stale" in lm hear key --json says when it is owed
 python3 dictation/tests/test_app.py       # about 90 s; add Rules or Service for half of it
 python3 dictation/tests/test_desk.py
+lm hear test                              # 95 known sentences through the real small model, about 60 s
 python3 dictation/tests/test_form.py
 .venv/bin/python dictation/pictures.py    # the README's pictures, after a change to the look
 ```
 
-The program is `~/.config/lm/dictate/Dictation.app/Contents/MacOS/gcc-lm-dictate`. Only `--show` puts up a window that can be seen.
+The program is `~/Applications/zdictator.app/Contents/MacOS/gcc-lm-dictate`. Only `--show` puts up a window that can be seen.
 
 | Flag | Proves |
 |---|---|
@@ -52,6 +57,7 @@ The program is `~/.config/lm/dictate/Dictation.app/Contents/MacOS/gcc-lm-dictate
 | `--picture FILE STATE [--light]` | any state of any window as a PNG; `-textSize "<integer>2</integer>"` for large text |
 | `--rehearse CONFIG WAV SECONDS` | a recording through everything after the microphone. **CONFIG is a temporary one**: with the installed one, rows go into the owner's history |
 | `--keys`, `--keys small` | typing, arrows, return and escape in the history and in the panel's boxes |
+| `--studio` | the window's keys, pages, tabs, undo and Test bench, with a stand-in `lm` |
 | `--settings` | the settings search, the ready count, the lit keys, the history search |
 | `--grab STATE`, `--morph`, `--cost ROWS`, `--undo FILE` | dragging, easing, redraw cost, removing and putting back. **FILE is a scratch file**: made-up rows are written to it |
 | `--field [PID]` | what it can tell about the field with the cursor |
@@ -79,12 +85,18 @@ build copies into the app. A change to either makes the app stale, as a change t
 - A recording is on disk from its first moment, and is let go only once its words are in the history file.
 - Words are saved before the app types or sends them. Frontdesk drafts are the exception: `hear_desk.py` makes them, then the app saves the words.
 - Nothing the app waits for is without a time limit. When `lm` runs out of time the recording is kept, with "Write it".
-- An edit that changes the meaning (`edits.py`) is listed and can be undone. Spoken marks and the fit to the field are fixed rules and are
+- An edit that changes the meaning (`edits.py`), "scratch that" included, is listed and can be undone. Spoken marks and the fit to the field are fixed rules and are
   not listed; the words as heard stay in the row's `said`.
+
+**An order is never turned round.** A review found "Push it to main. Actually, don't push it" typed as "Push it." Before touching `edits.py`:
+
+- `reverses()` refuses a change that drops a "don't" or narrows a rule; the words then go out as said. A missed edit costs a glance, a wrong one an action.
+- `the_one()` picks which of two equal values a change is about, by the words said with it, or refuses.
+- A new rule is tried on `lm hear test` and on made recordings, not only on typed prompts, which hold few spoken withdrawals. A fault found goes into `tests/cases.jsonl`, in made-up words.
 
 **It stays out of the way.**
 
-- Neither window makes this the active app; only the Dock icon and Settings do. The panel takes the keyboard for a box being typed in, or after
+- Neither window makes this the active app; only the Dock icon, the main window and Settings do. The panel takes the keyboard for a box being typed in, or after
   a click on it. The history takes it when it is opened or clicked.
 - Line breaks are typed as shift+return. A bare return is never sent to another app.
 - No dictation or recording of the owner's goes into git or a picture; samples are made up. On this Mac, `lm hear` logs the first 80 characters
@@ -109,12 +121,14 @@ build copies into the app. A change to either makes the app stale, as a change t
 | Living data | your words as you say them; bars that follow the voice; words lighting up as a recording plays |
 | Identity | the Settings card: an icon with a bar for each of the last four dictations, over a sound wave of the last 44 |
 
+The bundle id and the program's name stay `com.alcatraz.gcc-lm-dictate` and `gcc-lm-dictate`: macOS ties the two permissions to them, and a new id asks the owner again.
+
 **Baseline**, measured as `~/.claude/features/mac-apps/perf.md` says. A change that raises a figure is a failure.
 
 | State | CPU, of one core | Wakeups a second | Memory | Measured |
 |---|---|---|---|---|
 | Nothing open | 0.007% | 0 | 54 MB, 57 MB at most | 23 December 2026, over 302 s |
-| Settings or history open | not measured | | | |
+| The window, Settings or history open | not measured | | | |
 
 It follows the shared Mac app standard, `~/.claude/features/mac-apps/`, and the shared keys, `~/.claude/conventions/shared-keys.md`. Where it differs, and why:
 

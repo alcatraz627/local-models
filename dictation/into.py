@@ -1,4 +1,5 @@
-"""Fits the words to the place they are about to be typed in: a chat, a search box, a box of one line, or anywhere else.
+"""Fits the words to the place they are about to be typed in: a search box, a box of one line, or anywhere else, written the way the
+app's preset (presets.py) says.
 
 The app says which program and which field had the cursor when the key went down, and what was selected there. Nothing here
 rewords anything: it drops a full stop, a capital or a line break where that place has no use for one, and puts the selected
@@ -8,29 +9,28 @@ import re
 import textwrap
 
 import names
+import presets
 import spoken
 
-CHATS = {"com.tinyspeck.slackmacgap", "net.whatsapp.WhatsApp", "com.apple.MobileSMS", "com.hnc.Discord", "ru.keepcoder.Telegram", "org.whispersystems.signal-desktop"}
 ONE_LINE = {"AXTextField", "AXComboBox"}        # return sends or submits here, with shift or without
 MOST_LINES, MOST_LETTERS = 40, 4000             # of a selection, before the rest is left out
 ABOUT = re.compile(r"(?:about|regarding|quote|quoting) this(?: part| bit| line| one)?[,:.]\s+(?=\S)", re.I)
 
 
 def kind(field):
-    """What sort of place it is: "search", "line", "chat", or "" for anywhere else."""
+    """What sort of place it is: "search", "line", or "" for anywhere with room for several lines."""
     label = f"{field.get('label', '')} {field.get('identifier', '')}".lower()
     if field.get("subrole") == "AXSearchField" or field.get("role") in ONE_LINE and re.search(r"address and search|address_and_search|\bsearch\b", label):
         return "search"
-    if field.get("role") in ONE_LINE:
-        return "line"
-    return "chat" if field.get("app") in CHATS else ""
+    return "line" if field.get("role") in ONE_LINE else ""
 
 
-def fitted(text, field, when=None, back=True):
-    """What was heard, with its marks written, as it should be typed in this field. BACK as in spoken.as_typed."""
-    where = kind(field)
-    typed = spoken.as_typed(text, lines=where not in ("search", "line"), when=when, back=back)
-    if where in ("search", "chat"):
+def fitted(text, field, when=None, preset=None, back=True):
+    """What was heard, with its marks written, as it should be typed in this field. PRESET says which kinds of mark to write; BACK as in
+    spoken.as_typed."""
+    where, on = kind(field), preset or presets.pick(field.get("app"))
+    typed = spoken.as_typed(text, lines=where not in ("search", "line"), when=when, hums=on["hums"], marks=on["marks"], typing=on["commands"], back=back)
+    if where == "search" or not on["stop"]:
         typed = re.sub(r"(?<![.\s])(?<!\.\w)\.$", "", typed)       # not the dot of "5 p.m."
     if where == "search" and typed and names.ordinary(typed.split()[0].lower().strip(",.;:!?")) and typed.split()[0] != "I":
         typed = typed[0].lower() + typed[1:]

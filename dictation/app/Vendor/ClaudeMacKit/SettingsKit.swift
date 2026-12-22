@@ -160,17 +160,18 @@ public enum SettingsKit {
 
     /// The card at the top: the live icon, the name and the version.
     public struct Header<Icon: View, Back: View>: View {
-        let facts: Facts, icon: Icon, back: Back
+        let facts: Facts, under: String?, icon: Icon, back: Back
         @Environment(\.settingsKitScale) private var k
-        public init(_ facts: Facts, @ViewBuilder icon: () -> Icon, @ViewBuilder back: () -> Back) {
-            (self.facts, self.icon, self.back) = (facts, icon(), back())
+        /// `under` is the small line below the name, for a window that is not Settings.
+        public init(_ facts: Facts, under: String? = nil, @ViewBuilder icon: () -> Icon, @ViewBuilder back: () -> Back) {
+            (self.facts, self.under, self.icon, self.back) = (facts, under, icon(), back())
         }
         public var body: some View {
             HStack(spacing: 10 * k) {
                 icon.frame(width: 38 * k, height: 38 * k)
                 VStack(alignment: .leading, spacing: 1 * k) {
                     Text(facts.name).font(.system(size: 13 * k, weight: .semibold))
-                    Text("Settings \u{00B7} v\(facts.version)").font(.system(size: 10.5 * k)).foregroundStyle(.secondary)
+                    Text(under ?? "Settings \u{00B7} v\(facts.version)").font(.system(size: 10.5 * k)).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)

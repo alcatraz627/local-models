@@ -4,6 +4,12 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-23
 
+- **Dictation is an app now, zdictator**, in `~/Applications`. It keeps the key, the panel, the history and the permissions it had. Its window (⌘O) has four pages.
+- Pipeline shows how a dictation became what was typed, in three tabs: a timeline under your voice, a marked-up proof, and the steps in a chain. Pick a change and it stays picked in all three.
+- Test bench runs 95 known sentences through dictation, and any you keep. Type one to see what it becomes. `lm hear test` does the same.
+- Presets say what dictation writes in which app, such as no commands or lists in chats. `lm hear presets` lists and changes them.
+- List things in your own words and dictation numbers them: "so the first thing is ... the other issue ... and the last thing is ...", or "two questions. ...". One undo puts the sentence back.
+- Dictation drops a phrase you started over: "can we make, can we make the header blue".
 - **Fixed: dictation could turn an order round.** "Push it to main. Actually, don't push it" was typed as "Push it." Words like that now go out as you said them. So does a rule that a change would narrow, such as "never merge without asking me".
 - "Actually, make the width 12" changes the width, also when the height holds the same number.
 - "Scratch that" takes back the last order in a sentence and leaves the ones before it, works after "no," or "wait," and is listed in the panel with its undo.

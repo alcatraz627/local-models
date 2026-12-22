@@ -12,6 +12,8 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -29,6 +31,25 @@ LEADING = set("in on at to for from with by of into".split())
 NUMBER = re.compile(r"\b(?:\d[\d.,:]*\d|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|hundred)\b", re.I)
 # "Log in in the morning" and "what it is is a bug" say a word twice and mean it.
 TWICE = re.compile(r"\b(?:(the|a|an|and|i|we|can you|i think|do you|should we|we should),? \1|(?<!log )(?<!sign )(?<!check )(?<!go )(?<!come )(to|of|in) \2)\b", re.I)
+# A longer phrase started over: "Can we make, can we make the header blue". It has to break off where no phrase can end, since
+# "update the docs, the docs folder" names two things, and it has to open where a clause does.
+AGAIN = re.compile(r"(?:^|(?<=[.!?,;:] )|(?<=\band )|(?<=\bso )|(?<=\bbut )|(?<=\n))([A-Za-z][\w'’]*(?: [A-Za-z][\w'’]*){0,3} "
+                   r"(?:a|an|the|to|of|in|on|at|for|with|and|or|but|if|that|which|who|we|i|you|they|it['’]s|is|are|was|were|be|do|does|did|can|could|will|would|should|must|have|has|had|make|makes|let|get|want|need|think|going|my|your|our|these|those|because|when))"
+                   r"[,?]? \1(?![\w'’])(?= \w)", re.I)
+# "Two things.", "I found three bugs:", "do the following", said just before the first of them.
+ANNOUNCED = re.compile(r"\b(?:(two|three|four|five|six|[2-6]|few|couple(?: of)?|several|bunch of|these) (?:more |other |quick |small |main )?"
+                       r"(?:things|points|asks|questions|issues|problems|fixes|steps|bugs|tasks|requests|jobs|options|reasons)|the (following))\b(?! (?:you|that|which|we|i|from)\b)", re.I)
+HOW_MANY = {**{w: n for n, w in enumerate("two three four five six".split(), 2)}, **{str(n): n for n in range(2, 7)}}
+# Words that only announce an item, and go when it gets a number of its own: "And the next thing is that", "Secondly,", "Step two,".
+NOUN = "(?:thing|point|item|issue|ask|question|part|problem|bug|step|option|job|task|reason)"
+COUNT = re.compile(rf"""(?:(?:so|okay|ok|well|right|now|and|then|oh|plus|also),?\s+)*(?:
+    (?:number|{NOUN})\ (?:one|two|three|four|five|six|\d)(?=[,:]|\ is\b) | (?:one|two|three|four|five|six|[a-f])(?=,) | one(?=\ is\b)
+  | (?:the\ )?(?:first|second|third|fourth|fifth|sixth|next|last|other|final)(?:\ (?:one|{NOUN})s?)?(?:\ up|\ here)?(?:\ (?:i|we)\ (?:want|wanted|have|see|saw)(?:\ to)?)?(?=\ is\b|[,:])
+  | (?:first|second|third|fourth|fifth|sixth|last)ly\b | finally\b | first\ (?:of\ all|off)\b | (?:to\ (?:begin|start)\ with|after\ that|for\ (?:one|another|starters)|last\ but\ not\ least)(?=,)
+  | (?:one\ more\ thing|another\ (?:one|{NOUN}))(?=\ is\b|[,:])
+)(?:\ is\b(?:\ that\b|\ to\b)?)?[,:]?\s+(?=\S)""", re.I | re.X)
+JOIN = re.compile(r"(?:(?:and|also|then|plus),?\s+)+(?=\S)", re.I)
+BEFORE = re.compile(r"(?:(?:^|(?<=[.!?]\s))(?:(?:so|okay|ok|well|right|now|hey|yeah)[,\s]+)+|\band\s+|\bthen\s+)+$", re.I)
 # Words that only announce a change, or say to keep or name something, and may go with it.
 SPENT = set("actually sorry no wait rather i mean meant make that it instead correction or the a an to do don't not keep leave call should be is was let's lets just "
             "hmm well oh please of for in on at and one ones".split())
@@ -66,10 +87,44 @@ SHAPE = {"type": "object", "required": ["edits"], "properties": {"edits": {"type
     "properties": {"kind": {"enum": ["changed", "filler"]}, "old": {"type": "string"}, "new": {"type": "string"}, "cut": {"type": "string"}}}}}}
 
 
+LISTS = """A dictated message may list several separate things. Say where each one starts, so it can be typed as a numbered list.
+
+"items": the first four to eight words of each thing listed, in order, copied exactly, including words like "first", "secondly", "the other thing is", "also".
+"after": the first four to eight words of what comes after the last thing and does not belong to it, copied exactly. "" when nothing does.
+
+Return no items when the message is one matter told in order, a story, or a single request with its reasons. Two or more separate asks, questions, problems or steps are a list. When things are added with "also" or "another thing", the thing they are added to is the first item.
+
+Message: A few things. The door sticks, the tap drips, and can you look at the lamp? Thanks for doing this.
+{"items":["The door sticks","the tap drips","and can you look at the lamp"],"after":"Thanks for doing this."}
+Message: So the first one is the paint, order the matt kind. The other one is the ladder, it is broken. And finally call Sam.
+{"items":["the first one is the paint","The other one is the ladder","And finally call Sam"],"after":""}
+Message: Can you post the letter? Also, buy stamps.
+{"items":["Can you post the letter","Also, buy stamps"],"after":""}
+Message: First I went to the shop and then I came home, and the door was open.
+{"items":[],"after":""}
+Message: The first one is too long, so use the second one instead.
+{"items":[],"after":""}
+"""
+LISTS_SHAPE = {"type": "object", "required": ["items", "after"], "properties": {"items": {"type": "array", "maxItems": 10, "items": {"type": "string"}}, "after": {"type": "string"}}}
+
+
 # The model
 
 def needed(text):
-    """Whether anything in these words could be a change of mind or a filler, which is all the model is asked about."""
+    """Whether these words hold a sign of anything the model is asked about."""
+    return changing(text) or listing(text)
+
+
+def listing(text):
+    """Whether several things seem to be listed, in words that are not laid out yet."""
+    if re.search(r"^(?:\d+\.|-) ", text, re.M) or len(text.split()) < 10:
+        return False
+    opens = [0, *(m.end() for m in re.finditer(r"[.!?;:,]\s+|\band\s+", text))]
+    return len({m.end() for i in opens if (m := COUNT.match(text, i))}) > 1 or bool(ANNOUNCED.search(text))
+
+
+def changing(text):
+    """Whether anything here could be a change of mind or a filler."""
     return bool(MARK.search(text) or re.search(r"\b(?:you know|basically|sort of|kind of)\b|, like,", text, re.I))
 
 
@@ -101,15 +156,27 @@ def ready():
         pass
 
 
+def answer(prompt, shape, text):
+    got = post("/api/chat", {"model": small(), "stream": False, "think": False, "format": shape, "keep_alive": KEEP, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 400},
+                             "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": "Message: " + text}]}, LONGEST)
+    return json.loads(got["message"]["content"])
+
+
 def ask(text):
     """What the model would change, as it says it; nothing when it is absent, slow or unclear."""
     try:
-        got = post("/api/chat", {"model": small(), "stream": False, "think": False, "format": SHAPE, "keep_alive": KEEP, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 400},
-                                 "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": "Message: " + text}]}, LONGEST)
-        found = json.loads(got["message"]["content"])["edits"]
-        return [e for e in found if all(isinstance(e.get(k), str) for k in ("kind", "old", "new", "cut"))]
+        return [e for e in answer(PROMPT, SHAPE, text)["edits"] if all(isinstance(e.get(k), str) for k in ("kind", "old", "new", "cut"))]
     except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
         return []
+
+
+def ask_lists(text):
+    """Where the model thinks each listed thing starts, as {items: [its first words], after}; empty when it is absent, slow or unclear."""
+    try:
+        got = answer(LISTS, LISTS_SHAPE, text)
+        return {"items": [str(i) for i in got["items"]], "after": str(got["after"])}
+    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
+        return {"items": [], "after": ""}
 
 
 # The rules. Each returns the edit as {kind, spans: [[start, end, what stands there instead]]}, or None.
@@ -211,29 +278,105 @@ def filler(text, old):
     return {"kind": "filler", "spans": [[m.start(), m.end(), "" if opens or not m[1] else ", "]]}
 
 
-def by_rule(text):
-    """What needs no model: a small word said twice, and words the speech models are known to mishear."""
+def as_said(phrase):
+    """A pattern for these words as they stand in the text, whatever the marks between them."""
+    return r"[^\w'’]+".join(map(re.escape, words(phrase)))
+
+
+def laid_out(text, items, after):
+    """The things listed, each on a numbered line, as one edit. Only marks, spaces and words that announce an item are taken out."""
+    starts, at, counted = [], 0, 0
+    if JOIN.match(after):                               # "And then post the results" is one more of them
+        items, after = [*items, after], ""
+    for opens in items:
+        m = re.compile(r"(?<![\w'’])" + as_said(opens) + r"(?![\w'’])", re.I).search(text, at) if words(opens) else None
+        if not m:
+            return None
+        start = m.start()
+        if before := BEFORE.search(text[:start]):       # "So the first thing is", when the model left out the "So"
+            start = before.start()
+        # An item opens the message, a sentence, or a part set off by a comma or "and".
+        if not re.search(r"(?:^|[.!?:;,\n]\s*)$", text[:start]) and start == m.start():
+            return None
+        count = COUNT.match(text, start)
+        lead = count or JOIN.match(text, m.start())
+        counted += bool(count)
+        starts.append((start, max(m.start(), lead.end()) if lead else m.start()))
+        at = max(m.end(), starts[-1][1])
+    # Only what was counted out, or announced just before the first of them and in that number, is a list. "Also" alone is talk.
+    head = re.split(r"[.!?]\s+(?=\S)", text[:starts[0][0]].strip())[-1] if starts else ""
+    said = ANNOUNCED.search(head)
+    many = (said[1] or said[2]).lower() if said else ""
+    if not (counted > 1 and counted >= len(starts) - 1 or many and (HOW_MANY[many] == len(starts) if many in HOW_MANY else len(starts) > (2 if many in ("few", "several", "following") else 1))):
+        return None
+    end = len(text)
+    if words(after):
+        m = re.compile(as_said(after), re.I).search(text, at)
+        end = m.start() if m and re.search(r"[.!?]\s*$", text[:m.start()]) else end
+    pieces = [text[b:e].strip(" ,;") for (_, b), e in zip(starts, [s for s, _ in starts[1:]] + [end])]
+    if len(starts) < 2 or any(len(words(p)) < 2 for p in pieces):
+        return None
+    spans = []
+    for n, (start, begin) in enumerate(starts, 1):
+        # What joined this item to the words before it goes: the space, a comma, an "and", and a full stop after an item of one sentence.
+        whole = n > 1 and not re.search(r"[.!?]\s", pieces[n - 2])
+        a = re.search(r"(?:[\s,;]|\band\b)*$" if not whole else r"(?:[\s,;.]|\band\b)*$", text[:start], re.I).start()
+        spans.append([a, begin + 1, ("\n" if a else "") + f"{n}. " + spoken.capital(text[begin:])[0]])
+    tail = re.search(r"[\s,]*$" if re.search(r"[.!?]\s", pieces[-1]) else r"[\s,.]*$", text[:end]).start()
+    if end < len(text):
+        spans.append([tail, end + 1, "\n\n" + spoken.capital(text[end:])[0]])
+    elif tail < end:
+        spans.append([tail, end, ""])
+    return {"kind": "list", "spans": spans}
+
+
+def by_rule(text, back=True):
+    """What needs no model: a small word said twice, what "scratch that" took back, and words the speech models are known to mishear."""
     out = [{"kind": "twice", "spans": [[m.start(), m.end(), m[1] or m[2]]]} for m in TWICE.finditer(text)]
+    out += [{"kind": "twice", "spans": [[m.start(), m.end(), m[1]]]} for m in AGAIN.finditer(text) if not NUMBER.search(m[1])]
     at = 0
-    while places := spoken.withdrawn(text, at):
+    while back and (places := spoken.withdrawn(text, at)):
         out.append({"kind": "back", "spans": places})
         at = places[0][1]
     return out + [{"kind": "misheard", "spans": [[m.end("keep"), m.end(), name]]} for rule, name in HEARD_AS for m in rule.finditer(text)]
 
 
-def edits(text, ask=ask):
-    """Every change to make, in the order they stand, none touching another."""
+def edits(text, ask=ask, ask_lists=ask_lists, lines=True, back=True):
+    """Every change to make, in the order they stand, none touching another. LINES allows lists, BACK "scratch that"."""
     if text.startswith("> ") or not text.strip():
         return []                           # a quoted selection is somebody else's words
-    made = by_rule(text)
-    if needed(text):
-        made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for e in ask(text)]
+    until = time.monotonic() + LONGEST        # one limit for both questions
+    made = by_rule(text, back)
+    if changing(text):
+        made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for e in within(until, ask, text) or []]
+    if lines and listing(text):
+        got = within(until, ask_lists, text)
+        made.append(laid_out(text, got["items"], got["after"]) if got else None)
     out, taken = [], []
-    for e in sorted((e for e in made if e), key=lambda e: ("back", "changed").index(e["kind"]) if e["kind"] in ("back", "changed") else 2):
+    first = ("back", "changed")
+    for e in sorted((e for e in made if e), key=lambda e: 3 if e["kind"] == "list" else first.index(e["kind"]) if e["kind"] in first else 2):
+        if e["kind"] == "list":
+            e["spans"] = beside(e["spans"], taken)
         if all(b <= a2 or b2 <= a for a, b, _ in e["spans"] for a2, b2 in taken) and splice(text, [e]).strip(" .,"):
             taken += [(a, b) for a, b, _ in e["spans"]]
             out.append({"id": len(out), **e})
     return sorted(out, key=lambda e: e["spans"][0][0])
+
+
+def within(until, ask, text):
+    """What ASK answers before UNTIL, or None. A question still running then is left to end by itself."""
+    left, got = until - time.monotonic(), []
+    if left <= 0:
+        return None
+    asking = threading.Thread(target=lambda: got.append(ask(text)), daemon=True)
+    asking.start()
+    asking.join(left)
+    return got[0] if got else None
+
+
+def beside(spans, taken):
+    """A list's places, moved off the end of a change that was carried out just before them."""
+    return [[max([a] + [d for c, d in taken if c <= a < d < b]), b, now] for a, b, now in spans]
 
 
 def splice(text, made):

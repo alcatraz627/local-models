@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -19,7 +20,10 @@ sys.path.insert(0, str(ROOT / "dictation"))
 import hear_desk as hd  # noqa: E402
 import edits  # noqa: E402
 import into  # noqa: E402
+import cases  # noqa: E402
 import names  # noqa: E402
+import pipeline  # noqa: E402
+import presets  # noqa: E402
 import spoken as sn  # noqa: E402
 
 PROJECTS = {"projects": [
@@ -203,6 +207,44 @@ print(json.dumps([r["words"] for r in said]))
             self.assertEqual(self.tidied(text, said)[0], text, said)
         self.assertEqual(self.tidied("> Use the red one, sorry.\n\nWhy?", ("changed", "red", "blue", "sorry"))[0][:9], "> Use the", "a quote is somebody else's words")
 
+    def test_things_counted_out_or_announced_become_a_numbered_list(self):
+        def laid(text, items, after="", changes=(), **how):
+            return edits.splice(text, edits.edits(text, lambda t: list(changes), lambda t: {"items": items, "after": after}, **how))
+        for text, items, after, want in (
+                ("So the first thing is the tabs are wide. The other issue, the icons are gone. And the last thing is that it jumps.", ["the first thing is the tabs", "The other issue, the icons", "And the last thing is that it"], "",
+                 "1. The tabs are wide\n2. The icons are gone\n3. It jumps"),
+                ("Two things. The search is slow, and can you make the box bigger? Thanks for that.", ["The search is slow", "can you make the box"], "Thanks for that",
+                 "Two things.\n1. The search is slow\n2. Can you make the box bigger?\n\nThanks for that.")):
+            self.assertEqual(laid(text, items, after), want)
+        for text, items, after, want in (
+                ("The first thing I want is a dark mode. Next up is the slow search.", ["The first thing I want", "Next up is the slow"], "", "1. A dark mode\n2. The slow search"),
+                ("Step one, write a test. Step two, fix it. And then tell me.", ["Step one, write a test", "Step two, fix it"], "And then tell me.", "1. Write a test\n2. Fix it\n3. Tell me"),
+                ("Let me list it. A, the docs are old. B, the build is slow.", ["A, the docs are", "B, the build is"], "", "Let me list it.\n1. The docs are old\n2. The build is slow")):
+            self.assertEqual(laid(text, items, after), want)
+        text, change = "First thing, move it left. Actually, make that right. Second thing, hide the date.", {"kind": "changed", "old": "left", "new": "right", "cut": "Actually, make that right."}
+        self.assertEqual(laid(text, ["First thing, move it", "Second thing, hide"], changes=[change]), "1. Move it right.\n2. Hide the date")
+        for text, items in (("Can you rename it? Also, is the menu too fast? Also check the phone width.", ["Can you rename it", "Also, is the menu", "Also check the phone"]),       # talk, not a list
+                            ("Do the two things you suggested, then push it, and tell the others about it.", ["then push it", "tell the others"]),
+                            ("Three things. The search is slow, and the box is too small for it.", ["The search is slow", "the box is too small"]),                                    # one is missing
+                            ("Two things. The search is slow, and the box is too small for it.", ["The search is slow", "the button is too small"])):                              # one was never said
+            self.assertEqual(laid(text, items), text)
+        said = "The first thing you broke is the header. The second thing I hate is the footer."
+        self.assertEqual(laid(said, ["The first thing you broke", "The second thing I hate"]), said, "broke and hate are not words that announce an item")
+        with unittest.mock.patch.object(names, "known", lambda: "phone-app, robo"):
+            self.assertEqual(laid("First thing, robo is slow today. Second thing, /plan the next one.", ["First thing, robo is", "Second thing, /plan the"]), "1. robo is slow today\n2. /plan the next one")
+        self.assertNotIn("\n", laid("Two things. The search is slow, and the box is too small.", ["The search is slow", "the box is too small"], lines=False), "a box of one line")
+
+    def test_two_questions_to_a_model_that_hangs_share_one_limit(self):
+        text = "Two things. The search is slow, and the box is too small. Actually, make that big."
+        with unittest.mock.patch.object(edits, "LONGEST", 0.3):
+            started = time.monotonic()
+            self.assertEqual(edits.edits(text, lambda t: time.sleep(2), lambda t: time.sleep(2)), [])
+        self.assertLess(time.monotonic() - started, 0.6)
+
+    def test_only_what_was_said_twice_by_accident_goes(self):
+        for text, want in (("Can we make, can we make the the header blue?", "Can we make the header blue?"), ("The second time I ran it, it was faster.",) * 2, ("It is very, very slow, no, no way.",) * 2):
+            self.assertEqual(edits.splice(text, edits.by_rule(text)), want)
+
     def test_an_order_is_never_turned_round_or_a_rule_narrowed(self):
         """Every one of these was typed as the opposite, or as less, of what was said."""
         for text, said in (("Push it to main. Actually, don't push it.", ("changed", "to main", "", "Actually, don't push it.")),
@@ -226,7 +268,6 @@ print(json.dumps([r["words"] for r in said]))
 
     def test_the_model_is_asked_only_when_there_is_a_sign_of_a_change(self):
         self.assertEqual(self.tidied("The the panel is too wide, and it is very, very slow."), ("The panel is too wide, and it is very, very slow.", False))
-        self.assertEqual(self.tidied("The second time I ran it, it was faster.")[0], "The second time I ran it, it was faster.", "two clauses, not a stammer")
         self.assertEqual(self.tidied("Call an open sub agent for this."), ("Call an Opus sub agent for this.", False))
         for said in ("Close all the open sub agents.", "Update the docs, the docs folder, and the tests.", "What it is is a bug.", "Log in in the morning."):
             self.assertEqual(self.tidied(said)[0], said)
@@ -259,6 +300,47 @@ print(json.dumps([r["words"] for r in said]))
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper.", "--json", broken=True)
         got = json.loads(r.stdout)
         self.assertEqual((r.returncode, got["ok"], got["error"], got["text"]), (10, False, "desk_refused", "Hey Frontdesk, robo should whisper."))
+
+
+class Pipeline(unittest.TestCase):
+    """The one path the key, the tests and the pictures share."""
+    MIND = {"kind": "changed", "old": "three", "new": "four", "cut": "Actually, four."}
+
+    def run_it(self, text, *said, app="com.mitchellh.ghostty", english=None, **field):
+        with unittest.mock.patch.object(presets, "KEPT", Path("/nonexistent")):
+            return pipeline.run({"text": text, **({"heard": {"names": text, "english": english}} if english else {})}, {"app": app, **field},
+                                ask=(lambda t: list(said), lambda t: {"items": [], "after": ""}))
+
+    def test_every_change_points_at_the_words_it_came_from(self):
+        got = self.run_it("First point, ask csync at three. Secondly, run slash compact. Actually, four.", self.MIND, english="First point, ask C sync at three. Secondly, run slash compact. Actually, four.")
+        self.assertEqual(got["text"], "1. Ask csync at four\n2. Run /compact.")
+        heard = got["steps"][0]["text"].split()
+        at = [(s["id"], " ".join(heard[c["from"]:c["to"]]), c["now"].strip()) for s in got["steps"][1:] for c in s["changes"]]
+        self.assertEqual(at, [("names", "C sync", "csync"), ("marks", "First point,", "1."), ("marks", "Secondly,", "2."), ("marks", "slash compact.", "/compact."),
+                              ("changes", "three.", "four"), ("changes", "Actually, four.", "")])
+        self.assertEqual([(w["word"], heard[w["from"]]) for w in got["typed"]][3:6], [("at", "at"), ("four", "three."), ("2.", "Secondly,")], "the new word stands where the old one was said")
+
+    def test_a_preset_says_what_is_written(self):
+        said = "Um, see you at three. Actually, four."
+        self.assertEqual(self.run_it(said, self.MIND)["text"], "See you at four.")
+        self.assertEqual(self.run_it(said, self.MIND, app="com.tinyspeck.slackmacgap")["text"], "See you at four", "no full stop at the end of a message, changed or not")
+        with unittest.mock.patch.object(presets, "pick", lambda app: next(p for p in presets.BUILT_IN if p["id"] == "asis")):
+            self.assertEqual(self.run_it(said, self.MIND)["text"], said)
+
+    def test_presets_are_changed_and_put_back(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(presets, "KEPT", Path(d) / "presets.json"):
+            presets.change("writing", "apps", "com.apple.Notes, com.tinyspeck.slackmacgap")
+            self.assertEqual((presets.pick("com.tinyspeck.slackmacgap")["id"], presets.pick("com.apple.mail")["id"], presets.pick("x.y")["id"]), ("writing", "usual", "usual"))
+            self.assertNotIn("com.tinyspeck.slackmacgap", next(p for p in presets.every() if p["id"] == "messages")["apps"], "an app is in one preset")
+            presets.KEPT.write_text('{"use": "nonsense", "presets": {"prompts": {"tidy": "yes"}}}')
+            self.assertTrue(presets.pick("com.mitchellh.ghostty")["tidy"] is True, "a broken file changes nothing")
+
+    def test_a_kept_sentence_is_run_and_replaced(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(cases, "MINE", Path(d) / "cases.jsonl"):
+            first = cases.add("Run slash compact.", "run it")
+            again = cases.add("Run slash compact.", "Run /compact.")
+            self.assertEqual((first["id"], len(cases.read(cases.MINE, True))), (again["id"], 1))
+            self.assertTrue(cases.run(again)["ok"])
 
 
 class AsTyped(unittest.TestCase):

@@ -11,7 +11,7 @@ struct PreferencesView: View {
     var resize: (Int) -> Void = { _ in }
 
     static let facts = SettingsKit.Facts(
-        name: "Dictation", line: "Talk anywhere on the Mac and the words are typed where the cursor is. Nothing leaves this Mac.",
+        name: "zdictator", line: "Talk anywhere on the Mac and the words are typed where the cursor is. Nothing leaves this Mac.",
         version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
         repo: URL(string: "https://github.com/alcatraz627/local-models")!,
         places: [.init("App", "app.dashed", Bundle.main.bundlePath), .init("History", "list.bullet", "~/.config/lm/dictate/history.jsonl"),
@@ -270,7 +270,7 @@ private struct Chips: View {
     let words: [String], remove: ((String) -> Void)?
     init(_ words: [String], remove: ((String) -> Void)? = nil) { (self.words, self.remove) = (words, remove) }
     var body: some View {
-        Flow(gap: 6.pt) {
+        Lines(gap: 6.pt, lead: 6.pt) {
             ForEach(words, id: \.self) { w in
                 HStack(spacing: 5.pt) {
                     Text(w)
@@ -278,28 +278,6 @@ private struct Chips: View {
                 }.font(.system(size: 12.pt)).padding(.horizontal, 9.pt).frame(height: 24.pt).background(Look.fill, in: Capsule())
             }
         }.padding(.vertical, 2.pt)
-    }
-}
-
-private struct Flow: Layout {
-    let gap: CGFloat
-    private func rows(_ wide: CGFloat, _ subviews: Subviews) -> (places: [CGPoint], tall: CGFloat) {
-        var at = CGPoint.zero, line: CGFloat = 0, out: [CGPoint] = []
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if at.x > 0 && at.x + s.width > wide { at = CGPoint(x: 0, y: at.y + line + gap); line = 0 }
-            out.append(at)
-            at.x += s.width + gap
-            line = max(line, s.height)
-        }
-        return (out, at.y + line)
-    }
-    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let wide = p.width ?? 400
-        return CGSize(width: wide, height: rows(wide, subviews).tall)
-    }
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (v, at) in zip(subviews, rows(b.width, subviews).places) { v.place(at: CGPoint(x: b.minX + at.x, y: b.minY + at.y), proposal: .unspecified) }
     }
 }
 

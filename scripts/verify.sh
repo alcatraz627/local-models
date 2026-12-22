@@ -65,6 +65,8 @@ HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
   && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
 HK="$(python3 dictation/tests/test_desk.py 2>&1)" \
   && ok "lm hear desk: right cards, drafts only, no word lost (stand-in desk): $(printf '%s' "$HK" | rg -m 1 '^Ran')" || bad "speaking to Frontdesk: $(printf '%s' "$HK" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
+HB="$(python3 dictation/cases.py run 2>&1)" \
+  && ok "lm hear test: known sentences come out as they should (the small model): $(printf '%s' "$HB" | tail -n 1)" || bad "known dictation sentences: $(printf '%s' "$HB" | tail -n 5 | tr '\n' ' ')"
 HF="$(python3 dictation/tests/test_form.py 2>&1)" \
   && ok "lm hear form: only what was said and offered goes in, never a password (stand-in model): $(printf '%s' "$HF" | rg -m 1 '^Ran')" || bad "speaking into forms: $(printf '%s' "$HF" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \

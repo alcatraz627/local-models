@@ -231,8 +231,11 @@ def in_english(model, wav: Path, first: str, names: list):
     import hear_pair
     said = [s for s in model.generate(str(wav), language="en", transcript_mode="clean").segments or [] if s["text"].strip()]
     lines = [hear_pair.stops(line, first) for line in hear_pair.borrow([s["text"].strip() for s in said], first, names)]
-    return [{"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2), "text": t, "language": "English",
-             "model": MODELS["english"]} for s, t in zip(said, lines)]
+    out = [{"start": round(float(s["start"]), 2), "end": round(float(s["end"]), 2), "text": t, "language": "English",
+            "model": MODELS["english"]} for s, t in zip(said, lines)]
+    if out:         # what each model heard on its own, for whoever shows how the words came about
+        out[0]["heard"] = {"names": first, "english": " ".join(s["text"].strip() for s in said)}
+    return out
 
 
 def unload(model) -> None:
@@ -275,7 +278,8 @@ def transcribe(src: Path, speakers: bool, context: str, tmp: Path, kind: str = "
     if kind == "words":
         segs, timing = read_words(wav, context, seconds)
         spoken = [s["language"] for s in segs if s.get("language")]
-        return {"seconds": round(seconds, 1), "model": (segs[0] if segs else {}).get("model", MODELS[kind]), "segments": segs, "notes": notes,
+        apart = segs[0].pop("heard", None) if segs else None
+        return {**({"heard": apart} if apart else {}), "seconds": round(seconds, 1), "model": (segs[0] if segs else {}).get("model", MODELS[kind]), "segments": segs, "notes": notes,
                 "text": " ".join(s["text"] for s in segs).strip(), **timing,
                 **({"language": max(set(spoken), key=spoken.count)} if spoken else {})}
     model = load_model(kind)

@@ -73,6 +73,17 @@ class Service(unittest.TestCase):
             f.write("older source")
         self.assertTrue(json.loads(self.lm("hear", "key", "--json").stdout)["stale"], "Settings offers to build it again")
 
+    def test_the_app_under_its_old_name_goes_once_the_new_one_runs(self):
+        old = os.path.join(self.home, "Dictation.app")
+        os.makedirs(old)
+        self.script("trash", f'echo trash >> {self.calls}\nrm -r "$1"')
+        self.env["PATH"] = self.tmp + os.pathsep + self.env["PATH"]
+        self.lm("hear", "key", "f6")
+        with open(os.path.join(self.home, "zdictator.app", "Contents", "Info.plist"), "rb") as f:
+            p = plistlib.load(f)
+        self.assertEqual((p["CFBundleName"], p["CFBundleIdentifier"]), ("zdictator", LABEL), "a new name, and the id its permissions hang on")
+        self.assertEqual((os.path.exists(old), self.made("trash")), (False, 1))
+
     def test_its_other_settings_restart_it_and_install_nothing_alone(self):
         self.lm("settings", "set", "hear.after", "wait")
         self.assertFalse(os.path.exists(self.plist), "no key, no program")
@@ -296,6 +307,16 @@ class Rules(unittest.TestCase):
         out = subprocess.run([self.program, "--keys", "small"], capture_output=True, text=True, timeout=60).stdout.strip()
         self.assertEqual(out.split("|")[:4], ["writing:true", "changed:nine8 em", "writing:true", "fixed:n pick one. em"])
         self.assertNotIn("START", out)
+
+    def test_the_main_windows_keys_and_test_bench(self):
+        out = dict(line.split("|", 1) for line in subprocess.run([self.program, "--studio"], capture_output=True, text=True, timeout=60).stdout.splitlines())
+        self.assertEqual(out["ways"], "timeline,proof,signal,timeline|true", "the change that was picked stays picked in all three")
+        self.assertEqual(out["marks"], "marks-0,names-0,changes-e0,marks-1,marks-2,marks-2,marks-1", "in the order they were said, and it stops at the last")
+        self.assertEqual((out["undone"], out["again"]), ("1. Ask csync for 10 versions of the header 2. Run /code-review. Actually, make that 9 versions.|true",
+                                                         "1. Ask csync for 9 versions of the header 2. Run /code-review.|true"))
+        self.assertEqual(out["play"], "turn,turn,play|none", "u in a box is a letter; space plays; escape lets go of the change")
+        self.assertEqual((out["pages"], out["bench"], out["kept"]), ("pipeline,bench,history,presets", "5|0|false|test run", "my-1|test add,test run"))
+        self.assertEqual(out["places"], "true|true")
 
     def test_a_removed_dictation_can_be_put_back_where_it_was(self):
         out = subprocess.run([self.program, "--undo", os.path.join(tempfile.mkdtemp(dir=self.tmp), "history.jsonl")], capture_output=True, text=True, timeout=60).stdout.splitlines()

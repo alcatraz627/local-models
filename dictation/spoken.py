@@ -45,14 +45,18 @@ ONLY_ORDERS = r"(?:(?:just|only|instead) )?(?:add|ask|close|create|delete|deploy
 SMALL = "no|nope|actually|wait|sorry|hmm|oh|okay|ok|um|uh|and|so|well|yeah|but"
 
 
-def as_typed(text, names=None, lines=True, when=None, back=True):
+def as_typed(text, names=None, lines=True, when=None, hums=True, marks=True, typing=True, back=True):
     """The words with every spoken mark written as it is typed. `lines=False` leaves line breaks and lists alone; WHEN is when
-    it was said, for "this screenshot". `back=False` leaves "scratch that" to edits.py, which lists what it took out."""
-    text = without_hums(text)
-    text = taken_back(text) if back else text
-    text = paths(text)
-    text = slashes(text, commands() if names is None else names)
-    text = settings_and_flags(text)
+    it was said, for "this screenshot". HUMS, MARKS and TYPING (commands, flags and paths) turn a kind off. `back=False` leaves
+    "scratch that" to edits.py, which lists what it took out."""
+    text = without_hums(text) if hums else text
+    text = taken_back(text) if marks and back else text
+    if typing:
+        text = paths(text)
+        text = slashes(text, commands() if names is None else names)
+        text = settings_and_flags(text)
+    if not marks:
+        return text
     text = references(text)
     text = screenshots(text, now=when)
     text = pairs(text)
@@ -61,7 +65,10 @@ def as_typed(text, names=None, lines=True, when=None, back=True):
 
 
 def capital(text):
-    return text[:1].upper() + text[1:]
+    """Opens with a capital, unless it opens with a name written small, such as csync."""
+    import names
+    first = re.match(r"[\w-]*", text)[0]
+    return text if first in [*names.known().split(", "), *names.saved()] else text[:1].upper() + text[1:]
 
 
 # Things said that are not meant to be written.
