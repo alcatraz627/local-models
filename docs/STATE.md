@@ -94,7 +94,7 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 
 | Item | Next step |
 |---|---|
-| Planned with the owner: the `lm hear` test | The key is set (`fn, right-option`) and ten lines are recorded. Left: restart the Mac so macOS lists BlackHole. |
+| Both sides of a call | BlackHole is installed and macOS lists it. Next: record a real call through it. |
 | Planned with the owner: the second laptop | A Windows laptop to run or borrow models. Script, key and handoff are in `~/Code/laptop-lab`. Wait for the owner to bring it up. |
 | Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
 | Model trial | Done: Muse Glimmer 1.5 replaced Qwen 4, which is deleted (`docs/model-notes.md`). Next: run the code model on the same eight jobs. |
