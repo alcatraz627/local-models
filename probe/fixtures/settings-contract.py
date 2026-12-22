@@ -687,17 +687,15 @@ def drive(rig, argv, steps, tables=None, size="100x30", settle=2.0, env=None):
         return subprocess.run(["tmux", "-L", sock, "capture-pane", "-p"], capture_output=True, text=True).stdout
 
     def settled(before):
-        """The screen once the keys have had their effect. A busy Mac gets more time: up to four times as long to react, then until it stops changing."""
-        time.sleep(settle)
-        now, until = look(), time.time() + settle * 3
-        while now == before and time.time() < until:
+        """The screen once the keys have had their effect. A busy Mac draws in stages and late, so it has to stay the same for a second, with nothing
+        still loading, and gets up to ten times as long as a quiet one needs."""
+        time.sleep(settle / 2)
+        now, same, began = look(), 0, time.time()
+        while same < 4 and time.time() - began < settle * 10:
             time.sleep(0.25)
-            now = look()
-        while time.time() < until + settle:
-            time.sleep(0.3)
             last, now = now, look()
-            if now == last:
-                break
+            waiting = "Loading .." in now or now == before and time.time() - began < settle * 3
+            same = same + 1 if now == last and not waiting else 0
         return now
     try:
         time.sleep(1)
