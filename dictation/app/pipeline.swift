@@ -115,7 +115,7 @@ struct Ways: View {
                 .buttonStyle(.plain).help(w.says).accessibilityLabel(w.title).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3.pt).background(Look.fill, in: RoundedRectangle(cornerRadius: 11))
+        .padding(3.pt).background(Look.fill, in: RoundedRectangle(cornerRadius: 11)).focusEffectDisabled()
     }
 }
 

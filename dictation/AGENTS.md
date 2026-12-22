@@ -18,7 +18,7 @@ sessions, so a wrong word costs more than a slow one, and a lost recording costs
 | Work | `app/dictate.swift` | keys, microphone, `lm`, typing, the Dock; `Dictation.on` is the one way a state changes |
 | Windows | `app/windows.swift` | the panel and the history: size, place, keys, drag, right click, the cursor in a box |
 | What they draw | `app/floater.swift`, `app/list.swift`, `app/playback.swift`, `app/aura.swift`, `app/tip.swift` | the views; they decide nothing and report a `Press` |
-| The window | `app/studio.swift` (window, sidebar, keys, History page), `app/pipeline.swift` (three views), `app/bench.swift`, `app/ways.swift` (Presets) | pages of the main window |
+| The window | `app/studio.swift` (window, sidebar, keys, History page), `app/pipeline.swift` (Timeline under your voice, Proof, Signal), `app/bench.swift`, `app/ways.swift` (Presets) | pages of the main window |
 | What it reads | `app/flow.swift` | the steps of one dictation, as `pipeline.py` wrote them; nothing is worked out twice |
 | What they read | `app/showing.swift`, `app/history.swift` | the state on screen, search, one dictation, the history file |
 | Settings | `app/preferences.swift`, `app/pages.swift`, `app/previews.swift` | values, window and keys; the pages; the pictures above the controls |
@@ -31,7 +31,6 @@ sessions, so a wrong word costs more than a slow one, and a lost recording costs
 | Places | `hear_desk.py`, `hear_form.py` | Frontdesk drafts, form fields |
 | Desktop widget | `app/Widget/` | a program of its own inside the app, built by `build-widget.sh`. It reads counts and one state from `~/Library/Application Support/zdictator`, never words |
 | Install | `dictate.py` | choosing the key; building, signing, installing and starting the app |
-
 | Outside this folder | `lib/hear*.py`, `lib/settings.toml` | the speech models, word times (`hear_times.py`), the loaded model (`hear_serve.py`), the settings |
 
 Settings values belong to `lm settings`. The app's own defaults hold how it looks: text size, theme, window places, the last page and view.

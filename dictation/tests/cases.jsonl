@@ -86,6 +86,7 @@
 {"id": "again-3", "heard": "Copy the file, the file name, and the date.", "want": "Copy the file, the file name, and the date.", "note": "Said twice on purpose"}
 {"id": "fit-2", "heard": "Docker Compose Restart Policy. Actually, Docker Compose Health Check.", "want": "docker Compose Health Check", "note": "Fits the place", "field": {"app": "com.google.Chrome", "role": "AXTextField", "label": "Address and search bar"}}
 {"id": "fit-3", "heard": "Rename to Budget 2025, No. 2026.", "want": "Rename to Budget 2026.", "note": "Fits the place", "field": {"app": "com.apple.finder", "role": "AXTextField"}}
+{"id": "wd-3", "heard": "Also, restart the server. Wait, scratch that. Check the logs.", "want": "Check the logs.", "note": "Only what was taken back goes"}
 {"id": "wd-4", "heard": "Merge it today. Sorry, scratch that. Merge it on Monday.", "want": "Merge it on Monday.", "note": "Only what was taken back goes"}
 {"id": "wd-6", "heard": "Fix the header, do not push, and email Sam. Scratch that, email Tom.", "want": "Fix the header, do not push, and email Tom.", "note": "Only what was taken back goes"}
 {"id": "rule-1", "heard": "Don't push on Friday, actually never push without telling me.", "want": "Don't push on Friday, actually never push without telling me.", "note": "A rule is never narrowed"}

@@ -14,6 +14,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - **Fixed: dictation could turn an order round.** "Push it to main. Actually, don't push it" was typed as "Push it." Words like that now go out as you said them. So does a rule that a change would narrow, such as "never merge without asking me".
 - A word the two speech models heard differently has a dotted line under it, and the other word is one press away: "lags or logs".
 - A letter typed into a box the moment it opens is no longer lost on a busy Mac.
+- A dictation you are fixing in zdictator's History stays open when you go to another app and come back.
+- "Also, restart the server. Scratch that." no longer leaves "Also." behind.
 - "Actually, make the width 12" changes the width, also when the height holds the same number.
 - "Scratch that" takes back the last order in a sentence and leaves the ones before it, works after "no," or "wait," and is listed in the panel with its undo.
 - Talking about all caps, a new line, arrows or brackets no longer sets them off, nor does "the PR 12 days ago".

@@ -448,6 +448,9 @@ func keys() {
     d.mark = "changes-e0"
     s.m = { var m = Machine(); _ = m.on(.start(0)); _ = m.on(.voice); return m }()
     hit(53); print("escape", let_go, d.mark == nil, separator: "|")
+    // The history in the main window stays as it is while its owner is in another app.
+    func away(_ open: Bool) -> String { (w.reading, s.picked, s.fixing) = ({ open }, "a", "a"); w.draw(Machine()); return "\(s.picked ?? "none") \(s.fixing ?? "none")" }
+    print("away", away(true), away(false), separator: "|")
     // Every change is where it was heard, in words that are there.
     let n = d.flow!.heard.count
     print("places", d.marks.allSatisfy { m in m.places.allSatisfy { $0.from <= $0.to && $0.to <= n } }, d.time(n) >= d.time(0), separator: "|")

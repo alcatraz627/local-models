@@ -158,6 +158,7 @@ final class Windows: NSObject, NSWindowDelegate {
     var unseen = false                      // a rehearsal, which puts nothing on the screen
     var inside: () -> Bool = { false }      // whether the main window is showing this dictation, so the small panel stays away
     var main: () -> NSWindow? = { nil }     // the main window, while it has the keyboard
+    var reading: () -> Bool = { false }     // the main window is open on its history, in front or not
     var solid: CGFloat = 1                  // how much of a shown window can be seen; the timing check hardly shows it
     var placing = false
     private let glide = Glide()
@@ -239,8 +240,8 @@ final class Windows: NSObject, NSWindowDelegate {
         if let e = m.phase.entry, e.id != s.m.phase.entry?.id { s.picked = e.id }
         (s.m, shown) = (m, m.shape)
         if m.shape == .closed || m.phase.capturing { s.player.close() }       // never into an open microphone
-        if m.shape != .list && main() == nil { (s.search, s.picked, s.hint.words) = ("", nil, "") }
-        if m.shape == .closed || m.phase.capturing {
+        if m.shape != .list && main() == nil && !reading() { (s.search, s.picked, s.hint.words) = ("", nil, "") }
+        if m.shape == .closed && !reading() || m.phase.capturing {
             let box = s.noting != nil || s.fixing != nil || s.changing != nil
             (s.noting, s.fixing, s.learned, s.changing, s.pointed) = (nil, nil, nil, nil, nil)
             if box && was == .floater && small.isKeyWindow { yield() }          // or the new words would find no cursor to go to

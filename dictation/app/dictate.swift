@@ -696,6 +696,7 @@ final class Dictation: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIt
     func showStudio(_ page: Studio.Page?) {
         if machine.shape != .closed && !machine.phase.busy { on(.close) }
         windows.inside = { [weak self] in self.map { d in MainActor.assumeIsolated { d.studioWindow.follows } } ?? false }
+        windows.reading = { [weak self] in self.map { d in MainActor.assumeIsolated { d.studioWindow.isOpen && d.studio.page == .history } } ?? false }
         windows.main = { [weak self] in self.flatMap { d in MainActor.assumeIsolated { d.studioWindow.keyed } } }
         MainActor.assumeIsolated { studioWindow.show(page) }
     }

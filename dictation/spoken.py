@@ -100,7 +100,7 @@ def withdrawn(text, at=0):
     after = re.compile(r"[.,!?]*[^\S\n]*").match(text, m.end())
     rest, stopped = text[after.end():], re.search(r"[.!?]", after[0])
     joined = [j for j in re.finditer(rf"(?:,\s*(?:and\s+)?|\s+and\s+)(?={ORDER})", before[start:], re.I | re.X)
-              if not re.fullmatch(rf"(?:and |then )*(?:the )?(?:{hear_pair.NTH}|next|bullet|number|one|two|three|four|five)(?:ly)?(?: \w+)?", before[start:start + j.start()], re.I)]
+              if not re.fullmatch(rf"(?:and |then )*(?:the )?(?:{hear_pair.NTH}|next|bullet|number|one|two|three|four|five|also|plus|so|now|okay|ok|well|please)(?:ly)?(?: \w+)?", before[start:start + j.start()], re.I)]
     if joined and not re.match(r"(?:if|when|once|unless|until|after|before|as soon)\b", before[start:], re.I) and not re.match(r"(?:just|only|instead)\b", rest, re.I):
         if rest and not stopped and re.match(ORDER, rest, re.I | re.X):          # "... and email Sam. Scratch that, email Tom."
             return [[start + joined[-1].end(), after.end(), ""], *smaller(text, after.end())]
