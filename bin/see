@@ -25,7 +25,7 @@ lm_identify
 SEE_TMP=""
 trap '{ [ -t 1 ] && printf "\033[?25h"; [ -t 2 ] && printf "\033[?25h" >&2; } 2>/dev/null; [ -n "$SEE_TMP" ] && rm -rf "$SEE_TMP" 2>/dev/null; true' EXIT INT TERM
 
-MODEL="${VISION_MODEL:-gemma4:26b}"
+MODEL="$VISION_MODEL"
 MODEL_SET=false
 MODE=text
 UI=false
@@ -320,7 +320,7 @@ while [ $# -gt 0 ]; do
     --no-read)  NO_READ=true; shift ;;
     --no-measure) NO_MEASURE=true; shift ;;
     --menubar)  MENUBAR=true; UI=true; shift ;;
-    --mlx)      MODEL="mlx:${UI_VISION_MLX:-mlx-community/Qwen3-VL-8B-Instruct-4bit}"; MODEL_SET=true; shift ;;
+    --mlx)      MODEL="mlx:$UI_VISION_MLX"; MODEL_SET=true; shift ;;
     --crop)     need_arg see "$1" "${2:-}"; CROP="$2"; shift 2 ;;
     --region)   need_arg see "$1" "${2:-}"; REGION="$2"; shift 2 ;;
     --only)     need_arg see "$1" "${2:-}"; ONLY="$2"; shift 2 ;;
@@ -347,21 +347,21 @@ if [ "$MODE" = text ] && ! $OCR && ! $NO_READ; then lm_picks see "${SEE_ARGV[@]}
 # `see --ui` with no explicit -m routes to the MLX Qwen3-VL model by default, so the
 # routine UI-read path does not load the 17GB gemma4:26b tier (memory reclaim). Runs
 # BEFORE the mlx: detection so the detection picks it up. Toggle: UI_DEFAULT_MLX=0.
-if $UI && ! $MODEL_SET && [ "${UI_DEFAULT_MLX:-1}" = 1 ]; then
-  MODEL="mlx:${UI_VISION_MLX:-mlx-community/Qwen3-VL-8B-Instruct-4bit}"; MODEL_SET=true; MLX_AUTO=true
+if $UI && ! $MODEL_SET && [ "$UI_DEFAULT_MLX" = 1 ]; then
+  MODEL="mlx:$UI_VISION_MLX"; MODEL_SET=true; MLX_AUTO=true
 fi
 # Plain reads and diff both default to the same MLX model (READ_DEFAULT_MLX); --ocr is
 # model-free, and --no-read never loads a model at all. MODEL_SET stays false so nothing else re-routes it.
-if ! $UI && ! $OCR && ! $MODEL_SET && [ "${READ_DEFAULT_MLX:-1}" = 1 ] && [ "${positionals[0]:-}" != count ] && [ "${positionals[0]:-}" != odd ]; then
-  MODEL="mlx:${UI_VISION_MLX:-mlx-community/Qwen3-VL-8B-Instruct-4bit}"; MLX_AUTO=true
+if ! $UI && ! $OCR && ! $MODEL_SET && [ "$READ_DEFAULT_MLX" = 1 ] && [ "${positionals[0]:-}" != count ] && [ "${positionals[0]:-}" != odd ]; then
+  MODEL="mlx:$UI_VISION_MLX"; MLX_AUTO=true
 fi
 # The fallback: re-run this same command on VISION_MODEL (minicpm). Used when MLX
 # would load beside a big resident ollama model, or when the MLX read fails.
 fallback_read() { # REASON
-  echo "see: $1, so reading with ${VISION_MODEL:-minicpm-v4.6} instead" >&2
+  echo "see: $1, so reading with $VISION_MODEL instead" >&2
   # exec skips the EXIT trap; the re-run recaptures or recrops from the original args
   [ -n "${SEE_TMP:-}" ] && rm -rf "$SEE_TMP" 2>/dev/null
-  SEE_FALLBACK="$1" exec "$0" "${ORIG_ARGS[@]}" -m "${VISION_MODEL:-minicpm-v4.6}"
+  SEE_FALLBACK="$1" exec "$0" "${ORIG_ARGS[@]}" -m "$VISION_MODEL"
 }
 
 # --mlx / -m mlx:<repo>: route to the mlx-vlm backend instead of ollama. The image
@@ -729,7 +729,7 @@ elif $UI; then
   # (reproduced twice, 2026-07-08). As a plain user message the same rubric
   # runs to natural completion. Routed to the big tier by default (see
   # config.sh UI_VISION_MODEL) — measured better at structure/state.
-  $MODEL_SET || MODEL="${UI_VISION_MODEL:-$MODEL}"
+  $MODEL_SET || MODEL="$UI_VISION_MODEL"
   SYS="You are a precise UI analyst reading a computer-interface screenshot for a downstream agent. Report only what is visibly present."
   if [ "$MODE" = json ]; then
     # Structured variant: same discipline, JSON shape. Ollama enforces the schema.

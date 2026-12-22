@@ -54,8 +54,6 @@ while [ "$_ri" -lt "${#_rargs[@]}" ]; do
 done
 unset _ri _rargs
 
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-4-hydrogen}"
-GEMINI_MODELS="${GEMINI_MODELS:-gemini-4-hydrogen gemini-4-neon gemini-3.8-flash}"
 GEMINI_DEFAULT="$GEMINI_MODEL"   # the config/env default, before any -m override — shown in the bad-model error
 LOG="${LM_GEMINI_LOG:-$DIR/logs/gem-history.jsonl}"
 SESS_DIR="$DIR/logs/gemini-sessions"

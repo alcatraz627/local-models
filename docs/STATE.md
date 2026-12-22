@@ -25,7 +25,7 @@ History is in `docs/LEDGER.md`. The full command menu is in `docs/CAPABILITIES.m
 | Reading images | `lm read`, `see` | in use |
 | Comparing images | `lm diff`, `see diff` | in use |
 | Reading documents | `lm doc` | in use |
-| Speech | `lm hear`, `lm hear live`, `lm hear key`, `lm hear desk` | dictation (zdictator) and Frontdesk by voice used by the owner. The app's windows, Settings and keys were tried on the real screen by an agent on 22 and 23 December; a dictated list reached a live Claude session as separate lines, unsent. Quoting a selection in Ghostty has not been tried |
+| Speech | `lm hear`, `lm hear live`, `lm hear key`, `lm hear desk` | dictation (zdictator) and Frontdesk by voice used by the owner. The app's windows, Settings and keys were tried on the real screen by an agent on 22 and 23 December; a dictated list reached a live Claude session as separate lines, unsent, and text selected in Ghostty was quoted |
 | Image generation | `lm imagine` | works on FLUX.2 klein, 10-20 s; see "Image generation now" |
 | Image kit to share | `imagine-kit/` | a standalone app and command for making and reworking images, which checks each picture against its request; tested on this Mac only |
 | Sharing models between devices | `lm net` | approved devices can use this machine's vision and image models, and see what is loaded and whether the Claude Code and Codex servers run; listens on this machine and Tailscale only; tested on this Mac only |
@@ -84,7 +84,7 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | image kit, optional | HiDream-O1 Dev, MLX bf16 | 17 GB |
 | image kit, hand check | SAM 3, MLX | 3.4 GB |
 
-`config.sh` is the one place these are set, apart from the image kit, which keeps its own list in `imagine-kit/kit.py`.
+`config.sh` is the one place a seat's default is written, and `lib/settings.toml` repeats it for the settings screen, checked equal by `settings-contract.py`. The speech models are in `lib/hear.py`. The image kit keeps its own list in `imagine-kit/kit.py`.
 
 ## Disk
 

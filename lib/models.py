@@ -27,16 +27,9 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The config.sh settings read here, each with the default config.sh gives it.
-CONFIG_KEYS = {
-    "WARM_MODEL": "gemma4-e4b-warm", "BIG_MODEL": "gemma4:26b", "CODE_MODEL": "qwen3.6:35b-a3b-mtp-q4_K_M",
-    "SWEEP_MODEL": "granite4:tiny-h", "VISION_MODEL": "minicpm-v4.6", "UI_VISION_MODEL": "gemma4:26b",
-    "UI_VISION_MLX": "mlx-community/Qwen3-VL-8B-Instruct-4bit", "IMAGINE_MODEL": "flux2",
-    "GEMINI_MODEL": "gemini-4-hydrogen", "GEMINI_MODELS": "gemini-4-hydrogen gemini-4-neon gemini-3.8-flash",
-    "GPT_MODEL": "gpt-6.2-sol", "GPT_MODELS": "gpt-6.2-sol gpt-6.3-astra gpt-6.1-terra gpt-6-luna",
-    "RAG_EMBED_MODEL": "nomic-embed-text", "OPENCODE_SMALL_MODEL": "gemma4:e4b-it-qat",
-    "OLLAMA_HOST": "http://127.0.0.1:11434",
-}
+# The config.sh settings read here. config.sh holds their defaults and nothing else does.
+CONFIG_KEYS = ("WARM_MODEL", "BIG_MODEL", "CODE_MODEL", "SWEEP_MODEL", "VISION_MODEL", "UI_VISION_MODEL", "UI_VISION_MLX", "IMAGINE_MODEL",
+               "GEMINI_MODEL", "GEMINI_MODELS", "GPT_MODEL", "GPT_MODELS", "RAG_EMBED_MODEL", "OPENCODE_SMALL_MODEL", "OLLAMA_HOST")
 
 # The image models bin/imagine knows by name (its resolve_model); anything shaped org/name goes to mflux as a repo.
 IMAGE_MODELS = [("flux2", ["klein", "flux2-klein"], "FLUX.2 klein, 10-20 s"),
@@ -111,6 +104,13 @@ class Refusal(Exception):
         return str(self).split(": ", 1)[1] if ": " in str(self).split("\n", 1)[0] else str(self)
 
 
+def written(key):
+    """The value config.sh gives a setting when nothing else sets it, read from the file itself."""
+    with open(os.path.join(ROOT, "config.sh")) as f:
+        value = re.search(rf'(?m)^{key}="\$\{{{key}:-([^}}]*)\}}"', f.read()).group(1)
+    return written(value[1:]) if value.startswith("$") else value
+
+
 def config():
     """The model settings from config.sh, where a value already in the environment wins, as in the shell tools."""
     keys = list(CONFIG_KEYS)
@@ -121,7 +121,7 @@ def config():
     except (OSError, subprocess.SubprocessError):
         out = []
     out += [""] * len(keys)
-    return {k: (out[i] or os.environ.get(k) or CONFIG_KEYS[k]) for i, k in enumerate(keys)}
+    return {k: (out[i] or os.environ.get(k) or written(k)) for i, k in enumerate(keys)}
 
 
 def bare(name):

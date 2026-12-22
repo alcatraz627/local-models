@@ -126,7 +126,7 @@ fi
 # mechanics live in bin/warm (the one lease implementation): bounded TTL so a
 # hard crash self-heals; the EXIT trap is the normal path.
 WARM_WAS_RESIDENT=false; LEASED=false
-ollama_resident "${WARM_MODEL:-gemma4-e4b-warm}" && WARM_WAS_RESIDENT=true
+ollama_resident "$WARM_MODEL" && WARM_WAS_RESIDENT=true
 if [ "$HANDLER" != tabular-profile ] && ! ollama_resident "$MODEL"; then
   lm_step fleet "leasing $MODEL (cold load, may take a while)…"
   "$DIR/bin/warm" on "$MODEL" "$LEASE_TTL" >/dev/null 2>&1 \
@@ -140,7 +140,7 @@ release_lease() {
   if [ "$LEASED" = true ]; then
     "$DIR/bin/warm" off "$MODEL" >/dev/null 2>&1 || true
   fi
-  if [ "$WARM_WAS_RESIDENT" = true ] && ! ollama_resident "${WARM_MODEL:-gemma4-e4b-warm}"; then
+  if [ "$WARM_WAS_RESIDENT" = true ] && ! ollama_resident "$WARM_MODEL"; then
     "$DIR/bin/warm" on >/dev/null 2>&1 || true
   fi
 }

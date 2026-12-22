@@ -22,6 +22,7 @@ fi
 WARM_MODEL="${WARM_MODEL:-gemma4-e4b-warm}"   # = small
 BIG_MODEL="${BIG_MODEL:-gemma4:26b}"          # MoE (3.8B active): ~30-45 tok/s, best prose + long-ctx
 CODE_MODEL="${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}"   # MoE: strongest local tool-calling + coding
+OPENCODE_SMALL_MODEL="${OPENCODE_SMALL_MODEL:-gemma4:e4b-it-qat}"   # small inside lm opencode and lm agent
 
 # Nothing stays resident by default (owner, 2026-10-22: models "are not used on
 # most days"). A bare `warm on` is a 2h lease, so a forgotten pin unloads itself;

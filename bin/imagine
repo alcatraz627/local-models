@@ -103,7 +103,7 @@ style_suffix() {
 # gemma4 (local LLM) as prompt engineer: terse idea -> rich diffusion prompt.
 enhance_prompt() {
   local idea="$1" sys out model keep
-  model="${WARM_MODEL:-gemma4-e4b-warm}"
+  model="$WARM_MODEL"
   # keep_alive is last-writer-wins per request: omitting it falls back to the
   # server's KEEP_ALIVE=0 and would silently un-pin a `warm on` model. Same
   # guard as q: already resident -> keep resident; else load-and-unload.
@@ -127,7 +127,7 @@ enhance_prompt() {
 }
 
 show_help() {
-  local d="${IMAGINE_MODEL:-flux2}"   # whichever model config.sh makes the default
+  local d="$IMAGINE_MODEL"   # whichever model config.sh makes the default
   _title 'lm imagine' "draw an image on this Mac's GPU, offline and free (default model: $d)"
   _sec USAGE
   _cmd 'lm imagine "<prompt>"'       'draw with the default model (flux2 takes 10 to 20 seconds)'
@@ -367,7 +367,7 @@ case "${1:-}" in
                      VERB="$1"; shift ;;
 esac
 
-MODEL="${IMAGINE_MODEL:-flux2}"; STEPS=""; GUIDANCE=""; QUANT=8; OUT=""; SEED=""
+MODEL="$IMAGINE_MODEL"; STEPS=""; GUIDANCE=""; QUANT=8; OUT=""; SEED=""
 STEPWISE=false; WIDTH=1024; HEIGHT=1024; FROM=""; STRENGTH=0.5; STYLE=""; ENHANCE=false; NEG=""
 PARENT=""; KIND="gen"; USER_SEED=false
 AUTO_OPEN=auto   # auto = open only on a TTY; --open/--no-open force it

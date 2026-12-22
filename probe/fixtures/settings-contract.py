@@ -78,6 +78,10 @@ def drift_checks():
             read |= set(re.findall(r"""environ(?:\.get\(|\[)["'](LM_[A-Z_]+)""", p.read_text(errors="ignore")))
     missing = sorted(v for v in read - INTERNAL_VARS if not re.search(rf"^\s*(?:.*;\s*)?{v}=", config, re.M))
     check(len(read) > 20 and not missing, "every LM_ variable a Python tool reads is declared in config.sh", missing)
+    names = set(re.findall(r'^([A-Z_]+_MODELS?)="\$\{\1:-[^}$]', config, re.M))
+    tools = [p for folder in ("bin", "lib") for p in (ROOT / folder).iterdir() if p.is_file() and p.suffix in ("", ".sh")]
+    copies = [f"{p.name}: {m[0]}" for p in tools for m in re.finditer(r"\$\{([A-Z_]+):-[^}]+\}", p.read_text(errors="ignore")) if m[1] in names]
+    check(len(names) > 8 and len(tools) > 20 and not copies, "no tool keeps its own copy of a model name config.sh sets", copies)
     for seat, var in (("small", "WARM_MODEL"), ("big", "BIG_MODEL"), ("code", "CODE_MODEL"), ("sweep", "SWEEP_MODEL")):
         default = re.search(rf'^{var}="\$\{{{var}:-([^}}]+)\}}"', config, re.M).group(1)
         for doc in ("STATE.md", "q-spec.md", "model-refresh-guide.md"):

@@ -143,7 +143,7 @@ examples_table() {
 # Contract: pure JSON on stdout, exit 0 whenever JSON was produced, <150ms even
 # with the server down — state lives in the payload, not the exit code.
 lm_status_json() {
-  local model="${WARM_MODEL:-gemma4-e4b-warm}" server=down warm=false latency=down
+  local model="$WARM_MODEL" server=down warm=false latency=down
   local resident='[]' available='[]' ps_json tags_json
   if ps_json=$(curl -s -m 0.12 "$OLLAMA_HOST/api/ps" 2>/dev/null); then
     server=up
@@ -175,8 +175,8 @@ tier_label() { # MODEL
     m="$(resolve_tier "$t")"
     if [ "$n" = "$m" ] || [[ "$n" == "$m":* ]]; then echo "$t"; return; fi
   done
-  m="${VISION_MODEL:-minicpm-v4.6}"; if [ "$n" = "$m" ] || [[ "$n" == "$m":* ]]; then echo vision; return; fi
-  m="${RAG_EMBED_MODEL:-nomic-embed-text}"; if [ "$n" = "$m" ] || [[ "$n" == "$m":* ]]; then echo embed; return; fi
+  m="$VISION_MODEL"; if [ "$n" = "$m" ] || [[ "$n" == "$m":* ]]; then echo vision; return; fi
+  m="$RAG_EMBED_MODEL"; if [ "$n" = "$m" ] || [[ "$n" == "$m":* ]]; then echo embed; return; fi
   return 0
 }
 
@@ -234,7 +234,7 @@ lm_status() {
   local tags resident contract
   if tags="$(curl -s -m 2 "$OLLAMA_HOST/api/tags" 2>/dev/null)" && printf '%s' "$tags" | jq -e . >/dev/null 2>&1; then
     resident="$(curl -s -m 2 "$OLLAMA_HOST/api/ps" 2>/dev/null | jq -c '[.models[]?.name]' 2>/dev/null || echo '[]')"
-    contract="$(jq -cn --arg s "${WARM_MODEL:-gemma4-e4b-warm}" --arg b "${BIG_MODEL:-gemma4:26b}" --arg c "${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}" --arg w "$(resolve_tier sweep)" \
+    contract="$(jq -cn --arg s "$WARM_MODEL" --arg b "$BIG_MODEL" --arg c "$CODE_MODEL" --arg w "$(resolve_tier sweep)" \
       '{tiers: [{alias:"small",model:$s},{alias:"big",model:$b},{alias:"code",model:$c},{alias:"sweep",model:$w}], gemini: [], gpt: []}')"
     print_models_table "$(models_table_data "$contract" "$tags" "${resident:-[]}" '[]' false)" --local-only --no-heading
   else
@@ -277,14 +277,14 @@ lm_doctor() {
     for t in small big code sweep; do
       check "tier $t on disk ($(resolve_tier "$t"))" model_on_disk "$(resolve_tier "$t")"
     done
-    check "vision model on disk (${VISION_MODEL:-minicpm-v4.6})"  model_on_disk "${VISION_MODEL:-minicpm-v4.6}"
-    check "embed model on disk (${RAG_EMBED_MODEL:-nomic-embed-text})" model_on_disk "${RAG_EMBED_MODEL:-nomic-embed-text}"
+    check "vision model on disk ($VISION_MODEL)"  model_on_disk "$VISION_MODEL"
+    check "embed model on disk ($RAG_EMBED_MODEL)" model_on_disk "$RAG_EMBED_MODEL"
   else
     # with the server down every disk check would also fail, burying the one real cause
     add_row "model checks skipped: server down" false true
     $json || printf '  %sskip%s model-on-disk checks (needs the server; fix the line above first)\n' "$Dm" "$Rs"
   fi
-  local mlx_repo="${UI_VISION_MLX:-mlx-community/Qwen3-VL-8B-Instruct-4bit}"
+  local mlx_repo="$UI_VISION_MLX"
   local mlx_dir="${HF_HOME:-$HOME/.cache/huggingface}/hub/models--${mlx_repo//\//--}"
   check "mlx vision cache (see --ui default: $mlx_repo)" \
         sh -c "ls '$mlx_dir'/snapshots/*/config.json"
@@ -329,7 +329,7 @@ lm_doctor() {
 # The JSON the table reads: tiers and cloud lanes come from config, so they print with the server down.
 models_table_data() { # CONTRACT TAGS RESIDENT IMAGE DOWN
   jq -cn --argjson c "$1" --argjson tags "$2" --argjson r "$3" --argjson image "$4" --argjson down "$5" \
-     --arg vision "${VISION_MODEL:-minicpm-v4.6}" --arg embed "${RAG_EMBED_MODEL:-nomic-embed-text}" \
+     --arg vision "$VISION_MODEL" --arg embed "$RAG_EMBED_MODEL" \
      '{tiers: $c.tiers, vision: $vision, embed: $embed, resident: $r, tags: [$tags.models[]? | {name, size}], down: $down,
        cloud: [{lane: "gemini", default: ([$c.gemini[] | select(.default) | .name][0] // ""), models: [$c.gemini[].name]},
                {lane: "gpt", default: ([$c.gpt[] | select(.default) | .name][0] // ""), models: [$c.gpt[].name]}],
@@ -341,14 +341,14 @@ print_models_table() { # DATA [extra flags]
 }
 
 lm_models() {
-  local model="${WARM_MODEL:-gemma4-e4b-warm}" big="${BIG_MODEL:-gemma4:26b}" code="${CODE_MODEL:-qwen3.6:35b-a3b-mtp-q4_K_M}" tags ps resident avail
+  local model="$WARM_MODEL" big="$BIG_MODEL" code="$CODE_MODEL" tags ps resident avail
   local sweep; sweep="$(resolve_tier sweep)"
   # tiers (the aliases `q -m` accepts) and gemini are the contract for other
   # tools such as bfb's native host. They come from config, so they are given
   # even when the server is down: the gemini models still work then.
   local contract; contract="$(jq -cn --arg default "$model" --arg big "$big" --arg code "$code" --arg sweep "$sweep" \
-      --arg gdef "${GEMINI_MODEL:-}" --arg glist "${GEMINI_MODELS:-}" \
-      --arg odef "${GPT_MODEL:-}" --arg olist "${GPT_MODELS:-}" \
+      --arg gdef "$GEMINI_MODEL" --arg glist "$GEMINI_MODELS" \
+      --arg odef "$GPT_MODEL" --arg olist "$GPT_MODELS" \
       '{tiers: [{alias: "small", model: $default}, {alias: "big", model: $big},
                 {alias: "code", model: $code}, {alias: "sweep", model: $sweep}],
         gemini: ($glist | split(" ") | map(select(. != "")) | map({name: ., default: (. == $gdef)})),

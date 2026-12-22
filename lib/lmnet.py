@@ -37,6 +37,8 @@ import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import models
+
 try:
     import fcntl
 except ImportError:             # Windows has no fcntl; it locks files through msvcrt
@@ -64,7 +66,7 @@ WARM_EXITS = {1: "load_failed", 2: "bad_lease", 10: "server_down", 11: "model_mi
 
 
 class Settings:
-    """Everything lm net reads from the environment, in one place. The defaults mirror config.sh."""
+    """Everything lm net reads from the environment, in one place."""
 
     env = os.environ
     home = pathlib.Path(env.get("LM_NET_HOME") or pathlib.Path.home() / ".config" / "lm" / "net")
@@ -78,8 +80,7 @@ class Settings:
     load_timeout = int(env.get("LM_NET_LOAD_TIMEOUT") or 120)
     pgrep = env.get("LM_NET_PGREP") or "pgrep"
     name = env.get("LM_NET_NAME") or ""
-    tiers = {"small": env.get("WARM_MODEL") or "gemma4-e4b-warm", "big": env.get("BIG_MODEL") or "gemma4:26b",
-             "code": env.get("CODE_MODEL") or "qwen3.6:35b-a3b-mtp-q4_K_M", "sweep": env.get("SWEEP_MODEL") or "granite4:tiny-h"}
+    tiers = {tier: os.environ.get(key) or models.written(key) for tier, key in models.TIER_KEYS.items()}
 
 
 class NetError(Exception):
@@ -571,11 +572,10 @@ class Host:
         needs to offer wake and release on it.
         """
         sys.path.insert(0, str(REPO / "lib"))
-        import models as catalog_of
-        cfg, rows = catalog_of.config(), {}
+        cfg, rows = models.config(), {}
         for tool in ("q", "gemini", "gpt"):
-            for r in catalog_of.catalog(cfg, tool)[0]:
-                if catalog_of.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
+            for r in models.catalog(cfg, tool)[0]:
+                if models.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
                     rows.setdefault(r["name"], r)
         state = self.loaded()
         sizes = {}
