@@ -164,10 +164,13 @@ with tempfile.TemporaryDirectory() as d:
     line = next(x for x in run(env, "_rows").stdout.splitlines() if x.startswith("other:7b"))
     check("the live screen shows how fast a download is arriving", "MB/s" in line, line)
     # The same speed reaches a caller that only lists: --json carries bytes a second for a running download, null otherwise.
-    (tmp / "state" / "screen-readings").write_text(json.dumps({"other:7b": [[time.time() - 2, seen[0][1]]]}))
+    # The time the command itself takes counts too, so on a busy Mac the right answer is lower.
+    first = time.time() - 2
+    (tmp / "state" / "screen-readings").write_text(json.dumps({"other:7b": [[first, seen[0][1]]]}))
     got = listed(env)
+    slowest = 4_000_000 / (time.time() - first)
     check("--json gives the speed of a running download in bytes a second",
-          1_500_000 < (got["other:7b"].get("speed") or 0) < 2_500_000, got["other:7b"])
+          slowest * 0.99 < (got["other:7b"].get("speed") or 0) < 2_020_000, got["other:7b"])
     check("--json gives no speed to one that is not running", got["org/half"].get("speed", "missing") is None, got["org/half"])
     loose.write_bytes(b"x" * 300)
     os.utime(loose, (time.time() - 600,) * 2)
