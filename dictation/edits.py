@@ -50,6 +50,8 @@ COUNT = re.compile(rf"""(?:(?:so|okay|ok|well|right|now|and|then|oh|plus|also),?
 )(?:\ is\b(?:\ that\b|\ to\b)?)?[,:]?\s+(?=\S)""", re.I | re.X)
 # "Put a bullet list: the tabs, the icons and the speed." Asking for "a bullet list of the open bugs" lists nothing.
 ASKED = re.compile(r"\b(?:(?:bullet(?:ed)?(?: point)?|(numbered)) (?:list|points)|bullet points)\b", re.I)
+# What a thing in such a list does not open with. The speech models write a comma for the pause, and then "keep it short" may follow.
+TALK = re.compile(rf"(?:{spoken.ORDER}|(?:i|it|we|you|they|he|she|this|that|which|who|so|but|then|not|no|if|when|because|like|with|one|as|please|thanks?|first|second|third)\b)", re.I | re.X)
 JOIN = re.compile(r"(?:(?:and|also|then|plus),?\s+)+(?=\S)", re.I)
 BEFORE = re.compile(r"(?:(?:^|(?<=[.!?]\s))(?:(?:so|okay|ok|well|right|now|hey|yeah)[,\s]+)+|\band\s+|\bthen\s+)+$", re.I)
 # Words that only announce a change, or say to keep or name something, and may go with it.
@@ -286,17 +288,18 @@ def as_said(phrase):
 
 
 def asked_for(text):
-    """A list the speaker asked for by name, with its items said after a colon: three or more, each a few words."""
-    m = ASKED.search(text)
-    colon = re.compile(r":\s*(?=\S)").search(text, m.end()) if m else None
+    """A list the speaker asked for by name, with its items said after a pause: three or more, each a few words."""
+    m = ASKED.search(text) if not re.search(r"^(?:\d+\.|-) ", text, re.M) else None
+    comma = re.compile(r",\s*(?=\S)").match(text, m.end()) if m else None
+    colon = comma or (re.compile(r":\s*(?=\S)").search(text, m.end()) if m else None)
     if not colon or len(re.findall(r"[.!?]\s", text[m.end():colon.start()])) > 1:
         return None
     end = (re.compile(r"[.!?](?=\s|$)|\n").search(text, colon.end()) or re.compile(r"$").search(text)).start()
     between = list(re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+").finditer(text, colon.end(), end))
     starts, ends = [colon.end(), *(b.end() for b in between)], [*(b.start() for b in between), end]
-    if len(starts) < 3 or not all(0 < len(words(text[a:b])) <= 6 for a, b in zip(starts, ends)):
+    if len(starts) < 3 or not all(0 < len(words(text[a:b])) <= 6 for a, b in zip(starts, ends)) or comma and any(TALK.match(text, a) for a in starts):
         return None
-    spans = [[a, b + 1, f"\n{f'{n}.' if m[1] else '-'} " + spoken.capital(text[b:])[0]] for n, (a, b) in enumerate(zip([colon.start() + 1, *ends], starts), 1)]
+    spans = [[a, b + 1, f"{':' if comma and n == 1 else ''}\n{f'{n}.' if m[1] else '-'} " + spoken.capital(text[b:])[0]] for n, (a, b) in enumerate(zip([colon.start() + (not comma), *ends], starts), 1)]
     rest = re.compile(r"[.!?]?\s*").match(text, end)
     if rest.end() < len(text):
         spans.append([end, rest.end() + 1, "\n\n" + spoken.capital(text[rest.end():])[0]])

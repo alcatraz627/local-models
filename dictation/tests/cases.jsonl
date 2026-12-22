@@ -89,6 +89,8 @@
 {"id": "wd-3", "heard": "Also, restart the server. Wait, scratch that. Check the logs.", "want": "Check the logs.", "note": "Only what was taken back goes"}
 {"id": "asked-1", "heard": "Let's put a bullet list. Fill it with five names: banana, apple, cat, sky, blue. English only.", "want": "Let's put a bullet list. Fill it with five names:\n- Banana\n- Apple\n- Cat\n- Sky\n- Blue\n\nEnglish only.", "note": "Lists"}
 {"id": "asked-2", "heard": "Write a numbered list: the tabs, the icons, and the speed.", "want": "Write a numbered list:\n1. The tabs\n2. The icons\n3. The speed", "note": "Lists"}
+{"id": "asked-4", "heard": "Put a bullet list, the tabs, the icons, and the speed. Thanks.", "want": "Put a bullet list:\n- The tabs\n- The icons\n- The speed\n\nThanks.", "note": "Lists"}
+{"id": "asked-5", "heard": "Make a bullet list, keep it short, use plain words, and send it to me.", "want": "Make a bullet list, keep it short, use plain words, and send it to me.", "note": "Asking for a list is not saying one"}
 {"id": "asked-3", "heard": "Make a bullet list of the open bugs, then fix the first one.", "want": "Make a bullet list of the open bugs, then fix the first one.", "note": "Asking for a list is not saying one"}
 {"id": "wd-4", "heard": "Merge it today. Sorry, scratch that. Merge it on Monday.", "want": "Merge it on Monday.", "note": "Only what was taken back goes"}
 {"id": "wd-6", "heard": "Fix the header, do not push, and email Sam. Scratch that, email Tom.", "want": "Fix the header, do not push, and email Tom.", "note": "Only what was taken back goes"}
