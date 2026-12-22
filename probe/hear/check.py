@@ -112,6 +112,9 @@ def unit() -> None:
           grouped["points"] == 3 and grouped["uncited"] == ["* **Sam:**", "* Nobody said this:"], str(grouped))
     long_digest_unit()
 
+    names = "Frontdesk, csync, Clanky, Ollama"
+    check("a cough read back as the list of names is not speech", hear.only_names("Clanky, csync, Ollama", names)
+          and not hear.only_names("Ask Clanky, csync and Ollama", names) and not hear.only_names("Ollama.", names))
     # webm with Opus sound is what a browser records, and macOS cannot open it. This one holds a tone.
     import shutil
     import tempfile

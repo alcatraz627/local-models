@@ -11,11 +11,13 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SOURCE = os.path.join(ROOT, "share", "dictate", "dictate.swift")
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import dictate  # noqa: E402
 LABEL = "com.alcatraz.gcc-lm-dictate"
 
 
@@ -62,7 +64,7 @@ class Service(unittest.TestCase):
         self.assertTrue(p["ProgramArguments"][0].endswith("gcc-lm-dictate"), "Login Items must show a named program")
         with open(p["ProgramArguments"][1]) as f:
             c = json.load(f)
-        self.assertEqual((c["code"], c["mods"], c["bare"]), (49, ["ctrl", "option"], False))
+        self.assertEqual([(k["code"], k["mods"], k["bare"]) for k in c["keys"]], [(49, ["ctrl", "option"], False)])
         self.assertEqual(len(out["needs"]), 2, out["needs"])
 
     def test_the_setting_and_the_command_are_one_key(self):
@@ -71,6 +73,14 @@ class Service(unittest.TestCase):
         self.lm("hear", "key", "f6")
         self.assertEqual(self.lm("settings", "get", "hear.key").stdout.strip(), "f6")
         self.assertEqual((self.made("bootstrap"), self.made("build")), (2, 1), "a new key restarts it and does not rebuild it")
+
+    def test_several_keys_can_each_start_it(self):
+        out = json.loads(self.lm("hear", "key", "fn", "right-option", "--json").stdout)
+        self.assertEqual((out["key"], out["shown"]), ("fn, right-option", "fn or right ⌥"))
+        with open(os.path.join(self.home, "config.json")) as f:
+            self.assertEqual([k["code"] for k in json.load(f)["keys"]], [63, 61])
+        self.assertEqual(self.lm("settings", "set", "hear.key", "f6,ctrl+option+space").returncode, 0)
+        self.assertEqual(self.lm("hear", "key", "fn", "d").returncode, 2, "one bad key refuses the set")
 
     def test_the_same_key_again_leaves_it_running(self):
         self.lm("hear", "key", "f6")
@@ -101,7 +111,7 @@ class Rules(unittest.TestCase):
             raise unittest.SkipTest("swiftc is not installed")
         cls.tmp = tempfile.mkdtemp(prefix="lm-dictate-")
         cls.program = os.path.join(cls.tmp, "dictate")
-        subprocess.run(["swiftc", "-o", cls.program, SOURCE], check=True, timeout=300)
+        subprocess.run([a for a in dictate.compile_line(cls.program) if a != "-O"], check=True, timeout=300)
 
     @classmethod
     def tearDownClass(cls):
@@ -120,6 +130,12 @@ class Rules(unittest.TestCase):
     def test_escape_drops_only_a_recording(self):
         self.assertEqual(self.steps("e0"), "")
         self.assertEqual(self.steps("d0 u0.1 e3 d4"), "start drop start")
+
+    def test_every_state_of_the_panel_draws(self):
+        for state in ("listening", "writing", "done", "saved", "sorting", "doubt", "problem", "refused", "history", "removing", "history-live", "nothing", "nomatch"):
+            out = os.path.join(self.tmp, state + ".png")
+            subprocess.run([self.program, "--picture", out, state], check=True, timeout=60)
+            self.assertGreater(os.path.getsize(out), 2000, state)
 
     def test_a_modifier_used_to_type_is_not_dictation(self):
         self.assertEqual(self.steps("d0 o0.1 u0.2", bare=True), "start drop")

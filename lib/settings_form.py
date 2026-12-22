@@ -266,8 +266,7 @@ def options(key):
     if r["type"] == "choice":
         return [(c, c) for c in r["choices"]]
     if r["type"] == "key":
-        names = settings.keycap()
-        return ([("off", "off")] + [(k, "%-12s %s%s%s" % (names.show(k), DIM, k, PLAIN)) for k in r["presets"]]
+        return ([("off", "off")] + [(k, "%-16s %s%s%s" % (settings.show_keys(k), DIM, k, PLAIN)) for k in r["presets"]]
                 + [(PRESS, "press another key …")])
     if r["type"] not in ("model", "models", "text"):
         return []

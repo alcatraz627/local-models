@@ -63,6 +63,8 @@ BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \
   && ok "lm browse: search, sizes, sources (saved pages, no network): $(printf '%s' "$BW" | tail -n 1)" || bad "browse contract: $(printf '%s' "$BW" | rg -m 3 FAIL | tr '\n' ' ')"
 HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
   && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
+HK="$(python3 probe/fixtures/hear-desk-contract.py 2>&1)" \
+  && ok "lm hear desk: right cards, drafts only, no word lost (stand-in desk): $(printf '%s' "$HK" | rg -m 1 '^Ran')" || bad "speaking to Frontdesk: $(printf '%s' "$HK" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 if ! command -v uv >/dev/null 2>&1; then skip "see page: needs uv"; else

@@ -511,15 +511,25 @@ service = true
 says = "names and terms every recording is read with, separated by commas"
 
 [[setting]]
+key = "hear.languages"
+tools = ["hear"]
+label = "languages you speak"
+type = "names"
+default = ""
+env = "LM_HEAR_LANGUAGES"
+service = true
+says = "words heard in any other language are shown and not typed; empty means any language"
+
+[[setting]]
 key = "hear.key"
 tools = ["hear"]
 label = "dictation key"
 type = "key"
-presets = ["right-option", "right-cmd", "fn", "ctrl+option+space", "ctrl+option+d"]
+presets = ["fn, right-option", "right-option", "right-cmd", "fn", "ctrl+option+space", "ctrl+option+d"]
 default = "off"
 env = "LM_HEAR_KEY"
 service = true
-says = "hold this key anywhere on the Mac and talk; the words are typed at the cursor. Choosing one installs gcc-lm-dictate, which starts at login"
+says = "hold this key, or any of several, anywhere on the Mac and talk; the words are typed at the cursor. Choosing one installs gcc-lm-dictate, which starts at login"
 
 # Flags that are not settings, and why.
 

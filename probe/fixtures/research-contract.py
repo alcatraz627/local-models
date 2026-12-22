@@ -637,6 +637,7 @@ case "${{1:-}}" in
     echo run >> "$STUB_COUNT"
     case "$STUB_DIRECT" in
       hang) trap '' TERM; sleep 30; exit 0 ;;
+      args) printf '%s\\n' "$@" > "$STUB_COUNT"; exit 1 ;;
       cap)  printf '%s\\n' '{{"type":"init","model":"m","session_id":"","transport":"direct"}}' \\
               '{{"type":"message","role":"assistant","content":"partial answer","delta":true}}' \\
               '{{"type":"result","status":"finish:MAX_TOKENS","stats":{{}}}}'
@@ -661,6 +662,13 @@ check("an answer that hit the output cap is returned and marked, with no fall-th
       f"rc={rc} runs={runs} {out[-200:]} {err[-200:]}")
 check("--direct says before the call that it has no file or web tools",
       "--direct: no file or web tools" in err, err[-300:])
+
+shot = os.path.join(TMP, "shot.png")
+write(shot, "png")
+args = os.path.join(TMP, "direct-args")
+run([GEM, "--json", "--no-fallthrough", f"Compare these.\n\nThe page: @{shot}, please"], env=dict(PYENV, STUB_DIRECT="args", STUB_COUNT=args))
+sent = open(args).read().split("\n") if os.path.exists(args) else []
+check("an @image named after the first line of the prompt is attached", ("--image", shot) in list(zip(sent, sent[1:])), sent[:14])
 
 print("B7. a session keeps its turns, and a history row keeps the gemini session and the terminal session apart")
 sess = f"contract-{os.getpid()}"

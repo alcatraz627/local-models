@@ -23,7 +23,7 @@ import settings  # noqa: E402
 
 UID = os.getuid()
 LABEL = "com.alcatraz.gcc-lm-dictate"
-SOURCE = ROOT / "share" / "dictate" / "dictate.swift"
+SOURCES = [ROOT / "share" / "dictate" / f for f in ("dictate.swift", "floater.swift")]
 AGENTS = pathlib.Path(os.environ.get("LM_DICTATE_AGENTS") or pathlib.Path.home() / "Library" / "LaunchAgents")
 HOME = pathlib.Path(os.environ.get("LM_DICTATE_HOME") or pathlib.Path.home() / ".config" / "lm" / "dictate")
 LAUNCHCTL = os.environ.get("LM_DICTATE_LAUNCHCTL") or "launchctl"
@@ -66,16 +66,26 @@ def signer():
     return m.group(1) if m else "-"
 
 
+def compile_line(out):
+    """The command that builds the program. The newest macOS SDK needs a SwiftUI plugin that only full Xcode has;
+    with the command line tools alone, the macOS 26 SDK beside it builds the same program."""
+    tools = pathlib.Path("/Library/Developer/CommandLineTools")
+    old = tools / "SDKs" / "MacOSX26.sdk"
+    dev = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True).stdout.strip()
+    use = ["-sdk", str(old)] if dev == str(tools) and old.exists() and not (tools / "usr/lib/swift/host/plugins/libSwiftUIMacros.dylib").exists() else []
+    return [*(BUILD or "swiftc").split(), "-O", "-o", str(out), "-parse-as-library", *use, *map(str, SOURCES)]
+
+
 def build():
     """Build the app when its source changed. True when it was built."""
-    stamp = hashlib.sha256(SOURCE.read_bytes()).hexdigest()[:16]
+    stamp = hashlib.sha256(b"".join(f.read_bytes() for f in SOURCES)).hexdigest()[:16]
     mark = HOME / "built-from"
     if PROGRAM.exists() and mark.is_file() and mark.read_text() == stamp:
         return False
     PROGRAM.parent.mkdir(parents=True, exist_ok=True)
     part = HOME / "gcc-lm-dictate.new"
     try:
-        r = subprocess.run([*(BUILD or "swiftc").split(), "-O", "-o", str(part), str(SOURCE)], capture_output=True, text=True)
+        r = subprocess.run(compile_line(part), capture_output=True, text=True)
     except FileNotFoundError:
         raise DictateError("no_compiler", "Apple's command line tools are not installed", "xcode-select --install")
     if r.returncode:
@@ -118,8 +128,9 @@ def apply():
         if PLIST.exists() or running():
             remove()
         return "off"
-    key = settings.keycap().parse(name)
-    want = json.dumps({**key, "lm": str(ROOT / "bin" / "lm"), "status": str(STATUS)}, indent=1)
+    keys = [settings.keycap().parse(k) for k in settings.split_keys(name)]
+    want = json.dumps({"keys": keys, "shown": settings.show_keys(name), "lm": str(ROOT / "bin" / "lm"),
+                       "status": str(STATUS), "history": str(HOME / "history.jsonl")}, indent=1)
     HOME.mkdir(parents=True, exist_ok=True)
     built = build()
     if not built and CONFIG.is_file() and CONFIG.read_text() == want and running():
@@ -150,7 +161,7 @@ def apply():
 
 def status():
     name = chosen()
-    out = {"key": name, "shown": name if name == "off" else settings.keycap().show(name), "running": running()}
+    out = {"key": name, "shown": name if name == "off" else settings.show_keys(name), "running": running()}
     if out["running"]:
         try:
             got = json.loads(STATUS.read_text())
@@ -171,7 +182,8 @@ def needs(s):
     if s.get("microphone") not in (None, "allowed"):
         out.append(f"allow gcc-lm-dictate in {PRIVACY}Microphone")
     if s.get("accessibility") is False:
-        why = "" if "+" in s["key"] or s["key"][0] == "f" and s["key"] != "fn" else " (this key needs it)"
+        bare = any(settings.keycap().parse(k)["bare"] for k in settings.split_keys(s["key"]))
+        why = " (this key needs it)" if bare else ""
         out.append(f"allow gcc-lm-dictate in {PRIVACY}Accessibility{why}")
     elif s.get("ready") is False:
         out.append(f"another app already uses {s['shown']}; choose a different key")
@@ -217,9 +229,9 @@ def main(argv):
     as_json = "--json" in argv
     words = [a for a in argv if a != "--json"]
     try:
-        if len(words) > 1:
-            raise DictateError("bad_usage", "lm hear key takes one word: press, off, restart or a key name", "lm hear key ctrl+option+space", 2)
-        word = words[0] if words else ""
+        if len(words) > 1 and {"press", "off", "restart"} & set(words):
+            raise DictateError("bad_usage", "lm hear key takes press, off or restart alone, or key names", "lm hear key fn right-option", 2)
+        word = ", ".join(w.strip(",") if w != "," else w for w in words)
         if word == "press":
             try:
                 word = settings.keycap().capture("Dictation key")

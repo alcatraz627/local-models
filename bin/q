@@ -768,7 +768,7 @@ fi
 # A prompt that names a real file or folder the model was not given invites an
 # invented answer about it. Say so; routing (when on) already loads such paths.
 if [ -z "$CTX" ] && ! $ROUTE && [ "$MODE" = text ]; then
-  read -r -a _words <<< "${positionals[*]}"
+  read -r -d '' -a _words <<< "${positionals[*]}" || true
   for _w in ${_words[@]+"${_words[@]}"}; do
     _w="${_w%[.,:;?!\"\']}"; _w="${_w#[\"\']}"
     _p="$(expand_tilde "$_w")"

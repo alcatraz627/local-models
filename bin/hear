@@ -16,6 +16,7 @@ show_help() {
   _cmd 'lm hear <recording> --speakers' 'who said what, with times'
   _cmd 'lm hear live'                 'talk, press Enter, get the words'
   _cmd 'lm hear key press'            'choose a key: hold it anywhere, talk, and the words are typed'
+  _cmd 'lm hear desk [recording]'     'say what needs doing; each thing becomes a Frontdesk draft'
   _cmd 'lm hear call <recording>'     'a transcript plus a digest; each point cites a time'
   _cmd 'lm hear intent <recording>'   'what a spoken note asks for; it runs nothing'
   _cmd 'lm hear check <recording>'    'two unrelated transcribers, and where they differ'
@@ -37,6 +38,7 @@ show_help() {
   _ex 'lm hear call call.mp4'         '# a transcript and a digest'
   _more
   _ex 'lm hear live --intent'         '# the words, and what you were asking for'
+  _ex 'lm hear desk --text "add a snooze" --dry-run' '# the cards, saving none'
   _ex 'lm hear live --notes --plain'  '# live notes as plain lines'
   _ex 'lm hear intent --text "mute slack"' '# what it asks for'
   _ex 'lm hear again 12 --speakers'   '# run 12 over, with speaker labels'
@@ -48,6 +50,8 @@ show_help() {
   _opt '--json'             'one JSON object on stdout'
   _more
   _opt '--source NAME'      'where the recording came from (phone, watch, Bose), kept in the history'
+  _opt '--no-save'          'keep no audio and no words, only that a run happened'
+  _opt '--dry-run'          'desk: show the cards and save nothing'
   _opt '--seconds N'        'live: stop by itself after N seconds'
   _opt '--notes'            'live: keep listening and show each sentence as it ends'
   _opt '--plain'            'live notes: plain lines, no screen'
@@ -72,6 +76,7 @@ if wants_help "$@"; then show_help; exit 0; fi
 case "${1:-}" in
   ''|help) show_help; exit 0 ;;
   browse) shift; exec "$DIR/lib/hear-screen" browse "$@" ;;
+  desk) shift; exec python3 "$DIR/lib/hear_desk.py" "$@" ;;
   key) shift; exec python3 "$DIR/lib/dictate.py" "$@" ;;
   meeting) shift; exec "$DIR/.venv/bin/python" "$DIR/lib/meeting.py" "$@" ;;
   live)

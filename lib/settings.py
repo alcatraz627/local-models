@@ -103,7 +103,7 @@ def takes(row):
     if kind == "lease":
         return "a time such as 90m, 2h or 1h30m, or forever"
     if kind == "key":
-        return "one key or a combination, such as right-option, f6 or ctrl+option+space; off for none"
+        return "a key or a combination, such as right-option, f6 or ctrl+option+space, or several with commas; off for none"
     if kind == "model":
         return f"a model {row['tools'][0]} can run"
     if kind == "models":
@@ -149,13 +149,16 @@ def validate(row, raw):
             return text, None
         return None, f"{row['key']} takes a time like 90m, 2h, 1h30m or 45s, or forever, not '{text}'"
     if kind == "key":
-        try:
-            why = keycap().problem(text)
-        except ImportError:
-            return None, f"{row['key']} needs ~/.claude/scripts/tui/keycap.py, which is not on this Mac"
-        if why:
-            return None, f"{row['key']}: {why}"
-        return keycap().parse(text)["name"], None
+        found = []
+        for one in split_keys(text):
+            try:
+                why = keycap().problem(one)
+            except ImportError:
+                return None, f"{row['key']} needs ~/.claude/scripts/tui/keycap.py, which is not on this Mac"
+            if why:
+                return None, f"{row['key']}: {why}"
+            found.append(keycap().parse(one)["name"])
+        return ", ".join(dict.fromkeys(found)), None
     if kind == "model":
         return validate_model(row, text)
     if kind == "models":
@@ -173,6 +176,16 @@ def validate(row, raw):
     if TEXT.match(text):
         return text, None
     return None, f"{row['key']} takes a model name such as gemma4:26b, not '{text}'"
+
+
+def split_keys(text):
+    """The keys in a setting that may hold several, such as "fn, right-option". A comma is also a key, as in cmd+,"""
+    return [k for k in re.split(r",\s+|,(?=\w)", text.strip()) if k] or [text]
+
+
+def show_keys(text):
+    """Those keys as macOS writes them: "fn or right ⌥"."""
+    return " or ".join(keycap().show(k) for k in split_keys(text))
 
 
 def keycap():

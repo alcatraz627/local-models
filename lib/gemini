@@ -419,7 +419,7 @@ case "$KIND" in
   *) [ "${#EXTRA_DIRS[@]}" -eq 0 ] || emit_error invalid_args "--dir works with a one-shot prompt; $KIND carries its files inline" 2 ;;
 esac
 # An image named as @path in the prompt goes with it.
-read -r -a _ws <<< "$PROMPT"
+read -r -d '' -a _ws <<< "$PROMPT" || true     # every line; it ends at the end of the text, which counts as a failure
 for _w in ${_ws[@]+"${_ws[@]}"}; do
   case "$_w" in @?*) _img="${_w#@}"; _img="${_img%[,;:.?!)]}"; [ -f "$_img" ] && DIRECT_ARGS+=(--image "$_img") ;; esac
 done

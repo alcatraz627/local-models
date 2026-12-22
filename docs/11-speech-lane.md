@@ -149,6 +149,16 @@ Hold one key anywhere on the Mac, talk, and let go. The words are typed where th
 | Tap the key, talk, tap again | The same, with your hands free. |
 | Press esc while it listens | The recording is dropped. |
 
+A panel shows the words and where they went. It stays until you close it or talk again, and you can drag
+it anywhere. From it you can copy the words, send them to Frontdesk as drafts, or open the history: every
+dictation, searchable, with its recording. It never takes the keyboard from the app you are typing in.
+
+Set several keys at once with `lm hear key fn right-option`. Many other keyboards handle Fn inside the
+keyboard, so the Mac never sees it; right ⌥ works on those.
+
+With `hear.languages` set, words heard in any other language are shown and not typed. The language is
+always detected, never forced: told to expect English, the model turned a cough into a list of names.
+
 ```bash
 lm hear key press                # press the key you want in the window that opens
 lm hear key right-option         # or name it; ctrl+option+space works too
@@ -172,6 +182,30 @@ the wait after you let go from about 2 seconds to a quarter of one.
 
 The program is `share/dictate/dictate.swift` and its manager is `lib/dictate.py`. The test is
 `probe/fixtures/dictate-contract.py`. It uses a stand-in for launchd, so it never touches your key.
+
+### Speaking to Frontdesk
+
+Open with "Frontdesk, ..." or "Hey Frontdesk" while you hold the key, and the words become Frontdesk drafts instead of being
+typed. The badge shows the card number and its place.
+
+```bash
+lm hear desk                      # listen until Enter, then save drafts
+lm hear desk memo.m4a             # from a recording
+lm hear desk --text "..." --dry-run --json   # the cards, saving none
+```
+
+| Part | How it is decided |
+|---|---|
+| Is it for the desk? | The words open with "Frontdesk" and a pause, or with hey, okay, tell or ask and then "Frontdesk" (`is_for_desk`). A sentence that only mentions Frontdesk is typed as usual. |
+| How many cards | The words say: another place is named, or a sentence opens with "Also", "Another thing", "And can". Anything else stays with the matter before it. |
+| Kind | A question is an ask, a remark such as "I like" or "note that" is a note, and the rest are tasks. |
+| Place | The one place the words name, by its name or by the name of an agent that works there. None or several means unsorted. |
+| Sent? | Never. Every card is a draft, and only the owner sends one. |
+
+No model runs. On 39 of the owner's past cards the small one chose the wrong place 17 times and the right one 14. If Frontdesk is down, the words
+are copied to the clipboard. The code is `lib/hear_desk.py` and the test `probe/fixtures/hear-desk-contract.py`.
+
+`--no-save` on any `lm hear` call keeps no audio and no words, for a program that keeps its own.
 
 ## Keeping the model loaded
 

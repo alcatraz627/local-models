@@ -204,6 +204,8 @@ def run_model(model, kind: str, wav: Path, context: str = "", seconds: float = 0
         for s in out.segments or []:
             seg = {"start": round(float(s.get("start", 0)), 2), "end": round(float(s.get("end", 0)), 2),
                    "text": (s.get("text") or "").strip()}
+            if kind == "words" and isinstance(s.get("language"), str):
+                seg["language"] = s["language"]
             if kind == "speakers":
                 if s.get("speaker_id") is None:
                     continue   # the model marks music and silence without a speaker
@@ -252,8 +254,10 @@ def transcribe(src: Path, speakers: bool, context: str, tmp: Path, kind: str = "
     notes, timing = [], {}
     if kind == "words":
         segs, timing = read_words(wav, context, seconds)
+        spoken = [s["language"] for s in segs if s.get("language")]
         return {"seconds": round(seconds, 1), "model": MODELS[kind], "segments": segs, "notes": notes,
-                "text": " ".join(s["text"] for s in segs).strip(), **timing}
+                "text": " ".join(s["text"] for s in segs).strip(), **timing,
+                **({"language": max(set(spoken), key=spoken.count)} if spoken else {})}
     model = load_model(kind)
     if kind == "speakers":
         zrecover_grant(16, f"hear {src.name}")
@@ -519,11 +523,18 @@ def audio_of(n: int, r: dict) -> Path:
     raise HearError("no_audio", f"run {n} kept no audio and its source file is gone", "lm hear history")
 
 
-def names_to_know() -> str:
-    """The owner's standing list of names, from the hear.names setting."""
+def saved(key: str) -> str:
+    """One of the owner's lm settings, such as hear.names."""
     sys.path.insert(0, str(ROOT / "lib"))
     import settings
-    return settings.resolve(settings.rows_by_key()["hear.names"], settings.read_file())[0]
+    return settings.resolve(settings.rows_by_key()[key], settings.read_file())[0]
+
+
+def only_names(text: str, context: str) -> bool:
+    """True when the "words" are just the list of names read back, which this model can do on a cough or silence."""
+    known = {n.strip().lower() for n in context.split(",") if n.strip()}
+    said = [re.sub(r"[^\w\s-]", "", t).strip().lower() for t in re.split(r"[,.]", text) if t.strip()]
+    return len(said) >= 3 and all(t in known for t in said)
 
 
 def main() -> int:
@@ -545,9 +556,10 @@ def main() -> int:
                     help="again only: do the past run over as a call digest, an intent or a check; "
                          "voices re-checks who is who by voice without transcribing again")
     ap.add_argument("--source", default="", help="where the recording came from, such as phone or watch; kept in the history")
+    ap.add_argument("--no-save", action="store_true", help="keep no audio and no words, only that a run happened")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     a = ap.parse_args()
-    a.context = ", ".join(n for n in (a.context, names_to_know()) if n)
+    a.context = ", ".join(n for n in (a.context, saved("hear.names")) if n)
 
     verb = a.verb_or_file if a.verb_or_file in ("call", "intent", "check", "live", "history", "show", "again") else "words"
     src = Path(os.path.expanduser(a.file if verb != "words" else a.verb_or_file or "")) if (a.file or verb == "words") else None
@@ -641,10 +653,13 @@ def main() -> int:
                               + "".join(f"  {d['first']!r}  vs  {d['second']!r}\n" for d in g["samples"][:4]))
         else:
             tr = transcribe(src, a.speakers or verb == "call", a.context, tmp)
-            if not tr["text"].strip():
+            if not tr["text"].strip() or only_names(tr["text"], a.context):
                 raise HearError("no_speech", "nothing was said in that recording")
             md = as_markdown(tr)
             payload = {"ok": True, "verb": verb, **tr}
+            mine = {n.strip().lower() for n in saved("hear.languages").split(",") if n.strip()}
+            if mine and tr.get("language") and tr["language"].lower() not in mine:
+                payload["unexpected"] = True      # probably misheard; the caller shows it before using it
             files, human = {"transcript.md": md}, md
             if verb == "call":
                 # The transcript is the expensive half. Keep it even when the digest fails.
@@ -666,11 +681,12 @@ def main() -> int:
                 print(f"hear: {n}", file=sys.stderr)
         payload["ms"] = int((time.time() - t0) * 1000)
         # Live notes made their own folder as they went. Typed text has nothing to keep.
-        if not payload.get("artifact") and (src or (tmp / "audio.wav").is_file()):
+        if not a.no_save and not payload.get("artifact") and (src or (tmp / "audio.wav").is_file()):
             payload["artifact"] = str(save(name, payload, files, tmp / "audio.wav"))
         log({k: payload.get(k) for k in ("verb", "seconds", "model", "ms", "artifact", "intent", "warm", "load_ms", "asr_ms")}
             | ({"source": a.source} if a.source else {})
-            | {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]})
+            | ({"file": None, "ok": True, "snippet": "(not kept)"} if a.no_save else
+               {"file": str(src) if src else None, "ok": True, "snippet": " ".join((payload.get("text") or "").split())[:80]}))
         if a.json:
             print(json.dumps(payload))
         else:
