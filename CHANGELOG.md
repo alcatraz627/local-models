@@ -4,6 +4,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 ## 2026-12-23
 
+- `lm see page` also points at what may only look wrong: wasted space, buttons in boxes they do not need, columns that cut words while others stand empty, titles that could have a row of their own. It scrolls the page once to catch text showing through a bar.
 - **Dictation is an app now, zdictator**, in `~/Applications`. It keeps the key, the panel, the history and the permissions it had. Its window (⌘O) has four pages.
 - A desktop widget for dictation: whether you can talk now, what is waiting, and your day as a wave. It never shows your words.
 - **Fixed: a local model in opencode could run `rm` and print the environment.** Six of your shell guards had moved to a new list the gate did not read. It reads it now, and refuses when it cannot.

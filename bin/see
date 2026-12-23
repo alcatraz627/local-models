@@ -66,7 +66,7 @@ show_help() {
   _cmd 'see <image> --ocr'          'the exact text, no model, about a second'
   _cmd 'see count <img> [--color C]' 'count objects by measuring pixels: exact, instant, no model'
   _cmd 'see diff <A> <B>'           'what changed between two images, and where'
-  _cmd 'see page <address>'         'layout faults on a web page: cut-off, overlapping, misplaced'
+  _cmd 'see page <address>'         'layout faults on a web page, and the places worth a careful look'
   _cmd 'see video <clip>'           'where a screen recording stalls or jumps, laid out as pictures'
   _cmd 'see more ["q"]'             'follow up on the last image you read'
   _more

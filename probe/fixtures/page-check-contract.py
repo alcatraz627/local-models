@@ -20,6 +20,7 @@ from playwright.sync_api import sync_playwright
 
 LIB = Path(__file__).resolve().parents[2] / "lib"
 CHECK = (LIB / "page-check.js").read_text()
+LOOKS = (LIB / "page-looks.js").read_text()
 spec = importlib.util.spec_from_file_location("see_page", LIB / "see-page.py")
 see_page = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(see_page)
@@ -80,6 +81,61 @@ PLANTED = [
 ]
 
 
+# The page page-looks.js reads: three cards, a toolbar and a list, with nothing to question until one value changes.
+LOOK_PAGE = """<!doctype html><meta charset=utf-8><title>t</title><style>
+*{box-sizing:border-box} body{font:14px/20px Arial;margin:0;color:#111;background:#fff} main{padding:70px 20px;width:900px}
+.top{position:sticky;top:0;height:50px;background:%(bar)s;padding:15px 20px;z-index:2}
+.card{width:400px;padding:12px 16px;background:#eef;border:1px solid #99b;border-radius:8px;margin-bottom:10px}
+.card p{margin:0 0 4px} .card p:last-child{margin:0} .chip{display:inline-block;background:#dde;border:1px solid #aab;border-radius:6px;padding:0 8px;margin-left:0}
+.form{background:#f6f6fa;border:1px solid #ccd;border-radius:8px;width:400px;margin-top:12px;%(form)s} .form textarea{height:22px;line-height:20px;border:0;background:none;width:300px;font:14px/20px Arial;display:block}
+.band{width:700px;height:60px;background:%(band)s;border-radius:8px} .pair{display:flex;gap:%(air)s} .pair div{height:30px;width:90px;background:#dde;border-radius:6px}
+.sheet{background:%(sheet)s;padding:10px;width:760px;margin-top:20px} .grid{margin:4px 0;border:1px solid #99b;border-radius:%(corner)s;width:300px}
+table{border-collapse:collapse;table-layout:fixed;width:500px} td{border:0;height:24px;padding:0} td div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot{display:grid;width:300px;gap:8px;grid-auto-flow:%(foot)s;justify-content:start;margin-top:12px}
+.quote{background:#dff;border:1px solid #9bb;padding:4px 10px;margin:4px 0;width:300px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;width:%(tools)s;align-items:center;margin:20px 0}
+button{height:32px;border:0;background:none;font:14px Arial;padding:0 10px} li{height:24px;margin:0 0 6px} ul{padding:0;list-style:none}
+h2{font-size:20px;line-height:26px;margin:0 0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+</style><div class=top>Desk</div><main>
+<div class=card><h2>%(title)s</h2><p>%(state)s</p><p>Send the first report</p><p style="%(edge)s">FD number 17</p></div>
+<div class=card><h2>Second card</h2><p>%(state2)s</p><p>Check the backup</p><p style="%(hole)s">FD number 18</p></div>
+<div class=card><h2>Third card</h2><p>%(state3)s</p><div class=quote>A quote set in on purpose</div><p>Book the room</p><p><span class=chip>FD number 19</span></p></div>
+<div class=tools><button title=Reply>Reply now</button><button style="%(height)s">Keep it</button><button style="%(level)s">Save it</button><button style="%(outline)s">Remove</button></div>
+<ul><li>One</li><li>Two</li><li style="%(gap)s">Three</li><li>Four</li><li>Five</li></ul>
+<p style="color:%(ink)s">A line of ordinary words</p><div class=side><button style="%(twin)s">Reply now</button></div>
+<div class=form><textarea placeholder="Write a reply"></textarea></div>
+<div class=sheet><div class=band>Heading</div></div><div class=pair><div>Mon</div><div>Tue</div></div>
+<div class=card><p>Fourth card</p><p>With a table</p><div class=grid>Cell one<br>Cell two<br>Cell three</div></div><button style="background:#ddd">Done %(key)s</button>
+<table><tr><td>State<td>Card<td>Place</tr>%(rows)s</table>
+<div class=foot><button>Pass it on</button><button>Take back</button></div>
+<div style="height:1500px"></div></main>"""
+LOOK_CLEAN = {"bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
+              "height": "", "level": "", "outline": "", "gap": "", "ink": "#333", "twin": "", "form": "", "band": "#e8e8f4", "air": "8px", "sheet": "#f4f4fd", "corner": "6px", "key": "<kbd>e</kbd>", "foot": "column", "rows": "<tr><td>Sent<td><div>Short words</div><td>Desk</tr>" * 3}
+LOOK_PLANTED = [
+    ("nearly in line", {"edge": "padding-left:6px"}),
+    ("hole", {"hole": "margin-top:40px"}),
+    ("said twice", {"state": "Send the first report"}),
+    ("said in every one", {"state": "No agent took it", "state2": "No agent took it", "state3": "No agent took it"}),
+    ("uneven gap", {"gap": "margin-bottom:18px"}),
+    ("boxed button", {"outline": "border:1px solid #333"}),
+    ("odd height", {"height": "height:38px"}),
+    ("off the line", {"level": "position:relative;top:4px"}),
+    ("wraps", {"tools": "270px"}),
+    ("drawn two ways", {"twin": "height:24px;font-size:11px"}),
+    ("faint", {"ink": "#aaa"}),
+    ("title cut", {"title": "A first card whose title goes on for much longer than the card is wide"}),
+    ("roomy field", {"form": "padding-bottom:70px"}),
+    ("strong fill", {"band": "#7fb0ff"}),
+    ("grey off the theme", {"band": "#e4e4e4", "sheet": "#ebebfa"}),
+    ("touching", {"air": "1px"}),
+    ("square in round", {"corner": "0"}),
+    ("box in a button", {"key": '<kbd style="border:1px solid #333">e</kbd>'}),
+    ("squeezed column", {"rows": "".join(f"<tr><td>Sent<td><div>{w} words that run on for longer than their column is wide</div><td>Desk</tr>" for w in ("Some", "More", "Other"))}),
+    ("could be one row", {"foot": "row"}),
+    ("shows through", {"bar": "rgba(255,255,255,.4)"}),
+]
+
+
 def slow_page():
     server = ThreadingHTTPServer(("127.0.0.1", 0), SlowServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -108,10 +164,25 @@ def main():
             got = kinds(values)
             if [g.split(":")[0] for g in got] != [kind]:
                 fails.append(f"planted '{kind}', got {got}")
+
+        def look_kinds(values):
+            page.set_content(LOOK_PAGE % {**LOOK_CLEAN, **values})
+            found = page.evaluate(LOOKS)["looks"]
+            page.evaluate("scrollTo(0, 100)")
+            found += [f for f in page.evaluate(LOOKS)["looks"] if f["kind"] == "shows through"]
+            return [f"{f['kind']}: {f['text']} ({f['detail']})" for f in found]
+
+        clean = look_kinds({})
+        if clean:
+            fails.append(f"nothing to look at on the clean page, but got {clean}")
+        for kind, values in LOOK_PLANTED:
+            got = look_kinds(values)
+            if {g.split(":")[0] for g in got} != {kind}:
+                fails.append(f"planted '{kind}' to look at, got {got}")
         browser.close()
     for f in fails:
         print("FAIL", f)
-    print(f"page-check contract: {len(PLANTED) + 2 - len(fails)} ok, {len(fails)} failed")
+    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + 3 - len(fails)} ok, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
 

@@ -235,6 +235,12 @@ Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
 - `see page ADDRESS|FILE.html` opens the page in Chrome at 390 and 1280 px, light and dark, and measures the
   layout: text cut off, over other text or outside its box, items out of line or off the page, sideways scroll.
   Faults with one cause are one line, each boxed on a screenshot. Exit 1 when it finds any.
+  Below them, `look at` lists what may only look wrong, each with its measurement (`lib/page-looks.js`): holes in a
+  card, tall empty fields, squeezed columns, buttons that wrap or could share a row, boxed buttons and boxed key hints,
+  large strong colour, square corners in a round box, cards that touch, near misses in line or height, words said twice,
+  cut titles, faint text, and text showing through a bar once the page is scrolled. These never change the exit code.
+  It cannot see whether a pane makes sense, or where a click's result appears. `page.json` also lists every control
+  with its box, fill, icon, height and text size.
 - `see video CLIP` measures every frame of a screen recording (180 s at most) and lays out an overview plus every
   frame around each stall, stepped movement, scroll jolt or sudden change. It exits 0 either way, because a
   sudden change is often an ordinary one: read the pictures. Pointer lag shows only in the overview.
