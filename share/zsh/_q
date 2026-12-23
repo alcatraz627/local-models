@@ -37,7 +37,7 @@ _q() {
     '--no-stats[show or hide the gray token line (machine modes always carry counts)]'
     '--raw[no system prompt\: the bare model]'
     '--stream-json[machine mode\: one JSON line per chunk]'
-    '--messages[with --stream-json\: a whole conversation, pictures and tools as JSON]:file:_files'
+    '--messages[with --stream-json\: a whole conversation as JSON, for programs]:file:_files'
     '--format[constrain the output to a JSON schema (with --json\: adds .data)]:file:_files'
     '--glow[render the reply through glow (terminal only), or print]'
     '--no-glow[render the reply through glow (terminal only), or print]'

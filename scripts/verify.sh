@@ -3,8 +3,9 @@
 #
 # Run this after any change (and at session start after a handoff) to prove the
 # suite still works END-TO-END: real model calls on the cheap tiers, real hook
-# pipe-tests, real history/schedule checks. ~30s wall, a few tiny local model
-# calls + up to 2 gemini calls (skipped cleanly when gemini is unavailable).
+# pipe-tests, real history/schedule checks, a few tiny local model calls and a
+# few gemini calls (skipped cleanly when gemini is unavailable).
+# `verify.sh core` runs only what needs no model and no network.
 # Exit 0 = everything passed; any FAIL prints red and exits 1.
 #
 # What it deliberately does NOT cover (verify by hand when touched):
@@ -31,6 +32,24 @@ ok()   { PASS=$((PASS+1)); printf '  %sok%s   %s\n' "$cG" "$c0" "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf '  %sFAIL%s %s\n' "$cR" "$c0" "$1"; }
 skip() { printf '  %sskip%s %s\n' "$cD" "$c0" "$1"; }
 
+[ "${1:-}" = "" ] || [ "${1:-}" = core ] || { echo "usage: verify.sh [core]    core: only what needs no model and no network" >&2; exit 2; }
+CORE=false; [ "${1:-}" != core ] || CORE=true
+
+# The tests that need no model and no network run ahead, four at a time, while the rest of this file goes on.
+# `fx COMMAND` waits for one and gives back what it said and its exit code. The list is read from this file's
+# own fx calls, so a new test needs only its line below.
+AHEAD="$(mktemp -d)"
+export AHEAD
+trap 'kill "$AHEAD_PID" 2>/dev/null; rm -rf "$AHEAD"' EXIT
+fx_key() { printf '%s/%s' "$AHEAD" "$(printf '%s' "$*" | cksum | cut -d' ' -f1)"; }
+fx() { local k; k="$(fx_key "$*")"; while [ ! -f "$k.rc" ]; do sleep 0.2; done; cat "$k.out"; return "$(cat "$k.rc")"; }
+cat > "$AHEAD/run.sh" <<'RUN'
+k="$AHEAD/$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
+bash -c "$1" > "$k.out" 2>&1 </dev/null; echo $? > "$k.part"; mv "$k.part" "$k.rc"
+RUN
+grep -o '"$(fx [^)]*)"' "$DIR/scripts/verify.sh" | sed 's/^"$(fx //; s/)"$//' | tr '\n' '\0' | xargs -0 -n 1 -P 4 bash "$AHEAD/run.sh" &
+AHEAD_PID=$!
+
 echo "── syntax ──"
 SYN_FAIL=0
 for f in bin/lm bin/q bin/see bin/review bin/warm lib/fleet lib/repo-index lib/gemini lib/ui-verify lib/websearch scripts/self-audit.sh scripts/verify.sh; do
@@ -44,44 +63,46 @@ done
 [ "$SYN_FAIL" -eq 0 ] && ok "syntax on all bin/ lib/ scripts/ entrypoints (bash -n + ast.parse)"
 
 echo "── deterministic table contract ──"
-TBL="$(python3 probe/fixtures/table-contract.py 2>&1)" \
+TBL="$(fx python3 probe/fixtures/table-contract.py)" \
   && ok "$TBL" || bad "table contract: $TBL"
-HA="$(bash probe/fixtures/history-append.sh 2>&1)" \
+HA="$(fx bash probe/fixtures/history-append.sh)" \
   && ok "history rows stay whole under parallel writers: $(printf '%s' "$HA" | tail -n 1)" || bad "history append: $(printf '%s' "$HA" | tail -n 1)"
-CA="$(python3 probe/fixtures/cache-contract.py 2>&1)" \
+CA="$(fx python3 probe/fixtures/cache-contract.py)" \
   && ok "lm cache deletes only what it was asked to: $(printf '%s' "$CA" | tail -n 1)" || bad "cache contract: $(printf '%s' "$CA" | rg -m 3 FAIL | tr '\n' ' ')"
 # macOS refuses a sandbox inside a sandbox, so a session that is itself guarded cannot test the guard.
 if [ -n "${LM_GUARD_RUN:-}" ]; then skip "lm guard contract: cannot run inside lm guard"; else
-GU="$(python3 probe/fixtures/guard-contract.py 2>&1)" \
+GU="$(fx python3 probe/fixtures/guard-contract.py)" \
   && ok "lm guard: open models contained, listed hosts blocked, the rest logged (no model, no network): $(printf '%s' "$GU" | tail -n 1)" || bad "guard contract: $(printf '%s' "$GU" | rg -m 3 FAIL | tr '\n' ' ')"
 fi
-EC="$(python3 probe/fixtures/eval-contract.py 2>&1)" \
+EC="$(fx python3 probe/fixtures/eval-contract.py)" \
   && ok "lm eval: cost before a yes, the right jobs, plain grades, every screen line (stand-in driver, no model): $(printf '%s' "$EC" | rg -o 'Ran [0-9]+ tests')" || bad "eval contract: $(printf '%s' "$EC" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
-DC="$(python3 probe/fixtures/download-contract.py 2>&1)" \
+DC="$(fx python3 probe/fixtures/download-contract.py)" \
   && ok "lm download: progress, stop, and deletes only unfinished data: $(printf '%s' "$DC" | tail -n 1)" || bad "download contract: $(printf '%s' "$DC" | rg -m 3 FAIL | tr '\n' ' ')"
-BW="$(python3 probe/fixtures/browse-contract.py 2>&1)" \
+BW="$(fx python3 probe/fixtures/browse-contract.py)" \
   && ok "lm browse: search, sizes, sources (saved pages, no network): $(printf '%s' "$BW" | tail -n 1)" || bad "browse contract: $(printf '%s' "$BW" | rg -m 3 FAIL | tr '\n' ' ')"
-HW="$(python3 probe/fixtures/hear-serve-contract.py 2>&1)" \
+HW="$(fx python3 probe/fixtures/hear-serve-contract.py)" \
   && ok "loaded speech model: warm on and off, lm hear uses it (stand-in, no model): $(printf '%s' "$HW" | tail -n 1)" || bad "speech service contract: $(printf '%s' "$HW" | rg -m 3 FAIL | tr '\n' ' ')"
-HK="$(python3 dictation/tests/test_desk.py 2>&1)" \
+HK="$(fx python3 dictation/tests/test_desk.py)" \
   && ok "lm hear desk: right cards, drafts only, no word lost (stand-in desk): $(printf '%s' "$HK" | rg -m 1 '^Ran')" || bad "speaking to Frontdesk: $(printf '%s' "$HK" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
+if $CORE; then skip "lm hear test: needs the small model"; else
 HB="$(python3 dictation/cases.py run 2>&1)" \
   && ok "lm hear test: known sentences come out as they should (the small model): $(printf '%s' "$HB" | tail -n 1)" || bad "known dictation sentences: $(printf '%s' "$HB" | tail -n 5 | tr '\n' ' ')"
-HF="$(python3 dictation/tests/test_form.py 2>&1)" \
+fi
+HF="$(fx python3 dictation/tests/test_form.py)" \
   && ok "lm hear form: only what was said and offered goes in, never a password (stand-in model): $(printf '%s' "$HF" | rg -m 1 '^Ran')" || bad "speaking into forms: $(printf '%s' "$HF" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"
-BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
+BR="$(fx .venv/bin/python probe/fixtures/bench-rag-contract.py)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 if ! command -v uv >/dev/null 2>&1; then skip "see page: needs uv"; else
-PG="$(uv run -q --with playwright --with pillow python3 probe/fixtures/page-check-contract.py 2>&1)" \
+PG="$(fx uv run -q --with playwright --with pillow python3 probe/fixtures/page-check-contract.py)" \
   && ok "see page: finds each planted layout fault, none on a clean page, waits for a slow one: $(printf '%s' "$PG" | tail -n 1)" || bad "see page contract: $(printf '%s' "$PG" | rg -m 3 FAIL | tr '\n' ' ')"
 fi
-SV="$(.venv/bin/python probe/fixtures/see-video-contract.py 2>&1)" \
+SV="$(fx .venv/bin/python probe/fixtures/see-video-contract.py)" \
   && ok "see video: finds planted stalls, steps and jolts in a recording: $(printf '%s' "$SV" | tail -n 1)" || bad "see video contract: $(printf '%s' "$SV" | rg -m 3 FAIL | tr '\n' ' ')"
-LU="$(bash probe/fixtures/lm-usage-contract.sh 2>&1)" \
+LU="$(fx bash probe/fixtures/lm-usage-contract.sh)" \
   && ok "lm usage contract: $(printf '%s' "$LU" | tail -n 1)" || bad "lm usage contract: $(printf '%s' "$LU" | rg -m 3 FAIL | tr '\n' ' ')"
-RC="$(python3 probe/fixtures/research-contract.py 2>&1)" \
+RC="$(fx python3 probe/fixtures/research-contract.py)" \
   && ok "lm research: sources, filter, citation check, entry points, backend (no model): $(printf '%s' "$RC" | tail -n 1)" || bad "research contract: $(printf '%s' "$RC" | rg -m 3 FAIL | tr '\n' ' ')"
-TC="$(python3 probe/fixtures/text-check.py 2>&1)" \
+TC="$(fx python3 probe/fixtures/text-check.py)" \
   && ok "quoted lettering read-back: $(printf '%s' "$TC" | tail -n 1)" || bad "text check: $(printf '%s' "$TC" | rg -m 3 FAIL | tr '\n' ' ')"
 
 echo "── toolkit (lm doctor) ──"
@@ -96,13 +117,14 @@ if script -q /dev/null bash -c 'set -euo pipefail; source bin/_lib.sh; ps() { re
   ok "an lm tool carries on where ps is refused"; else bad "an lm tool dies where ps is refused (lm_identify)"; fi
 
 echo "── docs: the index lists every doc and has no dead link ──"
-if net_out="$(python3 -W ignore probe/fixtures/net-contract.py 2>&1)"; then ok "lm net: only approved devices get in, every request is logged ($(printf '%s' "$net_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "lm net contract: $(printf '%s' "$net_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
-if pack_out="$(python3 probe/fixtures/gccpack-contract.py 2>&1)"; then ok "gcc pack for opencode: every always-on rule, every Claude Code tool translated ($(printf '%s' "$pack_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "gcc pack: $(printf '%s' "$pack_out" | rg -m 3 '^(FAIL|ERROR|AssertionError)' | tr '\n' ' ')"; fi
-if gate_out="$(python3 -W ignore probe/fixtures/hookbridge-contract.py 2>&1)"; then ok "hook gate in opencode: the owner's safety hooks refuse a call inside the server, even under run --auto ($(printf '%s' "$gate_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "hook gate: $(printf '%s' "$gate_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
-if style_out="$(python3 probe/fixtures/style-contract.py 2>&1)"; then ok "terminal style: glyphs, family colours and the doc table agree ($(printf '%s' "$style_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "terminal style: $(printf '%s' "$style_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
-if help_out="$(python3 probe/fixtures/help-contract.py 2>&1)"; then ok "help screens: every tool's -h and -h --all follow docs/help-guidelines.md ($(printf '%s' "$help_out" | tail -n 1))"; else bad "help contract: $(printf '%s' "$help_out" | rg -m 3 '^FAIL' | tr '\n' ' ')"; fi
+if net_out="$(fx python3 -W ignore probe/fixtures/net-contract.py)"; then ok "lm net: only approved devices get in, every request is logged ($(printf '%s' "$net_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "lm net contract: $(printf '%s' "$net_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
+if pack_out="$(fx python3 probe/fixtures/gccpack-contract.py)"; then ok "gcc pack for opencode: every always-on rule, every Claude Code tool translated ($(printf '%s' "$pack_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "gcc pack: $(printf '%s' "$pack_out" | rg -m 3 '^(FAIL|ERROR|AssertionError)' | tr '\n' ' ')"; fi
+if gate_out="$(fx python3 -W ignore probe/fixtures/hookbridge-contract.py)"; then ok "hook gate in opencode: the owner's safety hooks refuse a call inside the server, even under run --auto ($(printf '%s' "$gate_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "hook gate: $(printf '%s' "$gate_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
+if style_out="$(fx python3 probe/fixtures/style-contract.py)"; then ok "terminal style: glyphs, family colours and the doc table agree ($(printf '%s' "$style_out" | rg -o 'Ran [0-9]+ tests'))"; else bad "terminal style: $(printf '%s' "$style_out" | rg -m 3 '^(FAIL|ERROR)' | tr '\n' ' ')"; fi
+if help_out="$(fx python3 probe/fixtures/help-contract.py)"; then ok "help screens: every tool's -h and -h --all follow docs/help-guidelines.md ($(printf '%s' "$help_out" | tail -n 1))"; else bad "help contract: $(printf '%s' "$help_out" | rg -m 3 '^FAIL' | tr '\n' ' ')"; fi
+wait "$AHEAD_PID"                         # the next one times a screen, so it runs with nothing beside it
 if set_out="$(python3 probe/fixtures/settings-contract.py 2>&1)"; then ok "settings: every flag has a setting or a reason, flag beats env beats file, the picks line ($(printf '%s' "$set_out" | tail -n 1))"; else bad "settings contract: $(printf '%s' "$set_out" | rg -m 3 '^(FAIL|\S*(Error|Expired)\b)' | tr '\n' ' ')"; fi
-if docs_out="$(python3 probe/fixtures/docs-index.py 2>&1)"; then ok "$(printf '%s' "$docs_out" | tail -n 1)"; else bad "docs index: $(printf '%s' "$docs_out" | head -n 3 | tr '\n' ' ')"; fi
+if docs_out="$(fx python3 probe/fixtures/docs-index.py)"; then ok "$(printf '%s' "$docs_out" | tail -n 1)"; else bad "docs index: $(printf '%s' "$docs_out" | head -n 3 | tr '\n' ' ')"; fi
 
 echo "── imagine-kit: the standalone image kit (stand-in engine, no model) ──"
 # The kit's own Python has Pillow, which the marked-area test needs; plain python3 skips that one test.
@@ -112,7 +134,7 @@ if kit_out="$("$kit_py" -W ignore imagine-kit/tests/test_kit.py 2>&1)"; then ok 
 echo "── image eval: its checks can fail, and its harness resumes (stand-in engine, no model) ──"
 # The eval itself (probe/imagegen/run.py run) loads the image models and takes most of an
 # hour, so it is run by hand. This only proves the scorers and the harness still work.
-IE="$(./.venv/bin/python probe/imagegen/selftest.py 2>&1)"; ierc=$?
+IE="$(fx ./.venv/bin/python probe/imagegen/selftest.py)"; ierc=$?
 if [ "$ierc" -eq 0 ]; then
   ok "image eval selftest: $(printf '%s' "$IE" | tail -1)"
 else
@@ -120,6 +142,7 @@ else
   printf '%s\n' "$IE" | awk '/FAIL/ {print "       " $0}'
 fi
 
+if $CORE; then skip "memory room, q, websearch, fleet, index, gemini, gpt, see: they need a model or the network"; else
 echo "── memory room: a big model gets a zrecover grant before it loads (no model loaded) ──"
 # Without the grant zrecover stops the code model mid-load at its 20 GB cap and
 # the caller only sees a refused connection.
@@ -241,6 +264,8 @@ if [ "$(printf '%s' "$R" | jq -r .ok 2>/dev/null)" = "true" ] && [ -n "$A" ]; th
   [ "$(./bin/see open -1 --all)" = "$A" ] && ok "see open -1 → same artifact" || bad "see open -1 mismatch"
 else bad "see --json: $R"; fi
 
+fi
+
 echo "── ui-verify: help + dispatch (full gate not run — see header) ──"
 ./bin/lm ui-verify >/dev/null 2>&1 && ok "lm ui-verify dispatch + help" || bad "lm ui-verify dispatch"
 
@@ -257,7 +282,7 @@ echo "── vis-compare: evidence battery (fixtures F1-F12, model-free) ──"
 # The fabrication guard (F3 identical → all zero) + every extractor's
 # detect-F2 / stay-silent-on-F3 contract + loop ledger (F10*) + asset-verify
 # (F11*) + the E8 live-web lane (F12*). No model runs; ~3s.
-VB="$(./.venv/bin/python probe/fixtures/vis-battery.py 2>&1)"; vbrc=$?
+VB="$(fx ./.venv/bin/python probe/fixtures/vis-battery.py)"; vbrc=$?
 if [ "$vbrc" -eq 0 ]; then
   ok "$(printf '%s' "$VB" | tail -1)"
 else
@@ -267,49 +292,49 @@ fi
 ./.venv/bin/python probe/vision/selftest.py >/dev/null 2>&1 && ok "vision harness selftest (probe/vision, model-free)" || bad "vision harness selftest failing: run probe/vision/selftest.py"
 # The image kit carries its own copy of the pixel measurer so it can be shared alone; the two must stay one.
 cmp -s lib/measure.py imagine-kit/measure.py && ok "image kit's measurer is the same file as lib/measure.py" || bad "imagine-kit/measure.py differs from lib/measure.py: copy the changed one over the other"
-MC="$(./.venv/bin/python probe/fixtures/measure-check.py 2>&1)"; mcrc=$?
+MC="$(fx ./.venv/bin/python probe/fixtures/measure-check.py)"; mcrc=$?
 if [ "$mcrc" -eq 0 ]; then
   ok "measure lane (see count / see odd): $(printf '%s' "$MC" | tail -1)"
 else
   bad "measure lane — failing checks:"
   printf '%s\n' "$MC" | awk '/FAIL/ {print "       " $0}'
 fi
-HC="$(./.venv/bin/python probe/hear/check.py --unit --failures 2>&1)"; hcrc=$?
+HC="$(fx ./.venv/bin/python probe/hear/check.py --unit --failures)"; hcrc=$?
 if [ "$hcrc" -eq 0 ]; then
   ok "speech lane audit code (hear: agreement, citations, window join, resume, live cutter, voices, past runs; model-free): $(printf '%s' "$HC" | tail -1)"
 else
   bad "speech lane — failing checks:"
   printf '%s\n' "$HC" | awk '/FAIL/ {print "       " $0}'
 fi
-HS="$(/usr/bin/python3 lib/hear-screen.test.py 2>&1)"; hsrc=$?
+HS="$(fx /usr/bin/python3 lib/hear-screen.test.py)"; hsrc=$?
 if [ "$hsrc" -eq 0 ]; then
   ok "speech screens (lm hear browse, live screen: rows, panes, keys, questions; no terminal needed): $(printf '%s' "$HS" | awk '/^Ran /')"
 else
   bad "speech screens — failing tests:"
   printf '%s\n' "$HS" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
-MB="$(/usr/bin/python3 lib/meeting.test.py 2>&1)"; mbrc=$?
+MB="$(fx /usr/bin/python3 lib/meeting.test.py)"; mbrc=$?
 if [ "$mbrc" -eq 0 ]; then
   ok "meeting names and quotes (labels to voices, lagging tile, split voice, misread fold; quotes in their cited turn; no video needed):$(printf '%s' "$MB" | awk '/^Ran /')"
 else
   bad "meeting names: failing tests"
   printf '%s\n' "$MB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
-DK="$(python3 dictation/tests/test_app.py 2>&1)"; dkrc=$?
+DK="$(fx python3 dictation/tests/test_app.py)"; dkrc=$?
 if [ "$dkrc" -eq 0 ]; then
   ok "dictation key (what a press records; choosing a key installs it, off removes it; stand-in launchctl, nothing typed):$(printf '%s' "$DK" | awk '/^Ran /')"
 else
   bad "dictation key: failing tests"
   printf '%s\n' "$DK" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
-RB="$(python3 probe/fixtures/rc-contract.py 2>&1)"; rbrc=$?
+RB="$(fx python3 probe/fixtures/rc-contract.py)"; rbrc=$?
 if [ "$rbrc" -eq 0 ]; then
   ok "lm rc (start and stop through launchd, a server started another way left alone; stand-in launchctl):$(printf '%s' "$RB" | awk '/^Ran /')"
 else
   bad "lm rc: failing tests"
   printf '%s\n' "$RB" | awk '/^FAIL|^ERROR/ {print "       " $0}'
 fi
-CR="$(./.venv/bin/python probe/fixtures/cmdcheck-route.py 2>&1)"; crrc=$?
+CR="$(fx ./.venv/bin/python probe/fixtures/cmdcheck-route.py)"; crrc=$?
 if [ "$crrc" -eq 0 ]; then
   ok "cmdcheck and routing words (q check / q cmd / prompt routing): $(printf '%s' "$CR" | tail -1)"
 else
@@ -325,7 +350,7 @@ else
 fi
 
 echo "── lm agent: limits, stop, pause and the exit decision (stand-in model, no real model) ──"
-AC="$(python3 -W ignore probe/fixtures/agent-contract.py 2>&1)"; acrc=$?
+AC="$(fx python3 -W ignore probe/fixtures/agent-contract.py)"; acrc=$?
 if [ "$acrc" -eq 0 ]; then
   ok "$(printf '%s' "$AC" | tail -1)"
 else
@@ -334,7 +359,7 @@ else
 fi
 
 echo "── findings-gate: mechanical review-findings gate ──"
-FG="$(./.venv/bin/python lib/findings-gate.py --self-test 2>&1)" \
+FG="$(fx ./.venv/bin/python lib/findings-gate.py --self-test)" \
   && ok "$FG" || bad "$FG"
 
 echo "── imagine: preflight refuses a half-downloaded model (fail-fast, no generation) ──"

@@ -89,7 +89,7 @@ show_help() {
   _opt '--stats, --no-stats'     'show or hide the gray token line (machine modes always carry counts)'
   _opt '--raw'                   'no system prompt: the bare model'
   _opt '--stream-json'           'machine mode: one JSON line per chunk'
-  _opt '--messages FILE'         'with --stream-json: a whole conversation, pictures and tools as JSON; the prompt is only what the history shows'
+  _opt '--messages FILE'         'with --stream-json: a whole conversation as JSON, for programs'
   _opt '--format FILE'           'constrain the output to a JSON schema (with --json: adds .data)'
   _opt '--glow, --no-glow'       'render the reply through glow (terminal only), or print it as it is'
   _opt '--ctx-name S'            "the document's display name"

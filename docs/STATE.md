@@ -99,8 +99,9 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
 | Model trial | Done: Muse Glimmer 1.5 replaced Qwen 4, which is deleted. On the eight standard jobs it got 4 right and the code model 1 (`docs/model-notes.md`). Glimmer is the owner's default for `lm opencode` since 2026-12-24; `lm settings reset opencode.model` goes back. |
 | Speech through the watch | A second recording run waits for csync to return to the phone. The owner's answers: `~/.claude/assets/decision-pages/lm-hear-watch/answer-20261222.txt` |
-| The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
-| Speech on the owner's voice | Two models compared (`docs/11-speech-lane.md`). Next: score `lm hear intent`. |
+| The phone's Models page | The Mac's half is live since 2026-12-24: every model, what it can do, what is loading, recent runs, downloads, settings, and pictures and tools in a question (`docs/CAPABILITIES.md`, section 8). csync builds the page. |
+| Speech input on the phone | The Mac's half is live and measured (`docs/11-speech-lane.md`, "A phone talking to this Mac"). csync builds the keyboard and the recogniser on the Redmi, a new device (`m2101k6p`) that needs the owner's `lm net approve`. The comparison with Gboard plays aloud and waits for the owner's yes. |
+| Speech on the owner's voice | Six models compared, the last four on 2026-12-24; today's pair stays (`docs/11-speech-lane.md`). Next: score `lm hear intent`. |
 | Speech end state | Steps 1 to 3 done; the rest waits on the owner. See "Speech end state". |
 | Model refresh | Follow `docs/model-refresh-guide.md` monthly. |
 | lm brittleness work | Built and passing their acceptance lines: model access, `lm gpt`, shared flags, `lm research`, the `lm agent` harness, and phone access slice 1 (status, wake and release in `lm net`). An adversarial review then found defects in all of them; the fixes are listed in `.claude/output/20261206-2215-adversarial-review/`, and they have not been re-reviewed. Still open on the phone side: slices 2 to 6 of `phone-plan.md` (the Pi routes, the phone's Models page, the streaming chat call, starting and stopping the Claude Code and Codex servers, and holding off sleep). `lm net` status already reports whether those two servers run. Status against the acceptance lines: `.claude/output/20261206-1441-lm-brittleness-plan/status.md`. Which tool to pick: `docs/routing.md`. |
@@ -121,7 +122,7 @@ Parked by the owner on 2026-12-01, to pick up later:
 | Vision plan D2 to D3 | The style case and the rest of the labelled photo tier (4 style pictures wait on the owner) |
 | Vision plan D4 to D7 | Measure the read methods on the best two models and decide the read path. SAM 3 is now one method |
 | Vision plan D8 to D9 | Rerun the 42 cases for parity, then an adversarial review |
-| Speech models | Try Nemotron 3.5 Transcribe, Granite Speech 5.0, Nemotron 3 Diarization and Voxtral Transcribe 2 |
+| Speech models | Granite Speech 5.0 and Nemotron were tried and lost. Left: Nemotron 3 Diarization for who spoke, and a source of Hindi with known words |
 | Document reading | Try GLM-OCR or LightOnOCR-2, and Qwen3.5-Omni; design on-demand tool use across `lm` |
 | Small vision model | Try LFM2.5-VL-3B in the vision suite |
 | Eval suite | Review and update both suites end to end |
