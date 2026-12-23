@@ -147,10 +147,10 @@ LOOK_PLANTED = [
 TWIN = """<!doctype html><meta charset=utf-8><title>t</title><style>body{{font:16px/1.5 Arial;margin:0;padding:20px;background:#fff;color:#222;overflow-x:{over}}}
 .pane{{position:sticky;top:20px;float:right;width:120px}} .tip{{position:relative;margin-top:{lid}px;height:44px;width:200px;background:#345;color:#fff}} button{{width:160px;height:40px}}
 .bar{{overflow:hidden;width:{bar}px}} @media(min-width:700px) and (max-width:1000px){{.mid{{width:{mid}px}}}}</style>
-<div class=pane>Side pane</div><h1>Runs</h1><p>Last run {value}</p><p style="opacity:{pale}">A line people need</p><a style="opacity:0">#</a>
+<div class=pane>Side pane</div><h1>Runs</h1><p>Last run {value}</p><p style="opacity:{pale}">A line people need</p><p style="mask-image:linear-gradient(90deg,#000 60%,transparent)">A long line that fades out sideways on purpose, as many do</p><p style="mask-image:linear-gradient(#000 {fade}%,transparent {gone}%)">Words with g, y and p below the line</p><a style="opacity:0">#</a>
 <div class=bar><button aria-label=Close><svg width=20 height=20><rect width=20 height=20 /></svg></button></div><button>Delete draft</button><div class=tip>A tip about drafts</div><div class=mid>Wide</div><div style="height:1600px"></div><p>End</p>"""
-SOUND = {"lid": 10, "bar": 200, "mid": 100, "value": "12 min", "pale": 1, "over": "visible"}
-WHOLE = [("covered", {"lid": -42}), ("control cut", {"bar": 80}), ("scrolls sideways", {"mid": 1400}), ("not for people", {"value": "NaN min"}), ("not seen", {"pale": 0.1}), ("past the window", {"over": "hidden", "value": "ago<span style='position:absolute;left:1300px'>Comments</span>"})]
+SOUND = {"lid": 10, "bar": 200, "mid": 100, "value": "12 min", "pale": 1, "over": "visible", "fade": 100, "gone": 101}
+WHOLE = [("covered", {"lid": -42}), ("control cut", {"bar": 80}), ("scrolls sideways", {"mid": 1400}), ("not for people", {"value": "NaN min"}), ("not seen", {"pale": 0.1}), ("cut through", {"fade": 40, "gone": 58}), ("past the window", {"over": "hidden", "value": "ago<span style='position:absolute;left:1300px'>Comments</span>"})]
 
 
 def whole_look():

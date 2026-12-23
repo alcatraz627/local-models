@@ -234,7 +234,7 @@ Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
 **`see page` / `see video` (visual testing).** No model runs in either.
 - `see page ADDRESS|FILE.html` opens the page in Chrome at 390 and 1280 px, light and dark, and measures the
   layout: text cut off, over other text or outside its box, items out of line or off the page, sideways scroll;
-  controls cut or covered; pictures that did not load; boxes drawn at no size; `NaN`, `undefined` or raw markup shown to people. It hides all
+  controls cut or covered; pictures that did not load; boxes drawn at no size; letters a fade cuts through halfway down; `NaN`, `undefined` or raw markup shown to people. It hides all
   words, then all icons, and names what did not change the picture: nobody can see it. It looks again after 5 s, inside
   frames, and at up to three widths between the ones asked for where the page changes its layout. A page that looks
   the same in light and dark is counted once and says so.

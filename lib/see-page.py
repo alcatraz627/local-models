@@ -79,7 +79,16 @@ THINGS = """(limit) => {
     if (lid && !lid.contains(e) && !e.contains(lid)) for (let p = lid; p; p = p.parentElement) if (/fixed|sticky/.test(getComputedStyle(p).position) && !p.contains(e)) return;   // scrolled under a bar
     seen.add(e); e.dataset.seeKind = kind;
     const host = e.closest('button, a, [role=button]') || e;
-    out.push({ kind, text: (e.textContent || host.getAttribute('aria-label') || host.title || e.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 60),
+    const lines = [];                   // each line of words that no box and no bar cuts, for the look at its two halves
+    if (kind === 'words') for (const n of e.childNodes) if (n.nodeType === 3 && /[a-z0-9]{3}/i.test(n.data)) {
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (lines.length < 12 && r.width > 24 && r.height > 9 && r.top >= top - 1 && r.bottom <= bottom + 1 && r.left >= left - 1 && r.right <= right + 1) {
+        const barred = [r.top + 2, r.bottom - 2].some((y) => { const on = document.elementFromPoint(r.left + r.width / 2, y); if (!on || e.contains(on)) return false;
+          for (let p = on; p; p = p.parentElement) if (/fixed|sticky/.test(getComputedStyle(p).position) && !p.contains(e)) return true; return false; });
+        if (!barred) lines.push([r.left + scrollX, r.top + scrollY, r.width, r.height].map(Math.round));
+      }
+    }
+    out.push({ kind, lines, text: (e.textContent || host.getAttribute('aria-label') || host.title || e.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 60),
       where: (host.tagName + [...host.classList].slice(0, 2).map((c) => '.' + c).join('')).toLowerCase(), box: [left + scrollX, top + scrollY, right - left, bottom - top].map(Math.round) });
   };
   document.querySelectorAll('svg, img').forEach((e) => !e.parentElement.closest('svg') && add(e, 'icon'));
@@ -89,6 +98,7 @@ THINGS = """(limit) => {
 HIDE = """(kind) => { document.getElementById('see-hide')?.remove(); if (!kind) return; const s = document.createElement('style'); s.id = 'see-hide';
   s.textContent = kind === 'still' ? '*,*::before,*::after{transition:none!important;caret-color:transparent!important}' : `*,*::before,*::after{transition:none!important}[data-see-kind="${kind}"]{visibility:hidden!important;opacity:0!important}`; document.head.append(s); }"""
 SCREENS = 6
+HALF_GONE = 0.35     # a row of pixels through the letters this much fainter than the strongest has lost them
 UNSEEN = 45          # the largest change, of 255 in any channel, that a person would not notice
 
 # Numbered boxes over the faults, drawn above everything and removed with the page.
@@ -243,7 +253,8 @@ def tall_picture(page, path):
 
 
 def unseen(page):
-    """Hides all the words, then all the icons, and names each one whose place on the screen did not change.
+    """Hides all the words, then all the icons, and names each one whose place on the screen did not change,
+    and each line of words of which only the upper or the lower part did.
 
     It goes one screen at a time, six at most: a tall picture moves what sticks to the window.
     """
@@ -254,7 +265,7 @@ def unseen(page):
     def picture(kind):
         page.evaluate(HIDE, kind)
         return Image.open(BytesIO(page.screenshot(animations="disabled"))).convert("RGB")
-    found, seen, total = [], set(), 0
+    found, sliced, seen, total = [], [], set(), 0
     for step in range(min(SCREENS, -(-page.evaluate("document.documentElement.scrollHeight") // height))):
         page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", step * height)
         down = page.evaluate("scrollY")
@@ -265,6 +276,10 @@ def unseen(page):
             mine = [t for t in things if t["kind"] == kind]
             diff = ImageChops.difference(plain, picture(kind)) if mine else None
             for t in mine:
+                gone = next((line for line in t["lines"] if line[1] >= down and line[1] + line[3] <= down + height and cut_through(diff, [line[0], line[1] - down, *line[2:]])), None)
+                if gone and ("cut", t["text"], t["where"]) not in seen:
+                    seen.add(("cut", t["text"], t["where"]))
+                    sliced.append({"kind": "cut through", "text": t["text"], "where": t["where"], "box": gone, "detail": "part of the letters' height is gone: a fade or a cover ends halfway through the line"})
                 x, y, w, h = t["box"]
                 most = max(high for _, high in diff.crop((x, y - down, min(x + w, width), y - down + h)).getextrema())
                 key = (kind, t["text"], t["where"], x, y)
@@ -273,7 +288,19 @@ def unseen(page):
                     found.append({"kind": "not seen", "text": t["text"] or kind, "where": t["where"], "box": t["box"], "detail": "nothing of it shows: covered, or the colour of what is behind it" if most < 12 else f"all but invisible, {most} of 255 from its ground"})
         page.evaluate(HIDE, "")
     page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
-    return found if len(found) <= max(3, total * 0.3) else []      # an open dialog covers a whole page on purpose
+    return sliced + (found if len(found) <= max(3, total * 0.3) else [])      # an open dialog covers a whole page on purpose
+
+
+def cut_through(diff, line):
+    """Whether part of a line's letters is gone while the rest is plain, as when a fade ends halfway down them.
+
+    DIFF is what changed when the words were hidden. Every row of pixels between the top of an "x" and the
+    line the letters stand on crosses some letter, so on whole words each of those rows is strong."""
+    x, y, w, h = line
+    rows = [max(high for _, high in diff.crop((x, y + i, x + w, y + i + 1)).getextrema()) for i in range(round(h * 0.46), round(h * 0.74))]
+    full = max((max(high for _, high in diff.crop((x, y + i, x + w, y + i + 1)).getextrema()) for i in range(h)), default=0)
+    lost = sum(r < full * HALF_GONE for r in rows)
+    return full > 90 and lost >= max(2, len(rows) * 0.3)
 
 
 def same_picture(a, b):
