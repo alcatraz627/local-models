@@ -52,7 +52,7 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 ## Muse Glimmer 1.5
 
-`lm opencode -m glimmer` runs it as it was tested on 22 December 2026. It matched or beat Qwen 4 and the code model on all eight standard jobs. `lm settings set opencode.model glimmer` makes it the default for `lm opencode`; `lm settings reset opencode.model` goes back. Look over its work: three of the eight needed a check or a fix, and one was wrong. Results: `docs/model-notes.md`.
+`lm opencode -m glimmer` runs it as it was tested on 22 December 2026. It matched or beat Qwen 4 and the code model on all eight standard jobs. It is the owner's default for `lm opencode` since 2026-12-24, set with `lm settings set opencode.model glimmer`; the shipped default stays `code`, and `lm settings reset opencode.model` goes back to it. Look over its work: three of the eight needed a check or a fix, and one was wrong. Results: `docs/model-notes.md`.
 
 ## Qwen 4, with its own setup
 

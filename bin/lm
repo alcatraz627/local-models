@@ -747,17 +747,17 @@ verb_help() {
 opencode_help() {
   _title 'lm opencode' 'the opencode coding harness on a local or cloud model, loaded only for the session'
   _sec USAGE
-  _cmd 'lm opencode'                   'the full screen on the local code model'
+  _cmd 'lm opencode'                   'the full screen on your default model'
   _cmd 'lm opencode run "task"'        'one task, then exit'
   _cmd 'lm opencode -m MODEL'          'another model for the session'
   _cmd 'lm opencode serve'             'a server for 8h that approved devices reach through lm net'
   _sec EXAMPLES
-  _ex 'lm opencode'                    '# loads the code model, releases it on quit'
+  _ex 'lm opencode'                    '# loads your default model, releases it on quit'
   _ex 'lm opencode -m neon'            '# a cloud model: nothing to load'
   _ex 'lm opencode -m glimmer'         '# Muse Glimmer 1.5, half the size'
   _ex 'lm opencode run -m big "fix the failing test"' '# one task on the big model'
   _sec OPTIONS
-  _opt '-m, --model M'                 "$(models_py help opencode)"
+  _opt '-m, --model M'                 "$([ -n "${LM_OPENCODE_MODEL:-}" ] && echo "the model, default $LM_OPENCODE_MODEL (your setting); -m alone lists every name" || models_py help opencode)"
   _opt '-i'                            'change this session'"'"'s settings in a form, then start it (terminal only)'
   _opt '--gcc LEVEL'                   'add the owner'"'"'s gcc rules to the session: full, core or off'
   _opt '--check CMD'                   'run CMD after each turn; a failure goes back to the model (3 rounds)'
