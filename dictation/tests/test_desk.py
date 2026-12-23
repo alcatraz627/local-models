@@ -65,13 +65,16 @@ class Sorting(unittest.TestCase):
         self.assertEqual(got, [("note", "unsorted"), ("task", "phone-app"), ("task", "phone-app"), ("ask", "chat-bot")])
         self.assertEqual(self.cards("Robo and the phone app disagree.")[0]["place"], "unsorted", "two places named is no answer")
 
+    def test_also_goes_with_the_card_before_it_only_when_it_names_no_place(self):
+        self.assertEqual([c["place"] for c in self.cards("Robo is slow. Also the map is slow. Also do this for robo and the phone app.")], ["chat-bot", "chat-bot", "unsorted"])
+
     def test_no_word_is_lost_or_changed(self):
         said = "Add a snooze. Also fix the header. It is, um, crooked! Why is robo slow?"
         self.assertEqual(" ".join(c["text"] for c in self.cards(said)), said)
 
 
 class Command(unittest.TestCase):
-    def run_desk(self, *args, broken=False, tool="hear_desk.py"):
+    def run_desk(self, *args, broken=False, stops_after=99, tool="hear_desk.py"):
         with tempfile.TemporaryDirectory() as d:
             kept = Path(d) / "kept.jsonl"
             kept.touch()
@@ -81,6 +84,7 @@ import json, sys
 args = sys.argv[3:]
 if {broken}: sys.exit("desk: Frontdesk is not answering")
 if args[0] == "projects": print({json.dumps(json.dumps(PROJECTS))})
+elif len(open({str(kept)!r}).readlines()) >= {stops_after}: sys.exit("desk: Frontdesk is not answering")
 else:
     open({str(kept)!r}, "a").write(json.dumps([sys.argv[1:], sys.stdin.read()]) + "\\n")
     print(json.dumps({{"card": {{"ref": 70}}}}))
@@ -250,8 +254,19 @@ print(json.dumps([r["words"] for r in said]))
         for text, said in (("Push it to main. Actually, don't push it.", ("changed", "to main", "", "Actually, don't push it.")),
                            ("Restart it on staging. Actually, don't restart it.", ("changed", "Restart it", "", "Actually, don't restart it.")),
                            ("If the tests fail, do not merge. Actually, never merge without asking.", ("changed", "do not merge", "never merge without asking", "Actually, never merge without asking.")),
-                           ("If it breaks, tell me. Actually, tell me either way.", ("changed", "tell me", "tell me either way", "Actually, tell me either way."))):
+                           ("If it breaks, tell me. Actually, tell me either way.", ("changed", "tell me", "tell me either way", "Actually, tell me either way.")),
+                           ("Push it to main. Actually, don't push it.", ("changed", "Push it to main", "Push it", "Actually, don't push it.")),
+                           ("Use 5 workers. No, not 10.", ("changed", "5", "10", "No, not 10.")),
+                           ("Use 5 workers. No, not 10.", ("changed", "5 workers", "10 workers", "No, not 10.")),
+                           ("Use 5 workers. No, not 10.", ("changed", "5", "10", "No,"))):
             self.assertEqual(self.tidied(text, said)[0], text)
+        self.assertEqual(self.tidied("Use 5 workers. No, 10, not for the tests.", ("changed", "5", "10", "No, 10,"))[0], "Use 10 workers, not for the tests.", "a not about something else stops nothing")
+
+    def test_an_order_not_to_scratch_something_takes_nothing_back(self):
+        for said in ("Keep the header. Don't scratch that.", "Keep the header and do not scratch that.", "Keep the header. Never scratch that.", "Keep the header. Do not ever scratch that.", "Keep the header. Don't actually scratch that."):
+            self.assertEqual(sn.as_typed(said, []), said)
+        self.assertEqual(sn.as_typed("Keep the header. Mail is sent scratch that.", []), "Keep the header.")
+        self.assertEqual(sn.as_typed("Do not push it. Scratch that. Push it.", []), "Push it.")
 
     def test_the_change_lands_on_the_thing_it_names(self):
         text, cut = "Set the width to 10 and the height to 10. ", "Actually, make the {} 12."
@@ -300,6 +315,22 @@ print(json.dumps([r["words"] for r in said]))
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper.", "--json", broken=True)
         got = json.loads(r.stdout)
         self.assertEqual((r.returncode, got["ok"], got["error"], got["text"]), (10, False, "desk_refused", "Hey Frontdesk, robo should whisper."))
+
+
+    def test_when_the_desk_stops_halfway_only_the_rest_comes_back(self):
+        """The drafts it made are named, so that sending the words again does not make them twice."""
+        said = "Hey Frontdesk, robo should whisper. Also buy milk. Also call Sam."
+        r, kept = self.run_desk("--text", said, "--json", stops_after=1)
+        got = json.loads(r.stdout)
+        self.assertEqual((r.returncode, got["ok"], [c["card"] for c in got["cards"]], got["text"], got["said"]), (10, False, ["FD-70"], "Also buy milk. Also call Sam.", said))
+        self.assertEqual([words for _, words in kept], ["Robo should whisper."])
+
+    def test_words_are_fitted_again_without_hearing_them_again(self):
+        """What the app asks for when another app came to the front: the first app's selection and preset are gone."""
+        heard = json.dumps({"text": "About this, use Postgres. Now.", "heard": {"english": "About this, use Postgres. Now.", "names": "About this, use PostGIS. Now."}})
+        r, _ = self.run_desk("/no/such/recording.wav", "--heard", heard, "--if-called", "--json", "--field", '{"app": "com.tinyspeck.slackmacgap"}')
+        got = json.loads(r.stdout)
+        self.assertEqual((got["text"], got["flow"]["preset"], got["flow"]["steps"][0]["other"]), ("About this, use Postgres. Now", "messages", "About this, use PostGIS. Now."))
 
 
 class Pipeline(unittest.TestCase):

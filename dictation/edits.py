@@ -201,7 +201,7 @@ def changed(text, old, new, cut):
     start, end = found[0].span()
     start = re.search(r"(?:[\s,;-]|\b(?:hmm|well|oh|and)\b)*$", text[:start], re.I).start()
     old, new = old.strip(" ,"), new.strip(" ,.")
-    if reverses(text[:start], old, new, cut):
+    if reverses(text[:start], old, new, cut) or ruled_out(old, new, cut + re.match(r"[^.!?]*", text[end:])[0]):
         return None
     first, _, rest = old.partition(" ")
     if rest and new and first.lower() in LEADING and new.split()[0].lower() not in LEADING:
@@ -252,6 +252,13 @@ def reverses(before, old, new, cut):
         return True
     sentence = re.split(r"[.!?]\s+", before[:before.lower().rfind(old.lower())])[-1]
     return bool(re.match(r"\s*(?:if|when|once|unless|until)\b", sentence, re.I) and len(words(old)) > 1 and words(new)[:1] == words(old)[:1])
+
+
+def ruled_out(old, new, said):
+    """Whether the new words are what a "not" in the change is about: "Use 5. No, not 10" asks for no 10."""
+    barred = {w for m in NEVER.finditer(said) for w in words(re.split(r"[,.;:!?]|\bbut\b", said[m.end():], maxsplit=1, flags=re.I)[0])}
+    own = [w for w in words(new) if w not in SPENT and w not in words(old)]
+    return any(w in barred for w in own) if own else bool(new) and set(words(new)) <= barred
 
 
 def the_one(before, at, old, about):
