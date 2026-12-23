@@ -214,6 +214,86 @@ Measured on this Mac, 2026-12-12, on recent 3 to 6 second clips:
 
 Held, idle: 1.84 GB of memory and 0.01 processor-seconds in a minute. Loading it takes 1.8 s.
 
+## A phone talking to this Mac
+
+A phone sends sound while the person talks and gets the words back as they are said: `GET /v1/hear/stream` on `lm net`, upgraded to a WebSocket. The Mac side is built (`lib/hear_stream.py`). The phone side is csync's and is not built yet.
+
+```
+phone                                   Mac
+  │ upgrade + device headers             │
+  │─────────────────────────────────────>│ 101, or a plain JSON refusal
+  │<──────────────────────────── ready ──│
+  │ start ──────────────────────────────>│
+  │ sound, sound, sound ────────────────>│
+  │<────────────── partial, partial ─────│  while a sentence is open
+  │<────────────────────────── final ────│  at each pause
+  │ stop ───────────────────────────────>│
+  │<──────────────── final (if any) ─────│
+  │<─────────────────────────── done ────│
+```
+
+### Opening the line
+
+- Headers are those of every `lm net` call: `Authorization: Bearer SECRET` and `X-LM-Device: NAME`. Any approved device may talk; it needs no "may manage" mark.
+- A refusal comes before the upgrade as `{"ok": false, "code", "plain"}`: `no_identity` 401, `waiting` 403, `switched_off` 403, `bad_request` 400.
+- Opening loads the speech model when it is not loaded. It then stays for the `hear.keep_warm` setting, and each dictation gives it that time again.
+- Open the line when the keyboard shows. A cold load took 5 s on 24 December, and the first words wait for it.
+- The Mac pings every 15 s without sound. It closes the line after two pings with no answer, or 5 minutes without a message.
+- One line carries many dictations, one at a time.
+
+### Phone to Mac
+
+| Frame | Body | Notes |
+|---|---|---|
+| text | `{"type":"start","id":"UUID","from_ms":0,"context":["csync"]}` | `context` holds names to spell right: at most 50, optional. `from_ms` is for a dropped line |
+| binary | signed 16-bit little-endian sound, 16 kHz, mono | 50 or 100 ms a frame. Any even length up to 64 KB works, so kept sound can go in a burst |
+| text | `{"type":"stop"}` | reads what is left, then `done` |
+| text | `{"type":"cancel"}` | throws it away, then `done` with `cancelled` true |
+
+### Mac to phone
+
+| `type` | Fields | Meaning |
+|---|---|---|
+| `ready` | `warm` | sent at once. With `warm` false the model is loading, and sound sent meanwhile is kept |
+| `partial` | `id`, `n`, `text`, `settled` | the open sentence so far, in place of the last partial. The first `settled` UTF-16 units were the same in two reads; draw the rest lighter |
+| `final` | `id`, `n`, `text`, `from_ms`, `to_ms` | sentence `n`, counted from 0. It never changes, and may correct words its partials called settled |
+| `done` | `id`, `to_ms`, `finals`, `cancelled` | everything is read, in `finals` sentences. Clear a partial that got no final |
+| `error` | `id`, `code`, `plain`, `retry` | this dictation is over and the line stays open |
+
+Times are milliseconds of sound since the dictation began, counted in samples. Ignore fields you do not know.
+
+| Error `code` | `retry` | When |
+|---|---|---|
+| `bad_sound` | false | an odd number of bytes |
+| `bad_order` | false | sound before `start`, a second `start`, or a message that cannot be read |
+| `model_failed` | true | the model would not load, or failed twice |
+| `low_memory` | true | this Mac has too little free memory to load it |
+| `busy` | true | two other dictations are open |
+| `too_long` | false | more than 10 minutes in one dictation |
+
+Nothing said is no error: `done` comes with `finals` 0.
+
+### When the line drops
+
+The phone keeps its sound from the last `final`'s `to_ms`. On a new line it sends `start` with `from_ms` set to that time, then the kept sound in one burst, then carries on. `n` starts at 0 again. The Mac remembers nothing between lines.
+
+### How the words come so soon
+
+The open sentence is read again from its start each time 0.2 s more has arrived. The English model does that alone, because it is about five times faster. When the voice goes quiet, both models read the sentence and that is the final. After 1.5 s of speech in another language, both models do every read.
+
+| Sound | Both models | English model alone |
+|---|---|---|
+| 1 s | 0.16 s | 0.03 s |
+| 3 s | 0.21 s | 0.05 s |
+| 6 s | 0.30 s | 0.07 s |
+| 12 s | 0.91 s | 0.18 s |
+
+`python3 probe/hear/stream.py CLIP.wav --words "THE WORDS"` says a recording at speaking speed and prints when each word came. One computer voice of 12.7 s, on this Mac without a network: all 40 words were right in the three runs checked for words, and the first showed after 0.3 to 0.4 s. The last came 0.4 to 1.1 s after the end in ten of twelve runs and about 3 s after it in two, with the Mac busy with other work. The time went into the careful read by both models in the one slow run that was traced. Real voices, the phone's microphone and the network between are not tested.
+
+### What is kept
+
+No sound and no words. `lm net log` gets one row a dictation: the device, the seconds spoken, the time spent reading and the result.
+
 ## Better words, or words while you talk (trial, 2026-12-12)
 
 30 clips of read English with known words (466 words, LibriSpeech). Scripts and figures:

@@ -5,7 +5,10 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 ## 2026-12-24
 
 - `lm see page` finds more real faults: words and icons nobody can see, buttons cut or covered, pictures that did not load, `NaN` and raw markup, layouts that break between phone and desktop width, and what a late script lays over the page. It says when a page never changed theme. It no longer complains about outlined buttons.
+- **Fixed: `lm see page` could run for ever** on a page holding a frame that had not loaded. It skips such a frame now, and gives up on any page that stops answering.
+- `lm see page` finds a box whose size the browser ignores, so nothing of it shows.
 - `lm opencode` starts on Glimmer by default for the owner.
+- New on `lm net`: `GET /v1/hear/stream` turns a phone's sound into words while the person is still talking. csync's phone keyboard will use it; that half is not built yet.
 
 ## 2026-12-23
 

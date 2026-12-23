@@ -37,6 +37,7 @@ import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import hear_stream
 import models
 
 try:
@@ -46,7 +47,7 @@ except ImportError:             # Windows has no fcntl; it locks files through m
     import msvcrt
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-SERVICES = ("see", "imagine", "ask")   # what this machine can do for an approved device
+SERVICES = ("see", "imagine", "ask", "hear")   # what this machine can do for an approved device
 MAX_WAITING, MIN_FREE_GB, JOB_TIMEOUT_S, MAX_BODY = 3, 2, 180, 60 * 1024 * 1024
 RENDER_TIMEOUT_S = 900          # the largest image model takes minutes, not seconds
 # A chat answer: how long it may take, how much of a conversation is read, and how long a woken model stays.
@@ -312,6 +313,7 @@ class Host:
         self.count = threading.Lock()
         self.managing = threading.Lock()   # one wake or release at a time; status never waits on it
         self.manage_queue = threading.Lock()   # at most one more call queued behind it (see take_turn)
+        self.dictations = hear_stream.Room(self.load_speech)
 
     def admit(self, name, secret, ip, service):
         """Return the device's row when it may use this machine; raise a refusal a person can act on otherwise."""
@@ -662,6 +664,22 @@ class Host:
         finally:
             self.managing.release()
 
+    def load_speech(self):
+        """Load the speech model for a dictation, or give it its full time again. Any approved device may talk,
+        so this needs no "may manage" mark; it only ever adds time, by the hear.keep_warm setting."""
+        try:
+            with self.managing:
+                before = self.speech(self.loaded())
+                if before["pinned"] or (before["loaded"] and before["unloads_in_min"] >= before["minutes"]):
+                    return
+                if not before["loaded"] and free_gb() < MIN_FREE_GB:
+                    raise refusal("low_memory", self.name)
+                code, _ = self.warm("on", SPEECH, f"{before['minutes']}m", "--json", timeout=Settings.load_timeout + LOAD_GRACE_S)
+                if code != 0:
+                    raise refusal("load_timeout" if code is None else "load_failed", self.name)
+        except NetError as err:
+            raise hear_stream.Refused("low_memory" if err.code == "low_memory" else "model_failed", err.plain, retry=True)
+
     def release_speech(self, device):
         """Unload the speech model now, unless it was loaded for good at this machine."""
         self.take_turn(device)
@@ -931,6 +949,33 @@ def make_handler(host):
             if verdict:
                 log_request(name or "unknown", "/v1/ask", verdict, round(time.time() - started))
 
+        def hear(self):
+            """Keep a line open for dictation. A refusal is an ordinary JSON one; after the line opens it is
+            the speech stream's own (hear_stream.py)."""
+            name, secret, ip = self.who()
+            try:
+                row = host.admit(name, secret, ip, "/v1/hear")
+                key = self.headers.get("Sec-WebSocket-Key", "")
+                if self.headers.get("Upgrade", "").lower() != "websocket" or not key:
+                    raise NetError("bad_request", "This call opens a WebSocket.", 400)
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", "/v1/hear", "failed: " + err.code)
+                return self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+            self.protocol_version, self.close_connection = "HTTP/1.1", True
+            self.send_response(101)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", hear_stream.accept_key(key))
+            self.end_headers()
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+            def log(result, spoken, reading):
+                verdict = result if result in ("ok", "cancelled") else "stopped: hung up" if result == "hung_up" else "failed: " + result
+                log_request(row["name"], "/v1/hear", verdict, round(spoken), f"{spoken} s spoken, {reading} ms reading")
+            with contextlib.suppress(hear_stream.Gone):
+                host.dictations.talk(self.connection, log)
+
         def oc_only(self):
             if self.path.startswith("/v1/oc/"):
                 return self.oc_proxy()
@@ -944,6 +989,8 @@ def make_handler(host):
                 return self.oc_proxy()
             if path in host.READ_ROUTES:
                 return self.read_out(path)
+            if path == "/v1/hear/stream":
+                return self.hear()
             if path != "/v1/hello":
                 return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
             name, secret, ip = self.who()

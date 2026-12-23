@@ -59,7 +59,7 @@ def load():
     LM_HEAR_FAKE stands in for the model in tests, so they need no speech libraries.
     """
     if os.environ.get("LM_HEAR_FAKE"):
-        def fake(wav, context):
+        def fake(wav, context, quick=False):
             if context.startswith("sleep "):
                 time.sleep(float(context.split()[1]))
             return [{"start": 0.0, "end": 1.0, "text": f"heard {Path(wav).name} {context}".strip()}]
@@ -70,8 +70,12 @@ def load():
     model = hear.load_model("words")
     mx.set_cache_limit(256 * 1024**2)     # hold the weights, not the scratch memory of the last clip
 
-    def run(wav, context):
-        segs, _ = hear.run_model(model, "words", Path(wav), context)
+    def run(wav, context, quick=False):
+        """`quick` asks for the English model alone, five times faster, for words shown while somebody still talks."""
+        if quick and model[1]:
+            segs = hear.in_english(model[1], Path(wav), "", [n.strip() for n in context.split(",") if n.strip()])
+        else:
+            segs, _ = hear.run_model(model, "words", Path(wav), context)
         mx.clear_cache()
         return segs
 
@@ -174,7 +178,7 @@ def serve(until: float) -> int:
                     silence(run)
                     state["used"] = time.time()
                     continue
-                segs = run(msg["wav"], msg.get("context", ""))
+                segs = run(msg["wav"], msg.get("context", ""), bool(msg.get("quick")))
                 state["used"] = time.time()
                 state["served"] += 1
                 answer(conn, {"ok": True, "segments": segs, "asr_ms": int((time.time() - t) * 1000), "model": name})

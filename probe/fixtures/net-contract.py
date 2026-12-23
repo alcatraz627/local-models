@@ -98,8 +98,11 @@ for tier_var in ("WARM_MODEL", "BIG_MODEL", "CODE_MODEL", "SWEEP_MODEL"):
     os.environ.pop(tier_var, None)
 sys.path.insert(0, str(REPO / "lib"))
 sys.path.insert(0, str(REPO / "imagine-kit"))
+sys.path.insert(0, str(REPO / "probe" / "hear"))
+import hear_stream  # noqa: E402
 import kit    # noqa: E402
 import lmnet  # noqa: E402
+import stream  # noqa: E402  (the phone's end of a dictation)
 
 PICTURE = base64.b64encode(b"\x89PNG" + b"0" * 200).decode()
 VOUCHED = {}                    # address -> the name the stand-in network vouches for
@@ -222,7 +225,7 @@ class Contract(unittest.TestCase):
     def test_hello_tells_a_device_where_it_stands_without_doing_any_work(self):
         self.as_device("greeter")
         hello = lmnet.call(self.url, "/v1/hello")
-        self.assertEqual((hello["host"], hello["device"]["state"], hello["services"]), ("testhost", "pending", ["see", "imagine", "ask"]))
+        self.assertEqual((hello["host"], hello["device"]["state"], hello["services"]), ("testhost", "pending", ["see", "imagine", "ask", "hear"]))
 
     def test_a_file_that_is_not_a_picture_is_refused(self):
         self.as_device("sender")
@@ -796,6 +799,177 @@ class Contract(unittest.TestCase):
 
 
 OLLAMA = {}                     # how the stand-in model server answers: installed names, and what a load does
+
+LOUD, QUIET = b"\x00\x20" * 1600, b"\x01\x00" * 1600        # a tenth of a second each
+
+
+class Dictation(unittest.TestCase):
+    """A phone talking to this machine, with a stand-in for the speech model that says how much sound it was given."""
+
+    def setUp(self):
+        fake(hear={"model": "speech", "until": time.time() + 3600})
+        self.host = lmnet.Host(TMP / "host", vouch=lambda ip: "")
+        self.server = lmnet.ThreadingHTTPServer(("127.0.0.1", 0), lmnet.make_handler(self.host))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.up, self.slow, self.broken, self.names, self.asked, self.tongue = True, 0, 0, [], [], "English"
+
+        def ask(message, timeout=0):
+            if message["op"] == "ping":
+                return {"ok": True} if self.up else None
+            time.sleep(self.slow)
+            if self.broken:
+                self.broken -= 1
+                return None
+            self.names.append(message["context"])
+            self.asked.append(message["quick"])
+            tenths = (os.path.getsize(message["wav"]) - 44) // 3200
+            return {"ok": True, "segments": [{"text": " ".join(f"w{i}" for i in range(tenths)) + "?", "language": self.tongue}]}
+        real = hear_stream.hear_serve.ask
+        hear_stream.hear_serve.ask = ask
+        self.addCleanup(setattr, hear_stream.hear_serve, "ask", real)
+        self.host.devices.meet("talker", "k" * 32, "127.0.0.1", "")
+        self.host.devices.decide("talker", "approved")
+
+    def phone(self, name="talker", secret="k" * 32):
+        got = stream.Phone(f"http://127.0.0.1:{self.server.server_address[1]}", name, secret)
+        self.addCleanup(got.close)
+        return got
+
+    def begin(self, **more):
+        phone = self.phone()
+        self.assertEqual(phone.next(), {"type": "ready", "warm": self.up})
+        phone.say({"type": "start", "id": "one", **more})
+        return phone
+
+    def test_words_come_while_talking_and_a_pause_finishes_a_sentence(self):
+        phone = self.begin(context=["Redmi", "csync"])
+        for _ in range(12):
+            phone.sound(LOUD)
+            time.sleep(0.02)
+        first = phone.next()
+        self.assertEqual((first["type"], first["n"]), ("partial", 0))
+        self.assertNotIn("?", first["text"], "the model's guess at the end of a cut is not shown")
+        for _ in range(10):
+            phone.sound(QUIET)
+        rest = phone.until("final")
+        final = rest[-1]
+        for a, b in zip([first, *rest], rest):
+            self.assertTrue(b["text"].startswith(a["text"][:a["settled"]]), "settled words never change")
+        self.assertEqual((final["n"], final["from_ms"], final["text"][-1]), (0, 0, "?"))
+        self.assertGreaterEqual(final["to_ms"], 1200)
+        phone.sound(LOUD * 5)
+        phone.say({"type": "stop"})
+        got = phone.until("done")
+        self.assertEqual([(m["n"]) for m in got if m["type"] == "final"], [1])
+        self.assertEqual({k: got[-1][k] for k in ("finals", "cancelled", "id", "to_ms")}, {"finals": 2, "cancelled": False, "id": "one", "to_ms": 2700})
+        self.assertEqual(set(self.names), {"Redmi,csync"})
+
+    def test_the_quick_model_shows_words_and_the_careful_pair_finishes_them(self):
+        for self.tongue, quick in (("English", True), ("Hindi", False)):
+            self.asked.clear()
+            phone = self.begin()
+            for _ in range(30):
+                phone.sound(LOUD)
+                time.sleep(0.02)
+            self.assertEqual(self.asked[0], True, "the first words are the quick model's")
+            self.assertEqual(self.asked[-1], quick, "the quick model knows English only")
+            phone.sound(QUIET * 10)
+            phone.until("final")
+            self.assertEqual(self.asked[-1], False)
+            phone.close()
+
+    def test_a_short_or_soft_word_before_stop_is_still_read(self):
+        for sound in (LOUD, b"\x50\x00" * 4800):
+            phone = self.begin()
+            phone.sound(sound)
+            phone.say({"type": "stop"})
+            self.assertEqual([m["type"] for m in phone.until("done") if m["type"] != "partial"], ["final", "done"])
+
+    def test_silence_gives_no_words_and_no_error(self):
+        phone = self.begin()
+        phone.sound(b"\0\0" * 16000)
+        phone.say({"type": "stop"})
+        self.assertEqual((phone.next()["finals"], self.names), (0, []))
+
+    def test_a_model_that_is_not_loaded_is_loaded_and_the_sound_sent_meanwhile_is_kept(self):
+        self.up = False
+        fake()
+        load = self.host.dictations.model.load
+        def slow_load():
+            time.sleep(0.4)
+            load()
+            self.up = True
+        self.host.dictations.model.load = slow_load
+        phone = self.phone()
+        self.assertEqual(phone.next(), {"type": "ready", "warm": False})
+        phone.say({"type": "start", "id": "one"})
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        self.assertIn("w5", phone.until("final")[-1]["text"])
+        self.assertEqual(warm_calls("on"), [["on", "hear", "30m", "--json"]], "loaded once, though this device may not manage models")
+
+    def test_a_cut_line_is_picked_up_where_the_last_sentence_ended(self):
+        phone = self.begin(from_ms=4000)
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        got = phone.until("done")
+        self.assertEqual((got[-2]["from_ms"], got[-1]["to_ms"]), (4000, 4600))
+
+    def test_cancel_and_a_dropped_line_free_the_place_and_are_logged(self):
+        phone = self.begin()
+        phone.sound(LOUD * 3)
+        phone.say({"type": "cancel"})
+        self.assertTrue(phone.until("done")[-1]["cancelled"])
+        phone.say({"type": "start", "id": "two"})
+        phone.sound(LOUD * 3)
+        phone.next()
+        phone.close()
+        for _ in range(100):
+            if not self.host.dictations.open:
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.host.dictations.open, 0)
+        time.sleep(0.05)
+        rows = [json.loads(r) for r in (TMP / "net.jsonl").read_text().splitlines()][-2:]
+        self.assertEqual([(r["service"], r["verdict"]) for r in rows], [("/v1/hear", "cancelled"), ("/v1/hear", "stopped: hung up")])
+
+    def test_each_fault_names_its_code_and_leaves_the_line_open(self):
+        phone = self.begin()
+        phone.sound(LOUD + b"\x01")
+        bad = phone.until("error")[-1]
+        self.assertEqual((bad["id"], bad["code"], bad["retry"]), ("one", "bad_sound", False))
+        phone.sound(LOUD)                               # already on its way: dropped without a second fault
+        phone.say({"type": "stop"})
+        phone.say({"type": "start", "id": "two"})
+        self.broken = 2
+        phone.sound(LOUD * 6)
+        bad = phone.until("error")[-1]
+        self.assertEqual((bad["id"], bad["code"], bad["retry"]), ("two", "model_failed", True))
+        phone.say({"type": "start", "id": "three"})
+        self.broken = 1                                 # one failed read is tried again before anybody is told
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        self.assertEqual([m["type"] for m in phone.until("done") if m["type"] != "partial"], ["final", "done"])
+        phone.say({"type": "start", "from_ms": -1, "id": "four"})
+        self.assertEqual(phone.next()["code"], "bad_order")
+
+    def test_a_third_dictation_is_told_the_mac_is_busy(self):
+        first, second = self.begin(), self.begin()
+        third = self.begin()
+        self.assertEqual((third.next()["code"], first is second), ("busy", False))
+        first.say({"type": "stop"})
+        first.until("done")
+        third.say({"type": "start", "id": "again"})
+        third.say({"type": "stop"})
+        self.assertEqual(third.next()["type"], "done")
+
+    def test_a_phone_that_is_not_approved_gets_the_usual_refusal(self):
+        with self.assertRaises(stream.Refused) as err:
+            self.phone("unknown-phone", "u" * 32)
+        self.assertEqual((err.exception.status, err.exception.body["code"]), (403, "waiting"))
+
 
 class StandInOllama(BaseHTTPRequestHandler):
     def log_message(self, *args):
