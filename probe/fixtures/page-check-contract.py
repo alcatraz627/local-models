@@ -91,7 +91,7 @@ LOOK_PAGE = """<!doctype html><meta charset=utf-8><title>t</title><style>
 .band{width:700px;height:60px;background:%(band)s;border-radius:8px} .pair{display:flex;gap:%(air)s} .pair div{height:30px;width:90px;background:#dde;border-radius:6px}
 .sheet{background:%(sheet)s;padding:10px;width:760px;margin-top:20px} .grid{margin:4px 0;border:1px solid #99b;border-radius:%(corner)s;width:300px}
 table{border-collapse:collapse;table-layout:fixed;width:500px} td{border:0;height:24px;padding:0} td div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.foot{display:grid;width:300px;gap:8px;grid-auto-flow:%(foot)s;justify-content:start;margin-top:12px}
+.state{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px} .foot{display:grid;width:300px;gap:8px;grid-auto-flow:%(foot)s;justify-content:start;margin-top:12px}
 .quote{background:#dff;border:1px solid #9bb;padding:4px 10px;margin:4px 0;width:300px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;width:%(tools)s;align-items:center;margin:20px 0}
 button{height:32px;border:0;background:none;font:14px Arial;padding:0 10px} li{height:24px;margin:0 0 6px} ul{padding:0;list-style:none}
@@ -106,11 +106,11 @@ h2{font-size:20px;line-height:26px;margin:0 0 4px;overflow:hidden;white-space:no
 <div class=form><textarea placeholder="Write a reply"></textarea></div>
 <div class=sheet><div class=band>Heading</div></div><div class=pair><div>Mon</div><div>Tue</div></div>
 <div class=card><p>Fourth card</p><p>With a table</p><div class=grid>Cell one<br>Cell two<br>Cell three</div></div><button style="background:#ddd">Done %(key)s</button>
-<table><tr><td>State<td>Card<td>Place</tr>%(rows)s</table>
-<div class=foot><button>Pass it on</button><button>Take back</button></div>
+<p style="width:%(star)s">Amount<span> *</span></p><table><tr><td>State<td>Card<td>Place</tr>%(rows)s</table>
+<div class=state style="width:%(state_w)s"><span>Task</span><span>Working now</span><span><button>More</button></span></div><div class=foot><button>Pass it on</button><button>Take back</button></div>
 <div style="height:1500px"></div></main>"""
 LOOK_CLEAN = {"bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
-              "height": "", "level": "", "outline": "", "gap": "", "ink": "#333", "twin": "", "form": "", "band": "#e8e8f4", "air": "8px", "sheet": "#f4f4fd", "corner": "6px", "key": "<kbd>e</kbd>", "foot": "column", "rows": "<tr><td>Sent<td><div>Short words</div><td>Desk</tr>" * 3}
+              "height": "", "level": "", "outline": "", "gap": "", "ink": "#333", "twin": "", "form": "", "band": "#e8e8f4", "air": "8px", "sheet": "#f4f4fd", "corner": "6px", "key": "<kbd>e</kbd>", "foot": "column", "star": "200px", "state_w": "300px", "rows": "<tr><td>Sent<td><div>Short words</div><td>Desk</tr>" * 3}
 LOOK_PLANTED = [
     ("nearly in line", {"edge": "padding-left:6px"}),
     ("hole", {"hole": "margin-top:40px"}),
@@ -132,6 +132,8 @@ LOOK_PLANTED = [
     ("box in a button", {"key": '<kbd style="border:1px solid #333">e</kbd>'}),
     ("squeezed column", {"rows": "".join(f"<tr><td>Sent<td><div>{w} words that run on for longer than their column is wide</div><td>Desk</tr>" for w in ("Some", "More", "Other"))}),
     ("could be one row", {"foot": "row"}),
+    ("alone on a line", {"star": "54px"}),
+    ("wraps", {"state_w": "150px"}),
     ("shows through", {"bar": "rgba(255,255,255,.4)"}),
 ]
 

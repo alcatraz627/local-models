@@ -33,7 +33,7 @@ EXAMPLES = 3
 SETTLED = """(quiet) => {
   const now = document.body.innerText.length + ':' + document.body.querySelectorAll('*').length + ':' + document.documentElement.scrollHeight;
   if (window.__seen !== now) { window.__seen = now; window.__since = performance.now(); return false; }
-  return document.readyState === 'complete' && performance.now() - window.__since > quiet;
+  return performance.now() - window.__since > quiet;
 }"""
 
 # Moves the page, or its largest scrolling part, about half a screen down, so what slides under a bar shows.
@@ -96,7 +96,7 @@ def look(url, widths, themes, folder):
             for theme in themes:
                 page = browser.new_page(viewport={"width": width, "height": HEIGHT}, color_scheme=theme)
                 try:
-                    reply = page.goto(url, timeout=20000)
+                    reply = page.goto(url, timeout=20000, wait_until="domcontentloaded")   # one slow picture must not stop the look
                     if reply and reply.status >= 400:
                         raise Refusal("page_failed", f"{url} answered {reply.status}", 10)
                     settled = True
