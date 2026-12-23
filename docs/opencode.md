@@ -37,8 +37,8 @@ Each model was given the same task through opencode: read a file, write a second
 
 | `-m` | Model | Loaded size | Result | Use it for |
 |---|---|---|---|---|
-| `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | real coding work, multi-step tasks |
-| `glimmer` | `muse-glimmer-1.5:30b-nvfp4` | 19 GB | see below | one clear job, where a wrong "done" costs more than a slow run |
+| `code` (default) | `qwen3.6:35b-a3b-mtp-q4_K_M` | 28 GB | passed, 41 s | quick edits you will read yourself: 1 of 8 standard jobs right |
+| `glimmer` | `muse-glimmer-1.5:30b-nvfp4` | 19 GB | passed, 219 s with loading | real coding work: 4 of 8 standard jobs right, about three times slower |
 | `big` | `gemma4:26b` | 21 GB or more | passed, 25 s | explaining code, writing prose and docs |
 | `small` | `gemma4:e4b-it-qat` | under the 20 GB limit | passed, 20 s | quick single-file edits and questions |
 | `sweep` | `granite4:tiny-h` | 8 GB | passed, 9 s | simple mechanical edits |
@@ -52,7 +52,7 @@ One short task is a floor, not a ranking. It shows that a model can call tools t
 
 ## Muse Glimmer 1.5
 
-`lm opencode -m glimmer` runs it as it was tested on 22 December 2026. It matched or beat Qwen 4 on all eight standard jobs. Look over its work: three of the eight needed a check or a fix, and one was wrong. Results: `docs/model-notes.md`.
+`lm opencode -m glimmer` runs it as it was tested on 22 December 2026. It matched or beat Qwen 4 and the code model on all eight standard jobs. `lm settings set opencode.model glimmer` makes it the default for `lm opencode`; `lm settings reset opencode.model` goes back. Look over its work: three of the eight needed a check or a fix, and one was wrong. Results: `docs/model-notes.md`.
 
 ## Qwen 4, with its own setup
 

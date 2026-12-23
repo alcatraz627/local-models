@@ -97,7 +97,7 @@ Stop hooks do not run there: they belong to Claude Code sessions.
 | Both sides of a call | BlackHole is installed and macOS lists it. Next: record a real call through it. |
 | Planned with the owner: the second laptop | A Windows laptop to run or borrow models. Script, key and handoff are in `~/Code/laptop-lab`. Wait for the owner to bring it up. |
 | Coding model tests | The owner tries `lm opencode` until about the end of December, then another round of improvements. What to do first: "To improve" in `probe/steady/STANDARD.md`. DeepSeek V4.1 Flash waits there as a cloud candidate. |
-| Model trial | Done: Muse Glimmer 1.5 replaced Qwen 4, which is deleted (`docs/model-notes.md`). Next: run the code model on the same eight jobs. |
+| Model trial | Done: Muse Glimmer 1.5 replaced Qwen 4, which is deleted. On the eight standard jobs it got 4 right and the code model 1 (`docs/model-notes.md`). Waits for the owner: `lm settings set opencode.model glimmer`. |
 | Speech through the watch | A second recording run waits for csync to return to the phone. The owner's answers: `~/.claude/assets/decision-pages/lm-hear-watch/answer-20261222.txt` |
 | The phone's model list | `lm net` gives the whole list (`GET /v1/models`); the phone still shows only tiers and loaded models. The csync agent has the request (15 December). |
 | Speech on the owner's voice | Two models compared (`docs/11-speech-lane.md`). Next: score `lm hear intent`. |

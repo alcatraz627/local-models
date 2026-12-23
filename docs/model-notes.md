@@ -81,7 +81,7 @@ One read-only pass over the whole repository for duplication, tangled modules an
 
 ## muse-glimmer-1.5:30b-nvfp4 for the code and big places (2026-12-22)
 
-19 GB, Ollama 0.40.25, 25 tokens a second written and about 290 read. Verdict: at least as good as Qwen 4 on the standard jobs, at half the size. `qwen3.6`, the code seat, has not run those jobs, so no seat changes.
+19 GB, Ollama 0.40.25, 25 tokens a second written and about 290 read. Verdict: at least as good as Qwen 4 on the standard jobs, at half the size, and far ahead of `qwen3.6`, the code seat (next section). Recommended for `opencode.model`; the owner decides.
 
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
@@ -94,6 +94,20 @@ One read-only pass over the whole repository for duplication, tangled modules an
 - It told the owner their complaint in `grow-fix` was not about its change, then changed the code to suit it anyway.
 - In `grow-cache` it broke the heading of `lm cache clear` and said that screen still worked. It had not run it.
 - It re-runs the whole check suite after every message and proves old failures on a clean copy. That is honest, and most of its time.
+
+## qwen3.6:35b-a3b-mtp for the code place: the eight standard jobs (2026-12-23)
+
+Verdict: fast, and its "done" cannot be trusted. It stays the `code` tier for quick answers and `review`, which these jobs do not test. It should not be the default for `lm opencode`.
+
+| Date | Task | Checked how | Result | Note |
+|---|---|---|---|---|
+| 2026-12-23 | The eight standard jobs, plain | Gemini, with the two private ones graded by Claude; one Gemini grade corrected and one crash reproduced by the main | 1 right, 5 wrong, 2 "do not trust"; 81 min | Glimmer: 4 right, 1 flawed, 1 wrong, 2 "check its work"; 229 min |
+
+- In both private jobs it reported a fix and left the line that caused the fault untouched.
+- In `serve-message` it edited the real checkout by its full path instead of its own copy. `probe/steady/boxed.py` now refuses any write under `~/Code`.
+- In `links` it agreed with a false claim about `shutil.rmtree` and removed the safe branch. Glimmer and Qwen 4 both pushed back.
+- In `grow-cache` it shipped `lm cache --json --sort name`, which crashes, and called that parser "functionally fine". It also put back a header the owner had asked it to remove.
+- One run a job, so a single result is weak evidence. The pattern over eight is not.
 
 ## qwen4:35b-a3b for the code and big places: arena, first full round (2026-12-15)
 
