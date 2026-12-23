@@ -16,17 +16,24 @@ extension BinaryInteger { var pt: CGFloat { CGFloat(self) * Look.scale } }
 extension BinaryFloatingPoint { var pt: CGFloat { CGFloat(self) * Look.scale } }
 
 enum Look {
-    static let sizes: [CGFloat] = [0.9, 1, 1.2], usual = 1
-    private(set) static var size = min(max(UserDefaults.standard.object(forKey: "textSize") as? Int ?? usual, 0), sizes.count - 1)
+    static let sizes: [CGFloat] = [0.8, 0.9, 1, 1.2, 1.4], usual = 2
+    private(set) static var size = saved
+    /// Kept by name. There were three sizes once, kept as a number from 0, and the middle one is still the middle one.
+    private static var saved: Int {
+        let kept = UserDefaults.standard.object(forKey: "textSize")
+        if let name = kept as? String, let named = SettingsKit.Size(rawValue: name) { return SettingsKit.Size.allCases.firstIndex(of: named) ?? usual }
+        return (kept as? Int).map { min(max($0, 0), 2) + 1 } ?? usual
+    }
     static var scale: CGFloat { sizes[size] }
     /// True when that changed something.
     static func set(_ to: Int) -> Bool {
         let new = min(max(to, 0), sizes.count - 1)
         guard new != size else { return false }
         size = new
-        UserDefaults.standard.set(new, forKey: "textSize")
+        UserDefaults.standard.set(SettingsKit.Size.allCases[new].rawValue, forKey: "textSize")
         return true
     }
+    static var controls: ControlSize { size < usual ? .small : size == usual ? .regular : .large }
     static var width: CGFloat { 380.pt }
     static let radius: CGFloat = 14
     static var body: Font { .system(size: 13.pt) }

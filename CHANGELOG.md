@@ -6,6 +6,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 - **Dictation is an app now, zdictator**, in `~/Applications`. It keeps the key, the panel, the history and the permissions it had. Its window (⌘O) has four pages.
 - A desktop widget for dictation: whether you can talk now, what is waiting, and your day as a wave. It never shows your words.
+- Dictation has five text sizes in place of three, one more at each end. The size you had is kept.
+- `lm hear browse` and `lm hear live` read on a light terminal, and their keys can be clicked. In the list of runs, `/` finds one.
 - Pipeline shows how a dictation became what was typed, in three tabs: a timeline under your voice, a marked-up proof, and the steps in a chain. Pick a change and it stays picked in all three.
 - Test bench runs 95 known sentences through dictation, and any you keep. Type one to see what it becomes. `lm hear test` does the same.
 - Presets say what dictation writes in which app, such as no commands or lists in chats. `lm hear presets` lists and changes them.

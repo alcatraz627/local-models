@@ -54,7 +54,7 @@ The program is `~/Applications/zdictator.app/Contents/MacOS/gcc-lm-dictate`. Onl
 | Flag | Proves |
 |---|---|
 | `--replay "EVENTS"` | the states, from written-down events |
-| `--picture FILE STATE [--light]` | any state of any window as a PNG; `-textSize "<integer>2</integer>"` for large text |
+| `--picture FILE STATE [--light]` | any state of any window as a PNG; `-textSize large` for large text, `largest` for the most |
 | `--rehearse CONFIG WAV SECONDS` | a recording through everything after the microphone. **CONFIG is a temporary one**: with the installed one, rows go into the owner's history |
 | `--keys`, `--keys small` | typing, arrows, return and escape in the history and in the panel's boxes |
 | `--studio` | the window's keys, pages, tabs, undo and Test bench, with a stand-in `lm` |

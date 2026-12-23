@@ -34,6 +34,16 @@ screen_ready() {
   return 1
 }
 
+# What both screens share: no typing until / is pressed, and colours that read on this terminal, dark or light.
+LIST=(--ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar --gutter ' ' --delimiter=$'\t' --with-nth=2 --sync)
+
+# Where the past runs put their preview in a window of this size.
+fit() {
+  local size
+  size=$(stty size 2>/dev/null </dev/tty) || size="24 80"
+  hp fit "${FZF_COLUMNS:-${size#* }}" "${FZF_LINES:-${size% *}}"
+}
+
 have_screen() { [ -t 0 ] && [ -t 1 ] && command -v fzf >/dev/null 2>&1; }
 
 browse() {
@@ -42,18 +52,19 @@ browse() {
   q=$(printf '%q' "$SELF")
   # Come back to the run that was just opened or redone, so the place is not lost.
   start=$(hp browse-rows | cut -f1 | grep -n -x -- "${1:-}" | cut -d: -f1)
-  hp browse-rows | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
-    --delimiter=$'\t' --with-nth=2 --sync \
+  hp browse-rows | fzf "${LIST[@]}" "$(hp look)" --prompt "find " \
     --header "$(hp browse-header)" --footer "$(hp browse-keys)" \
-    --preview "$q --__browse-detail {1}" --preview-window "right,58%,border-left" \
+    --preview "$q --__browse-detail {1}" --preview-window "$(fit)" \
     --bind "start:pos(${start:-2})" \
-    --bind "j:down,k:up" \
+    --bind "j:down,k:up" --bind "double-click:trigger(enter)" --bind "click-footer:transform($q --__click browse)" \
+    --bind "resize:transform($q --__fit)" \
+    --bind "/:show-input+unbind(j,k,s,c,v,o,q,/)" --bind "esc:transform($q --__browse-esc)" \
     --bind "enter:transform($q --__browse-flow enter {1})" \
     --bind "s:transform($q --__browse-flow speakers {1})" \
     --bind "c:transform($q --__browse-flow call {1})" \
     --bind "v:transform($q --__browse-flow voices {1})" \
     --bind "o:transform($q --__browse-flow folder {1})" \
-    --bind "q:transform($q --__browse-flow quit),esc:transform($q --__browse-flow quit)"
+    --bind "q:transform($q --__browse-flow quit)"
   return 0
 }
 
@@ -79,12 +90,11 @@ live() {
   else pane="down,11,border-top"; room=$((cols - 16)); fi
   # The list is read again every half second. Each time it has loaded, the screen moves to the
   # newest line when follow is on, then asks for the list again.
-  hp live-rows "$dir" "$room" | fzf --ansi --no-input --reverse --height=100% --info=hidden --no-scrollbar \
-    --delimiter=$'\t' --with-nth=2 --sync --no-sort --track \
+  hp live-rows "$dir" "$room" | fzf "${LIST[@]}" "$(hp look)" --no-sort --track \
     --header "$(hp live-header "$dir")" --footer "$(hp live-keys)" \
     --preview "$q --__live-detail $d {1}" --preview-window "$pane" \
     --bind "load:transform($q --__live-tick $d $room)" \
-    --bind "j:down,k:up" \
+    --bind "j:down,k:up" --bind "click-footer:transform($q --__click live)" \
     --bind "space:transform($q --__live-flow $d pause)" \
     --bind "m:transform($q --__live-flow $d mark)" \
     --bind "f:transform($q --__live-flow $d follow)" \
@@ -139,6 +149,13 @@ case "${1:-}" in
     esac
     ;;
   --__browse-header) hp browse-header ;;
+  --__click)         hp clicked "$2" ;;
+  --__fit)           printf 'change-preview-window(%s)' "$(fit)" ;;
+  --__browse-esc)
+    # The first press clears the words, the next puts the box away, and the one after that leaves.
+    if [ -n "${FZF_QUERY:-}" ]; then printf 'clear-query'
+    elif [ "${FZF_INPUT_STATE:-hidden}" != hidden ]; then printf 'hide-input+rebind(j,k,s,c,v,o,q,/)'
+    else exec "$SELF" --__browse-flow quit; fi ;;
   --__redo)          shift; redo "$@" ;;
   --__live-rows)     hp live-rows "$2" "${3:-44}" ;;
   --__live-header)   hp live-header "$2" ;;

@@ -29,7 +29,7 @@ struct StudioView: View {
                 }.overlay(alignment: .bottom) { TakeBack(d: d) }.id(d.page).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity)
             }.background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea()).animation(Look.move(Look.fast), value: d.page)
         }
-        .font(Look.body).environment(\.settingsKitScale, Look.scale).controlSize(Look.size == 0 ? .small : Look.size == 1 ? .regular : .large)
+        .font(Look.body).environment(\.settingsKitScale, Look.scale).controlSize(Look.controls)
         .ignoresSafeArea()
         .onChange(of: s.m.phase.capturing) { _, on in if on { d.chosen = nil } }        // what is being said now is what to look at
     }

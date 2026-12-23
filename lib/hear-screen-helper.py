@@ -8,6 +8,7 @@ line as it is heard, who said it, and the controls. The shell script
 questions.
 
   browse-rows | browse-header | browse-keys | browse-detail KEY | browse-flow STEP KEY
+  look | fit COLS LINES | clicked browse|live
   live-rows DIR | live-header DIR | live-keys | live-detail DIR KEY | live-flow DIR STEP | live-tick DIR
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ LOG = Path(os.environ.get("HEAR_SCREEN_LOG") or ROOT / "logs" / "hear-history.js
 
 sys.path.insert(0, str(HOME / ".claude" / "scripts" / "tui"))
 from tuikit import AMBER, BLUE, CYAN, DIM, GREEN, MAGENTA, PLAIN, RED  # noqa: E402
-from tuikit import PANE, choice, dialog, legend, notice, section, title  # noqa: E402
+from tuikit import PANE, choice, clicked, dialog, layout, legend, look, notice, section, title  # noqa: E402
 
 HEADING = "day:"
 VOICE_TONES = [CYAN, MAGENTA, GREEN, BLUE, AMBER]
@@ -101,9 +102,19 @@ def browse_header():
     return "%d past run%s, %d from today." % (len(listed), "" if len(listed) == 1 else "s", today)
 
 
+# The keys under each screen, and how wide a key's place is. Every one can be clicked as well as pressed.
+LEGENDS = {
+    "browse": ([[("enter", "read it", CYAN), ("s", "speakers", GREEN), ("c", "as a call", GREEN)],
+                [("v", "voices", GREEN), ("o", "open folder", CYAN), ("/", "find", CYAN)],
+                [("q", "quit", CYAN)]], 5),
+    "live": ([[("space", "pause", AMBER), ("m", "mark here", CYAN), ("f", "follow", CYAN)],
+              [("s", "stop, save", GREEN), ("d", "digest", GREEN), ("q", "quit", CYAN)]], 6),
+}
+
+
 def browse_keys():
-    return legend([[("enter", "read it", CYAN), ("s", "speakers", GREEN), ("c", "as a call", GREEN)],
-                   [("v", "voices", GREEN), ("o", "open folder", CYAN), ("q", "quit", CYAN)]])
+    rows, wide = LEGENDS["browse"]
+    return legend(rows, key_width=wide)
 
 
 def run_of(key: str):
@@ -269,8 +280,8 @@ def live_header(folder: str):
 
 
 def live_keys():
-    return legend([[("space", "pause", AMBER), ("m", "mark here", CYAN), ("f", "follow", CYAN)],
-                   [("s", "stop, save", GREEN), ("d", "digest", GREEN), ("q", "quit", CYAN)]], key_width=6)
+    rows, wide = LEGENDS["live"]
+    return legend(rows, key_width=wide)
 
 
 def live_detail(folder: str, key: str):
@@ -349,6 +360,16 @@ def main(argv):
              "live-keys": lambda: [live_keys()]}
     if word in plain:
         print("\n".join(plain[word]()))
+        return 0
+    if word == "look":
+        print(look())
+        return 0
+    if word == "fit" and len(rest) == 2:
+        print(layout(int(rest[0]), int(rest[1]), len(browse_rows())))
+        return 0
+    if word == "clicked" and rest and rest[0] in LEGENDS:
+        rows, wide = LEGENDS[rest[0]]
+        print(clicked(rows, key_width=wide))
         return 0
     if word == "browse-detail" and rest:
         print("\n".join(browse_detail(rest[0])))

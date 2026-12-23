@@ -38,7 +38,7 @@ struct PreferencesView: View {
         .font(Look.body)
         .environment(\.settingsKitScale, Look.scale)
         .environment(\.flash, p.flash)
-        .controlSize(Look.size == 0 ? .small : Look.size == 1 ? .regular : .large)
+        .controlSize(Look.controls)
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
@@ -77,7 +77,7 @@ struct PreferencesView: View {
 }
 
 private func sizes(_ p: Preferences, _ resize: @escaping (Int) -> Void) -> Binding<SettingsKit.Size> {
-    Binding(get: { SettingsKit.Size.allCases[min(p.size, 2)] }, set: { resize(SettingsKit.Size.allCases.firstIndex(of: $0) ?? Look.usual) })
+    Binding(get: { SettingsKit.Size.allCases[p.size] }, set: { resize(SettingsKit.Size.allCases.firstIndex(of: $0) ?? Look.usual) })
 }
 extension Preferences {
     var theme: Binding<SettingsKit.Look> { Binding(get: { SettingsKit.Look(rawValue: self.look) ?? .system }, set: { self.style($0.rawValue) }) }

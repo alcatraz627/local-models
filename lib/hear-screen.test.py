@@ -198,7 +198,22 @@ class Screens(unittest.TestCase):
             body = body[:body.index("\n}\n")]
             bound = set(re.findall(r'--bind "([a-z]+):transform', body))
             legend = set(re.findall(r"\x1b\[1m\x1b\[\d+m(\S+)\s*\x1b\[0m", self.helper(keys_word).stdout))   # a key is the bold word
-            self.assertEqual(bound - {"load"}, legend, screen)
+            if "/" in legend:
+                self.assertIn('--bind "/:show-input', body)
+            self.assertEqual(bound - {"load", "resize", "esc"}, legend - {"/"}, screen)
+
+    def test_a_click_presses_the_key_under_it_and_escape_closes_one_thing_at_a_time(self):
+        def step(*args, **said):
+            got = subprocess.run([str(TOOL)] + list(args), capture_output=True, text=True, timeout=60, env=dict(self.env, **said), stdin=subprocess.DEVNULL, start_new_session=True)
+            return got.stdout.strip()
+        spot = {"FZF_CLICK_FOOTER_LINE": "2", "FZF_CLICK_FOOTER_COLUMN": "3"}
+        self.assertEqual(step("--__click", "browse", **spot), "trigger(v)")
+        self.assertEqual(step("--__click", "live", **spot), "trigger(s)")
+        self.assertIn("change-preview-window(down", step("--__fit", FZF_COLUMNS="80", FZF_LINES="40"))
+        self.assertIn("change-preview-window(right", step("--__fit", FZF_COLUMNS="160", FZF_LINES="40"))
+        self.assertEqual(step("--__browse-esc", FZF_QUERY="call", FZF_INPUT_STATE="enabled"), "clear-query")
+        self.assertTrue(step("--__browse-esc", FZF_INPUT_STATE="enabled").startswith("hide-input+rebind("))
+        self.assertEqual(step("--__browse-esc", FZF_INPUT_STATE="hidden"), "abort")
 
     def test_it_works_through_a_link_in_another_folder(self):
         link = Path(self.tmp.name) / "elsewhere" / "hear-screen"
