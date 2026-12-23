@@ -18,6 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
+import boxed  # noqa: E402
 import jobs  # noqa: E402
 import session  # noqa: E402
 
@@ -35,8 +36,7 @@ def main():
     repo = bench.clone(job, bench.git(session.ROOT, "rev-parse", session.START + "^{commit}").strip(), replay=False)
     base = bench.git(repo, "rev-parse", "HEAD").strip()
     # The answers and the other runs stay out of sight, as they do for a local model.
-    hide = " ".join(f'(subpath "{session.ROOT / x}")' for x in ("probe", ".claude", ".git"))
-    box = ["/usr/bin/sandbox-exec", "-p", f"(version 1)(allow default)(deny file-read* file-write* {hide})"]
+    box = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)\n" + boxed.rules([session.ROOT / x for x in ("probe", ".claude", ".git")])]
     env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CODE_SESSION") and k != "CLAUDE_IPC_ALIAS"}
     env["PATH"] = f"{repo}/bin:{env['PATH']}"
     t0, sid, used, diffs = time.time(), None, {"out": 0, "usd": 0.0, "turns": 0}, 0

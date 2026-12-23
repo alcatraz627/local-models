@@ -106,6 +106,18 @@ class Eval(unittest.TestCase):
         out = subprocess.run([sys.executable, str(ROOT / "lib/evals.py"), "_rows"], env=self.env, capture_output=True, text=True).stdout
         self.assertIn("no sessions yet", out)
 
+    def test_a_job_can_change_its_own_copy_and_nothing_in_the_real_repo(self):
+        real = ROOT / f".zz-eval-box-{os.getpid()}"
+        self.addCleanup(real.unlink, True)
+        show = "import sys; sys.path.insert(0, sys.argv[1]); import boxed; print(boxed.rules([sys.argv[2]]))"
+        rules = subprocess.run([sys.executable, "-c", show, str(ROOT / "probe/steady"), str(ROOT / "probe")], capture_output=True, text=True, check=True).stdout
+        run = lambda *cmd: subprocess.run(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)\n" + rules, *cmd], capture_output=True).returncode
+        self.assertEqual(run("/usr/bin/touch", str(self.tmp / "copy")), 0, "a job could not write in its own copy")
+        self.assertNotEqual(run("/usr/bin/touch", str(real)), 0, "a job wrote in the real repo")
+        self.assertFalse(real.exists())
+        self.assertEqual(run("/bin/cat", str(ROOT / "config.sh")), 0, "a job could not read the real repo")
+        self.assertNotEqual(run("/bin/cat", str(ROOT / "probe/fixtures/eval-contract.py")), 0, "a job could read the answers")
+
     def test_a_model_in_use_by_another_session_is_seen(self):
         busy = lambda m: subprocess.run([str(ROOT / "lib/oc-busy"), m]).returncode == 0
         self.assertFalse(busy("zz-coder:1b"))
