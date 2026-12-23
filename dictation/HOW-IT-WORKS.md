@@ -89,6 +89,11 @@ Rules that hold in every state:
 - The words are saved in the history before they are sent anywhere.
 - When nothing came of a recording, the view goes back to what it was.
 - With the panel itself in front there is no cursor to type at, so the words wait in ready.
+- Words are typed in the order they were said. A later dictation waits for an earlier one's words, or for its failure. Frontdesk drafts do not wait.
+- Words are typed in the app in front when they are ready. When that is not the app they were said in, `hear_desk.py --heard` fits them again
+  for the new one: its preset counts, "wait" included, and the text selected in the first app is left out. The speech models do not run again.
+- A recording cut off in its first second is kept when somebody speaks in it (`Recording.voice`), and thrown away when it holds only a tap of the key.
+- A removed recording has the ending `.removed` until its 10 seconds of undo are over, so a restart in between does not bring it back.
 - A press during a recording never starts a second one. A press while the last words are being written does, so you can
   go straight on.
 - The panel eases to a new size, one step for each frame of the display. New words fade in where they will stay, and what they replace
@@ -118,6 +123,7 @@ return types the words. Esc clears the search and goes back to the row you were 
 |---|---|---|
 | Writing the words | 90 s, and 3 s more for each second said | the recording is kept as "Took too long", with "Write it" |
 | Loading the speech model | 60 s | the words are asked for anyway |
+| Fitting the words to another app | 15 s | the words wait in the panel as they were heard |
 | Word times for playback | 120 s | the track plays without lighting up the words |
 | Saving a setting | 120 s | Settings shows "Not saved" |
 | Learning a name | 60 s | the fix stays, the name is not learned |
@@ -146,6 +152,7 @@ lm hear desk --text "..." --dry-run --json   # the cards, saving none
 | How many cards | The words say: another place is named, or a sentence opens with "Also", "Another thing", "And can". Anything else stays with the matter before it. |
 | Kind | A question is an ask, a remark such as "I like" or "note that" is a note, and the rest are tasks. |
 | Place | The one place the words name, by its name or by the name of an agent that works there. "Also ..." with no place goes with the card before it. Otherwise none or several means unsorted. |
+| Frontdesk stops halfway | The drafts it made are named, and only the words of the others come back, in the row and on the clipboard. |
 | Sent? | Never. Every card is a draft, and only the owner sends one. |
 
 No model runs. On 39 of the owner's past cards the small one chose the wrong place 17 times and the right one 14. If Frontdesk is down, the words
@@ -177,12 +184,15 @@ lm hear form --warm                                                # load the mo
 | Values | Text, except a list for several choices and true or false for a tick. A choice comes back as the option's value. A field that would not change is left out. |
 | Which field | The small local model pairs words with fields. It can only name fields the form has. |
 | The value | Checked in code. A choice must be on offer, and dates, times, numbers, addresses and lengths are worked out from the words. A value nobody said is dropped. |
+| A "not" | A choice or a tick is left as it is when the words name another choice, or say not to: "do not remove it", "not high". |
 | `left` | Sentences, or parts of one, that no field took. The caller shows them. Short ones with no day or number in them are dropped. |
-| `never` | Passwords, PINs, one-time codes and card numbers. The model does not see them and they are never filled. |
+| `never` | Passwords, PINs, one-time codes and card numbers. "PIN code" alone is a postal code, and with "bank", "card" or "ATM" beside it a secret. The model does not see them and they are never filled. |
 | Privacy | With `--no-save` no audio, words or field values reach any history or log. On stdin they do not show in `ps` either. |
 | Submit | Never. The caller lists the changes with an undo. |
 
 "Friday" is the next one and "next Friday" the one in the week after. A time with no am or pm from 1 to 6 is the afternoon.
+"Quarter to" counts back from the hour that is named. Am and pm belong to that hour: "quarter to twelve pm" is 11:45, and "am" 23:45. A part of the day
+belongs to the time itself: 11:45 in the morning, 23:45 at night. "Quarter to one" alone is 12:45, and at night 00:45.
 
 On 32 made-up lines, 89 values were right, 3 wrong and 1 missed, in about 5 seconds a line (`python3 probe/hear/forms.py`).
 The second half of those lines was written to be hard, and three faults it showed were then fixed, so expect a little less
