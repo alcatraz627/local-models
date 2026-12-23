@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -96,6 +97,9 @@ THINGS = """(limit) => {
   document.querySelectorAll('body *').forEach((e) => { if (!/^(SCRIPT|STYLE|OPTION|NOSCRIPT|TEXTAREA)$/.test(e.tagName) && !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) add(e, 'words'); });
   return out.slice(0, limit);
 }"""
+# How much of the page is out of sight inside a panel that fills most of the window, when the window itself does not scroll.
+INNER = """() => document.documentElement.scrollHeight > innerHeight + 4 ? 0 : Math.max(0, ...[...document.querySelectorAll('body *')].filter((e) =>
+  e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > innerHeight * 0.6 && e.clientWidth > innerWidth * 0.4).map((e) => e.scrollHeight - e.clientHeight))"""
 # Whether the pointer at this spot brings up all the words of what it is on: a browser tip, or a box that now shows them.
 WHOLE_TITLE = """([x, y]) => {
   const flat = (s) => (s || '').replace(/\\s+/g, ' ').trim(), on = document.elementFromPoint(x, y);
@@ -211,7 +215,7 @@ def look(url, widths, themes, folder):
                     page.close()
                 views.append({"width": width, "theme": theme, "settled": settled, "landed": landed, "screenshot": str(shot), "scrolled": moved, "texts": found["texts"],
                               "faults": found["faults"] + [f for f in scrolled["faults"] if f["kind"] == "text over text"],
-                              "looks": found["looks"] + [f for f in scrolled["looks"] if f["kind"] == "shows through"], "controls": found["controls"]})
+                              "looks": found["looks"] + [f for f in scrolled["looks"] if f["kind"] == "shows through"], "controls": found["controls"], "unread": found["unread"]})
         # Layouts that exist only between the widths asked for: measured, not pictured, unless something is wrong.
         for width in between(turns, widths) if len(widths) > 1 else []:
             page = browser.new_page(viewport={"width": width, "height": HEIGHT}, color_scheme=themes[0])
@@ -262,7 +266,15 @@ def tall_picture(page, path):
     """The whole page as one picture, taken in pieces: past 16,384 px Chrome draws the top again."""
     from io import BytesIO
     from PIL import Image
-    height, width = page.evaluate("document.documentElement.scrollHeight"), page.viewport_size["width"]
+    window = dict(page.viewport_size)
+    more = page.evaluate(INNER)
+    if more:                                  # the page scrolls inside a panel, so a taller window is what shows it whole
+        page.set_viewport_size({**window, "height": min(window["height"] + more, TALLEST - 1)})
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(path), full_page=True)
+        page.set_viewport_size(window)
+        return
+    height, width = page.evaluate("document.documentElement.scrollHeight"), window["width"]
     if height < TALLEST:
         page.screenshot(path=str(path), full_page=True)
         return
@@ -306,7 +318,7 @@ def unseen(page):
         page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", step * height)
         down = page.evaluate("scrollY")
         first = reading(down)
-        shows |= {who for who, (_, most, _) in first.items() if most >= UNSEEN}
+        shows |= {who[:4] for who, (_, most, _) in first.items() if most >= UNSEEN}      # not how far down: a live page grows meanwhile
         if all(most >= UNSEEN and not gone for _, most, gone in first.values()):
             continue
         page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", down)      # a live page may have moved
@@ -322,8 +334,18 @@ def unseen(page):
             most = max(most, most2)
             if most < UNSEEN:
                 found.setdefault(who, {"kind": "not seen", "text": t["text"] or t["kind"], "where": t["where"], "box": t["box"], "detail": "nothing of it shows: covered, or the colour of what is behind it" if most < 12 else f"all but invisible, {most} of 255 from its ground"})
+    lost = {who: f for who, f in found.items() if who[:4] not in shows}        # else it only passes under a bar
+    for _ in range(4):                        # put what is left in the middle of the window, clear of every bar, and look again
+        asked = next((f for f in lost.values() if not f.get("met")), None)
+        if not asked:
+            break
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", max(0, asked["box"][1] - height // 2))
+        page.wait_for_timeout(250)
+        shows |= {who[:4] for who, (_, most, _) in reading(page.evaluate("scrollY")).items() if most >= UNSEEN}
+        asked["met"] = True
+        lost = {who: f for who, f in lost.items() if who[:4] not in shows}
+    lost = [{k: v for k, v in f.items() if k != "met"} for f in lost.values()]
     page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
-    lost = [f for who, f in found.items() if who not in shows]        # plain to see further up: it only passes under a bar here
     return list(sliced.values()) + lost
 
 
@@ -391,8 +413,81 @@ def report(url, views, faults, looks):
     same = [v for v in views if v.get("same_as")]
     if same:
         lines.append("  light and dark are the same picture at: " + ", ".join(str(v["width"]) for v in same) + ". The other theme was not seen")
+    skipped = not_checked(views)
+    if skipped:
+        lines.append("  not checked: " + ", ".join(skipped))
     lines.append("screenshots · " + str(Path(views[0]["screenshot"]).parent))
     return "\n".join(lines)
+
+
+def not_checked(views):
+    """What the page shows that nothing here can read, in words."""
+    most = {k: max((v.get("unread") or {}).get(k, 0) for v in views) for k in ("canvas", "video", "sideways")}
+    many = lambda n, thing: f"{n} {thing}" + ("" if n == 1 else "s")
+    return [many(most[k], words) for k, words in (("canvas", "drawing on a canvas"), ("video", "video"), ("sideways", "box that scrolls sideways (its hidden part)")) if most[k]] if any(most.values()) else []
+
+
+def across(pages):
+    """Buttons that people will read as one and the same, drawn or spelled differently on two of the pages.
+
+    PAGES is [(address, its controls)]. On each page a button counts as it is drawn most often there."""
+    seen, spelled = {}, {}
+    for url, controls in pages:
+        for c in controls:
+            label = (c["text"] or c["name"]).strip()
+            if not c["where"].startswith("button") or len(label) < 3 or c["on"]:
+                continue
+            seen.setdefault(label.casefold(), {}).setdefault(url, []).append(c)
+            spelled.setdefault(re.sub(r"[^a-z0-9]", "", label.casefold()), {}).setdefault(label, url)
+    rows = []
+    for label, by_page in seen.items():
+        usual = [(url, max(cs, key=lambda c: sum(like(c, d) for d in cs))) for url, cs in by_page.items()]
+        for url, c in usual[1:]:
+            a_url, a = usual[0]
+            if not like(a, c):
+                rows.append({"kind": "drawn two ways", "text": a["text"] or a["name"], "one": f"{drawing(a)} on {a_url}", "other": f"{drawing(c)} on {url}",
+                             "icon_differs": a["icon"] and c["icon"] and a["mark"] != c["mark"]})
+                break
+    for ways in spelled.values():
+        if len(ways) > 1:
+            (one, a), (other, b) = list(ways.items())[:2]
+            rows.append({"kind": "spelled two ways", "text": one, "one": f'"{one}" on {a}', "other": f'"{other}" on {b}', "icon_differs": False})
+    return rows
+
+
+def like(a, b):
+    return abs(a["height"] - b["height"]) <= 2 and (a["fill"], a["edge"], a["icon"]) == (b["fill"], b["edge"], b["icon"]) and abs(a["radius"] - b["radius"]) <= 2 and a["mark"] == b["mark"]
+
+
+def drawing(c):
+    return f"{c['height']} px, " + ("filled" if c["fill"] else "outlined" if c["edge"] else "bare") + f", corners {c['radius']:g}" + (", with an icon" if c["icon"] else "")
+
+
+def several(a, as_json):
+    """Looks at each page in a process of its own, three at a time, then compares their buttons."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(target):
+        out = subprocess.run([sys.executable, __file__, target, "--width", a.width, "--theme", a.theme, "--json"], capture_output=True, text=True)
+        try:
+            return json.loads(out.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"ok": False, "code": "page_failed", "message": (out.stderr.strip().splitlines() or ["no answer"])[-1]}
+    with ThreadPoolExecutor(3) as pool:
+        got = list(pool.map(one, a.target))
+    kept = [json.loads((Path(g["artifact"]) / "page.json").read_text()) for g in got if g["ok"]]
+    rows = across([(k["url"], max(zip(k["views"], k["controls"]), key=lambda v: v[0]["width"])[1]) for k in kept])
+    if as_json:
+        print(json.dumps({"ok": all(g["ok"] for g in got), "pages": got, "across": rows}, ensure_ascii=False))
+    else:
+        for target, g in zip(a.target, got):
+            print(g["report"] if g["ok"] else f"see page: {target}: {g['message']}")
+        print(f"across {len(kept)} pages, {len(rows)} to look at")
+        shared = os.path.commonprefix([k["url"] for k in kept]).rpartition("/")[0] + "/"       # say only how the addresses differ
+        for r in rows:
+            r = {**r, **{k: r[k].replace(shared, "", 1) for k in ("one", "other")}}
+            print(f'  {r["kind"]} · "{r["text"]}"\n      {r["one"]}\n      {r["other"]}' + (" (another icon)" if r["icon_differs"] else ""))
+    return next((10 for g in got if not g["ok"]), 1 if any(g["faults"] for g in got) else 0)
 
 
 def give_up_after(seconds, url, as_json):
@@ -418,7 +513,7 @@ def main():
     started, stamp = time.time(), datetime.now(timezone.utc)
     try:
         p = Parser(prog="see page", add_help=False)
-        p.add_argument("target")
+        p.add_argument("target", nargs="+")
         p.add_argument("--width", default="390,1280")
         p.add_argument("--theme", default="light,dark")
         p.add_argument("--json", action="store_true")
@@ -428,7 +523,9 @@ def main():
         themes = a.theme.split(",")
         if not set(themes) <= {"light", "dark"}:
             raise Refusal("invalid_args", f"--theme takes light, dark or light,dark, got '{a.theme}'", 2)
-        url = address(a.target)
+        if len(a.target) > 1:
+            return several(a, as_json)
+        url = address(a.target[0])
         name = re.sub(r"[^a-z0-9]+", "-", re.sub(r"^\w+://", "", url).lower()).strip("-")[-40:]
         folder = ROOT / "outputs" / "see" / f"{stamp:%Y%m%dT%H%M%SZ}-page-{name}"
         folder.mkdir(parents=True, exist_ok=True)
@@ -444,7 +541,7 @@ def main():
         return exc.exit_code
     faults, looks, ms = grouped(views), grouped(views, "looks"), int((time.time() - started) * 1000)
     text = report(url, views, faults, looks)
-    result = {"ok": True, "url": url, "faults": faults, "looks": looks,
+    result = {"ok": True, "url": url, "faults": faults, "looks": looks, "not_checked": not_checked(views), "report": text,
               "views": [{k: v[k] for k in ("width", "theme", "texts", "settled", "screenshot", "scrolled")} | {"landed": v.get("landed", "")} for v in views],
               "ms": ms, "artifact": str(folder)}
     (folder / "page.json").write_text(json.dumps({**result, "every_fault": [v["faults"] for v in views], "every_look": [v["looks"] for v in views],

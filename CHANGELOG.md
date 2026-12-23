@@ -10,6 +10,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - Another device's model screen can now show everything lm has: chat, picture, seeing and embedding models, what each can do, the memory it needs, what is loading now, the last 50 runs and every download. It can load a model for up to 4 hours, release one kept loaded, pause a download and change more settings.
 - A device can send pictures, tools and a thinking level with a question over `lm net`, and a long answer is no longer cut at 2 minutes.
 - `q --messages FILE` takes a whole conversation as JSON, for programs.
+- `lm see page` takes several addresses and names the buttons that are drawn or spelled two ways across them. It also points at a ring cut flat by its box, a pattern running behind words and two date orders on one page, and says what it could not check, such as a canvas.
+- A page that scrolls inside a panel is pictured whole, so every numbered box is on the picture.
 - `lm see page` says when it was sent to another page than the one asked for, such as from a sign-in page. It also points at values cut inside their field, a screen that opens mostly empty, a card that sticks out of its column, a sentence in another language than the page, and ages such as "20789926 days ago".
 - `lm see page` points at each cut title and says when that does not show the rest of it. It no longer calls words unseen on a page that redraws itself, or that hides lines as they pass under a bar.
 - `lm see video` starts with how smooth a recording is: pictures a second while something moves. It used to rate a slow scroll above a good one.

@@ -11,6 +11,7 @@ screen readers, a badge on a corner, a hidden menu, a scrolling strip.
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -119,9 +120,10 @@ h2{font-size:20px;line-height:26px;margin:0 0 4px;overflow:hidden;white-space:no
 <div class=card><p>Fourth card</p><p>With a table</p><div class=grid>Cell one<br>Cell two<br>Cell three</div></div><button style="background:#ddd">Done %(key)s</button>
 <p style="width:%(star)s">Amount<span> *</span></p><table><tr><td>State<td>Card<td>Place</tr>%(rows)s</table>
 <div class=state style="width:%(state_w)s"><span>Task</span><span>Working now</span><span><button>More</button></span></div><div class=foot><button>Pass it on</button><button>Take back</button></div>
+<section><div style="overflow:%(lid)s;padding:4px;width:200px"><b style="display:block;width:20px;height:20px;box-shadow:0 0 0 8px rgba(80,120,255,.5)"></b></div><div style="width:300px;%(dots)s">Words on a ground</div><p>From Dec 1 to Dec 9</p><p>%(date)s</p></section>
 <section><div class=plate>Plate one</div><div class=plate>Plate two</div><div class=plate style="width:%(wide)s">Plate three</div></section><input value="manager@example.test" style="width:%(field)s;font:14px Arial"><p>%(foreign)s</p>
 <div style="height:1500px"></div></main>"""
-LOOK_CLEAN = {"lang": "en", "push": "0", "wide": "300px", "field": "240px", "foreign": "Short words", "bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
+LOOK_CLEAN = {"lang": "en", "push": "0", "wide": "300px", "field": "240px", "foreign": "Short words", "lid": "visible", "dots": "", "date": "Until Nov 3", "bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
               "height": "", "level": "", "outline": "", "gap": "", "ink": "#333", "twin": "", "form": "", "band": "#e8e8f4", "air": "8px", "sheet": "#f4f4fd", "corner": "6px", "key": "<kbd>e</kbd>", "foot": "column", "star": "200px", "state_w": "300px", "rows": "<tr><td>Sent<td><div>Short words</div><td>Desk</tr>" * 3}
 LOOK_PLANTED = [
     ("nearly in line", {"edge": "padding-left:6px"}),
@@ -150,6 +152,9 @@ LOOK_PLANTED = [
     ("sticks out", {"wide": "318px"}),
     ("another language", {"lang": "zh", "foreign": "\u8d26\u6237</p><p>Your account is not linked to this page yet"}),
     ("empty screen", {"push": "900px"}),
+    ("cut glow", {"lid": "hidden"}),
+    ("pattern behind words", {"dots": "background:radial-gradient(#99a 1px,transparent 1px) 0 0/16px 16px"}),
+    ("two date orders", {"date": "Until 3 Nov"}),
 ]
 
 
@@ -197,6 +202,26 @@ def cut_titles():
     return fails
 
 
+def many_pages():
+    """Two pages with the same buttons, one of them drawn and one spelled another way; and a canvas nobody can read."""
+    head = "<!doctype html><meta charset=utf-8><title>t</title><style>body{margin:0;font:14px Arial} button{height:32px;border:1px solid #555;background:#fff}</style>"
+    with tempfile.TemporaryDirectory() as d:
+        for name, body in (("a", "<button>Save it</button><button>Add files</button><button>Close</button>"),
+                           ("b", "<button style='height:44px'>Save it</button><button>Add Files</button><button>Close</button><canvas width=200 height=100 style='background:#ddd'></canvas>")):
+            (Path(d) / f"{name}.html").write_text(head + body + "<p>Some ordinary words</p>")
+        (Path(d) / "a.html").write_text(head + "<main style='height:100vh;overflow:auto'>" + "<button>Save it</button><button>Add files</button><button>Close</button><div style='height:2000px'></div><p>Some ordinary words</p></main>")
+        out = subprocess.run([sys.executable, str(LIB / "see-page.py"), f"{d}/a.html", f"{d}/b.html", "--width", "1280", "--theme", "light", "--json"], capture_output=True, text=True)
+        got = json.loads(out.stdout)
+        rows = sorted((r["kind"], r["text"]) for r in got["across"])
+        skipped = [p["not_checked"] for p in got["pages"]]
+        from PIL import Image
+        tall = Image.open(got["pages"][0]["views"][0]["screenshot"]).height
+        for p in got["pages"]:
+            shutil.rmtree(p["artifact"])
+    want = [("drawn two ways", "Save it"), ("spelled two ways", "Add files")]
+    return ([] if tall > 2000 else [f"a page that scrolls inside a panel was pictured {tall} px high"]) + ([] if rows == want else [f"across pages: got {rows}"]) + ([] if skipped == [[], ["1 drawing on a canvas"]] else [f"not checked: got {skipped}"])
+
+
 def slow_page():
     server = ThreadingHTTPServer(("127.0.0.1", 0), SlowServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -223,8 +248,8 @@ def stuck_page():
 
 def main():
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(4) as pool:        # each opens a Chrome of its own, so they can run at once
-        fails = [f for part in [pool.submit(t) for t in (slow_page, whole_look, stuck_page, cut_titles)] for f in part.result()]
+    with ThreadPoolExecutor(5) as pool:        # each opens a Chrome of its own, so they can run at once
+        fails = [f for part in [pool.submit(t) for t in (slow_page, whole_look, stuck_page, cut_titles, many_pages)] for f in part.result()]
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -259,7 +284,7 @@ def main():
         browser.close()
     for f in fails:
         print("FAIL", f)
-    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 7 - len(fails)} ok, {len(fails)} failed")
+    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 9 - len(fails)} ok, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
 

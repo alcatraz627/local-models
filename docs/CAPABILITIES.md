@@ -243,10 +243,11 @@ Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
   card, tall empty fields, squeezed columns, buttons that wrap or could share a row, boxed key hints, a choice not shown,
   large strong colour, square corners in a round box, cards that touch, near misses in line or height, words said twice,
   cut titles (and whether pointing at one shows the rest), faint text, text showing through a bar once the page is scrolled, values cut inside their field, a mostly
-  empty first screen, a card that sticks out of its column, and a sentence in another language than the page. These never
-  change the exit code.
-  It cannot see whether a pane makes sense or contradicts itself, or where a click's result appears, and it does not
-  read a canvas. `page.json` also lists every control
+  empty first screen, a card that sticks out of its column, a sentence in another language than the page, a ring cut flat by
+  its box, a pattern running behind words, and two date orders on one page. These never change the exit code.
+- `see page A B C` looks at several pages at once, then says which buttons are drawn or spelled two ways across them.
+  It cannot see whether a pane makes sense or contradicts itself, or where a click's result appears. `not checked` names what it
+  could not read: a canvas, a video, the hidden part of a box that scrolls sideways. `page.json` also lists every control
   with its box, fill, icon, height and text size.
 - `see video CLIP` measures every frame of a screen recording (180 s at most) and starts with how smooth it
   is: pictures a second while something moves. Then it lays out an overview plus every frame around each stall, stepped movement, scroll jolt or sudden change. It exits 0 either way, because a
