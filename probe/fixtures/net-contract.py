@@ -46,14 +46,23 @@ import json, os, pathlib, sys, time
 args, words = sys.argv[1:], sys.argv[-1]
 at = args.index("--system") if "--system" in args else None
 pathlib.Path({str(ASKED)!r}).write_text(json.dumps({{"args": args, "pid": os.getpid(),
-    "system": pathlib.Path(args[at + 1]).read_text() if at else None}}))
+    "system": pathlib.Path(args[at + 1]).read_text() if at else None,
+    "talk": json.loads(pathlib.Path(args[args.index("--messages") + 1]).read_text())}}))
+if "tool" in words:
+    print(json.dumps({{"t": "thinking", "text": "hm"}}), flush=True)
+    print(json.dumps({{"t": "tool_call", "id": "c1", "name": "look", "arguments": {{"at": "sky"}}}}), flush=True)
 if "fail" in words:
     print(json.dumps({{"t": "error", "code": "server_down"}}), flush=True); sys.exit(10)
 for piece in ("It is", " raining."):
     print(json.dumps({{"t": "chunk", "text": piece}}), flush=True)
 if "wait" in words:
     time.sleep(60)
-print(json.dumps({{"t": "done", "model": "stand-in", "ms": 5}}), flush=True)
+print(json.dumps({{"t": "done", "model": "stand-in", "ms": 5, "tokens_in": 7, "tokens_out": 3}}), flush=True)
+""")
+FAKE_GEMINI = stand_in("gemini", f"""#!{sys.executable}
+import json, pathlib, sys
+pathlib.Path({str(ASKED)!r}).write_text(json.dumps({{"args": sys.argv[1:], "words": sys.stdin.read()}}))
+print(json.dumps({{"ok": True, "text": "Yes.", "model": "gemini-stand-in", "ms": 9}}))
 """)
 FAKE_STATE, FAKE_CALLS = TMP / "fake-state.json", TMP / "fake-calls.jsonl"
 # The warm tool as lm net sees it: status --json, on MODEL TIME --json, off MODEL, against a state file.
@@ -90,7 +99,7 @@ FAKE_ROOM = stand_in("mem-room", f"""#!{sys.executable}
 import json, pathlib, sys
 print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.argv[2], 0))
 """)
-os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q),
+os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q), LM_NET_GEMINI=str(FAKE_GEMINI),
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_SETTINGS_FILE=str(TMP / "settings.toml"), LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
@@ -102,12 +111,19 @@ sys.path.insert(0, str(REPO / "probe" / "hear"))
 import hear_stream  # noqa: E402
 import kit    # noqa: E402
 import lmnet  # noqa: E402
+import net_models  # noqa: E402
 import stream  # noqa: E402  (the phone's end of a dictation)
 
 PICTURE = base64.b64encode(b"\x89PNG" + b"0" * 200).decode()
 VOUCHED = {}                    # address -> the name the stand-in network vouches for
 SMALL, SWEEP = "gemma4-e4b-warm:latest", "granite4:tiny-h"
 PINNED = "2318-03-20T10:00:00.000000000+00:00"      # what the server reports for a model kept forever
+
+
+CAN = {"gemma4-e4b-warm": ["completion", "vision", "tools", "thinking"], SWEEP: ["completion"]}
+net_models.server = lambda path, body=None, timeout=3: {"models": [{"name": n, "size": 4 * 2**30} for n in (SMALL, SWEEP)]} if path == "/api/tags" else (
+    {"capabilities": CAN[body["model"]], "model_info": {"x.context_length": 8192}} if body["model"] in CAN else {})
+net_models.picture_models = lambda: [{"name": "klein", "title": "FLUX", "says": "", "kind": "image", "use": "picture", "leaves_mac": False, "installed": True}]
 
 
 def unloads_in(minutes):
@@ -302,7 +318,7 @@ class Contract(unittest.TestCase):
         self.assertEqual((rows[SMALL]["pinned"], rows[SWEEP]["pinned"]), (True, False))
         self.assertIn(rows[SWEEP]["unloads_in_min"], (29, 30))
         tiers = {t["tier"]: t for t in got["tiers"]}
-        self.assertEqual((tiers["small"]["max_minutes"], tiers["sweep"]["max_minutes"]), (120, 60))
+        self.assertEqual((tiers["small"]["max_minutes"], tiers["sweep"]["max_minutes"], got["loading"]), (240, 240, None))
         self.assertEqual((tiers["sweep"]["loaded"], tiers["sweep"]["installed"], tiers["big"]["installed"]),
                          (True, True, False))
         self.assertIsInstance(got["free_gb"], float)
@@ -321,7 +337,14 @@ class Contract(unittest.TestCase):
         self.assertEqual((rows[SWEEP]["kind"], rows[SWEEP]["leaves_mac"], rows[SWEEP]["loaded"]), ("local", False, True))
         self.assertIn(rows[SWEEP]["unloads_in_min"], (29, 30))
         self.assertEqual({r["tier"]: r["max_minutes"] for r in got["models"] if r["tier"] in ("small", "sweep")},
-                         {"small": 120, "sweep": 60})
+                         {"small": 240, "sweep": 240})
+        small = next(r for r in got["models"] if r["tier"] == "small")
+        self.assertEqual([small[k] for k in ("use", "answers", "tools", "thinking", "vision", "context", "needs_gb", "size_gb")],
+                         ["chat", True, True, ["off", "on"], True, 8192, 6, 4.0])
+        self.assertEqual((rows[SWEEP]["tools"], rows[SWEEP]["thinking"]), (False, []))
+        self.assertEqual({r["use"] for r in got["models"]}, {"chat", "picture", "see"} | {r["use"] for r in got["models"] if r["kind"] == "embed"})
+        self.assertFalse(any(r["answers"] for r in got["models"] if r["use"] != "chat" or r["kind"] in ("gpt", "gemini")),
+                         "a cloud model spends the owner's money, so it answers no device that may not manage")
         self.assertIsInstance(got["free_gb"], float)
         self.assertFalse(got["may_manage"])
         self.host.devices.mark("picker", True)
@@ -360,7 +383,8 @@ class Contract(unittest.TestCase):
         status, got = self.lines(talk)
         self.assertEqual((status, [g.get("delta") for g in got[:2]], got[-1].get("done")), (200, ["It is", " raining."], True), got)
         asked = json.loads(ASKED.read_text())
-        self.assertEqual(asked["args"][-1], "User: hi\nAssistant: hello\nUser: rain?\nAssistant:")
+        self.assertEqual([(m["role"], m["content"]) for m in asked["talk"]["messages"]], [("user", "hi"), ("assistant", "hello"), ("user", "rain?")])
+        self.assertEqual((got[-1]["tokens_in"], got[-1]["tokens_out"]), (7, 3))
         self.assertIn("--no-settings", asked["args"])
         # A system note that names a file on this Mac is passed on as words, never opened.
         self.assertEqual(asked["system"], "/etc/hosts")
@@ -380,6 +404,48 @@ class Contract(unittest.TestCase):
         self.asker("chatsmall")
         status, got = self.lines({"model": "sweep", "messages": [{"role": "user", "text": "rain?"}]})
         self.assertEqual((status, got[0]["code"]), (403, "not_manager"))
+
+    def test_a_model_calls_the_askers_tools_and_reads_what_they_said(self):
+        fake()
+        self.asker("chattools", manage=True)
+        talk = [{"role": "user", "text": "look"}, {"role": "model", "tool_call": {"id": "a", "name": "look", "args": {"at": "sea"}}},
+                {"role": "model", "tool_call": {"id": "b", "name": "look", "args": {}}}, {"role": "tool", "tool_result": {"id": "a", "name": "look", "text": "calm"}},
+                {"role": "user", "text": "now use a tool", "images": [PICTURE]}]
+        _, got = self.lines({"messages": talk, "effort": "on", "tools": [{"name": "look", "description": "Looks", "parameters": {"type": "object"}}]})
+        self.assertIn({"thinking": "hm"}, got)
+        self.assertIn({"tool_call": {"id": "c1", "name": "look", "args": {"at": "sky"}}}, got)
+        asked = json.loads(ASKED.read_text())
+        self.assertEqual(asked["args"][asked["args"].index("--effort") + 1], "high")
+        self.assertEqual([m["role"] for m in asked["talk"]["messages"]], ["user", "assistant", "tool", "user"])
+        self.assertEqual([c["function"]["arguments"] for c in asked["talk"]["messages"][1]["tool_calls"]], [{"at": "sea"}, {}])
+        self.assertEqual((asked["talk"]["messages"][3]["images"], asked["talk"]["tools"][0]["function"]["name"]), ([PICTURE], "look"))
+        for more, code in (({"model": SWEEP, "tools": [{"name": "look"}]}, "cannot_do"), ({"model": SWEEP, "messages": talk[-1:]}, "cannot_do"),
+                           ({"messages": [{"role": "user", "text": "a", "images": ["bm8="]}]}, "not_a_picture"),
+                           ({"messages": [{"role": "user", "text": "a", "images": [PICTURE] * 5}]}, "too_big"), ({"effort": "huge"}, "bad_request")):
+            status, got = self.lines({"messages": [{"role": "user", "text": "a"}], **more})
+            self.assertEqual((status >= 400, got[0]["code"]), (True, code), more)
+
+    def test_a_cloud_model_answers_only_a_device_that_may_manage_and_never_gpt(self):
+        fake()
+        gemini = lmnet.models.config()["GEMINI_MODEL"]
+        self.asker("chatcloud")
+        self.assertEqual(self.lines({"model": gemini, "messages": [{"role": "user", "text": "hi"}]})[1][0]["code"], "not_manager")
+        self.host.devices.mark("chatcloud", True)
+        _, got = self.lines({"model": gemini, "messages": [{"role": "user", "text": "hi"}]})
+        self.assertEqual((got[0]["delta"], got[1]["done"]), ("Yes.", True))
+        asked = json.loads(ASKED.read_text())
+        self.assertIn("--direct", asked["args"])
+        self.assertEqual(asked["words"], "User: hi")
+        gpt = lmnet.models.config()["GPT_MODEL"]
+        self.assertEqual(self.lines({"model": gpt, "messages": [{"role": "user", "text": "hi"}]})[1][0]["code"], "cannot_answer")
+
+    def test_a_silent_model_is_stopped_and_a_slow_one_that_talks_is_not(self):
+        fake()
+        self.asker("chatslow", manage=True)
+        self.addCleanup(setattr, lmnet, "ASK_SILENT_S", lmnet.ASK_SILENT_S)
+        lmnet.ASK_SILENT_S = 1
+        _, got = self.lines({"messages": [{"role": "user", "text": "wait"}]})
+        self.assertEqual((got[-3]["delta"], got[-1]["code"]), ("It is", "too_slow"))
 
     def test_hanging_up_stops_the_model(self):
         fake()
@@ -436,14 +502,14 @@ class Contract(unittest.TestCase):
     def test_a_wake_takes_only_a_bounded_time(self):
         fake()
         self.as_manager("timer")
-        for model, minutes in (("sweep", 0), ("sweep", -5), ("sweep", 61), ("small", 121), ("small", "forever"),
+        for model, minutes in (("sweep", 0), ("sweep", -5), ("sweep", 241), ("small", 241), ("small", "forever"),
                                ("small", "30m"), ("small", 30.5), ("small", True), ("small", None)):
             self.assertEqual(self.refused("/v1/warm", {"model": model, "minutes": minutes}).code, "bad_lease",
                              (model, minutes))
         self.assertEqual(warm_calls("on"), [])
         self.ask("/v1/warm", {"model": "small", "minutes": 120})
-        self.ask("/v1/warm", {"tier": "sweep", "minutes": 60})
-        self.assertEqual([c[1:3] for c in warm_calls("on")], [["gemma4-e4b-warm", "120m"], [SWEEP, "60m"]])
+        self.ask("/v1/warm", {"tier": "sweep", "minutes": 240})
+        self.assertEqual([c[1:3] for c in warm_calls("on")], [["gemma4-e4b-warm", "120m"], [SWEEP, "240m"]])
 
     def test_a_wake_never_cuts_a_pin_or_a_longer_lease_short(self):
         fake(resident=[{"name": SMALL, "size": 1, "expires_at": PINNED},
@@ -521,26 +587,68 @@ class Contract(unittest.TestCase):
         self.assertEqual((got["changed"], got["loaded"], warm_calls("on")), (True, True, [["on", "hear", "30m", "--json"]]))
         self.assertIn(self.ask("/v1/models")["speech"]["unloads_in_min"], (29, 30))
         self.assertEqual(self.ask("/v1/warm", {"model": "hear", "minutes": 5})["why"], "longer_lease")
-        for bad in (0, 121, "30", True):
+        for bad in (0, 241, "30", True):
             self.assertEqual(self.refused("/v1/warm", {"model": "hear", "minutes": bad}).code, "bad_lease", bad)
         self.assertTrue(self.ask("/v1/release", {"model": "hear"})["released"])
         self.assertFalse(self.ask("/v1/release", {"model": "hear"})["released"], "nothing left to stop")
         fake(hear={"model": "speech", "until": 0})
         self.assertEqual(self.refused("/v1/release", {"model": "hear"}).code, "pinned")
         self.assertEqual(self.ask("/v1/warm", {"model": "hear"})["why"], "pinned")
+        self.assertTrue(self.ask("/v1/release", {"model": "hear", "kept": True})["released"])
 
     def test_a_managing_device_changes_only_the_shared_settings_and_only_to_offered_values(self):
         fake()
         self.as_manager("tuner")
         rows = {r["key"]: r for r in self.ask("/v1/settings")["settings"]}
-        self.assertEqual(sorted(rows), ["hear.keep_warm", "hear.key"])
+        self.assertFalse([k for k in rows if k.startswith(("agent.", "opencode.", "q."))], "what an agent may do is set at the Mac alone")
+        self.assertTrue({"hear.keep_warm", "hear.key", "models.big", "see.model", "review.full", "warm.lease", "gemini.model", "gpt.model"} <= set(rows))
+        self.assertFalse({"models.keep", "hear.names"} & set(rows), "a list of names has no values to offer")
+        self.assertTrue(all(r["value"] in r["choices"] for r in rows.values()), rows)
         self.assertEqual((rows["hear.keep_warm"]["value"], rows["hear.key"]["choices"][0]), ("30m", "off"))
         self.assertEqual(self.ask("/v1/settings", {"key": "hear.keep_warm", "value": "1h"})["value"], "1h")
         self.assertEqual(self.ask("/v1/warm", {"model": "hear"})["minutes"], 60, "a start uses the new time")
-        self.assertEqual(self.refused("/v1/settings", {"key": "q.effort", "value": "high"}).code, "bad_setting")
+        for key in ("q.effort", "q.web", "agent.web", "opencode.model", "models.keep"):
+            self.assertEqual(self.refused("/v1/settings", {"key": key, "value": "true"}).code, "bad_setting", key)
         self.assertEqual(self.refused("/v1/settings", {"key": "hear.keep_warm", "value": "forever"}).code, "bad_value")
         self.assertEqual(self.refused("/v1/settings", {"key": "hear.keep_warm", "value": ["1h"]}).code, "bad_value")
         self.ask("/v1/settings", {"key": "hear.keep_warm", "value": "30m"})
+
+    def test_recent_runs_say_what_ran_and_never_what_was_asked(self):
+        logs = TMP / "recent" / "logs"
+        logs.mkdir(parents=True)
+        utc = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+        (logs / "q-history.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
+            {"ts": utc(time.time() - 60), "model": SWEEP, "ms": 40, "prompt": "a private thing", "response": "secret"},
+            {"ts": utc(time.time()), "model": SMALL, "ms": 50, "prompt": "a private thing", "error": "server_down"})))
+        net = TMP / "recent" / "net.jsonl"
+        net.write_text(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "device": "phone", "service": "/v1/ask", "verdict": "ok", "secs": 1}) + "\n")
+        got = net_models.recent("mac", net, TMP / "recent")
+        self.assertEqual([(r["device"], r["model"], r["ms"], r["ok"]) for r in got], [("phone", SMALL, 50, False), ("mac", SWEEP, 40, True)])
+        self.assertFalse("private" in json.dumps(got) or "secret" in json.dumps(got))
+        self.as_device("looker")
+        lmnet.call(self.url, "/v1/hello")
+        self.host.devices.decide("looker", "approved")
+        self.assertEqual(self.refused("/v1/recent").code, "not_manager")
+
+    def test_a_load_begun_by_anyone_is_seen_until_the_server_lists_it(self):
+        self.addCleanup(setattr, net_models, "weights", net_models.weights)
+        net_models.weights = lambda: {"abc123def": ["twin:1b", SWEEP]}
+        table = "01:05 /x/llama-server --model /m/blobs/sha256-abc123def --port 1\n   00:02 /bin/zsh\n"
+        self.assertEqual(net_models.loading([], [SWEEP], table)["model"], SWEEP)
+        self.assertIsNone(net_models.loading([SWEEP], [], table), "loaded under either of its names, it is not loading")
+        self.assertEqual(net_models.loading([], [], "00:03 ollama runner --model mlx-one:4b --port 2")["model"], "mlx-one:4b")
+        self.assertEqual(net_models.seconds("1-02:03:04"), 93784)
+
+    def test_a_download_can_be_paused_and_resumed_but_never_started_from_another_device(self):
+        asked = []
+        self.addCleanup(setattr, net_models, "downloads", net_models.downloads)
+        net_models.downloads = lambda *a: asked.append(a) or (True, {"downloads": [{"name": "big:1b", "status": "paused", "done": 5e8, "total": 1e9}]})
+        self.as_manager("fetcher")
+        self.assertEqual(self.ask("/v1/downloads")["downloads"], [{"name": "big:1b", "state": "paused", "done_gb": 0.5, "total_gb": 1.0, "bytes_a_second": None}])
+        self.ask("/v1/downloads", {"name": "big:1b", "do": "resume"})
+        self.assertIn(("resume", "big:1b"), asked)
+        self.assertEqual(self.refused("/v1/downloads", {"name": "new:1b", "do": "resume"}).code, "no_such_download")
+        self.assertEqual(self.refused("/v1/downloads", {"name": "big:1b", "do": "start"}).code, "bad_request")
 
     def test_switching_a_device_off_wins_over_a_request_already_in_flight(self):
         self.as_device("racer")

@@ -320,6 +320,18 @@ def names_for(tool, cfg, rows=None):
     return sorted(mine, key=rank)
 
 
+def setting_values(key, tool):
+    """The names another device may choose from for a setting that holds a model."""
+    cfg = config()
+    if key == "models.vision":
+        return [r["name"] for r in names_for("see", cfg) if r["kind"] == "local"]
+    names = [r["name"] for r in names_for(tool, cfg)]
+    if key.startswith("models."):
+        return names
+    words = ["auto"] if tool == "see" else list(TIERS) if "local" in TOOLS[tool]["kinds"] else []
+    return words + names
+
+
 def label(r):
     return r["short"] or r["name"]
 

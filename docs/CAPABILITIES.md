@@ -449,24 +449,29 @@ From another device, over `lm net`. Any approved device can read `GET /v1/status
 loaded and until when, which tiers can be woken, free memory, and whether the Claude Code and Codex
 servers run (`coding`: true, false, or null when the process list could not be read). Loading and releasing need a
 second mark from you, `lm net manage NAME`. A managing device sends `POST /v1/warm` with
-`{"model": "small", "minutes": 30}` (at most 120 minutes for small, 60 for others) and
-`POST /v1/release` with one model name. A wake never shortens a running lease or replaces a
-`forever` pin, and a pinned model cannot be released from outside. Every refusal carries a fixed
+`{"model": "small", "minutes": 30}` (at most 240 minutes) and `POST /v1/release` with one model
+name. A wake never shortens a running lease or replaces a `forever` pin, and a pinned model is
+released from outside only with `"kept": true`. `loading` in `/v1/status` names the model being loaded
+now, whoever asked for it, and since when. Every refusal carries a fixed
 code (`lm net help` lists them), and every call is in `lm net log`. `lm net serve` listens on this
 machine and on Tailscale, not on the home network (`--bind ADDR` overrides).
 
-`GET /v1/models` is the list a phone's model screen or picker is built from. Each row has `name`,
-`kind`, `tier`, `vision` and `leaves_mac`. A local row also has `size_gb`, `loaded`, `pinned`,
-`unloads_in_min` and `max_minutes`, the longest it may be woken for. Beside the rows are `server`,
-`free_gb` and `may_manage`. Wake, release and `/v1/ask` take any local row's `name`. A row with
-`leaves_mac` is a cloud model: it cannot be woken, and `/v1/ask` does not answer with it.
+`GET /v1/models` lists every model lm has, for a phone's model screen or picker. Each row has `name`,
+`kind`, `tier`, `use` (`chat`, `picture`, `see` or `embed`), `installed`, `leaves_mac` and what it can do:
+`vision`, `tools`, `thinking` (the efforts it takes, or empty) and `context` in tokens. `answers` says
+whether `/v1/ask` answers this device with it. A local row also has `size_gb`, `needs_gb` (free memory a
+load needs), `loaded`, `pinned`, `unloads_in_min` and `max_minutes`. Beside the rows are `server`, `free_gb`
+and `may_manage`. Wake and release take any local chat row's `name`. A row with `leaves_mac` is a cloud model
+and cannot be woken.
 
 The speech model behind `lm hear` is `speech` in both answers: `loaded`, `unloads_in_min`, `pinned`,
 `minutes` (how long a start keeps it) and `max_minutes`. A managing device starts it with
 `POST /v1/warm` and `{"model": "hear"}`, which uses `minutes` unless the call names a time, and stops
 it with `POST /v1/release`. `GET /v1/settings` lists the settings that device may change, each with its
 `value` and `choices`; `POST /v1/settings` with `{"key": ..., "value": ...}` changes one, and `to_do`
-names anything a person still has to allow. The two are `hear.keep_warm` and `hear.key`. A program on
+names anything a person still has to allow. Shared are `models.*`, `see.*`, `review.*`, `hear.*`,
+`warm.lease`, `warm.lease_named`, `gemini.model` and `gpt.model`, where the values can be listed. The
+settings of `lm agent`, `lm opencode` and `q` are never shared: they decide what an agent here may do. A program on
 this Mac uses `lm warm status --json`, `lm warm on|off hear` and `lm settings list|set` instead.
 
 Rules for a client:
@@ -481,9 +486,24 @@ Rules for a client:
 
 Any approved device can dictate: `GET /v1/hear/stream` is a WebSocket that takes sound and gives the words back while the person talks (`docs/11-speech-lane.md`, "A phone talking to this Mac").
 
+A managing device can also read `GET /v1/recent`, the last 50 runs of any model (`at`, `tool`, `model`,
+`device`, `ms`, `ok`; never a word of a question), and pause or resume a download that `GET /v1/downloads`
+lists, with `POST /v1/downloads` and `{"name": ..., "do": "pause"}`.
+
 Any approved device can also chat with a local model: `POST /v1/ask` with
 `{"model": "small", "system": "...", "messages": [{"role": "user", "text": "..."}]}`. The answer comes as one JSON
-object a line: `{"delta"}` for each piece, then `{"done"}` or a fixed code. Hanging up stops the model.
+object a line: `{"delta"}` for each piece, then `{"done"}` with `ms`, `tokens_in` and `tokens_out`, or a fixed
+code. Hanging up stops the model, and so do 2 minutes of silence or 30 minutes in all.
+
+| Send | To get |
+|---|---|
+| `"effort": "on"` | the model thinks first; its thoughts come as `{"thinking"}` lines |
+| `"images": [base64]` in a message | up to 4 PNG, JPEG or WebP pictures read by a model with `vision` |
+| `"tools": [{"name", "description", "parameters"}]` | `{"tool_call": {"id", "name", "args"}}` lines. The asker runs the tool; lm never does |
+| `{"role": "model", "tool_call": {...}}`, then `{"role": "tool", "tool_result": {"id", "name", "text"}}` | the answer that uses the tool's result |
+
+A model that cannot do what is asked is refused with `cannot_do` before it loads. A Gemini model answers a managing
+device only, in words only and in one piece, because it spends the owner's credit. A GPT model answers no other device.
 From a managing device it first wakes the model for 30 minutes and says so with `{"state": "waking"}`.
 Any other device gets the small model only, unless another is already loaded. The csync assistant's
 "Mac" model uses this call.

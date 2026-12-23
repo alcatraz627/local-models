@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import hear_stream
 import models
+import net_models
 
 try:
     import fcntl
@@ -50,16 +51,20 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 SERVICES = ("see", "imagine", "ask", "hear")   # what this machine can do for an approved device
 MAX_WAITING, MIN_FREE_GB, JOB_TIMEOUT_S, MAX_BODY = 3, 2, 180, 60 * 1024 * 1024
 RENDER_TIMEOUT_S = 900          # the largest image model takes minutes, not seconds
-# A chat answer: how long it may take, how much of a conversation is read, and how long a woken model stays.
-ASK_TIMEOUT_S, ASK_MAX_CHARS, ASK_MAX_BODY, ASK_LEASE_MIN = 120, 60_000, 512 * 1024, 30
+# A chat answer: how long it may be silent and how long it may take in all, how much of a conversation is
+# read, how much may be sent, how many pictures and tools it may hold, and how long a woken model stays.
+ASK_SILENT_S, ASK_LONGEST_S = 120, 1800
+ASK_MAX_CHARS, ASK_MAX_BODY, ASK_MAX_PICTURES, ASK_MAX_TOOLS, ASK_LEASE_MIN = 60_000, 24 * 1024 * 1024, 4, 64, 30
 
-# Managing models from another device. A wake is always a timed lease: up to 2 hours for the
-# small model and 60 minutes for any other, the leases warm gives (config.sh WARM_KEEP_ALIVE,
-# bin/warm DEFAULT_LEASE). "Forever" is set only at the machine itself.
-SMALL_CAP_MIN, OTHER_CAP_MIN = 120, 60
+# Managing models from another device. A wake is always a timed lease of up to 4 hours, the longest the
+# Mac's own Models tab offers. "Forever" is set only at the machine itself.
+LEASE_CAP_MIN = 240
 LOAD_GRACE_S = 15               # how long past warm's own load deadline before lm net stops waiting
 SPEECH = "hear"                 # the speech model's name in a wake or a release; lm warm takes the same word
-SHARED_SETTINGS = ("hear.keep_warm", "hear.key")   # the only settings another device may see and change
+# The only settings another device may see and change, each to one of the values offered for it. Never agent.*,
+# opencode.* or q.web: those decide what an agent on this machine is allowed to do.
+SHARED_SETTINGS = re.compile(r"(models|see|review|hear)\..+|warm\.lease(_named)?|(gemini|gpt)\.model")
+LEASES = ["15m", "30m", "1h", "2h", "4h"]
 PINNED_AFTER_S = 365 * 86400    # a model pinned forever reports an unload time centuries away
 MODEL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9._:/-]{0,127}")
 WARM_EXITS = {1: "load_failed", 2: "bad_lease", 10: "server_down", 11: "model_missing", 13: "load_timeout",
@@ -76,6 +81,7 @@ class Settings:
     see = env.get("LM_NET_SEE") or str(REPO / "bin" / "see")
     imagine = env.get("LM_NET_IMAGINE") or str(REPO / "imagine-kit" / "imagine")
     q = env.get("LM_NET_Q") or str(REPO / "bin" / "q")
+    gemini = env.get("LM_NET_GEMINI") or str(REPO / "lib" / "gemini")
     warm = env.get("LM_NET_WARM") or str(REPO / "bin" / "warm")
     mem_room = env.get("LM_NET_MEM_ROOM") or str(REPO / "lib" / "mem-room")
     load_timeout = int(env.get("LM_NET_LOAD_TIMEOUT") or 120)
@@ -314,6 +320,7 @@ class Host:
         self.managing = threading.Lock()   # one wake or release at a time; status never waits on it
         self.manage_queue = threading.Lock()   # at most one more call queued behind it (see take_turn)
         self.dictations = hear_stream.Room(self.load_speech)
+        self.traits = net_models.Traits(self.devices.path.with_name("models.json"), self.need_gb)
 
     def admit(self, name, secret, ip, service):
         """Return the device's row when it may use this machine; raise a refusal a person can act on otherwise."""
@@ -410,69 +417,138 @@ class Host:
         return {"image": base64.b64encode(picture.read_bytes()).decode(), "record": {k: record.get(k) for k in keep}}
 
     def ask(self, body, row, gone):
-        """Answer a conversation with a local model, yielding {"delta"} as it writes and {"done"} at the end.
+        """Answer a conversation, yielding {"delta"} as the model writes, {"thinking"} as it thinks,
+        {"tool_call"} for a tool the asker should run, and {"done"} at the end.
 
-        A model that is not loaded is woken for a chat's length when the device may manage models;
-        otherwise only the small one answers, and it unloads again afterwards. `gone()` says the
-        asker has hung up, which stops the model.
+        A local model that is not loaded is woken for a chat's length when the device may manage models;
+        otherwise only the small one answers, and it unloads again afterwards. A Gemini model spends the
+        owner's credit, so only a managing device may ask one. `gone()` says the asker has hung up,
+        which stops the model.
         """
-        messages = body.get("messages")
-        if not isinstance(messages, list) or not all(isinstance(m, dict) and isinstance(m.get("text"), str) for m in messages):
-            raise NetError("bad_request", "A question needs a list of messages, each with a role and text.")
-        lines = [("User" if m.get("role") == "user" else "Assistant") + ": " + m["text"] for m in messages if m["text"].strip()]
-        if not lines:
-            raise NetError("empty_prompt", "There was no question to answer.")
-        while len(lines) > 1 and sum(map(len, lines)) > ASK_MAX_CHARS:     # the oldest words go first
-            lines.pop(0)
-        prompt = "\n".join(lines)[-ASK_MAX_CHARS:] + "\nAssistant:"
-        model = pick_model({"model": body.get("model") or "small"})
-        if resident(self.loaded(), model) is None:
-            if row.get("manage"):
-                yield {"state": "waking", "model": model}
-                self.wake({"model": model, "minutes": min(ASK_LEASE_MIN, lease_cap(model))}, row["name"])
-            elif not same_model(model, Settings.tiers["small"]):
-                raise refusal("not_manager", self.name)
+        talk = conversation(body)
+        model = body.get("model") or "small"
+        kind, name = next(((r["kind"], r["name"]) for r in self.chat_rows() if model in (r["name"], *r["aliases"])), ("local", None))
         with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
-            args = [Settings.q, "--no-settings", "--no-route", "--stream-json", "-m", model, "--timeout", str(ASK_TIMEOUT_S)]
-            if str(body.get("system") or "").strip():
-                # q reads --system as a file when the words name one, so another device's words only
-                # ever reach it inside a file made here. They can never open one of this machine's.
-                note = pathlib.Path(folder) / "system.txt"
-                note.write_text(str(body["system"]))
-                args += ["--system", str(note)]
-            try:
-                job = subprocess.Popen([*args, "--", prompt], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-            except OSError:
-                raise NetError("not_installed", f"{self.name} has no text tool to run.", 502)
-            pieces = queue.Queue()
-            threading.Thread(target=lambda: ([pieces.put(ln) for ln in job.stdout], pieces.put(None)), daemon=True).start()
-            try:
-                while True:
-                    try:
-                        line = pieces.get(timeout=0.25)
-                    except queue.Empty:
-                        if gone():
-                            raise NetError("hung_up", "The asker went away, so the answer was stopped.", 499)
-                        continue
+            if kind == "local":
+                model = pick_model({"model": model})
+                self.can_it(model, talk, body)
+                if resident(self.loaded(), model) is None:
+                    if row.get("manage"):
+                        yield {"state": "waking", "model": model}
+                        self.wake({"model": model, "minutes": ASK_LEASE_MIN}, row["name"])
+                    elif not same_model(model, Settings.tiers["small"]):
+                        raise refusal("not_manager", self.name)
+                args, feed = self.local_call(model, talk, body, folder), None
+            else:
+                if kind != "gemini":
+                    raise NetError("cannot_answer", f"{name} does not answer other devices. Ask it at {self.name}.", 400)
+                if not row.get("manage"):
+                    raise refusal("not_manager", self.name)
+                args, feed = self.gemini_call(name, talk, body, folder)
+            yield from self.answer(args, feed, gone)
+
+    def chat_rows(self):
+        """The models a question can name, as lib/models.py lists them."""
+        cfg, rows = models.config(), {}
+        for tool in ("q", "gemini", "gpt"):
+            for r in models.catalog(cfg, tool)[0]:
+                if models.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
+                    rows.setdefault(r["name"], r)
+        return list(rows.values())
+
+    def can_it(self, model, talk, body):
+        """Refuse what this model cannot do before it is loaded, rather than fail after a minute of loading."""
+        can = self.traits.of([models.bare(model)], {})[models.bare(model)]
+        for want, trait, words in ((any(m.get("images") for m in talk["messages"]), "vision", "read pictures"),
+                                   (talk["tools"], "tools", "use tools")):
+            if want and can.get(trait) is False:
+                raise NetError("cannot_do", f"{model} cannot {words}.", 400)
+
+    def local_call(self, model, talk, body, folder):
+        """The command that asks a local model. The words go in through files: arguments show in ps, and q
+        reads --system as a file when it names one, so another device's words must never be that name."""
+        said, note = pathlib.Path(folder) / "talk.json", pathlib.Path(folder) / "system.txt"
+        said.write_text(json.dumps(talk))
+        args = [Settings.q, "--no-settings", "--no-route", "--stream-json", "-m", model, "--messages", str(said)]
+        if effort_of(body):
+            args += ["--effort", {"off": "low", "on": "high"}.get(effort_of(body), effort_of(body))]
+        if str(body.get("system") or "").strip():
+            note.write_text(str(body["system"]))
+            args += ["--system", str(note)]
+        last = next((m["content"] for m in reversed(talk["messages"]) if m["role"] == "user" and m["content"]), "(a picture)")
+        return [*args, "--", last]
+
+    def gemini_call(self, model, talk, body, folder):
+        """The command that asks a Gemini model, with no tools and no reach into this Mac's files."""
+        if talk["tools"] or any(m.get("images") or m["role"] == "tool" for m in talk["messages"]):
+            raise NetError("cannot_do", f"{model} takes only words from another device.", 400)
+        note = pathlib.Path(folder) / "system.txt"
+        note.write_text(str(body.get("system") or "").strip() or "Answer plainly.")
+        args = [Settings.gemini, "--direct", "--json", "--no-fallthrough", "--no-fallback-local", "-m", model, "--system", str(note)]
+        if effort_of(body) in ("low", "medium", "high"):
+            args += ["--effort", effort_of(body)]
+        words = "\n".join(("User: " if m["role"] == "user" else "Assistant: ") + m["content"] for m in talk["messages"])
+        return [*args, "--", "Give the assistant's next reply in the conversation above, and nothing else."], words
+
+    def answer(self, args, feed, gone):
+        """Run the command that asks a model and pass on what it writes, until it ends, the asker leaves or it falls silent."""
+        try:
+            job = subprocess.Popen(args, stdin=subprocess.PIPE if feed else subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        except OSError:
+            raise NetError("not_installed", f"{self.name} has no text tool to run.", 502)
+        pieces = queue.Queue()
+
+        def read():
+            if feed:
+                with contextlib.suppress(OSError):
+                    job.stdin.write(feed)
+                    job.stdin.close()
+            for line in job.stdout:
+                pieces.put(line)
+            pieces.put(None)
+        threading.Thread(target=read, daemon=True).start()
+        began = heard = time.time()
+        try:
+            while True:
+                try:
+                    line = pieces.get(timeout=0.25)
+                except queue.Empty:
+                    if gone():
+                        raise NetError("hung_up", "The asker went away, so the answer was stopped.", 499)
+                    if time.time() - heard > (ASK_SILENT_S if not feed else JOB_TIMEOUT_S) or time.time() - began > ASK_LONGEST_S:
+                        raise NetError("too_slow", f"The model on {self.name} stopped answering.", 504)
+                    continue
+                heard = time.time()
+                try:
                     got = json.loads(line) if line else {"t": "ended"}
-                    if got.get("t") == "chunk":
-                        yield {"delta": got.get("text", "")}
-                    elif got.get("t") == "done":
-                        yield {"done": True, "model": got.get("model"), "ms": got.get("ms")}
-                        return
-                    elif not line or got.get("t") == "error" or got.get("ok") is False:
-                        raise NetError("ask_failed", f"The model on {self.name} did not answer.", 502)
-            finally:
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(job.pid, signal.SIGTERM)
-                job.wait()
-                job.stdout.close()
+                except ValueError:
+                    continue
+                if got.get("t") == "chunk":
+                    yield {"delta": got.get("text", "")}
+                elif got.get("t") == "thinking":
+                    yield {"thinking": got.get("text", "")}
+                elif got.get("t") == "tool_call":
+                    yield {"tool_call": {"id": got.get("id") or secrets.token_hex(4), "name": got.get("name"), "args": got.get("arguments") or {}}}
+                elif got.get("t") == "done" or got.get("ok"):
+                    if got.get("text"):             # a cloud answer comes whole
+                        yield {"delta": got["text"]}
+                    yield {"done": True, "model": got.get("model"), "ms": got.get("ms"),
+                           "tokens_in": got.get("tokens_in"), "tokens_out": got.get("tokens_out")}
+                    return
+                elif not line or got.get("t") == "error" or got.get("ok") is False:
+                    raise NetError("ask_failed", f"The model on {self.name} did not answer.", 502)
+        finally:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(job.pid, signal.SIGTERM)
+            job.wait()
+            job.stdout.close()
 
     ROUTES = {"/v1/see/read": ("see", "see_read"), "/v1/see/diff": ("see", "see_diff"),
               "/v1/imagine/render": ("imagine", "imagine_render")}
-    MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release", "/v1/settings": "change_setting"}
-    READ_ROUTES = {"/v1/status": "status", "/v1/models": "models", "/v1/settings": "settings"}
+    MANAGE_ROUTES = {"/v1/warm": "wake", "/v1/release": "release", "/v1/settings": "change_setting", "/v1/downloads": "steer_download"}
+    READ_ROUTES = {"/v1/status": "status", "/v1/models": "models", "/v1/settings": "settings",
+                   "/v1/recent": "recent", "/v1/downloads": "downloads"}
 
     # Managing the models on this machine, for a device the owner marked with `lm net manage`.
 
@@ -508,11 +584,11 @@ class Host:
         """What a managing phone shows: what is loaded and until when, what could be woken, and free memory."""
         state = self.loaded()
         installed = state.get("installed")
-        tiers = [{"tier": tier, "model": model, "max_minutes": lease_cap(model),
+        tiers = [{"tier": tier, "model": model, "max_minutes": LEASE_CAP_MIN,
                   "installed": None if installed is None else any(same_model(i, model) for i in installed),
                   "loaded": resident(state, model) is not None} for tier, model in Settings.tiers.items()]
         return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
-                "resident": state["resident"], "tiers": tiers, "may_manage": bool(row.get("manage")),
+                "resident": state["resident"], "loading": net_models.loading([r["name"] for r in state["resident"]], Settings.tiers.values()), "tiers": tiers, "may_manage": bool(row.get("manage")),
                 "coding": coding_servers(), "speech": self.speech(state)}
 
     def speech(self, state):
@@ -522,7 +598,7 @@ class Host:
         hours = next((r["value"] for r in self.shared_settings() if r["key"] == "hear.keep_warm"), "30m")
         return {"name": SPEECH, "loaded": bool(held), "pinned": bool(held) and not until,
                 "unloads_in_min": max(0, round((until - time.time()) / 60)) if until else None,
-                "minutes": int(hours[:-1]) * (60 if hours[-1] == "h" else 1), "max_minutes": SMALL_CAP_MIN}
+                "minutes": int(hours[:-1]) * (60 if hours[-1] == "h" else 1), "max_minutes": LEASE_CAP_MIN}
 
     def lm_settings(self, *args):
         """Run `lm settings`, the same one the owner types, so both follow one set of rules."""
@@ -530,16 +606,26 @@ class Host:
 
     def shared_settings(self):
         try:
-            rows = {r["key"]: r for r in json.loads(self.lm_settings("list", SPEECH, "--json").stdout)}
+            rows = json.loads(self.lm_settings("list", "--json").stdout)
         except (ValueError, OSError, subprocess.SubprocessError):
             raise NetError("settings_unread", f"{self.name} could not read its settings.", 502)
-        return [self.shown(rows[k]) for k in SHARED_SETTINGS]
+        return [r for r in (self.shown(r) for r in rows if SHARED_SETTINGS.fullmatch(r["key"])) if r["choices"]]
 
     @staticmethod
     def shown(row):
-        """One setting as another device gets it: enough to draw a control, and nothing about this Mac's files."""
-        return {**{k: row[k] for k in ("key", "title", "value", "default", "says")},
-                "choices": row.get("choices") or ["off", *row.get("presets", [])]}
+        """One setting as another device gets it: enough to draw a control, and nothing about this Mac's files.
+        One whose values cannot be listed, such as a list of names, has no choices and is not shared."""
+        if row["type"] == "bool":
+            choices = ["true", "false"]
+        elif row["type"] == "lease":
+            choices = LEASES
+        elif row["type"] == "model" or row["key"] in ("models.vision", "models.image", *("models." + t for t in Settings.tiers)):
+            choices = models.setting_values(row["key"], row["tools"][0])
+        else:
+            choices = row.get("choices") or (["off", *row["presets"]] if row.get("presets") else [])
+        if choices and row["value"] not in choices:
+            choices = [row["value"], *choices]
+        return {**{k: row[k] for k in ("key", "title", "value", "default", "says")}, "choices": choices}
 
     def settings(self, row):
         """The settings another device may change, each with the values it can offer."""
@@ -554,7 +640,7 @@ class Host:
         try:
             row = next((r for r in self.shared_settings() if r["key"] == key), None)
             if row is None:
-                raise NetError("bad_setting", "Only these can be changed from another device: " + ", ".join(SHARED_SETTINGS) + ".")
+                raise NetError("bad_setting", "That setting cannot be changed from another device.")
             if value not in row["choices"]:
                 raise NetError("bad_value", f"{key} takes one of: {', '.join(row['choices'])}.")
             try:
@@ -573,34 +659,54 @@ class Host:
         its size, whether it is loaded now and the longest it may be woken for, which is all a phone
         needs to offer wake and release on it.
         """
-        sys.path.insert(0, str(REPO / "lib"))
-        cfg, rows = models.config(), {}
-        for tool in ("q", "gemini", "gpt"):
-            for r in models.catalog(cfg, tool)[0]:
-                if models.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
-                    rows.setdefault(r["name"], r)
+        rows, manage = {r["name"]: r for r in self.chat_rows()}, bool(row.get("manage"))
         state = self.loaded()
-        sizes = {}
-        try:
-            host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
-            with urllib.request.urlopen(host + "/api/tags", timeout=3) as r:
-                sizes = {m["name"]: m.get("size", 0) for m in json.loads(r.read().decode()).get("models") or []}
-        except (OSError, ValueError, KeyError):
-            pass
+        sizes = {models.bare(m["name"]): m.get("size", 0) for m in net_models.server("/api/tags").get("models") or []}
+        traits = self.traits.of([n for n, r in rows.items() if r["kind"] == "local"], sizes)
         out = []
         for name, r in rows.items():
             local = r["kind"] == "local"
             res = resident(state, name) if local else None
-            size = next((s for n, s in sizes.items() if same_model(n, name)), None) if local else None
-            out.append({"name": name, "kind": r["kind"], "tier": r.get("tier"), "aliases": r.get("aliases") or [],
-                        "leaves_mac": not local, "vision": bool(r.get("vision")),
+            can = traits.get(name) or {}
+            size = sizes.get(name) or can.get("size") if local else None
+            out.append({"name": name, "kind": r["kind"], "use": "chat", "installed": True,
+                        "answers": local or r["kind"] == "gemini" and manage and has_gemini_key(),
+                        "tools": bool(can.get("tools")), "thinking": can.get("thinking") or (["low", "medium", "high"] if r["kind"] == "gemini" else []),
+                        "context": can.get("context"), "needs_gb": can.get("needs_gb"), "tier": r.get("tier"), "aliases": r.get("aliases") or [],
+                        "leaves_mac": not local, "vision": bool(can.get("vision", r.get("vision"))),
                         "size_gb": None if size is None else round(size / 2**30, 1),
                         "loaded": res is not None if local else None,
-                        "max_minutes": lease_cap(name) if local else None,
+                        "max_minutes": LEASE_CAP_MIN if local else None,
                         "unloads_in_min": res.get("unloads_in_min") if res else None,
                         "pinned": bool(res.get("pinned")) if res else False})
+        out += net_models.other_models(models.config())
         return {"host": self.name, "server": state["server"], "free_gb": round(free_gb(), 1),
-                "may_manage": bool(row.get("manage")), "models": out, "speech": self.speech(state)}
+                "may_manage": manage, "models": out, "speech": self.speech(state)}
+
+    def recent(self, row):
+        """What ran lately on this machine, for a device that may manage it."""
+        if not row.get("manage"):
+            raise refusal("not_manager", self.name)
+        return {"host": self.name, "runs": net_models.recent(self.name, Settings.log)}
+
+    def downloads(self, row):
+        """Every model download on this machine, running or not."""
+        worked, got = net_models.downloads("list")
+        if not worked:
+            raise NetError("downloads_unread", f"{self.name} could not read its downloads.", 502)
+        return {"host": self.name, "downloads": net_models.download_rows(got)}
+
+    def steer_download(self, body, device):
+        """Pause or resume one download that is already on the list. It never starts a new one."""
+        name, verb = body.get("name"), body.get("do")
+        if verb not in ("pause", "resume"):
+            raise NetError("bad_request", "A download can be paused or resumed.")
+        if name not in [r["name"] for r in self.downloads({})["downloads"]]:
+            raise NetError("no_such_download", "There is no such download.", 404)
+        worked, got = net_models.downloads(verb, name)
+        if not worked:
+            raise NetError(got.get("code") or "download_failed", f"{self.name} could not {verb} that download.", 409)
+        return self.downloads({})
 
     def need_gb(self, model):
         """Memory this model needs to load, from the same figure the memory guard's grants use; 0 when unknown."""
@@ -634,9 +740,8 @@ class Host:
             return self.wake_speech(body.get("minutes"), device)
         model = pick_model(body)
         minutes = body.get("minutes")
-        cap = lease_cap(model)
-        if type(minutes) is not int or not 0 < minutes <= cap:
-            raise NetError("bad_lease", f"A wake needs a whole number of minutes from 1 to {cap} for this model. "
+        if type(minutes) is not int or not 0 < minutes <= LEASE_CAP_MIN:
+            raise NetError("bad_lease", f"A wake needs a whole number of minutes from 1 to {LEASE_CAP_MIN}. "
                            "Keeping a model loaded forever is set only at the machine itself.")
         self.take_turn(device)
         try:
@@ -646,8 +751,8 @@ class Host:
 
     def wake_speech(self, minutes, device):
         """Load the speech model. With no time given it stays as long as the hear.keep_warm setting says."""
-        if minutes is not None and (type(minutes) is not int or not 0 < minutes <= SMALL_CAP_MIN):
-            raise NetError("bad_lease", f"The speech model takes a whole number of minutes from 1 to {SMALL_CAP_MIN}.")
+        if minutes is not None and (type(minutes) is not int or not 0 < minutes <= LEASE_CAP_MIN):
+            raise NetError("bad_lease", f"The speech model takes a whole number of minutes from 1 to {LEASE_CAP_MIN}.")
         self.take_turn(device)
         try:
             before = self.speech(self.loaded())
@@ -680,12 +785,12 @@ class Host:
         except NetError as err:
             raise hear_stream.Refused("low_memory" if err.code == "low_memory" else "model_failed", err.plain, retry=True)
 
-    def release_speech(self, device):
-        """Unload the speech model now, unless it was loaded for good at this machine."""
+    def release_speech(self, device, kept):
+        """Unload the speech model now. One loaded for good at this machine goes only when KEPT says so."""
         self.take_turn(device)
         try:
             before = self.speech(self.loaded())
-            if before["pinned"]:
+            if before["pinned"] and not kept:
                 raise refusal("pinned", self.name)
             if before["loaded"]:
                 self.warm("off", SPEECH, timeout=60)
@@ -720,9 +825,10 @@ class Host:
         return dict(model=after["name"], changed=True, minutes=minutes, expires_at=after["expires_at"])
 
     def release(self, body, device):
-        """Unload exactly the one model named, now. A model pinned at this machine stays."""
+        """Unload exactly the one model named, now. One kept loaded at this machine goes only with "kept": true."""
+        kept = body.get("kept") is True
         if body.get("model") == SPEECH:
-            return self.release_speech(device)
+            return self.release_speech(device, kept)
         model = pick_model(body)
         self.take_turn(device)
         try:
@@ -731,7 +837,7 @@ class Host:
             if row is None:
                 return {"model": model, "released": False, "server": state["server"],
                         "resident": [r["name"] for r in state["resident"]]}
-            if row["pinned"]:
+            if row["pinned"] and not kept:
                 raise refusal("pinned", self.name)
             self.warm("off", row["name"], timeout=60)
             after = self.loaded()
@@ -759,16 +865,86 @@ def seconds_left(expires_at):
         return None
 
 
-def lease_cap(model):
-    return SMALL_CAP_MIN if same_model(model, Settings.tiers["small"]) else OTHER_CAP_MIN
-
-
 def pick_model(body):
     """The one model a wake or release is about: a tier word or one exact model name, never `all`."""
     asked = body.get("model") or body.get("tier")
     if not isinstance(asked, str) or not MODEL_NAME.fullmatch(asked) or asked in ("all", "forever") or ".." in asked:
         raise NetError("bad_model", "Name one model, or one of the tiers " + ", ".join(Settings.tiers) + ".")
     return Settings.tiers.get(asked, asked)
+
+
+def has_gemini_key():
+    return bool(os.environ.get("GEMINI_API_KEY")) or (pathlib.Path.home() / ".gemini" / ".env").is_file()
+
+
+def effort_of(body):
+    """How hard to think: off, on, low, medium or high; "" when the asker did not say."""
+    asked = body.get("effort") or ""
+    if asked not in ("", "off", "on", "low", "medium", "high"):
+        raise NetError("bad_request", "The effort is one of off, on, low, medium and high.")
+    return asked
+
+
+def conversation(body):
+    """Another device's conversation in the model server's own form: {messages, tools}. Its shape is checked
+    here, and the oldest words go first when it is too long."""
+    asked, out, pictures = body.get("messages"), [], 0
+    if not isinstance(asked, list) or not all(isinstance(m, dict) for m in asked):
+        raise NetError("bad_request", "A question needs a list of messages, each with a role and text.")
+    for m in asked:
+        call, result, text = m.get("tool_call"), m.get("tool_result"), m.get("text")
+        if isinstance(result, dict):
+            out.append({"role": "tool", "tool_name": str(result.get("name") or ""), "content": as_words(result.get("text", result.get("result")))})
+            continue
+        if text is None and isinstance(call, dict):
+            text = ""
+        if not isinstance(text, str):
+            raise NetError("bad_request", "A question needs a list of messages, each with a role and text.")
+        row = {"role": "user" if m.get("role") == "user" else "assistant", "content": text}
+        if isinstance(call, dict):
+            made = {"function": {"name": str(call.get("name") or ""), "arguments": call.get("args") if isinstance(call.get("args"), dict) else {}}}
+            if out and out[-1].get("tool_calls") and not text:      # several calls made in one turn
+                out[-1]["tool_calls"].append(made)
+                continue
+            row["tool_calls"] = [made]
+        if m.get("images"):
+            row["images"] = [picture_bytes(p) for p in m["images"]]
+            pictures += len(row["images"])
+        if text.strip() or len(row) > 2:
+            out.append(row)
+    if not out:
+        raise NetError("empty_prompt", "There was no question to answer.")
+    if pictures > ASK_MAX_PICTURES:
+        raise NetError("too_big", f"A question takes at most {ASK_MAX_PICTURES} pictures.", 413)
+    while len(out) > 1 and (sum(len(m["content"]) for m in out) > ASK_MAX_CHARS or out[0]["role"] == "tool"):
+        out.pop(0)
+    out[0]["content"] = out[0]["content"][-ASK_MAX_CHARS:]
+    tools = body.get("tools") or []
+    if not isinstance(tools, list) or len(tools) > ASK_MAX_TOOLS:
+        raise NetError("bad_request", f"Tools come as a list of at most {ASK_MAX_TOOLS}.")
+    made = []
+    for t in tools:
+        t = t.get("function", t) if isinstance(t, dict) else {}
+        if not isinstance(t.get("name"), str) or not t["name"]:
+            raise NetError("bad_request", "Each tool needs a name, a description and its parameters as a JSON schema.")
+        made.append({"type": "function", "function": {"name": t["name"], "description": str(t.get("description") or ""),
+                                                        "parameters": t.get("parameters") or {"type": "object", "properties": {}}}})
+    return {"messages": out, "tools": made}
+
+
+def as_words(result):
+    return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+
+
+def picture_bytes(b64):
+    """A picture as the model server takes it, once it is known to be one."""
+    try:
+        raw = base64.b64decode(b64 or "", validate=True)
+    except (ValueError, TypeError):
+        raw = b""
+    if not (raw.startswith((b"\x89PNG", b"\xff\xd8\xff")) or raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        raise NetError("not_a_picture", "A picture must be a PNG, JPEG or WebP file, sent as base64.")
+    return b64
 
 
 def refusal(code, host):
@@ -1045,7 +1221,7 @@ def make_handler(host):
                 if not isinstance(body, dict):
                     raise ValueError("the body is not a JSON object")
                 if manage:
-                    detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes", "key", "value") if k in body)
+                    detail = " ".join(str(body[k]) for k in ("model", "tier", "minutes", "kept", "key", "value", "name", "do") if k in body)
                     if not row.get("manage"):
                         raise refusal("not_manager", host.name)
                     out = getattr(host, manage)(body, row["name"])

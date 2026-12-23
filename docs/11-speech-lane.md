@@ -328,6 +328,31 @@ a few tenths of a percent mean nothing.
   time. Until this day it did nothing for plain words: the model reads the list as `hotwords`.
   Whether a long list makes the model hear names that were not said is untested.
 
+## Newer models against today's pair (trial, 2026-12-24)
+
+136 clips from six recorded talks (4,502 words, checked against their human subtitles) and 41 of the owner's own
+recordings. `probe/hear/trial.py` runs the clips and evens out numbers and spellings before it counts. The Mac was
+busy, so compare the times with each other only.
+
+| Model | Words wrong in talks | Milliseconds a clip | Peak memory | On the owner's voice |
+|---|---|---|---|---|
+| Today's pair (Qwen3-ASR and Cohere nano) | 1.5% | 1,388 | 3.2 GB | |
+| Cohere nano alone | 1.5% | 234 | 0.7 GB | best: "check the logs", "sub agent", "architecture diagram" |
+| Granite Speech 5.0 470M TurboCTC | 1.6% | 26 | 1.4 GB | worst: "check the las", "subvision", "textural diagram"; sentences start in lower case |
+| Nemotron Labs Unified 0.6B, 8-bit | 1.8% | 746 | 1.1 GB | not run |
+| Whisper large v3 turbo | 1.3% | 620 | 2.6 GB | drops commas and capitals, "agent" as "aged"; up to 10 s on a long clip |
+
+- **Today's pair stays.** Whisper's lead in the talks is 10 words of 4,502, and it may have been trained on them. The
+  owner's voice decides, and there Cohere nano is ahead.
+- **The pair hears English no better than Cohere nano alone.** Qwen earns its place by telling the language and by
+  the listed names, so a phone is right to show nano's words first and wait for the pair only then.
+- **Granite is nine times faster at reading, and that buys little.** A phone's first words wait for the sound to be
+  spoken more than for the reading.
+- **Not measured:** full-size Cohere and Parakeet were stopped by the memory guard; both lost earlier trials. Hindi has
+  no talks with human subtitles in six checked.
+
+The four new models were deleted.
+
 ## The two screens
 
 Both are built on the shared terminal kit, so they look and behave like the other tools.

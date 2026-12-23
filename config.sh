@@ -117,6 +117,7 @@ LM_NET_LOG="${LM_NET_LOG:-}"                  # empty means logs/net-history.jso
 LM_NET_NAME="${LM_NET_NAME:-}"                # empty means this machine's host name
 LM_NET_SEE="${LM_NET_SEE:-}"                  # empty means bin/see; the contract test points it at a stand-in
 LM_NET_Q="${LM_NET_Q:-}"                      # empty means bin/q, which answers /v1/ask; likewise
+LM_NET_GEMINI="${LM_NET_GEMINI:-}"            # empty means lib/gemini, for a managing device that asks a Gemini model
 LM_NET_IMAGINE="${LM_NET_IMAGINE:-}"          # empty means imagine-kit/imagine, the kit that draws for other devices
 
 # warm on with several models checks they fit together first (lib/warm_plan.py). Empty means

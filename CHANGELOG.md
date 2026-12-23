@@ -7,6 +7,9 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm see page` finds more real faults: words and icons nobody can see, buttons cut or covered, pictures that did not load, `NaN` and raw markup, layouts that break between phone and desktop width, and what a late script lays over the page. It says when a page never changed theme. It no longer complains about outlined buttons.
 - **Fixed: `lm see page` could run for ever** on a page holding a frame that had not loaded. It skips such a frame now, and gives up on any page that stops answering.
 - `lm see diff` lists every place that changed, however small, with the row it is in: "green became red, in the row of Run 6". It used to say nothing differs.
+- Another device's model screen can now show everything lm has: chat, picture, seeing and embedding models, what each can do, the memory it needs, what is loading now, the last 50 runs and every download. It can load a model for up to 4 hours, release one kept loaded, pause a download and change more settings.
+- A device can send pictures, tools and a thinking level with a question over `lm net`, and a long answer is no longer cut at 2 minutes.
+- `q --messages FILE` takes a whole conversation as JSON, for programs.
 - `lm see page` says when it was sent to another page than the one asked for, such as from a sign-in page. It also points at values cut inside their field, a screen that opens mostly empty, a card that sticks out of its column, a sentence in another language than the page, and ages such as "20789926 days ago".
 - `lm see page` points at each cut title and says when that does not show the rest of it. It no longer calls words unseen on a page that redraws itself, or that hides lines as they pass under a bar.
 - `lm see video` starts with how smooth a recording is: pictures a second while something moves. It used to rate a slow scroll above a good one.

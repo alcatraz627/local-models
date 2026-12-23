@@ -89,6 +89,7 @@ show_help() {
   _opt '--stats, --no-stats'     'show or hide the gray token line (machine modes always carry counts)'
   _opt '--raw'                   'no system prompt: the bare model'
   _opt '--stream-json'           'machine mode: one JSON line per chunk'
+  _opt '--messages FILE'         'with --stream-json: a whole conversation, pictures and tools as JSON; the prompt is only what the history shows'
   _opt '--format FILE'           'constrain the output to a JSON schema (with --json: adds .data)'
   _opt '--glow, --no-glow'       'render the reply through glow (terminal only), or print it as it is'
   _opt '--ctx-name S'            "the document's display name"
@@ -304,6 +305,7 @@ SHEET=""; PREFLIGHT=false; PROSE=false
 CONT=false; CONT_N=""; USER_MODEL=false; USER_INTENT=false
 STATS=true         # gray token line at the end (text mode); --no-stats mutes
 WEB=false          # --web: search + feed results as context (conductor fetches)
+MESSAGES_FILE=""   # a whole conversation as JSON, in place of the one prompt (machine modes)
 WEB_QUERY=""       # focused query (set by --diy's plan; --web defaults to the prompt)
 DIY=false          # --diy: a planner pass picks intent/web/file/tier from the prompt
 
@@ -357,6 +359,7 @@ while [ $# -gt 0 ]; do
     --all)   LM_ENTRY_SCOPE=all; shift ;;
     --json)        MODE=json; shift ;;
     --stream-json) MODE=stream; shift ;;
+    --messages) need_arg q "$1" "${2:-}"; MESSAGES_FILE="$2"; shift 2 ;;
     --big)   MODEL="$(resolve_tier big)";  USER_MODEL=true; shift ;;
     --code)  MODEL="$(resolve_tier code)"; USER_MODEL=true; shift ;;
     --format)   need_arg q "$1" "${2:-}"; FORMAT_FILE="$2"; shift 2 ;;
@@ -388,6 +391,8 @@ ROUTE=false
 if ! $NO_ROUTE && [ -z "${Q_NO_ROUTE:-}" ] && [ -z "${SAW_DD:-}" ] && [ "$MODE" = text ] && ! $DIY; then
   if $ROUTE_FORCE || { ! $FLAGGED && [ -t 0 ]; }; then ROUTE=true; fi
 fi
+
+[ -z "$MESSAGES_FILE" ] || [ "$MODE" = stream ] || usage_fail q "--messages works with --stream-json"
 
 # A leading intent token selects the intent (if it's a registered intent); rest is the query.
 if [ "${#positionals[@]}" -gt 0 ] && intent_exists "${positionals[0]}"; then
@@ -983,7 +988,7 @@ if $GLOW && [ "$MODE" = text ] && [ -t 1 ] && command -v glow >/dev/null 2>&1; t
 # exec so python IS this process: a GUI host's SIGTERM must reach the signal
 # handlers (cancelled/130), not kill a bash wrapper around them (143).
 mkdir -p "$DIR/logs"
-export LM_DIR="$DIR" Q_SMALL_MODEL="$WARM_MODEL"
+export LM_DIR="$DIR" Q_SMALL_MODEL="$WARM_MODEL" Q_MESSAGES="$MESSAGES_FILE"
 [ "$KEEP" = "0" ] && lm_step q "$MODEL cold load · intent=$INTENT"
 # The prompt and the earlier exchanges go in on their own descriptors: arguments show in ps to anything on this Mac.
 exec python3 - "$MODEL" "$SYS" "$THINK" "$KEEP" "$INTENT" "$LOG" "$CID" "$MODE" "$TIMEOUT" "$TRUNC" "$OLLAMA_HOST" "$STATS" "$FORMAT" "$GLOW_OK" "$LEASE_HINT" "$NO_SAVE" \
@@ -1049,8 +1054,16 @@ prior = [m for ex in picked for m in
 note = os.environ.get("Q_RUNTIME_NOTE", "")   # sent to the model only; the history row keeps `query` as typed
 msgs = ([{"role": "system", "content": sysp}] if sysp else []) + prior + [
     {"role": "user", "content": query + ("\n\n" + note if note else "")}]
+talk = {}
+if os.environ.get("Q_MESSAGES"):     # the caller's own conversation, in the model server's form: {messages, tools}
+    try:
+        with open(os.environ["Q_MESSAGES"], encoding="utf-8") as f:
+            talk = json.load(f)
+        msgs = msgs[:1 if sysp else 0] + talk["messages"]
+    except (OSError, ValueError, KeyError, TypeError):
+        emit_err("invalid_args", "--messages needs a JSON file with a list called messages", 2)
 payload = {
-    "model": model, "messages": msgs,
+    "model": model, "messages": msgs, **({"tools": talk["tools"]} if talk.get("tools") else {}),
     "think": think == "true", "stream": True,
     "keep_alive": int(keep),
     "options": {"temperature": 0},
@@ -1086,6 +1099,10 @@ try:
                 if not in_thinking:
                     sys.stderr.write(dim); in_thinking = True
                 sys.stderr.write(trace); sys.stderr.flush()
+            if talk and trace:
+                sys.stdout.write(json.dumps({"t": "thinking", "text": trace}) + "\n"); sys.stdout.flush()
+            for call in msg.get("tool_calls") or []:
+                sys.stdout.write(json.dumps({"t": "tool_call", "id": call.get("id"), **call.get("function", {})}) + "\n"); sys.stdout.flush()
             chunk = msg.get("content", "")
             if chunk:
                 if in_thinking:
