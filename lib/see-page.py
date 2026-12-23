@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,7 +27,8 @@ CHECK = (ROOT / "lib" / "page-check.js").read_text()
 LOOKS = (ROOT / "lib" / "page-looks.js").read_text()
 HEIGHT = 900
 TALLEST = 16000
-QUIET_MS, PATIENCE_MS, LATE_MS = 700, 12000, 5000
+QUIET_MS, PATIENCE_MS, LATE_MS, FRAME_MS = 700, 12000, 5000, 2000
+VIEW_S = 45             # what one view may take, with one more for starting: a page that locks up is reported, not waited for
 EXAMPLES = 3
 
 # True once the page has stopped changing. A fixed wait measured slow pages before their data came,
@@ -153,7 +155,10 @@ def look(url, widths, themes, folder):
                     found = {**page.evaluate(CHECK), **page.evaluate(LOOKS)}
                     found["faults"] += unseen(page)
                     for frame in page.frames[1:]:
+                        if not frame.url:     # not loaded yet, and asking it anything would wait for ever
+                            continue
                         try:
+                            frame.wait_for_function("document.readyState !== 'loading'", timeout=FRAME_MS)
                             at = frame.frame_element().bounding_box() or {"x": 0, "y": 0}
                             for f in frame.evaluate(CHECK)["faults"]:
                                 found["faults"].append({**f, "where": "frame " + f["where"], "box": [round(f["box"][0] + at["x"]), round(f["box"][1] + at["y"]), *f["box"][2:]]})
@@ -309,6 +314,19 @@ def report(url, views, faults, looks):
     return "\n".join(lines)
 
 
+def give_up_after(seconds, url, as_json):
+    """Ends the run when a page has locked up. Chrome never answers then, so nothing gentler works."""
+    def end():
+        message = f"{url} stopped answering; gave up after {seconds:g} s"
+        print(json.dumps({"ok": False, "code": "page_failed", "message": message, **verbs.remedy_for(verbs.load(), "page_failed")}) if as_json else f"see page: {message}",
+              file=sys.stdout if as_json else sys.stderr, flush=True)
+        os._exit(10)
+    timer = threading.Timer(seconds, end)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 def log(row):
     with open(ROOT / "logs" / "see-history.jsonl", "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -333,7 +351,10 @@ def main():
         name = re.sub(r"[^a-z0-9]+", "-", re.sub(r"^\w+://", "", url).lower()).strip("-")[-40:]
         folder = ROOT / "outputs" / "see" / f"{stamp:%Y%m%dT%H%M%SZ}-page-{name}"
         folder.mkdir(parents=True, exist_ok=True)
-        views = look(url, [int(w) for w in a.width.split(",")], themes, folder)
+        widths = [int(w) for w in a.width.split(",")]
+        limit = give_up_after(float(os.environ.get("LM_SEE_PAGE_LIMIT_S") or VIEW_S * (1 + len(widths) * len(themes))), url, as_json)
+        views = look(url, widths, themes, folder)
+        limit.cancel()
     except Refusal as exc:
         if as_json:
             print(json.dumps({"ok": False, "code": exc.code, "message": str(exc), **verbs.remedy_for(verbs.load(), exc.code)}))

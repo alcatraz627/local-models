@@ -9,6 +9,9 @@ The clean page holds the look-alikes that are fine: an ellipsis, a fade, a one-l
 screen readers, a badge on a corner, a hidden menu, a scrolling strip.
 """
 import importlib.util
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -67,9 +70,11 @@ body{font:16px/1.4 Arial;margin:20px;width:900px}
 <div style="width:200px;height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical">A note held to one line, whose hidden second line lies under the next text</div>
 <div class="strip">A strip that scrolls on purpose, so its long text is not cut off at all</div>
 <ul><li>First</li><li>Second</li><li>Third</li></ul>
+<div>Field name <span style="display:%(loading)s;width:90px;height:20px;background:#ccc"></span></div>
+<div style="width:200px;height:6px;background:#ddd"><span style="display:block;width:0%%;height:6px;background:#25f"></span></div>
 <button style="%(off)s">Save</button>%(wide)s"""
 
-CLEAN = {"clip": "Fits", "flex": "Fits", "left": 200, "outside": "Fits", "line": "", "off": "", "wide": ""}
+CLEAN = {"clip": "Fits", "flex": "Fits", "left": 200, "outside": "Fits", "line": "", "off": "", "wide": "", "loading": "block"}
 PLANTED = [
     ("cut off", {"clip": "Archive project and send it to the finance team"}),
     ("cut off", {"flex": "Dots asked for on a flex box, where the browser never draws them"}),
@@ -78,6 +83,7 @@ PLANTED = [
     ("out of line", {"line": "position:relative;left:40px"}),
     ("off the page", {"off": "position:absolute;left:-400px"}),
     ("scrolls sideways", {"wide": '<div style="width:3000px;height:4px"></div>'}),
+    ("no size", {"loading": "inline"}),
 ]
 
 
@@ -173,8 +179,19 @@ def slow_page():
     return [] if got == want else [f"slow page: wanted {want}, got {got}"]
 
 
+def stuck_page():
+    """A page that locks up is reported in time, not waited for."""
+    with tempfile.TemporaryDirectory() as d:
+        page = Path(d) / "stuck.html"
+        page.write_text("<!doctype html><title>s</title><p>Words</p><script>setTimeout(() => { for (;;); }, 300)</script>")
+        got = subprocess.run([sys.executable, str(LIB / "see-page.py"), page.as_uri(), "--width", "390", "--theme", "light", "--json"],
+                             capture_output=True, text=True, timeout=40, env={**os.environ, "LM_SEE_PAGE_LIMIT_S": "6"})
+    said = json.loads(got.stdout or "{}")
+    return [] if (got.returncode, said.get("code")) == (10, "page_failed") else [f"stuck page: exit {got.returncode}, said {said}"]
+
+
 def main():
-    fails = slow_page() + whole_look()
+    fails = slow_page() + whole_look() + stuck_page()
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -208,7 +225,7 @@ def main():
         browser.close()
     for f in fails:
         print("FAIL", f)
-    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 5 - len(fails)} ok, {len(fails)} failed")
+    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 6 - len(fails)} ok, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
 
