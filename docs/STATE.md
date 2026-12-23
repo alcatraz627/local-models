@@ -123,7 +123,7 @@ Parked by the owner on 2026-12-01, to pick up later:
 | Vision plan D4 to D7 | Measure the read methods on the best two models and decide the read path. SAM 3 is now one method |
 | Vision plan D8 to D9 | Rerun the 42 cases for parity, then an adversarial review |
 | Speech models | Granite Speech 5.0 and Nemotron were tried and lost. Left: Nemotron 3 Diarization for who spoke, and a source of Hindi with known words |
-| Document reading | Try GLM-OCR or LightOnOCR-2, and Qwen3.5-Omni; design on-demand tool use across `lm` |
+| Document reading | GLM-OCR and LightOnOCR-3 were tried and lost to Apple Vision with table rows put back (`docs/model-notes.md`). Left: Qwen3.5-Omni, scanned PDFs in `lm doc`, and on-demand tool use across `lm` |
 | Small vision model | Try LFM2.5-VL-3B in the vision suite |
 | Eval suite | Review and update both suites end to end |
 | Granola-like app on `lm hear` | A fable planning session next. Direction: `docs/hear-app-direction.md` |

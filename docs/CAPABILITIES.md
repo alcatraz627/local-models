@@ -191,8 +191,8 @@ see ui.png -m mlx:mlx-community/Qwen3-VL-8B-Instruct-4bit  # any mlx-vlm model t
 see --menubar "which app is focused?"           # capture the live macOS top strip, then --ui it
 see panel.png --ui --json | jq .data            # best-effort structured MLX inventory by default
 see mockup.png --json                           # {ok,text,model,ms,artifact} for an agent
-see receipt.png --ocr                           # EXACT text via Apple Vision — no model, ~300ms, verbatim
-see shot.png --ocr --json | jq .data.words      # positioned text: {text, x,y,w,h, pos: top-left..bottom-right}
+see receipt.png --ocr                           # EXACT text via Apple Vision — no model, ~300ms, verbatim; a table keeps its rows, cells parted by tabs
+see shot.png --ocr --json | jq .data.words      # positioned text: {text, x,y,w,h, pos: top-left..bottom-right}; .data.table_rows counts the rows put back together
 see shot.png --ocr --region top                 # crop-then-OCR: exact text from one region
 see shot.png --region left --ui                 # crop first, then read — small crops read near-perfectly
 see shot.png --crop 800x600+0+120 "count?"      # exact pixel window (WxH+X+Y from top-left)

@@ -150,6 +150,24 @@ for q in ("How many fingers?", "How many fingers does the hand have?",
 r = route(dots, "How many petals are on the flower?")
 check("router: a count of parts named in the question goes to the model", r.startswith("route: model"), r)
 
+
+def read_page(columns):
+    """What `see --ocr` prints for a page Apple read one column at a time; a cell is (left, top, words)."""
+    seen = [{"text": t, "boundingBox": {"x": x / 1000, "y": y / 1000, "width": len(t) * 0.009, "height": 0.02}} for col in columns for x, y, t in col]
+    out = subprocess.run([sys.executable, os.path.join(ROOT, "lib/ocr-rows.py"), "--json"], capture_output=True, text=True,
+                         input=json.dumps({"width": 1000, "height": 1000, "observations": seen}))
+    return json.loads(out.stdout)
+
+
+items, prices = ["Item", "Tea", "Rice", "Soap"], ["Price", "40", "120", "35"]
+r = read_page([[(100, 100 + 40 * i, t) for i, t in enumerate(items)], [(400, 100 + 40 * i, t) for i, t in enumerate(["Qty", "2", "", "4"]) if t],
+               [(700, 100 + 40 * i, t) for i, t in enumerate(prices)]])
+check("see --ocr: a table keeps its rows, and a number the reader missed leaves a gap",
+      r["text"].split("\n") == ["Item\tQty\tPrice", "Tea\t2\t40", "Rice\t\t120", "Soap\t4\t35"], r["text"])
+prose = [[(x, 100 + 40 * i, f"line {i} of the {side} column has seven words") for i in range(5)] for x, side in ((50, "left"), (550, "right"))]
+r = read_page(prose)
+check("see --ocr: two columns of prose are read one after the other", r["table_rows"] == 0 and r["text"].split("\n") == [t for col in prose for _, _, t in col], r["text"])
+
 failed = [c for c in CHECKS if not c[1]]
 for name, good, detail in CHECKS:
     print(("ok   " if good else "FAIL ") + name + ("" if good or not detail else "  [" + detail + "]"))

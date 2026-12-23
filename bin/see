@@ -610,21 +610,19 @@ elif $OCR; then
   [ -n "$QUERY" ] && [ "$MODE" = text ] && echo "see: --ocr ignores the question" >&2
   t0=$(python3 -c 'import time; print(int(time.time()*1000))')
   set +e
-  if [ "$MODE" = json ]; then
-    # jsonl carries per-fragment bounding boxes (normalized, top-left origin).
-    # The script computes the 3×3 grid label (pos) so consumers — and the small
-    # judge behind ui-verify --boxes — match labels instead of doing geometry.
-    OCR_RAW="$(mac-ocr --format jsonl "$IMG" 2>&1)"
-    rc=$?
-  else
-    TEXT="$(mac-ocr "$IMG" 2>&1)"
-    rc=$?
-  fi
+  # jsonl carries each piece of text with its place (normalized, top-left origin).
+  OCR_RAW="$(mac-ocr --format jsonl "$IMG" 2>&1)"
+  rc=$?
   set -e
+  [ "$rc" -eq 0 ] || emit_error ocr_failed "${OCR_RAW:-Apple Vision OCR failed}" 10
+  # Apple reads a table one column at a time; the places put each row back on one line, cells parted by tabs.
+  OCR_ROWS="$(printf '%s' "$OCR_RAW" | python3 "$DIR/lib/ocr-rows.py" --json 2>/dev/null)" || OCR_ROWS=""
+  [ -n "$OCR_ROWS" ] || OCR_ROWS="$(printf '%s' "$OCR_RAW" | jq -c '{text: (.text // ""), table_rows: 0}' 2>/dev/null)" || OCR_ROWS=""
+  TEXT="$(printf '%s' "$OCR_ROWS" | jq -r '.text // ""' 2>/dev/null)" || TEXT=""
   if [ "$MODE" = json ]; then
-    [ "$rc" -ne 0 ] && emit_error ocr_failed "${OCR_RAW:-Apple Vision OCR failed}" 10
-    TEXT="$(printf '%s' "$OCR_RAW" | jq -r '.text // ""' 2>/dev/null)"
-    OCR_DATA="$(printf '%s' "$OCR_RAW" | jq -c '{width, height, words: [.observations[] |
+    # The 3×3 grid label (pos) lets consumers — and the small judge behind
+    # ui-verify --boxes — match labels instead of doing geometry.
+    OCR_DATA="$(printf '%s' "$OCR_RAW" | jq -c --argjson rows "$(printf '%s' "$OCR_ROWS" | jq '.table_rows // 0')" '{width, height, table_rows: $rows, words: [.observations[] |
       (.boundingBox.x + .boundingBox.width / 2) as $cx | (.boundingBox.y + .boundingBox.height / 2) as $cy |
       (if $cy < 0.333 then "top" elif $cy < 0.667 then "middle" else "bottom" end) as $row |
       (if $cx < 0.333 then "left" elif $cx < 0.667 then "center" else "right" end) as $col |
@@ -632,8 +630,6 @@ elif $OCR; then
        x: (.boundingBox.x * 1000 | round / 1000), y: (.boundingBox.y * 1000 | round / 1000),
        w: (.boundingBox.width * 1000 | round / 1000), h: (.boundingBox.height * 1000 | round / 1000),
        pos: (if $row == "middle" and $col == "center" then "center" else $row + "-" + $col end)}]}' 2>/dev/null)" || OCR_DATA=""
-  else
-    [ "$rc" -ne 0 ] && emit_error ocr_failed "${TEXT:-Apple Vision OCR failed}" 10
   fi
   [ -n "$TEXT" ] || TEXT="(no text recognized)"
   MODEL="apple-vision"

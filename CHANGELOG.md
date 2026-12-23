@@ -14,6 +14,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - A page that scrolls inside a panel is pictured whole, so every numbered box is on the picture.
 - `lm see page` says when it was sent to another page than the one asked for, such as from a sign-in page. It also points at values cut inside their field, a screen that opens mostly empty, a card that sticks out of its column, a sentence in another language than the page, and ages such as "20789926 days ago".
 - `lm see page` points at each cut title and says when that does not show the rest of it. It no longer calls words unseen on a page that redraws itself, or that hides lines as they pass under a bar.
+- **Fixed: `lm see --ocr` read tables one column at a time**, so a price lost the item it belongs to. Each row is now one line, its cells parted by tabs, with a gap where a number could not be read. `--json` adds `table_rows`.
 - `lm see video` starts with how smooth a recording is: pictures a second while something moves. It used to rate a slow scroll above a good one.
 - `lm see page` finds words cut through halfway down their letters by a fade.
 - `lm see page` finds a box whose size the browser ignores, so nothing of it shows.
