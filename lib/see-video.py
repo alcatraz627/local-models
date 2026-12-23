@@ -91,6 +91,28 @@ def even(rows):
     return out, step
 
 
+def runs_of(rows, step):
+    """The stretches in which something moves; less than half a second of stillness does not end one."""
+    runs = []
+    for i in (i for i in range(1, len(rows)) if rows[i]["c"] > MOVES):
+        if runs and (i - runs[-1][-1]) * step <= 0.5:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    return runs
+
+
+def flow(rows, step):
+    """How many new pictures a second the eye gets while something moves, and the share of that time under 30.
+
+    This says how the whole clip feels. A clip that is slow from end to end has no odd moment to point at."""
+    runs = [r for r in runs_of(rows, step) if len(r) >= 4]
+    waits = [(q - p) * step for r in runs for p, q in zip(r, r[1:])]
+    if sum(waits) < 0.2:
+        return None
+    return {"pictures_a_second": round(len(waits) / sum(waits)), "slow_share": round(sum(w for w in waits if w > 1 / 29) / sum(waits), 2), "moving_s": round(sum(waits), 1)}
+
+
 def events(rows, step):
     """Moments worth looking at, as (kind, start, seconds, note).
 
@@ -100,14 +122,7 @@ def events(rows, step):
     burst   much of the picture changes at once, with nothing leading up to it
     """
     out, n = [], len(rows)
-    moving = [i for i in range(1, n) if rows[i]["c"] > MOVES]
-    runs = []
-    for i in moving:                          # movement with less than half a second of stillness in it is one run
-        if runs and (i - runs[-1][-1]) * step <= 0.5:
-            runs[-1].append(i)
-        else:
-            runs.append([i])
-    for run in runs:
+    for run in runs_of(rows, step):
         gaps = [(p, q - p - 1) for p, q in zip(run, run[1:]) if q - p > 1]
         short = [p for p, g in gaps if g <= 3]
         stepped, k = [], 0
@@ -120,12 +135,13 @@ def events(rows, step):
                 out.append(("steps", rows[short[k]]["t"], (short[j] - short[k]) * step, f"{j - k + 1} pauses"))
             k = j + 1
         for p, g in gaps:
-            led = sum(rows[i]["c"] > MOVES for i in range(max(run[0], p - 8), p + 1))
-            if g >= 2 and led >= 6 and not any(a - 3 <= p <= b + 6 for a, b in stepped):
+            led, after = (sum(rows[i]["c"] > MOVES for i in range(max(run[0], a), min(run[-1], b) + 1)) for a, b in ((p - 8, p), (p + g + 1, p + g + 6)))
+            if g >= 2 and led >= 6 and after >= 3 and not any(a - 3 <= p <= b + 6 for a, b in stepped):
                 out.append(("stall", rows[p + 1]["t"], g * step, f"{g} still frames"))
         for i in range(run[0] + 4, run[-1] - 3):
             before = [rows[j]["s"] for j in range(i - 4, i)]
-            if rows[i]["c"] > 2 * BIG and rows[i - 1]["c"] > 2 * BIG and any(before) and abs(rows[i]["s"] - statistics.median(before)) >= 3:
+            if rows[i]["c"] > 2 * BIG and rows[i - 1]["c"] > 2 * BIG and any(before) and abs(rows[i]["s"] - statistics.median(before)) >= 3 \
+                    and abs(sum(rows[j]["s"] for j in (i - 1, i, i + 1)) - 3 * statistics.median(before)) >= 3:      # none and then double is a phone's own timing
                 out.append(("jolt", rows[i]["t"], step, "the scroll leaps for one frame"))
     for i in range(3, n):
         if rows[i]["c"] > BIG and rows[i]["c"] > 4 * max(rows[j]["c"] for j in range(i - 3, i)):
@@ -190,14 +206,16 @@ def lay_out(video, folder):
     for n in range(0, len(every), 72):
         overview.append(str(folder / f"overview-{n // 72 + 1}.png"))
         sheet(small, every[n:n + 72], 9, overview[-1])
-    return {"seconds": round(rows[-1]["t"], 2), "fps": round(1 / step), "overview": overview,
+    return {"seconds": round(rows[-1]["t"], 2), "fps": round(1 / step), "flow": flow(rows, step), "overview": overview,
             "moments": [{"start": round(m["start"], 3), "end": round(m["end"], 3), "picture": m["picture"],
                          "measured": [{"kind": k, "at": round(t, 3), "ms": round(d * 1000), "note": note} for k, t, d, note in m["events"]]}
                         for m in found]}
 
 
 def report(clip, r):
-    lines = [f"{len(r['moments'])} moment{'' if len(r['moments']) == 1 else 's'} to look at · {r['seconds']} s at {r['fps']} frames a second · {clip}"]
+    f = r["flow"]
+    lines = [f"{f['pictures_a_second']} pictures a second while it moves" + (f", under 30 for {f['slow_share']:.0%} of that time" if f["slow_share"] >= 0.05 else "") if f else "nothing moves for long enough to measure"]
+    lines += [f"{len(r['moments'])} moment{'' if len(r['moments']) == 1 else 's'} to look at · {r['seconds']} s at {r['fps']} frames a second · {clip}"]
     for m in r["moments"]:
         what = ", ".join(f"{e['kind']} at {e['at']:.2f} s ({e['note']}, {e['ms']} ms)" for e in m["measured"])
         lines.append(f"  {Path(m['picture']).name} · {what}")

@@ -46,6 +46,17 @@ paused = [r if r["t"] < 0.5 else {**r, "t": r["t"] + 0.2} for r in smooth]
 got = kinds([row(0, 0)] + paused)
 check("a 200 ms gap in it is one stall", [k for k, _ in got if k != "burst"] == ["stall"] and abs(got[0][1] - 200) <= 34, got)
 
+# The same scroll at a sixth of the pictures reads as the worse one, though no moment in it is odd.
+steady = [row(i / 60) for i in range(120)]
+slow = [r if i % 6 == 0 else {**r, "c": 0} for i, r in enumerate(steady)]
+check("a smooth clip says 60 pictures a second", sv.flow(steady, 1 / 60) == {"pictures_a_second": 60, "slow_share": 0, "moving_s": 2.0}, sv.flow(steady, 1 / 60))
+check("a slow one says 10", sv.flow(slow, 1 / 60)["pictures_a_second"] == 10 and sv.flow(slow, 1 / 60)["slow_share"] == 1, sv.flow(slow, 1 / 60))
+# A phone draws a scroll frame late and then moves twice as far: no leap. A frame that jumps and stays jumped is one.
+late = [{**r, "c": 0.1, "s": 0 if i % 20 == 9 else 16 if i % 20 == 10 else 8} for i, r in enumerate(steady)]
+leap = [{**r, "c": 0.1, "s": 60 if i == 50 else 8} for i, r in enumerate(steady)]
+check("a late frame is no jolt", "jolt" not in [e[0] for e in sv.events(late, 1 / 60)], sv.events(late, 1 / 60))
+check("a leap is one", "jolt" in [e[0] for e in sv.events(leap, 1 / 60)], "none found")
+
 with tempfile.TemporaryDirectory() as d:
     try:
         sv.scan(__file__)

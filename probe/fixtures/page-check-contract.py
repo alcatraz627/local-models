@@ -38,6 +38,11 @@ class SlowServer(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/rows":
             time.sleep(2)
+        if self.path == "/login":
+            self.send_response(302)
+            self.send_header("Location", "/home")
+            self.end_headers()
+            return
         body = ROWS if self.path == "/rows" else SLOW
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -88,8 +93,8 @@ PLANTED = [
 
 
 # The page page-looks.js reads: three cards, a toolbar and a list, with nothing to question until one value changes.
-LOOK_PAGE = """<!doctype html><meta charset=utf-8><title>t</title><style>
-*{box-sizing:border-box} body{font:14px/20px Arial;margin:0;color:#111;background:#fff} main{padding:70px 20px;width:900px}
+LOOK_PAGE = """<!doctype html><html lang=%(lang)s><meta charset=utf-8><title>t</title><style>
+*{box-sizing:border-box} body{font:14px/20px Arial;margin:0;color:#111;background:#fff} main{padding:70px 20px;width:900px;margin-top:%(push)s} .plate{width:300px;height:30px;margin:0 0 10px;background:#dde;border-radius:6px}
 .top{position:sticky;top:0;height:50px;background:%(bar)s;padding:15px 20px;z-index:2}
 .card{width:400px;padding:12px 16px;background:#eef;border:1px solid #99b;border-radius:8px;margin-bottom:10px}
 .card p{margin:0 0 4px} .card p:last-child{margin:0} .chip{display:inline-block;background:#dde;border:1px solid #aab;border-radius:6px;padding:0 8px;margin-left:0}
@@ -114,8 +119,9 @@ h2{font-size:20px;line-height:26px;margin:0 0 4px;overflow:hidden;white-space:no
 <div class=card><p>Fourth card</p><p>With a table</p><div class=grid>Cell one<br>Cell two<br>Cell three</div></div><button style="background:#ddd">Done %(key)s</button>
 <p style="width:%(star)s">Amount<span> *</span></p><table><tr><td>State<td>Card<td>Place</tr>%(rows)s</table>
 <div class=state style="width:%(state_w)s"><span>Task</span><span>Working now</span><span><button>More</button></span></div><div class=foot><button>Pass it on</button><button>Take back</button></div>
+<section><div class=plate>Plate one</div><div class=plate>Plate two</div><div class=plate style="width:%(wide)s">Plate three</div></section><input value="manager@example.test" style="width:%(field)s;font:14px Arial"><p>%(foreign)s</p>
 <div style="height:1500px"></div></main>"""
-LOOK_CLEAN = {"bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
+LOOK_CLEAN = {"lang": "en", "push": "0", "wide": "300px", "field": "240px", "foreign": "Short words", "bar": "#fff", "title": "First card", "state": "Waiting", "state2": "Answered", "state3": "Sent", "edge": "", "hole": "", "tools": "600px",
               "height": "", "level": "", "outline": "", "gap": "", "ink": "#333", "twin": "", "form": "", "band": "#e8e8f4", "air": "8px", "sheet": "#f4f4fd", "corner": "6px", "key": "<kbd>e</kbd>", "foot": "column", "star": "200px", "state_w": "300px", "rows": "<tr><td>Sent<td><div>Short words</div><td>Desk</tr>" * 3}
 LOOK_PLANTED = [
     ("nearly in line", {"edge": "padding-left:6px"}),
@@ -140,6 +146,10 @@ LOOK_PLANTED = [
     ("alone on a line", {"star": "54px"}),
     ("wraps", {"state_w": "150px"}),
     ("shows through", {"bar": "rgba(255,255,255,.4)"}),
+    ("value cut", {"field": "70px"}),
+    ("sticks out", {"wide": "318px"}),
+    ("another language", {"lang": "zh", "foreign": "\u8d26\u6237</p><p>Your account is not linked to this page yet"}),
+    ("empty screen", {"push": "900px"}),
 ]
 
 
@@ -148,9 +158,12 @@ TWIN = """<!doctype html><meta charset=utf-8><title>t</title><style>body{{font:1
 .pane{{position:sticky;top:20px;float:right;width:120px}} .tip{{position:relative;margin-top:{lid}px;height:44px;width:200px;background:#345;color:#fff}} button{{width:160px;height:40px}}
 .bar{{overflow:hidden;width:{bar}px}} @media(min-width:700px) and (max-width:1000px){{.mid{{width:{mid}px}}}}</style>
 <div class=pane>Side pane</div><h1>Runs</h1><p>Last run {value}</p><p style="opacity:{pale}">A line people need</p><p style="mask-image:linear-gradient(90deg,#000 60%,transparent)">A long line that fades out sideways on purpose, as many do</p><p style="mask-image:linear-gradient(#000 {fade}%,transparent {gone}%)">Words with g, y and p below the line</p><a style="opacity:0">#</a>
-<div class=bar><button aria-label=Close><svg width=20 height=20><rect width=20 height=20 /></svg></button></div><button>Delete draft</button><div class=tip>A tip about drafts</div><div class=mid>Wide</div><div style="height:1600px"></div><p>End</p>"""
+<div class=bar><button aria-label=Close><svg width=20 height=20><rect width=20 height=20 /></svg></button></div><button>Delete draft</button><div class=tip>A tip about drafts</div><div class=mid>Wide</div><p id=late>12 waiting</p><div style="height:1000px"></div><p id=end>End</p><div style="height:600px"></div><script>
+// A live page: it draws a number again just as the words are hidden, and hides a line once it has scrolled up.
+new MutationObserver((_, watch) => {{ if (document.getElementById("see-hide")?.textContent.includes('"words"')) {{ watch.disconnect(); const n = document.createElement("p"); n.textContent = "12 waiting"; late.replaceWith(n); }} }}).observe(document.head, {{ childList: true }});
+addEventListener("scroll", () => {{ end.style.clipPath = scrollY > 1000 ? "inset(100% 0 0 0)" : ""; }});</script>"""
 SOUND = {"lid": 10, "bar": 200, "mid": 100, "value": "12 min", "pale": 1, "over": "visible", "fade": 100, "gone": 101}
-WHOLE = [("covered", {"lid": -42}), ("control cut", {"bar": 80}), ("scrolls sideways", {"mid": 1400}), ("not for people", {"value": "NaN min"}), ("not seen", {"pale": 0.1}), ("cut through", {"fade": 40, "gone": 58}), ("past the window", {"over": "hidden", "value": "ago<span style='position:absolute;left:1300px'>Comments</span>"})]
+WHOLE = [("covered", {"lid": -42}), ("control cut", {"bar": 80}), ("scrolls sideways", {"mid": 1400}), ("not for people", {"value": "NaN min"}), ("not for people", {"value": "20789926 days ago"}), ("not seen", {"pale": 0.1}), ("cut through", {"fade": 40, "gone": 58}), ("past the window", {"over": "hidden", "value": "ago<span style='position:absolute;left:1300px'>Comments</span>"})]
 
 
 def whole_look():
@@ -168,15 +181,33 @@ def whole_look():
     return fails
 
 
+def cut_titles():
+    """A title that is cut: pointing at it shows nothing, a browser tip, a tip of the page's own, or opens it out."""
+    fails = []
+    text = "A first card whose title goes on for much longer than the card is wide"
+    for name, want, tag, more in [("nothing", True, "<h2>", ""), ("a browser tip", False, f'<h2 title="{text}">', ""), ("its own tip", False, "<h2>", f"<div role=tooltip>{text}</div>"), ("opens", False, '<h2 class=grow>', "")]:
+        html = f"""<!doctype html><meta charset=utf-8><title>t</title><style>body{{font:14px Arial}} h2{{width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}} .grow:hover{{white-space:normal}}
+[role=tooltip]{{display:none;position:absolute;top:120px}} h2:hover ~ [role=tooltip]{{display:block}}</style>{tag}{text}</h2>{more}<p>Some ordinary words</p>"""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.html").write_text(html)
+            looks = see_page.look((Path(d) / "t.html").as_uri(), [1280], ["light"], Path(d))[0]["looks"]
+        said = [f["detail"] for f in looks if f["kind"] == "title cut"]
+        if len(said) != 1 or ("does not show the rest" in said[0]) != want:
+            fails.append(f"a cut title with {name}: got {said}")
+    return fails
+
+
 def slow_page():
     server = ThreadingHTTPServer(("127.0.0.1", 0), SlowServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as d:
         rows = see_page.grouped(see_page.look(f"http://127.0.0.1:{server.server_port}/", [390], ["light"], Path(d)))
+        sent_on = see_page.report("", see_page.look(f"http://127.0.0.1:{server.server_port}/login", [390], ["light"], Path(d)), [], [])
     server.shutdown()
     got = [(r["kind"], r["where"], r["count"]) for r in rows]
     want = [("cut off", "p.row", {"390 light": 3})]
-    return [] if got == want else [f"slow page: wanted {want}, got {got}"]
+    fails = [] if "sent the browser on to" in sent_on and sent_on.count("/home") == 1 else [f"a page that sends you on is named: {sent_on}"]
+    return fails if got == want else [*fails, f"slow page: wanted {want}, got {got}"]
 
 
 def stuck_page():
@@ -191,7 +222,9 @@ def stuck_page():
 
 
 def main():
-    fails = slow_page() + whole_look() + stuck_page()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool:        # each opens a Chrome of its own, so they can run at once
+        fails = [f for part in [pool.submit(t) for t in (slow_page, whole_look, stuck_page, cut_titles)] for f in part.result()]
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -210,6 +243,7 @@ def main():
 
         def look_kinds(values):
             page.set_content(LOOK_PAGE % {**LOOK_CLEAN, **values})
+            page.evaluate("scrollTo(0, 0)")
             found = page.evaluate(LOOKS)["looks"]
             page.evaluate("scrollTo(0, 100)")
             found += [f for f in page.evaluate(LOOKS)["looks"] if f["kind"] == "shows through"]
@@ -225,7 +259,7 @@ def main():
         browser.close()
     for f in fails:
         print("FAIL", f)
-    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 6 - len(fails)} ok, {len(fails)} failed")
+    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 7 - len(fails)} ok, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
 

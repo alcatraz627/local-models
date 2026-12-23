@@ -19,6 +19,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
@@ -95,6 +96,16 @@ THINGS = """(limit) => {
   document.querySelectorAll('body *').forEach((e) => { if (!/^(SCRIPT|STYLE|OPTION|NOSCRIPT|TEXTAREA)$/.test(e.tagName) && !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) add(e, 'words'); });
   return out.slice(0, limit);
 }"""
+# Whether the pointer at this spot brings up all the words of what it is on: a browser tip, or a box that now shows them.
+WHOLE_TITLE = """([x, y]) => {
+  const flat = (s) => (s || '').replace(/\\s+/g, ' ').trim(), on = document.elementFromPoint(x, y);
+  const near = [on, on?.parentElement, on?.parentElement?.parentElement].filter(Boolean);
+  const e = near.find((p) => (p.scrollWidth > p.clientWidth + 2 || p.scrollHeight > p.clientHeight + 4) && getComputedStyle(p).overflow !== 'visible');
+  if (!e) return true;       // it opened out when pointed at
+  const all = flat(e.textContent);
+  for (let p = on; p; p = p.parentElement) if (flat(p.title).includes(all)) return true;
+  return [...document.querySelectorAll('[role=tooltip], [popover], body > *, [class*=tip]')].some((t) => !t.contains(e) && t.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && flat(t.textContent).includes(all));
+}"""
 HIDE = """(kind) => { document.getElementById('see-hide')?.remove(); if (!kind) return; const s = document.createElement('style'); s.id = 'see-hide';
   s.textContent = kind === 'still' ? '*,*::before,*::after{transition:none!important;caret-color:transparent!important}' : `*,*::before,*::after{transition:none!important}[data-see-kind="${kind}"]{visibility:hidden!important;opacity:0!important}`; document.head.append(s); }"""
 SCREENS = 6
@@ -153,7 +164,7 @@ def look(url, widths, themes, folder):
                     reply = page.goto(url, timeout=20000, wait_until="domcontentloaded")   # one slow picture must not stop the look
                     if reply and reply.status >= 400:
                         raise Refusal("page_failed", f"{url} answered {reply.status}", 10)
-                    settled = True
+                    settled, landed = True, ""
                     try:                      # "Loading" sits still too, so the network has to go quiet first
                         page.wait_for_load_state("networkidle", timeout=PATIENCE_MS)
                     except TimeoutError:      # a page that keeps a stream open; the next wait decides
@@ -162,8 +173,12 @@ def look(url, widths, themes, folder):
                         page.wait_for_function(SETTLED, arg=QUIET_MS, timeout=PATIENCE_MS, polling=100)
                     except TimeoutError:      # a clock or a live feed never stops; measure it as it is and say so
                         settled = False
+                    if elsewhere(url, page.url):
+                        landed = page.url
                     found = {**page.evaluate(CHECK), **page.evaluate(LOOKS)}
                     found["faults"] += unseen(page)
+                    if width >= 700:          # a phone has no pointer
+                        pointed_at(page, found["looks"])
                     for frame in page.frames[1:]:
                         if not frame.url:     # not loaded yet, and asking it anything would wait for ever
                             continue
@@ -194,7 +209,7 @@ def look(url, widths, themes, folder):
                     raise Refusal("page_failed", f"{url} did not load: {str(exc).splitlines()[0]}", 10)
                 finally:
                     page.close()
-                views.append({"width": width, "theme": theme, "settled": settled, "screenshot": str(shot), "scrolled": moved, "texts": found["texts"],
+                views.append({"width": width, "theme": theme, "settled": settled, "landed": landed, "screenshot": str(shot), "scrolled": moved, "texts": found["texts"],
                               "faults": found["faults"] + [f for f in scrolled["faults"] if f["kind"] == "text over text"],
                               "looks": found["looks"] + [f for f in scrolled["looks"] if f["kind"] == "shows through"], "controls": found["controls"]})
         # Layouts that exist only between the widths asked for: measured, not pictured, unless something is wrong.
@@ -216,6 +231,12 @@ def look(url, widths, themes, folder):
         v["faults"] += [f for f in v["looks"] if f["kind"] == "unreadable"]
         v["looks"] = [f for f in v["looks"] if f["kind"] != "unreadable"]
     return one_theme(views)
+
+
+def elsewhere(asked, landed):
+    """Whether the page that opened is not the one asked for, as when a sign-in page sends you on."""
+    a, b = urlsplit(asked), urlsplit(landed)
+    return (a.netloc, a.path.rstrip("/")) != (b.netloc, b.path.rstrip("/"))
 
 
 def one_theme(views):
@@ -265,30 +286,60 @@ def unseen(page):
     def picture(kind):
         page.evaluate(HIDE, kind)
         return Image.open(BytesIO(page.screenshot(animations="disabled"))).convert("RGB")
-    found, sliced, seen, total = [], [], set(), 0
-    for step in range(min(SCREENS, -(-page.evaluate("document.documentElement.scrollHeight") // height))):
-        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", step * height)
-        down = page.evaluate("scrollY")
-        plain = picture("still")
+
+    def reading(down):
+        """Every word and icon in this window: {who it is: (the thing, how much of it shows, a line cut through)}."""
+        plain, out = picture("still"), {}
         things = [t for t in page.evaluate(THINGS, 1500) if t["box"][0] >= 0 and t["box"][1] >= down and t["box"][1] + t["box"][3] <= down + height]
-        total += len(things)
         for kind in ("words", "icon"):
             mine = [t for t in things if t["kind"] == kind]
             diff = ImageChops.difference(plain, picture(kind)) if mine else None
             for t in mine:
-                gone = next((line for line in t["lines"] if line[1] >= down and line[1] + line[3] <= down + height and cut_through(diff, [line[0], line[1] - down, *line[2:]])), None)
-                if gone and ("cut", t["text"], t["where"]) not in seen:
-                    seen.add(("cut", t["text"], t["where"]))
-                    sliced.append({"kind": "cut through", "text": t["text"], "where": t["where"], "box": gone, "detail": "part of the letters' height is gone: a fade or a cover ends halfway through the line"})
                 x, y, w, h = t["box"]
+                gone = next((line for line in t["lines"] if line[1] >= down and line[1] + line[3] <= down + height and cut_through(diff, [line[0], line[1] - down, *line[2:]])), None)
                 most = max(high for _, high in diff.crop((x, y - down, min(x + w, width), y - down + h)).getextrema())
-                key = (kind, t["text"], t["where"], x, y)
-                if most < UNSEEN and key not in seen:
-                    seen.add(key)
-                    found.append({"kind": "not seen", "text": t["text"] or kind, "where": t["where"], "box": t["box"], "detail": "nothing of it shows: covered, or the colour of what is behind it" if most < 12 else f"all but invisible, {most} of 255 from its ground"})
+                out[kind, t["text"], t["where"], x, y] = (t, most, gone)
         page.evaluate(HIDE, "")
+        return out
+    found, sliced, shows = {}, {}, set()
+    for step in range(min(SCREENS, -(-page.evaluate("document.documentElement.scrollHeight") // height))):
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", step * height)
+        down = page.evaluate("scrollY")
+        first = reading(down)
+        shows |= {who for who, (_, most, _) in first.items() if most >= UNSEEN}
+        if all(most >= UNSEEN and not gone for _, most, gone in first.values()):
+            continue
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", down)      # a live page may have moved
+        page.wait_for_timeout(250)
+        again = reading(down)                 # or drawn a thing anew between two pictures, so look twice
+        weak = sum(1 for who, (_, most, gone) in first.items() if who in again and (max(most, again[who][1]) < UNSEEN or gone and again[who][2]))
+        if weak > max(3, len(first) * 0.3):   # a dialog that covers the window on purpose, or a page that never holds still
+            continue
+        for who, (t, most, gone) in first.items():
+            _, most2, gone2 = again.get(who, (t, UNSEEN, None))
+            if gone and gone2:
+                sliced.setdefault((t["text"], t["where"]), {"kind": "cut through", "text": t["text"], "where": t["where"], "box": gone, "detail": "part of the letters' height is gone: a fade or a cover ends halfway through the line"})
+            most = max(most, most2)
+            if most < UNSEEN:
+                found.setdefault(who, {"kind": "not seen", "text": t["text"] or t["kind"], "where": t["where"], "box": t["box"], "detail": "nothing of it shows: covered, or the colour of what is behind it" if most < 12 else f"all but invisible, {most} of 255 from its ground"})
     page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
-    return sliced + (found if len(found) <= max(3, total * 0.3) else [])      # an open dialog covers a whole page on purpose
+    lost = [f for who, f in found.items() if who not in shows]        # plain to see further up: it only passes under a bar here
+    return list(sliced.values()) + lost
+
+
+def pointed_at(page, looks):
+    """Points at each cut title, five at most, and adds to its row whether the whole of it can be read that way."""
+    for f in [f for f in looks if f["kind"] == "title cut"][:5]:
+        x, y, w, h = f["box"]
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", max(0, y - 300))
+        at = [x + min(w / 2, 60), y + h / 2 - page.evaluate("scrollY")]
+        page.mouse.move(1, 1)
+        page.mouse.move(*at)
+        page.wait_for_timeout(700)
+        if not page.evaluate(WHOLE_TITLE, at):
+            f["detail"] += ", and pointing at it does not show the rest"
+    page.mouse.move(1, 1)
+    page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
 
 
 def cut_through(diff, line):
@@ -324,6 +375,9 @@ def grouped(views, part="faults"):
 
 def report(url, views, faults, looks):
     lines = [f"{len(faults)} fault{'' if len(faults) == 1 else 's'}, {len(looks)} to look at · {url}"]
+    landed = next((v["landed"] for v in views if v.get("landed")), "")
+    if landed:
+        lines.append(f"  not the page asked for: it sent the browser on to {landed}")
     for title, rows in (("", faults), ("look at", looks)):
         if rows and title:
             lines.append(title)
@@ -391,7 +445,7 @@ def main():
     faults, looks, ms = grouped(views), grouped(views, "looks"), int((time.time() - started) * 1000)
     text = report(url, views, faults, looks)
     result = {"ok": True, "url": url, "faults": faults, "looks": looks,
-              "views": [{k: v[k] for k in ("width", "theme", "texts", "settled", "screenshot", "scrolled")} for v in views],
+              "views": [{k: v[k] for k in ("width", "theme", "texts", "settled", "screenshot", "scrolled")} | {"landed": v.get("landed", "")} for v in views],
               "ms": ms, "artifact": str(folder)}
     (folder / "page.json").write_text(json.dumps({**result, "every_fault": [v["faults"] for v in views], "every_look": [v["looks"] for v in views],
                                                  "controls": [v["controls"] for v in views]}, indent=1, ensure_ascii=False))
