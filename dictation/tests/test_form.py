@@ -168,7 +168,7 @@ class Filling(unittest.TestCase):
         for said, want in {"quarter to one": "12:45", "ten to one": "12:50", "twenty five to one": "12:35", "quarter to one PM": "12:45", "quarter to one in the afternoon": "12:45", "quarter to one AM": "00:45",
                            "quarter to one in the morning": "00:45", "quarter to one at night": "00:45", "quarter to twelve": "11:45", "quarter to twelve PM": "11:45", "quarter to 12 pm": "11:45", "quarter to twelve AM": "23:45",
                            "quarter to twelve in the morning": "11:45", "quarter to twelve at night": "23:45", "ten to noon": "11:50", "ten to midnight": "23:50", "half past midnight": "00:30", "half past noon": "12:30",
-                           "quarter to two": "13:45", "quarter to seven": "18:45", "quarter to eleven PM": "22:45", "quarter past twelve": "12:15", "noon": "12:00", "from nine to noon": "12:00"}.items():
+                           "quarter to two": "13:45", "quarter to seven": "18:45", "quarter to eleven PM": "22:45", "quarter past twelve": "12:15", "quarter past twelve at night": "00:15", "half past twelve at night": "00:30", "half past twelve in the afternoon": "12:30", "noon": "12:00", "from nine to noon": "12:00"}.items():
             self.assertEqual(h.time_of(said), want, said)
 
     def test_a_minus_and_a_part_of_a_million_count(self):

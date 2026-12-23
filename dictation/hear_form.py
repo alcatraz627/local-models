@@ -268,7 +268,7 @@ def time_of(s):
             if past[2] == "to" and n[0] == 12:
                 late = night or bool(re.search(r"\bam\b|\d\s*am\b", s))
                 early = not late
-            elif past[2] == "to" and n[0] == 1:
+            elif h == 12:                   # quarter to one, or half past twelve: at night both are just after midnight
                 early = early or night
     elif clock:
         h, m = int(clock[1]), int(clock[2])
