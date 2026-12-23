@@ -166,8 +166,9 @@ def scheduler(*args):
         subprocess.run(["bash", str(script), *args], capture_output=True, timeout=60)
 
 
-def apply():
-    """Make what runs match the setting. Returns "off", "same" or "started"."""
+def apply(again=False):
+    """Make what runs match the setting. Returns "off", "same" or "started". AGAIN starts it afresh even when nothing changed. A build
+    that fails leaves the config and the running app as they were."""
     name = chosen()
     if name == "off":
         if PLIST.exists() or running():
@@ -179,7 +180,7 @@ def apply():
                        "types": chosen("hear.after") == "type", "dock": chosen("hear.dock")}, indent=1)
     HOME.mkdir(parents=True, exist_ok=True)
     built = build()
-    if not built and CONFIG.is_file() and CONFIG.read_text() == want and running():
+    if not again and not built and CONFIG.is_file() and CONFIG.read_text() == want and running():
         return "same"
     CONFIG.write_text(want)
     STATUS.unlink(missing_ok=True)
@@ -312,8 +313,7 @@ def main(argv):
                 print("nothing changed", file=sys.stderr)
                 return 1
         if word == "restart":
-            CONFIG.unlink(missing_ok=True)
-            apply()
+            apply(again=True)
         elif word:
             choose(word)
         s = settled() if word else status()

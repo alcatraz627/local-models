@@ -113,6 +113,15 @@ class Service(unittest.TestCase):
         self.lm("hear", "key", "f6")
         self.assertEqual(self.made("bootstrap"), 1)
 
+    def test_building_again_restarts_it_and_a_failed_build_leaves_it_able_to_start(self):
+        self.lm("hear", "key", "f6")
+        self.assertEqual((self.lm("hear", "key", "restart").returncode, self.made("bootstrap")), (0, 2), "nothing changed, and it still starts again")
+        with open(os.path.join(self.home, "built-from"), "w") as f:
+            f.write("older source")
+        self.env["LM_DICTATE_BUILD"] = self.script("swiftc-bad", "echo 'error: expected }' >&2; exit 1")
+        self.assertEqual(json.loads(self.lm("hear", "key", "restart", "--json").stdout)["error"], "build_failed")
+        self.assertTrue(os.path.exists(os.path.join(self.home, "config.json")), "the next login starts the app with it")
+
     def test_off_and_reset_take_it_out_of_login(self):
         for gone in (("hear", "key", "off"), ("settings", "reset", "hear.key"), ("settings", "reset", "all")):
             self.lm("hear", "key", "f6")
