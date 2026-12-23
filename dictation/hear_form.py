@@ -28,6 +28,8 @@ KINDS = {"textarea": "longtext", "search": "text", "tel": "phone", "range": "num
          "select-one": "choice", "select-multiple": "choices", "checkbox": "yesno", "datetime-local": "datetime", "many": "choices"}
 KNOWN = {"text", "longtext", "email", "url", "phone", "number", "date", "month", "time", "datetime", "yesno", "choice", "choices"}
 SECRET = re.compile(r"passw|passcode|\bpin\b(?!\s*-?\s*code)|\bcvv?\b|\bcvc\b|card number|security code|one.?time|\botp\b|\bssn\b|aadhaar|\bcc-", re.I)
+# "PIN code" alone is a postal code, and beside one of these it is a secret.
+BANK_PIN = re.compile(r"\b(?:bank|card|atm)\b.*\bpin\b|\bpin\b.*\b(?:bank|card|atm)\b", re.I)
 HINTS = {"yesno": "true or false", "month": "the month words exactly as said", "date": "the date words exactly as said", "time": "the time words exactly as said",
          "datetime": "the date and time words exactly as said", "number": "the number", "choices": "the codes, separated by commas"}
 
@@ -51,7 +53,8 @@ def read_fields(raw):
         kind = str(f.get("type") or "text").lower()
         kind = KINDS.get(kind, kind)
         label = re.sub(r"\s+", " ", ": ".join(str(x) for x in (f.get("group"), f.get("label") or f["id"]) if x)).strip()
-        if kind in ("password", "file", "hidden") or SECRET.search(f"{label} {f.get('autocomplete') or ''} {f['id']}"):
+        about = f"{label} {f.get('autocomplete') or ''} {f['id']}"
+        if kind in ("password", "file", "hidden") or SECRET.search(about) or BANK_PIN.search(re.sub(r"_|(?<=[a-z])(?=[A-Z])", " ", about)):
             never.append(str(f["id"]))
             continue
         opts = [{"value": str(o.get("value", o.get("label", ""))), "label": str(o.get("label") or o.get("value") or "")} if isinstance(o, dict)
@@ -123,14 +126,17 @@ MONTHS = "january february march april may june july august september october no
 
 
 def numbers(s):
-    """Every number in the words, digits or spelled out, in order: "two hundred and five" is 205, "3.5k" is 3500."""
-    parts = re.findall(r"\d[\d,]*(?:\.\d+)?|[a-z]+", s.lower().replace("-", " "))
-    out, total, part, live, point = [], 0, 0, False, None
+    """Every number in the words, digits or spelled out, in order: "two hundred and five" is 205, "3.5k" is 3500, "minus five" is -5."""
+    s = re.sub(r"(?<![\w.,)])[-−](?=[$£€₹]?\d)", " minus ", s.lower())       # not the dash of "18-25"
+    parts = re.findall(r"\d[\d,]*(?:\.\d+)?|[a-z]+", s.replace("-", " "))
+    out, total, part, live, point, below = [], 0, 0, False, None, False
 
     def close():
-        nonlocal total, part, live, point
+        nonlocal total, part, live, point, below
         if live:
-            out.append(total + part + (float("0." + point) if point else 0))
+            n = total + part + (float("0." + point) if point else 0)
+            out.append(-n if below else n)
+            below = False
         total, part, live, point = 0, 0, False, None
     for i, w in enumerate(parts):
         if w[0].isdigit():
@@ -144,8 +150,8 @@ def numbers(s):
                 close()
             part, live = part + n, True
         elif w in BIG and (live or w not in ("k",)):
-            part = (part or 1) * BIG[w]
-            live = True
+            part = ((part or (0 if point else 1)) + (float("0." + point) if point else 0)) * BIG[w]      # "one point five million"
+            live, point = True, None
             if BIG[w] >= 1000:
                 total, part = total + part, 0
         elif w == "point" and live:
@@ -156,6 +162,7 @@ def numbers(s):
             continue
         else:
             close()
+            below = w in ("minus", "negative")
     close()
     return [int(n) if n == int(n) else round(n, 4) for n in out]
 
@@ -237,21 +244,32 @@ def months_on(d, n):
 
 
 def time_of(s):
-    """The time the words name as HH:MM, or None. Without am, pm or a part of the day, 1 to 6 means the afternoon."""
+    """The time the words name as HH:MM, or None. Without am, pm or a part of the day, 1 to 6 means the afternoon.
+
+    "Quarter to twelve" counts back from the hour it names. Am and pm belong to that hour, so with pm it is 11:45 and with am 23:45.
+    A part of the day belongs to the time itself: 11:45 in the morning, 23:45 at night."""
     s = " " + s.lower().replace(".m.", "m").replace("o'clock", "").replace("o’clock", "") + " "
+    near = r"(?<!from )\b((?:half|quarter|five|ten|twenty|twenty[ -]five|5|10|15|20|25|\w+ minutes) (?:past|to)) "
+    s = re.sub(near + "midnight", r"\1 twelve am", re.sub(near + "(?:noon|midday)", r"\1 twelve pm", s))
     if "noon" in s and "afternoon" not in s:
         return "12:00"
     if "midnight" in s:
         return "00:00"
     late = bool(re.search(r"\d\s*pm\b|\bpm\b|afternoon|evening|tonight|\bnight\b", s))
     early = bool(re.search(r"\d\s*am\b|\bam\b|morning", s))
-    past = re.search(r"\b(half|quarter|\w+)(?: minutes)? (past|to) (\w+)", s)
+    night = bool(re.search(r"evening|tonight|\bnight\b", s))
+    past = re.search(r"\b(half|quarter|(?:twenty[ -])?\w+)(?: minutes)? (past|to) (\w+)", s)
     clock = re.search(r"\b(\d{1,2})[:.](\d\d)\b", s)
     h = m = None
     if past and (n := numbers(past[3])):
         by = {"half": 30, "quarter": 15}.get(past[1], (numbers(past[1]) or [None])[0])
         if by is not None:
-            h, m = (n[0], by) if past[2] == "past" else (n[0] - 1, 60 - by)
+            h, m = (n[0], by) if past[2] == "past" else (n[0] - 1 or 12, 60 - by)
+            if past[2] == "to" and n[0] == 12:
+                late = night or bool(re.search(r"\bam\b|\d\s*am\b", s))
+                early = not late
+            elif past[2] == "to" and n[0] == 1:
+                early = early or night
     elif clock:
         h, m = int(clock[1]), int(clock[2])
     else:
@@ -282,6 +300,57 @@ def nots(s):
     return sum(t[0] in NOT or t[0].endswith("n't") for t in tokens(s))
 
 
+# A "no" that opens a correction denies nothing: "no, make it high".
+OPENING_NO = re.compile(r"\bno\b(?=\s*[,.!]|\s+(?:wait|sorry|actually|make|set)\b)", re.I)
+DENIES = re.compile(r"\b(?:not|no|never|without|cannot|nor|instead of|rather than)\b|n['’]t\b", re.I)
+CORRECTS = re.compile(rf"\b(?:actually|sorry|wait|i mean|make (?:that|it))\b|{OPENING_NO.pattern}", re.I)
+# What stands just before the words a value was taken from and turns them round: "do not", "don't want to", "minus".
+TURNED = re.compile(r"(?:(?:\b(?:do not|not|never)|\b\w*n['’]t)(?:\s+(?:want|need|have|to|ever|just|really|be|very|so))*\s+|\b(?:minus|negative)\s+|(?<![\w.,)])[-−])$", re.I)
+HELD_OFF = re.compile(r"\b(?:do not|don['’]t|not|never)\s*,[^.!?]*,\s*$", re.I)       # "Do not, for any reason, remove it"
+
+
+def opens(text, start, end):
+    """Where these words really start, with a not or a minus that stands before them."""
+    m = TURNED.search(text[:start]) or DROP.search(text[start:end]) and HELD_OFF.search(text[:start])
+    return m.start() if m else start
+
+
+def denials(s):
+    return nots(OPENING_NO.sub(" ", s))
+
+
+def named(field, said):
+    """The options these words name, as the ones they mean and the ones they rule out: "not low, high" means high."""
+    said, found = OPENING_NO.sub(lambda m: "," * len(m[0]), said), []
+    for o in field["options"]:
+        if label := [t[0] for t in tokens(o["label"])]:
+            found += [(m.start(), m.end(), o) for m in re.finditer(r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, label)) + r"(?![^\W_])", said, re.I)]
+    found = sorted((f for f in found if not any(a <= f[0] and f[1] <= b and b - a > f[1] - f[0] for a, b, _ in found)), key=lambda f: f[0])
+    out = []
+    for m in DENIES.finditer(said):
+        if any(a <= m.start() < b for a, b, _ in found):
+            continue                        # the "not" of an option called "Not started"
+        stop = re.compile(r"[,.;:!?]|\bbut\b|$").search(said, m.end()).start()
+        last = None
+        for f in (f for f in found if m.end() <= f[0] < stop):
+            if last and not re.fullmatch(r"\W*(?:or|nor|and)\W*", said[last[1]:f[0]], re.I):
+                break                       # "it's not online it's in Neem" rules out only the first
+            out.append(f)
+            last = f
+    mine = [f for f in found if f not in out]
+    turn = max((m.end() for m in CORRECTS.finditer(said) if mine and m.end() <= mine[-1][0]), default=0)
+    mine = [f[2] for f in mine if f[0] >= turn]
+    if not found and not denials(said):
+        mine = [o for o in field["options"] if o["label"].strip().isdigit() and int(o["label"]) in numbers(said)]
+    return mine, [f[2] for f in out]
+
+
+def agrees(field, option, said):
+    """Whether the words can mean this option: they name no other one, and hold no "not" unless they name this one beside it."""
+    mine, out = named(field, said)
+    return all(flat(o["label"]) == flat(option["label"]) for o in mine) if mine else not out and not denials(said)
+
+
 def placed(field, said):
     """The option named by where it stands: "the second one", "option three", "the last one"."""
     m = NTH.search(said)
@@ -291,9 +360,13 @@ def placed(field, said):
     return field["options"][n - 1] if isinstance(n, int) and 0 < n <= len(field["options"]) else None
 
 
-def pick(field, value):
-    """The option a word stands for: its letter, its value or its label. None when the form has no such option."""
+def pick(field, value, said=""):
+    """The option a word stands for: its letter or number on the sheet, its value or its label. None when the form has no such option."""
     v = str(value).strip()
+    if v.isdecimal() and 26 < int(v) <= len(field["options"]):         # the sheet counts on in figures after Z
+        o = field["options"][int(v) - 1]
+        twin = next((x for x in field["options"] if flat(x["label"]) == v), o)
+        return o if twin is o else next((x for x in (o, twin) if x in named(field, said)[0]), None)
     if len(v) == 1 and v.isalpha() and ord(v.upper()) - 65 < len(field["options"]):
         return field["options"][ord(v.upper()) - 65]
     for test in (lambda o: v == o["value"], lambda o: flat(v) and flat(v) in (flat(o["value"]), flat(o["label"])),
@@ -305,10 +378,10 @@ def pick(field, value):
 
 
 def address(s):
-    """An email or web address as people say it: "jo at example dot com"."""
-    s = re.sub(r"\s+(?:at|@)\s+", "@", s.strip().lower())
-    s = re.sub(r"\s*(?:\bdot\b|\.)\s*", ".", s)
-    s = re.sub(r"\s*\b(underscore|dash|hyphen|slash)\b\s*", lambda m: {"underscore": "_", "slash": "/"}.get(m[1], "-"), s)
+    """An email or web address as people say it: "jo at example dot com". Its capitals stay."""
+    s = re.sub(r"\s+(?:at|@)\s+", "@", s.strip(), flags=re.I)
+    s = re.sub(r"\s*(?:\bdot\b|\.)\s*", ".", s, flags=re.I)
+    s = re.sub(r"\s*\b(underscore|dash|hyphen|slash)\b\s*", lambda m: {"underscore": "_", "slash": "/"}.get(m[1].lower(), "-"), s, flags=re.I)
     return s.strip(" .,")
 
 
@@ -316,11 +389,11 @@ def settle(field, value, said, text, today):
     """The value to put in the field, or None when the words do not give one."""
     kind = field["kind"]
     if kind == "choice":
-        o = placed(field, said) or pick(field, value)
-        return o and o["value"]
+        o = placed(field, said) or pick(field, value, said)
+        return o["value"] if o and agrees(field, o, said) else None
     if kind == "choices":
-        got = [pick(field, v) for v in re.split(r"\s*,\s*", str(value)) if v]
-        return [o["value"] for o in got if o] or None
+        got = [o for v in re.split(r"\s*,\s*", str(value)) if v and (o := pick(field, v, said))]
+        return [o["value"] for o in got] if got and not any(o in named(field, said)[1] for o in got) else None
     if kind == "yesno":
         yes = {"true": True, "yes": True, "on": True, "false": False, "no": False, "off": False}.get(str(value).strip().lower())
         return False if yes and nots(said) == 1 else yes        # the small model drops a "not"
@@ -347,10 +420,15 @@ def settle(field, value, said, text, today):
         d, t = day_of(said, today), time_of(said)
         return f"{(d or today).isoformat()}T{t}" if t else None
     if kind in ("email", "url"):
+        heard = address(text)
         for s in (str(value), said):
-            m = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+" if kind == "email" else r"(?:https?://)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?", address(s))
-            if m and all(p in address(text) for p in m.group().split("@")):
-                return m.group()
+            m = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+" if kind == "email" else r"(?:https?://)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?", address(s), re.I)
+            if m and all(p in heard.lower() for p in m.group().lower().split("@")):
+                if kind == "email":
+                    return m.group().lower()
+                at = heard.lower().index(m.group().lower())
+                # As it was heard, since a page's address tells capitals apart and its site's name does not.
+                return re.sub(r"^(?:https?://)?[^/]+", lambda site: site[0].lower(), heard[at:at + len(m.group())], flags=re.I)
         return None
     if kind == "phone":
         words = re.sub(r"\b(double|triple) (\w+)", lambda m: f"{m[2]} " * (2 if m[1] == "double" else 3), said.lower())
@@ -401,6 +479,12 @@ def rescue_day(got, fields, text, spans, today):
 DROP = re.compile(r"\b(?:drop|remove|skip|scrap|lose|cut|delete|get rid of|no longer (?:want|need)|don['’]?t (?:want|need))\b", re.I)
 
 
+def keeps(s):
+    """Whether the words say not to drop something: "do not remove it", "I don't want to lose it"."""
+    plain = [m for m in DROP.finditer(s) if not nots(m[0])]
+    return bool(plain) and denials(DROP.sub(lambda m: m[0] if nots(m[0]) else " ", s)) > 0
+
+
 def rescue_no(got, fields, text, spans):
     """ "Drop the window sign" is a no to "Agree with: Window sign", which the model tends to miss."""
     for f in fields:
@@ -408,7 +492,7 @@ def rescue_no(got, fields, text, spans):
         if f["kind"] != "yesno" or f["id"] in got or not about or DROP.search(f["label"]):
             continue
         for m in re.finditer(r"[^.!?,;।]+", text):
-            if DROP.search(m.group()) and about <= {t[0] for t in tokens(m.group())} and not asked(text, m.span()):
+            if DROP.search(m.group()) and not keeps(text[opens(text, *m.span()):m.end()]) and about <= {t[0] for t in tokens(m.group())} and not asked(text, m.span()):
                 got[f["id"]] = {"id": f["id"], "label": f["label"], "value": False, "was": f["value"], "said": m.group().strip(), "at": m.start()}
                 spans.append(m.span())
 
@@ -454,7 +538,10 @@ def fill(fields, text, ask, today=None):
             continue
         if f["kind"] not in ("text", "longtext") and asked(text, span):
             continue
-        said = text[span[0]:span[1]]
+        clause = max(text.rfind(c, 0, span[0]) for c in ".!?,;") + 1
+        if f["kind"] == "yesno" and not DROP.search(f["label"]) and keeps(text[opens(text, clause, span[1]):span[1]]):
+            continue
+        said = text[span[0] if f["kind"] in ("text", "longtext") else opens(text, *span):span[1]]
         value = settle(f, item.get("value"), said, text, today)
         if value is None:
             continue
