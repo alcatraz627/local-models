@@ -25,7 +25,8 @@ import verbs  # noqa: E402
 CHECK = (ROOT / "lib" / "page-check.js").read_text()
 LOOKS = (ROOT / "lib" / "page-looks.js").read_text()
 HEIGHT = 900
-QUIET_MS, PATIENCE_MS = 700, 12000
+TALLEST = 16000
+QUIET_MS, PATIENCE_MS, LATE_MS = 700, 12000, 5000
 EXAMPLES = 3
 
 # True once the page has stopped changing. A fixed wait measured slow pages before their data came,
@@ -46,6 +47,47 @@ SCROLL = """() => {
   part.scrollTop = Math.min(innerHeight * 0.55, part.scrollHeight - part.clientHeight);
   return part.scrollTop > 0;
 }"""
+
+# The widths at which the page itself changes its layout, from its own style sheets.
+TURNS = """() => {
+  const out = new Set();
+  const walk = (rules) => { for (const r of rules) { if (r.media) for (const m of r.media.mediaText.matchAll(/([\\d.]+)(px|em|rem)/g)) out.add(Math.round(m[1] * (m[2] === 'px' ? 1 : 16))); if (r.cssRules) walk(r.cssRules); } };
+  for (const s of document.styleSheets) { try { walk(s.cssRules); } catch { /* a sheet from another site cannot be read */ } }
+  return [...out];
+}"""
+
+# Every word and icon a person should see, with the part of it no box cuts away.
+THINGS = """(limit) => {
+  const out = [], seen = new Set();
+  const add = (e, kind) => {
+    if (seen.has(e) || !e.checkVisibility({ checkVisibilityCSS: true }) || e.closest('[disabled], [aria-disabled=true], [aria-busy=true], [inert], dialog:not([open])')) return;
+    let shade = 1;
+    for (let p = e; p; p = p.parentElement) shade *= +getComputedStyle(p).opacity;
+    const color = getComputedStyle(e).color;
+    if (shade < 0.02 || kind === 'words' && (color === 'transparent' || /(, |\\/ )0\\)$/.test(color))) return;      // waiting for a pointer
+    let { left, top, right, bottom } = e.getBoundingClientRect();
+    const full = (right - left) * (bottom - top);
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      const cs = getComputedStyle(p), b = p.getBoundingClientRect();
+      if (cs.overflowX !== 'visible') { left = Math.max(left, b.left); right = Math.min(right, b.right); }
+      if (cs.overflowY !== 'visible') { top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); }
+    }
+    if (right - left < 5 || bottom - top < 5 || (right - left) * (bottom - top) < full * 0.5 || right + scrollX > innerWidth + 1) return;
+    const lid = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    if (lid && !lid.contains(e) && !e.contains(lid)) for (let p = lid; p; p = p.parentElement) if (/fixed|sticky/.test(getComputedStyle(p).position) && !p.contains(e)) return;   // scrolled under a bar
+    seen.add(e); e.dataset.seeKind = kind;
+    const host = e.closest('button, a, [role=button]') || e;
+    out.push({ kind, text: (e.textContent || host.getAttribute('aria-label') || host.title || e.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 60),
+      where: (host.tagName + [...host.classList].slice(0, 2).map((c) => '.' + c).join('')).toLowerCase(), box: [left + scrollX, top + scrollY, right - left, bottom - top].map(Math.round) });
+  };
+  document.querySelectorAll('svg, img').forEach((e) => !e.parentElement.closest('svg') && add(e, 'icon'));
+  document.querySelectorAll('body *').forEach((e) => { if (!/^(SCRIPT|STYLE|OPTION|NOSCRIPT|TEXTAREA)$/.test(e.tagName) && !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) add(e, 'words'); });
+  return out.slice(0, limit);
+}"""
+HIDE = """(kind) => { document.getElementById('see-hide')?.remove(); if (!kind) return; const s = document.createElement('style'); s.id = 'see-hide';
+  s.textContent = kind === 'still' ? '*,*::before,*::after{transition:none!important;caret-color:transparent!important}' : `*,*::before,*::after{transition:none!important}[data-see-kind="${kind}"]{visibility:hidden!important;opacity:0!important}`; document.head.append(s); }"""
+SCREENS = 6
+UNSEEN = 45          # the largest change, of 255 in any channel, that a person would not notice
 
 # Numbered boxes over the faults, drawn above everything and removed with the page.
 BOXES = """(faults) => faults.forEach((f, i) => {
@@ -109,9 +151,23 @@ def look(url, widths, themes, folder):
                     except TimeoutError:      # a clock or a live feed never stops; measure it as it is and say so
                         settled = False
                     found = {**page.evaluate(CHECK), **page.evaluate(LOOKS)}
+                    found["faults"] += unseen(page)
+                    for frame in page.frames[1:]:
+                        try:
+                            at = frame.frame_element().bounding_box() or {"x": 0, "y": 0}
+                            for f in frame.evaluate(CHECK)["faults"]:
+                                found["faults"].append({**f, "where": "frame " + f["where"], "box": [round(f["box"][0] + at["x"]), round(f["box"][1] + at["y"]), *f["box"][2:]]})
+                        except Error:         # an empty frame, or one that left
+                            pass
+                    first = not views
+                    if first:                 # once: what a late script lays over the page
+                        page.wait_for_timeout(LATE_MS)
+                        late = page.evaluate(CHECK)["faults"]
+                        found["faults"] += [f for f in late if (f["kind"], f["text"]) not in {(g["kind"], g["text"]) for g in found["faults"]}]
+                        turns = page.evaluate(TURNS)
                     page.evaluate(BOXES, found["faults"])
                     shot = folder / f"page-{theme}-{width}.png"
-                    page.screenshot(path=str(shot), full_page=True)
+                    tall_picture(page, shot)
                     moved, scrolled = "", {"faults": [], "looks": []}
                     if page.evaluate(SCROLL):
                         page.evaluate("document.querySelectorAll('[data-see-box]').forEach((e) => e.remove())")
@@ -126,8 +182,99 @@ def look(url, widths, themes, folder):
                 views.append({"width": width, "theme": theme, "settled": settled, "screenshot": str(shot), "scrolled": moved, "texts": found["texts"],
                               "faults": found["faults"] + [f for f in scrolled["faults"] if f["kind"] == "text over text"],
                               "looks": found["looks"] + [f for f in scrolled["looks"] if f["kind"] == "shows through"], "controls": found["controls"]})
+        # Layouts that exist only between the widths asked for: measured, not pictured, unless something is wrong.
+        for width in between(turns, widths) if len(widths) > 1 else []:
+            page = browser.new_page(viewport={"width": width, "height": HEIGHT}, color_scheme=themes[0])
+            try:
+                page.goto(url, timeout=20000, wait_until="domcontentloaded")
+                page.wait_for_timeout(1500)
+                got = page.evaluate(CHECK)
+                if got["faults"]:
+                    page.evaluate(BOXES, got["faults"])
+                    shot = folder / f"page-{themes[0]}-{width}.png"
+                    tall_picture(page, shot)
+                    views.append({"width": width, "theme": themes[0], "settled": True, "screenshot": str(shot), "scrolled": "", "texts": got["texts"], "faults": got["faults"], "looks": [], "controls": []})
+            finally:
+                page.close()
         browser.close()
-    return views
+    for v in views:                           # words nobody can read are a fault, not a question
+        v["faults"] += [f for f in v["looks"] if f["kind"] == "unreadable"]
+        v["looks"] = [f for f in v["looks"] if f["kind"] != "unreadable"]
+    return one_theme(views)
+
+
+def one_theme(views):
+    """Counts a page once when it looks the same in light and dark, and marks those views."""
+    kept = []
+    for v in views:
+        twin = next((k for k in kept if k["width"] == v["width"] and same_picture(k["screenshot"], v["screenshot"])), None)
+        if twin:
+            twin["same_as"] = v["theme"]
+        else:
+            kept.append(v)
+    return kept
+
+
+def between(page_turns, widths):
+    """One width inside each layout the page has between the widths already looked at, three at most."""
+    edges = [min(widths), *sorted(t for t in page_turns if min(widths) + 40 < t < max(widths) - 40), max(widths)]
+    gaps = sorted(((b - a, (a + b) // 2) for a, b in zip(edges, edges[1:])), reverse=True) if len(edges) > 2 else []
+    return sorted(w for _, w in gaps[:3])
+
+
+def tall_picture(page, path):
+    """The whole page as one picture, taken in pieces: past 16,384 px Chrome draws the top again."""
+    from io import BytesIO
+    from PIL import Image
+    height, width = page.evaluate("document.documentElement.scrollHeight"), page.viewport_size["width"]
+    if height < TALLEST:
+        page.screenshot(path=str(path), full_page=True)
+        return
+    whole = Image.new("RGB", (width, height))
+    for y in range(0, height, TALLEST // 2):
+        clip = {"x": 0, "y": y, "width": width, "height": min(TALLEST // 2, height - y)}
+        whole.paste(Image.open(BytesIO(page.screenshot(full_page=True, clip=clip))), (0, y))
+    whole.save(path)
+
+
+def unseen(page):
+    """Hides all the words, then all the icons, and names each one whose place on the screen did not change.
+
+    It goes one screen at a time, six at most: a tall picture moves what sticks to the window.
+    """
+    from io import BytesIO
+    from PIL import Image, ImageChops
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+
+    def picture(kind):
+        page.evaluate(HIDE, kind)
+        return Image.open(BytesIO(page.screenshot(animations="disabled"))).convert("RGB")
+    found, seen, total = [], set(), 0
+    for step in range(min(SCREENS, -(-page.evaluate("document.documentElement.scrollHeight") // height))):
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", step * height)
+        down = page.evaluate("scrollY")
+        plain = picture("still")
+        things = [t for t in page.evaluate(THINGS, 1500) if t["box"][0] >= 0 and t["box"][1] >= down and t["box"][1] + t["box"][3] <= down + height]
+        total += len(things)
+        for kind in ("words", "icon"):
+            mine = [t for t in things if t["kind"] == kind]
+            diff = ImageChops.difference(plain, picture(kind)) if mine else None
+            for t in mine:
+                x, y, w, h = t["box"]
+                most = max(high for _, high in diff.crop((x, y - down, min(x + w, width), y - down + h)).getextrema())
+                key = (kind, t["text"], t["where"], x, y)
+                if most < UNSEEN and key not in seen:
+                    seen.add(key)
+                    found.append({"kind": "not seen", "text": t["text"] or kind, "where": t["where"], "box": t["box"], "detail": "nothing of it shows: covered, or the colour of what is behind it" if most < 12 else f"all but invisible, {most} of 255 from its ground"})
+        page.evaluate(HIDE, "")
+    page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
+    return found if len(found) <= max(3, total * 0.3) else []      # an open dialog covers a whole page on purpose
+
+
+def same_picture(a, b):
+    from PIL import Image, ImageChops
+    with Image.open(a) as x, Image.open(b) as y:
+        return x.size == y.size and not ImageChops.difference(x.convert("RGB"), y.convert("RGB")).getbbox()
 
 
 def grouped(views, part="faults"):
@@ -155,6 +302,9 @@ def report(url, views, faults, looks):
         lines.append("  no text found in: " + ", ".join(f"{v['width']} {v['theme']}" for v in views if not v["texts"]))
     if not all(v["settled"] for v in views):
         lines.append("  still changing when measured: " + ", ".join(f"{v['width']} {v['theme']}" for v in views if not v["settled"]))
+    same = [v for v in views if v.get("same_as")]
+    if same:
+        lines.append("  light and dark are the same picture at: " + ", ".join(str(v["width"]) for v in same) + ". The other theme was not seen")
     lines.append("screenshots · " + str(Path(views[0]["screenshot"]).parent))
     return "\n".join(lines)
 

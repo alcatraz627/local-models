@@ -117,7 +117,6 @@ LOOK_PLANTED = [
     ("said twice", {"state": "Send the first report"}),
     ("said in every one", {"state": "No agent took it", "state2": "No agent took it", "state3": "No agent took it"}),
     ("uneven gap", {"gap": "margin-bottom:18px"}),
-    ("boxed button", {"outline": "border:1px solid #333"}),
     ("odd height", {"height": "height:38px"}),
     ("off the line", {"level": "position:relative;top:4px"}),
     ("wraps", {"tools": "270px"}),
@@ -138,6 +137,31 @@ LOOK_PLANTED = [
 ]
 
 
+# Faults that only the whole look finds: each page is broken in one way and has a sound twin beside it.
+TWIN = """<!doctype html><meta charset=utf-8><title>t</title><style>body{{font:16px/1.5 Arial;margin:0;padding:20px;background:#fff;color:#222;overflow-x:{over}}}
+.pane{{position:sticky;top:20px;float:right;width:120px}} .tip{{position:relative;margin-top:{lid}px;height:44px;width:200px;background:#345;color:#fff}} button{{width:160px;height:40px}}
+.bar{{overflow:hidden;width:{bar}px}} @media(min-width:700px) and (max-width:1000px){{.mid{{width:{mid}px}}}}</style>
+<div class=pane>Side pane</div><h1>Runs</h1><p>Last run {value}</p><p style="opacity:{pale}">A line people need</p><a style="opacity:0">#</a>
+<div class=bar><button aria-label=Close><svg width=20 height=20><rect width=20 height=20 /></svg></button></div><button>Delete draft</button><div class=tip>A tip about drafts</div><div class=mid>Wide</div><div style="height:1600px"></div><p>End</p>"""
+SOUND = {"lid": 10, "bar": 200, "mid": 100, "value": "12 min", "pale": 1, "over": "visible"}
+WHOLE = [("covered", {"lid": -42}), ("control cut", {"bar": 80}), ("scrolls sideways", {"mid": 1400}), ("not for people", {"value": "NaN min"}), ("not seen", {"pale": 0.1}), ("past the window", {"over": "hidden", "value": "ago<span style='position:absolute;left:1300px'>Comments</span>"})]
+
+
+def whole_look():
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        page = Path(d) / "t.html"
+        for kind, values in [(None, {}), *WHOLE]:
+            page.write_text(TWIN.format(**{**SOUND, **values}))
+            views = see_page.look(page.as_uri(), [390, 1280], ["light", "dark"], Path(d))
+            got = {r["kind"] for r in see_page.grouped(views)}
+            if got != ({kind} if kind else set()):
+                fails.append(f"whole look: planted {kind}, got {got}")
+        if any(not v.get("same_as") for v in views if v["width"] in (390, 1280)):
+            fails.append("a page with one theme was counted as two")
+    return fails
+
+
 def slow_page():
     server = ThreadingHTTPServer(("127.0.0.1", 0), SlowServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -150,7 +174,7 @@ def slow_page():
 
 
 def main():
-    fails = slow_page()
+    fails = slow_page() + whole_look()
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -184,7 +208,7 @@ def main():
         browser.close()
     for f in fails:
         print("FAIL", f)
-    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + 3 - len(fails)} ok, {len(fails)} failed")
+    print(f"page-check contract: {len(PLANTED) + len(LOOK_PLANTED) + len(WHOLE) + 5 - len(fails)} ok, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
 

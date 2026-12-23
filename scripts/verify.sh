@@ -72,7 +72,7 @@ HF="$(python3 dictation/tests/test_form.py 2>&1)" \
 BR="$(.venv/bin/python probe/fixtures/bench-rag-contract.py 2>&1)" \
   && ok "$BR" || bad "benchmark and RAG contract: $BR"
 if ! command -v uv >/dev/null 2>&1; then skip "see page: needs uv"; else
-PG="$(uv run -q --with playwright python3 probe/fixtures/page-check-contract.py 2>&1)" \
+PG="$(uv run -q --with playwright --with pillow python3 probe/fixtures/page-check-contract.py 2>&1)" \
   && ok "see page: finds each planted layout fault, none on a clean page, waits for a slow one: $(printf '%s' "$PG" | tail -n 1)" || bad "see page contract: $(printf '%s' "$PG" | rg -m 3 FAIL | tr '\n' ' ')"
 fi
 SV="$(.venv/bin/python probe/fixtures/see-video-contract.py 2>&1)" \

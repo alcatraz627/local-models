@@ -265,7 +265,7 @@ case "${1:-}" in
   page)    shift
            case " $* " in *" -h "*|*" --help "*) show_help; exit 0 ;; esac
            command -v uv >/dev/null 2>&1 || emit_error uv_missing "see page needs uv: brew install uv" 12
-           exec uv run -q --with playwright python3 "$DIR/lib/see-page.py" "$@" ;;
+           exec uv run -q --with playwright --with pillow python3 "$DIR/lib/see-page.py" "$@" ;;
   # Re-capture a loop's candidate image from the recipe recorded at loop-open
   # time, so a fix round is one command instead of hand-composed capture shell.
   # The recipe pins what "the same shot" means; a capture that comes back a

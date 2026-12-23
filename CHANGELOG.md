@@ -2,6 +2,11 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-24
+
+- `lm see page` finds more real faults: words and icons nobody can see, buttons cut or covered, pictures that did not load, `NaN` and raw markup, layouts that break between phone and desktop width, and what a late script lays over the page. It says when a page never changed theme. It no longer complains about outlined buttons.
+- `lm opencode` starts on Glimmer by default for the owner.
+
 ## 2026-12-23
 
 - `lm see page` also points at what may only look wrong: wasted space, buttons in boxes they do not need, columns that cut words while others stand empty, titles that could have a row of their own. It scrolls the page once to catch text showing through a bar.

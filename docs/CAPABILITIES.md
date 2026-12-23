@@ -233,13 +233,18 @@ Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
 
 **`see page` / `see video` (visual testing).** No model runs in either.
 - `see page ADDRESS|FILE.html` opens the page in Chrome at 390 and 1280 px, light and dark, and measures the
-  layout: text cut off, over other text or outside its box, items out of line or off the page, sideways scroll.
+  layout: text cut off, over other text or outside its box, items out of line or off the page, sideways scroll;
+  controls cut or covered; pictures that did not load; `NaN`, `undefined` or raw markup shown to people. It hides all
+  words, then all icons, and names what did not change the picture: nobody can see it. It looks again after 5 s, inside
+  frames, and at up to three widths between the ones asked for where the page changes its layout. A page that looks
+  the same in light and dark is counted once and says so.
   Faults with one cause are one line, each boxed on a screenshot. Exit 1 when it finds any.
   Below them, `look at` lists what may only look wrong, each with its measurement (`lib/page-looks.js`): holes in a
-  card, tall empty fields, squeezed columns, buttons that wrap or could share a row, boxed buttons and boxed key hints,
+  card, tall empty fields, squeezed columns, buttons that wrap or could share a row, boxed key hints, a choice not shown,
   large strong colour, square corners in a round box, cards that touch, near misses in line or height, words said twice,
   cut titles, faint text, and text showing through a bar once the page is scrolled. These never change the exit code.
-  It cannot see whether a pane makes sense, or where a click's result appears. `page.json` also lists every control
+  It cannot see whether a pane makes sense or contradicts itself, or where a click's result appears, and it does not
+  read a canvas. `page.json` also lists every control
   with its box, fill, icon, height and text size.
 - `see video CLIP` measures every frame of a screen recording (180 s at most) and lays out an overview plus every
   frame around each stall, stepped movement, scroll jolt or sudden change. It exits 0 either way, because a
