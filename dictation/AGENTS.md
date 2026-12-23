@@ -130,7 +130,8 @@ The bundle id and the program's name stay `com.alcatraz.gcc-lm-dictate` and `gcc
 | State | CPU, of one core | Wakeups a second | Memory | Measured |
 |---|---|---|---|---|
 | Nothing open | 0.007% | 0 | 54 MB, 57 MB at most | 23 December 2026, over 302 s |
-| Nothing open, after the window was used, with someone at the keyboard | 0.03% to 0.04% | 0 | 64 MB, 164 MB at most | 23 December 2026, 2 runs of 242 s |
+| Nothing open, after the window was used | 0.003% | 0 | 60 MB, 158 MB at most | 23 December 2026, over 301 s |
+| The same, while someone types | 0.03% to 0.04% | 0 | 64 MB | 23 December 2026, 2 runs of 242 s |
 | The window, Settings or history open | not measured | | | |
 
 It follows the shared Mac app standard, `~/.claude/features/mac-apps/`, and the shared keys, `~/.claude/conventions/shared-keys.md`. Where it differs, and why:
