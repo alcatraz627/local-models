@@ -34,7 +34,7 @@ _see() {
     '--menubar[capture the main-display top strip and read it as a UI]'
     '--crop[read only this pixel window]:value:'
     '--region[top or bottom third, left or right half, center quarter]:value:'
-    '--only[diff\: re-run these extractors (E3 to E6) and return the delta, no model]:value:'
+    '--only[diff\: re-run these extractors (E3 to E6, E9) and return the delta, no model]:value:'
     '--grid[diff\: grid size 4 to 64 for E5 and E6 (default 8 icons, 16 UIs)]:value:'
     '--no-read[diff\: the evidence and plain summary only, no model read]'
     '--color[count\: objects of this colour, a name such as red or a #hex]:value:'

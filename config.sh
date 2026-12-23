@@ -193,6 +193,8 @@ LM_DESK="${LM_DESK:-}"
 LM_HEAR_KEY="${LM_HEAR_KEY:-}"; LM_HEAR_AFTER="${LM_HEAR_AFTER:-}"; LM_HEAR_DOCK="${LM_HEAR_DOCK:-}"
 LM_DICTATE_AGENTS="${LM_DICTATE_AGENTS:-}"; LM_DICTATE_HOME="${LM_DICTATE_HOME:-}"
 LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE_BUILD:-}"; LM_DICTATE_APPS="${LM_DICTATE_APPS:-}"
+# lm see page: seconds before it gives up on a page that stopped answering (empty means 45 a view, and 45 to start).
+LM_SEE_PAGE_LIMIT_S="${LM_SEE_PAGE_LIMIT_S:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 
