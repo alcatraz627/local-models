@@ -108,7 +108,7 @@ show_help() {
   _opt '--menubar'        'capture the main-display top strip and read it as a UI (needs Screen Recording)'
   _opt '--crop WxH+X+Y'   'read only this pixel window'
   _opt '--region NAME'    'top or bottom third, left or right half, center quarter'
-  _opt '--only E5[,E6]'   'diff: re-run these extractors (E3 to E6) and return the delta, no model'
+  _opt '--only E5[,E6]'   'diff: re-run these extractors (E3 to E6, E9) and return the delta, no model'
   _opt '--grid N'         'diff: grid size 4 to 64 for E5 and E6 (default 8 icons, 16 UIs)'
   _opt '--no-read'        'diff: the evidence and plain summary only, no model read'
   _opt '--color C'        'count: objects of this colour, a name such as red or a #hex'
@@ -163,7 +163,8 @@ diff_summary() {
     (.heatmap_ascii // "" | split("\n") | map(select(length > 0))) as $rows
     | ($rows | length) as $h | (($rows[0] // "") | length) as $w
     | [range(0; $h) as $r | ($rows[$r] | explode) as $cs | range(0; $cs | length) as $c | select($cs[$c] != 32) | [$r, $c]] as $hot
-    | (if ($hot | length) == 0 then "Where: nothing differs visibly"
+    | (if ($hot | length) == 0 and (.patches.count // 0) > 0 then "Where: \(.patches.count) small place\(if .patches.count == 1 then "" else "s" end)"
+       elif ($hot | length) == 0 then "Where: nothing differs visibly"
        elif ($hot | length) >= ($h * $w * 0.6) then "Where: most of the image differs (about \(.grid_heat.hot_cell_pct // 0)%)"
        else ($hot | map(.[0]) | [min, max]) as $vr | ($hot | map(.[1]) | [min, max]) as $hr
          | vname(($vr[0] + $vr[1]) / 2; $h) as $v | hname(($hr[0] + $hr[1]) / 2; $w) as $hc
@@ -183,7 +184,9 @@ diff_summary() {
        | (if $d < 2 then "Colours: unchanged"
           elif $d < 10 then "Colours: slightly different"
           else "Colours: different" end)
-         + (if $p then "; the biggest shift is \($p.a) to \($p.b)" else "" end)),
+         + (if $p then "; the biggest shift is \($p.a) to \($p.b)" else "" end)
+         + (if $d < 2 and (.patches.count // 0) > 0 then " overall" else "" end)),
+      (if (.patches.count // 0) > 0 then "", "Changed:", (.patches.lines[] | "  " + .) else empty end),
       "",
       "Heatmap (\($w) by \($h), # = most different, blank = same):",
       ($rows[] | "  |" + . + "|")'
@@ -694,7 +697,7 @@ if $DIFF; then
     echo "see: evidence extractors failed — visual read only ($(head -c 160 "$SEE_TMP/vis.err" 2>/dev/null))" >&2
     EVIDENCE=""
   else
-    MACHINE_DIFF="$(printf '%s' "$EVIDENCE" | jq -r '.text_summary // ""' 2>/dev/null)" || MACHINE_DIFF=""
+    MACHINE_DIFF="$(printf '%s' "$EVIDENCE" | jq -r '(.text_summary // "") + (if (.patches.count // 0) > 0 then "\nEVERY PLACE THAT CHANGED, measured (name no other place, and no other row):\n" + (.patches.lines | join("\n")) else "" end)' 2>/dev/null)" || MACHINE_DIFF=""
   fi
   # (the judge is the MLX Qwen3-VL by default, with the same minicpm-then-evidence-only fallback as plain reads)
   SYS="You are a precise UI-comparison analyst. The FIRST image is A (the reference); the SECOND image is B (the candidate/recreation). Report differences grounded in what is visible — never fabricate an element or value. B being different from A is not automatically wrong: separate what changed from whether it matters."

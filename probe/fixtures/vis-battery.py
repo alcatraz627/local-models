@@ -67,6 +67,37 @@ check("F2 icon: E6 ranks the 4 corner cells",
       all(r in (1, 6) and c in (1, 6) for r, c in top4) and len(top4) == 4,
       "top4=%s" % sorted(top4))
 
+# F14 · small changes in a list — each one named, on its own row, and nothing else
+from PIL import ImageDraw  # noqa: E402
+
+
+def rows(path, red=None, noisy=False, texts=("Run one", "Run two", "Run three")):
+    im = Image.new("RGB", (600, 260), "#ffffff")
+    d = ImageDraw.Draw(im)
+    for i in range(3):
+        d.ellipse((20, 40 + 70 * i, 30, 50 + 70 * i), fill="#d92020" if i == red else "#20a040")
+        d.rectangle((60, 38 + 70 * i, 160, 52 + 70 * i), fill="#333333")
+    if noisy:
+        d.rectangle((300, 100, 500, 200), fill="#f4f4f4")
+    im.save(path)
+    with open(path + ".jsonl", "w") as f:
+        json.dump({"observations": [{"text": t, "boundingBox": {"x": 60 / 600, "y": (38 + 70 * i) / 260, "width": 100 / 600, "height": 14 / 260}} for i, t in enumerate(texts)]}, f)
+    return path
+
+
+with tempfile.TemporaryDirectory() as d:
+    base, red, soft = rows(d + "/a.png"), rows(d + "/b.png", red=1), rows(d + "/c.png", noisy=True)
+    word = rows(d + "/d.png", red=1, texts=("Run one", "Run 2", "Run three"))
+    ocr = lambda x, y: ("--ocr-a", x + ".jsonl", "--ocr-b", y + ".jsonl")  # noqa: E731
+    got = run(base, red, *ocr(base, red))["patches"]
+    check("F14 patches: one dot that turned red is the one change, on the second row",
+          got["count"] == 1 and got["lines"][0].startswith('green became red · in the row of "Run two"'), str(got["lines"]))
+    check("F14 patches: a shade too faint to see is not a change", run(base, soft, *ocr(base, soft))["patches"]["count"] == 0)
+    check("F14 patches: identical pictures have none", run(base, base, *ocr(base, base))["patches"]["count"] == 0)
+    small = Image.open(base).resize((300, 130))
+    small.save(d + "/s.png")
+    check("F14 patches: pictures of two sizes are not laid over each other", "patches" not in run(base, d + "/s.png"))
+
 # F3 · identical pair — THE FABRICATION GUARD: every signal exactly zero
 p = run("f3-a.png", "f3-b.png")
 s = p["scores"]

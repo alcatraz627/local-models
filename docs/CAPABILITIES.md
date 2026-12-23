@@ -253,7 +253,8 @@ Exit 2 usage, 12 unreadable image; history mode is `count` / `odd`.
 **`see diff` evidence layer (L1).** A diff runs deterministic `$0` extractors
 (`lib/vis-compare.py`, pure PIL — no numpy/opencv) and returns the full pack under
 `.evidence`: E1 text/position diff, E3 palette/ΔE (CIE76), E4 dHash+aHash, E5 grid-ΔE
-heatmap, E6 edge/shape grid — plus `cost`, `failures`, and paste-ready `next:` nudges.
+heatmap, E6 edge/shape grid, E9 every changed place at full size (its colour or words before and
+after, and the row it stands in; pictures of one size only) — plus `cost`, `failures`, and paste-ready `next:` nudges.
 Modality-adaptive (the icon case skips the text lanes, runs shape/color), with a
 comparability gate for mismatched pairs. The doctrine holds: **scripts measure, the
 model judges** — the VLM read is barred from disputing an extractor's number. The

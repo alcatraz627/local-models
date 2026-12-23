@@ -21,6 +21,7 @@ Fed by bin/see (real OCR word counts + text diff):
 Output: evidence-pack JSON on stdout (schema: docs/10 §5).
 """
 import argparse
+import colorsys
 import hashlib
 import json
 import math
@@ -29,7 +30,7 @@ import sys
 import time
 import warnings
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 # getdata() is deprecated in Pillow 14 but its replacement isn't in every
 # installed version; the calls here are read-only and correct. Silence the
@@ -301,6 +302,98 @@ def e1_text_diff(a_jsonl, b_jsonl):
             "\n".join(lines), wa, wb)
 
 
+# ── E9 · every changed patch, at full size ───────────────────────────────────
+TILE = 8            # px; changes closer than one tile are one patch
+SEEN_STEP = 24      # of 255 in any channel; below it is font smoothing and compression
+PATCHES_SHOWN = 12
+
+
+def _boxes(path, w, h):
+    """Every piece of text in a mac-ocr file as (left, top, right, bottom, text), in pixels."""
+    out = []
+    try:
+        obs = json.load(open(path)).get("observations", [])
+    except (OSError, ValueError, TypeError):
+        return out
+    for o in obs:
+        bb, t = o.get("boundingBox") or {}, " ".join((o.get("text") or "").split())
+        geo = [bb.get(k) for k in ("x", "y", "width", "height")]
+        if t and all(isinstance(v, (int, float)) and math.isfinite(v) for v in geo):
+            out.append((geo[0] * w, geo[1] * h, (geo[0] + geo[2]) * w, (geo[1] + geo[3]) * h, t))
+    return out
+
+
+def colour_word(rgb):
+    """The everyday name of a colour, so a report can say a dot went from green to red."""
+    hue, sat, val = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+    if val < 0.28:
+        return "near black"
+    if sat < 0.16:
+        return "white" if val > 0.93 else "grey"
+    names = ((0.04, "red"), (0.11, "orange"), (0.19, "yellow"), (0.45, "green"), (0.54, "teal"), (0.70, "blue"), (0.80, "purple"), (0.94, "pink"), (1.01, "red"))
+    return next(n for top, n in names if hue < top)
+
+
+def e9_patches(a, b, boxes_a, boxes_b):
+    """Each place where two pictures of the same size differ, however small, largest first.
+
+    A place is {box, from, to, text_a, text_b, beside}: its pixels, the colour that left and the one
+    that came, the text inside it on each side, and the text that starts its row, which says what the
+    place belongs to. None when the sizes differ, because then nothing lines up."""
+    if a.size != b.size:
+        return None
+    r, g, bl = ImageChops.difference(a, b).split()
+    mask = ImageChops.lighter(ImageChops.lighter(r, g), bl).point(lambda v: 255 if v >= SEEN_STEP else 0)
+    tw, th = -(-a.width // TILE), -(-a.height // TILE)
+    padded = Image.new("L", (tw * TILE, th * TILE))
+    padded.paste(mask, (0, 0))
+    tiles = padded.reduce(TILE).point(lambda v: 255 if v else 0).load()
+    left, found = {(x, y) for y in range(th) for x in range(tw) if tiles[x, y]}, []
+    while left:
+        todo, group = [left.pop()], []
+        while todo:
+            x, y = todo.pop()
+            group.append((x, y))
+            for near in [(x + i, y + j) for i in (-2, -1, 0, 1, 2) for j in (-1, 0, 1)]:       # wider than tall: letters of one word, not two rows
+                if near in left:
+                    left.remove(near)
+                    todo.append(near)
+        x0, y0 = min(x for x, _ in group) * TILE, min(y for _, y in group) * TILE
+        part = mask.crop((x0, y0, (max(x for x, _ in group) + 1) * TILE, (max(y for _, y in group) + 1) * TILE))
+        inner = part.getbbox()
+        if not inner or part.histogram()[255] < 6:
+            continue
+        box = (x0 + inner[0], y0 + inner[1], x0 + inner[2], y0 + inner[3])
+        here = mask.crop(box)
+        was, now = (tuple(round(v) for v in ImageStat.Stat(im.crop(box), here).mean) for im in (a, b))
+        inside = [" ".join(t[4] for t in sorted(bs, key=lambda t: (round(t[1] / 8), t[0])) if t[0] < box[2] and t[2] > box[0] and t[1] < box[3] and t[3] > box[1]) for bs in (boxes_a, boxes_b)]
+        mid = (box[1] + box[3]) / 2
+        row = sorted(t for t in boxes_b if t[1] - 4 <= mid <= t[3] + 4)[:1]
+        row = [t for t in row if not (t[0] < box[2] and t[2] > box[0])]        # the change is in the row's own first words
+        found.append({"box": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "pixels": here.histogram()[255], "from": "#%02x%02x%02x" % was, "to": "#%02x%02x%02x" % now,
+                      "colours": [colour_word(was), colour_word(now)] if delta_e(was, now) >= 8 else None,
+                      "text_a": inside[0], "text_b": inside[1], "beside": row[0][4] if row else ""})
+    found.sort(key=lambda p: -p["pixels"])
+    return {"count": len(found), "list": found[:PATCHES_SHOWN]}
+
+
+def patch_lines(patches):
+    """The patches as a person reads them, in the order they stand on the page."""
+    out = []
+    for p in sorted(patches["list"], key=lambda p: (p["box"][1], p["box"][0])):
+        x, y, w, h = p["box"]
+        if p["text_a"] != p["text_b"]:
+            what = f'"{p["text_a"][:60]}" became "{p["text_b"][:60]}"' if p["text_a"] and p["text_b"] else f'"{p["text_b"][:60]}" is new' if p["text_b"] else f'"{p["text_a"][:60]}" is gone'
+        elif p["colours"] and p["colours"][0] != p["colours"][1]:
+            what = f'{p["colours"][0]} became {p["colours"][1]}' + (f', at "{p["text_b"][:60]}"' if p["text_b"] else "")
+        else:
+            what = "looks different" + (f', at "{p["text_b"][:60]}"' if p["text_b"] else "")
+        out.append(f"{what} · " + (f'in the row of "{p["beside"][:40]}" · ' if p["beside"] else "") + f"{w} by {h} px at {x},{y}")
+    if patches["count"] > len(patches["list"]):
+        out.append(f"and {patches['count'] - len(patches['list'])} smaller ones")
+    return out
+
+
 # ── E0 · normalize + modality probe + comparability gate ──────────────────────
 def modality(a, b, words_a, words_b):
     """Which extractors apply. texty needs the text lanes (E1/E2); iconlike
@@ -332,7 +425,7 @@ def comparability(a, b, dhash_dist):
 
 
 # ── pack assembly ─────────────────────────────────────────────────────────────
-ALL_EXTRACTORS = ["E3", "E4", "E5", "E6"]
+ALL_EXTRACTORS = ["E3", "E4", "E5", "E6", "E9"]
 
 
 def _nudges(pack):
@@ -404,6 +497,8 @@ def build_pack(a_path, b_path, grid=None, only=None,
     if "E6" in run:
         edge_shape = e6_edges(a, b, n)
 
+    patches = e9_patches(a, b, _boxes(ocr_a, *a.size) if ocr_a else [], _boxes(ocr_b, *b.size) if ocr_b else []) if "E9" in run else None
+
     # Recorded skips (not run) must not contradict the pack's contents: E1 is
     # "skipped" iff no text diff was produced (OCR absent) — never when text_diff
     # is present, whatever the modality. E2 (spacing deltas) is a texty-only lane,
@@ -445,6 +540,8 @@ def build_pack(a_path, b_path, grid=None, only=None,
         pack["heatmap_ascii"] = _ascii_heat(a, b, min(16, max(8, n)))
     if edge_shape:
         pack["edge_shape"] = edge_shape
+    if patches is not None:
+        pack["patches"] = {**patches, "lines": patch_lines(patches)}
 
     pack["cost"] = {"wall_ms": int((time.time() - t0) * 1000),
                     "extractors_ms": int((time.time() - t0) * 1000),
@@ -550,7 +647,7 @@ def main():
     ap.add_argument("b")
     ap.add_argument("--grid", type=int, default=None, help="grid N (4–64)")
     ap.add_argument("--only", default=None,
-                    help="comma list of extractors to run (E3,E4,E5,E6)")
+                    help="comma list of extractors to run (E3,E4,E5,E6,E9)")
     ap.add_argument("--ocr-a", default=None, help="mac-ocr jsonl for A (enables E1 + modality)")
     ap.add_argument("--ocr-b", default=None, help="mac-ocr jsonl for B")
     ap.add_argument("--contact", default=None, help="write contact sheet here")

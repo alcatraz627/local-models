@@ -129,6 +129,8 @@ live page — exact values for B, so L1 measures only A. These are workflow lane
 in the skill docs, not new binaries.
 
 **Surface & artifacts**
+- **E9 · changed patches** (`patches` in the pack, same-size pairs only): every place that differs by 24 of 255 or more, with its
+  box, the colour or words before and after, and the text that starts its row. The grid of E5 averages a 10 px dot away.
 - `see diff A B` keeps its verb. `--json` returns the full evidence pack (schema
   §5). Text mode: current sections + MEASURED DELTAS + COLOR + SHAPE sections,
   each machine-labeled.
