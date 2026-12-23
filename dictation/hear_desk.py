@@ -162,7 +162,7 @@ def lm_json(*args, feed=None, timeout=900):
 
 def words_of(a):
     """What was said: typed with --text, read from a recording, or recorded now."""
-    if a.heard:
+    if getattr(a, "heard", ""):
         return {"ok": True, **json.loads(a.heard)}
     if a.text:
         return {"ok": True, "text": a.text}
