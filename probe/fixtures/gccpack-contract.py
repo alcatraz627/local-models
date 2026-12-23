@@ -30,7 +30,9 @@ class Pack(unittest.TestCase):
         full = gccpack.files("full", ROOT)
         core = gccpack.files("core", ROOT)
         rules = gccpack.always_on_rules()
-        self.assertGreaterEqual(len(rules), 20, "the always-on table in rules/00-index.md was not read")
+        with open(os.path.join(gccpack.GCC, "rules", "00-index.md"), encoding="utf-8") as f:
+            counted = int(re.search(r"(\d+) always-on", f.read()).group(1))
+        self.assertEqual(len(rules), counted, "gcc's own index counts a different number of always-on rules")
         self.assertTrue(set(rules) <= set(full))
         self.assertEqual(full[0], gccpack.SHEET, "the sheet must come first, before what it translates")
         self.assertTrue(set(core) < set(full))

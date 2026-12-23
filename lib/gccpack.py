@@ -11,6 +11,7 @@ indexes, the project's CLAUDE.md), core (the sheet, CLAUDE.md, the project's CLA
 
 Usage: gccpack.py LEVEL [CWD] [--json]   prints the files, one per line (or a JSON list).
 """
+import glob
 import json
 import os
 import re
@@ -23,17 +24,17 @@ LEVELS = ("full", "core", "off")
 
 
 def always_on_rules():
-    """The rule files gcc loads into every Claude Code session, read from its own index."""
-    try:
-        with open(os.path.join(GCC, "rules", "00-index.md"), encoding="utf-8") as f:
+    """The rule files gcc loads into every Claude Code session: those whose header has no paths: list."""
+    out = []
+    for p in sorted(glob.glob(os.path.join(GCC, "rules", "*.md"))):
+        if os.path.basename(p) in ("00-index.md", "README.md"):
+            continue
+        with open(p, encoding="utf-8") as f:
             text = f.read()
-    except OSError:
-        return []
-    part = text.split("## Always-on rules", 1)
-    if len(part) < 2:
-        return []
-    names = re.findall(r"^\| `([a-z0-9-]+)` \|", part[1], re.M)
-    return [p for p in (os.path.join(GCC, "rules", n + ".md") for n in names) if os.path.isfile(p)]
+        header = text.split("\n---", 1)[0] if text.startswith("---\n") else ""
+        if not re.search(r"^paths:", header, re.M):
+            out.append(p)
+    return out
 
 
 def project_root(cwd):

@@ -1,6 +1,6 @@
 # The owner's Claude Code PreToolUse hooks that lm opencode runs on a model's shell, edit and
 # write calls (lib/hookbridge.py). One script path per line, as it appears in a hook command in
-# ~/.claude/settings.json, then a reason. A hook not listed here never runs in opencode.
+# ~/.claude/settings.json or in the guard list its bash-front.py runs, then a reason. A hook not listed here never runs in opencode.
 # Left out on purpose: hooks that track a Claude Code session (tab title, WAL, subconscious,
 # snapshots, plan gate), nudges that only add advice (they cannot reach the model through a
 # permission reply), and Claude Code allow-list helpers (chaining, quoted text, claude-ipc).

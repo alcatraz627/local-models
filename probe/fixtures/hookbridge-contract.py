@@ -53,8 +53,7 @@ class Bridge(unittest.TestCase):
             self.assertEqual(decision, "allow", (tool, inp, reason))
 
     def test_every_allowlisted_hook_is_still_in_settings(self):
-        with open(hookbridge.SETTINGS, encoding="utf-8") as f:
-            cmds = " ".join(h.get("command", "") for b in json.load(f)["hooks"]["PreToolUse"] for h in b.get("hooks", []))
+        cmds = " ".join(cmd for _, cmd in hookbridge.pre_tool_hooks())
         missing = [n for n in hookbridge.allowlist() if n not in cmds]
         self.assertEqual(missing, [], "allowlisted hooks no longer in ~/.claude/settings.json")
 
@@ -81,8 +80,7 @@ class Bridge(unittest.TestCase):
             self.assertEqual(decision, "deny", (why, reason))
 
     def test_every_allowlisted_hook_script_exists(self):
-        with open(hookbridge.SETTINGS, encoding="utf-8") as f:
-            cmds = [h.get("command", "") for b in json.load(f)["hooks"]["PreToolUse"] for h in b.get("hooks", [])]
+        cmds = [cmd for _, cmd in hookbridge.pre_tool_hooks()]
         for name in hookbridge.allowlist():
             paths = [w for c in cmds for w in c.split() if w.endswith("/" + name)]
             self.assertTrue(any(os.path.exists(os.path.expanduser(p)) for p in paths), name)
@@ -103,6 +101,18 @@ class Bridge(unittest.TestCase):
         settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "~/x/not-listed.sh"},
                                                                          {"command": "~/x/safe-delete.sh"}]}]}}
         self.assertEqual(hookbridge.hooks_for("Bash", settings, ["safe-delete.sh"]), ["~/x/safe-delete.sh"])
+        self.assertEqual(hookbridge.hooks_for("Write", settings, ["safe-delete.sh"]), [])
+
+    def test_guards_behind_the_front_hook_run_and_an_unreadable_list_is_never_a_pass(self):
+        front = os.path.join(self.cwd, "bash-front.py")
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": f"python3 {front}; exit $?"}]}]}}
+        with self.assertRaises(OSError):
+            hookbridge.hooks_for("Bash", settings, ["safe-delete.sh"])
+        for name, run in (("bash-guards.json", "~/x/safe-delete.sh"), ("bash-guards.local.json", "~/x/mine.sh")):
+            with open(os.path.join(self.cwd, name), "w") as f:
+                json.dump({"guards": [{"run": run}, {"run": "~/x/not-listed.sh"}]}, f)
+        self.assertEqual(hookbridge.hooks_for("Bash", settings, ["safe-delete.sh", "mine.sh"]),
+                         ["~/x/safe-delete.sh", "~/x/mine.sh"])
         self.assertEqual(hookbridge.hooks_for("Write", settings, ["safe-delete.sh"]), [])
 
 

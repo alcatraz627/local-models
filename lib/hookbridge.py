@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETTINGS = os.environ.get("LM_HOOK_SETTINGS") or os.path.expanduser("~/.claude/settings.json")
 ALLOWLIST = os.path.join(ROOT, "share", "opencode", "hook-bridge.txt")
 HOOK_TIMEOUT = 20
+FRONT = re.compile(r"[^\s'\"]*/bash-front\.py(?=[\s;]|$)")
 SGR = re.compile(r"\x1b\[[0-9;]*m")
 
 # opencode's tool -> the Claude Code tool a hook expects, and how its input is renamed.
@@ -111,22 +112,40 @@ def allowlist():
     return names
 
 
-def hooks_for(tool_name, settings=None, allowed=None):
-    """The allowlisted hook commands Claude Code would run before TOOL_NAME, in settings order."""
+def behind_front(cmd):
+    """The guards a settings command stands for. Claude Code runs one front hook for shell commands,
+    bash-front.py, which starts the guards listed in bash-guards.json beside it; any other command
+    stands for itself."""
+    front = FRONT.search(cmd)
+    if not front:
+        return [cmd]
+    table = os.path.join(os.path.dirname(os.path.expanduser(front.group(0))), "bash-guards.json")
+    runs = []
+    for part in (table, table.replace(".json", ".local.json")):
+        if part == table or os.path.exists(part):
+            with open(part, encoding="utf-8") as f:
+                runs += [row["run"] for row in json.load(f)["guards"]]
+    return runs
+
+
+def pre_tool_hooks(settings=None):
+    """Every (matcher, command) Claude Code runs before a tool, in settings order. A guard list that
+    cannot be read raises, and the lm-gate plugin refuses a call it gets no decision for."""
     if settings is None:
         with open(SETTINGS, encoding="utf-8") as f:
             settings = json.load(f)
+    return [(block.get("matcher") or "*", cmd)
+            for block in settings.get("hooks", {}).get("PreToolUse", [])
+            for h in block.get("hooks", [])
+            for cmd in behind_front(h.get("command", ""))]
+
+
+def hooks_for(tool_name, settings=None, allowed=None):
+    """The allowlisted hook commands Claude Code would run before TOOL_NAME, in settings order."""
     allowed = allowlist() if allowed is None else allowed
-    out = []
-    for block in settings.get("hooks", {}).get("PreToolUse", []):
-        matcher = block.get("matcher") or "*"
-        if matcher != "*" and not re.fullmatch(matcher, tool_name):
-            continue
-        for h in block.get("hooks", []):
-            cmd = h.get("command", "")
-            if any(re.search(r"(^|/)" + re.escape(name) + r"(\s|$)", cmd) for name in allowed):
-                out.append(cmd)
-    return out
+    return [cmd for matcher, cmd in pre_tool_hooks(settings)
+            if (matcher == "*" or re.fullmatch(matcher, tool_name))
+            and any(re.search(r"(^|/)" + re.escape(name) + r"(\s|$)", cmd) for name in allowed)]
 
 
 def verdict(proc):
