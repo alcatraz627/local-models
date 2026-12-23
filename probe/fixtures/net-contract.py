@@ -818,7 +818,7 @@ class Dictation(unittest.TestCase):
         def ask(message, timeout=0):
             if message["op"] == "ping":
                 return {"ok": True} if self.up else None
-            time.sleep(self.slow)
+            time.sleep(0 if message["quick"] else self.slow)
             if self.broken:
                 self.broken -= 1
                 return None
@@ -866,10 +866,22 @@ class Dictation(unittest.TestCase):
         self.assertEqual({k: got[-1][k] for k in ("finals", "cancelled", "id", "to_ms")}, {"finals": 2, "cancelled": False, "id": "one", "to_ms": 2700})
         self.assertEqual(set(self.names), {"Redmi,csync"})
 
+    def test_a_slow_careful_read_does_not_hold_up_the_end(self):
+        phone = self.begin(context=["csync"])
+        phone.sound(LOUD * 20)
+        phone.until("partial")
+        time.sleep(0.3)
+        self.slow = 3
+        began = time.time()
+        phone.sound(LOUD * 5)
+        phone.say({"type": "stop"})
+        self.assertIn("w24", phone.until("final")[-1]["text"], "the quick words stand, to the last one")
+        self.assertLess(time.time() - began, 2)
+
     def test_the_quick_model_shows_words_and_the_careful_pair_finishes_them(self):
-        for self.tongue, quick in (("English", True), ("Hindi", False)):
+        for self.tongue, names, quick, last in (("English", [], True, True), ("English", ["csync"], True, False), ("Hindi", [], False, False)):
             self.asked.clear()
-            phone = self.begin()
+            phone = self.begin(context=names)
             for _ in range(30):
                 phone.sound(LOUD)
                 time.sleep(0.02)
@@ -877,7 +889,7 @@ class Dictation(unittest.TestCase):
             self.assertEqual(self.asked[-1], quick, "the quick model knows English only")
             phone.sound(QUIET * 10)
             phone.until("final")
-            self.assertEqual(self.asked[-1], False)
+            self.assertEqual(self.asked[-1], last, "the pair is needed for names and other languages")
             phone.close()
 
     def test_a_short_or_soft_word_before_stop_is_still_read(self):

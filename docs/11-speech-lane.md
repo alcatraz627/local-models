@@ -279,7 +279,11 @@ The phone keeps its sound from the last `final`'s `to_ms`. On a new line it send
 
 ### How the words come so soon
 
-The open sentence is read again from its start each time 0.2 s more has arrived. The English model does that alone, because it is about five times faster. When the voice goes quiet, both models read the sentence and that is the final. After 1.5 s of speech in another language, both models do every read.
+The open sentence is read again from its start each time 0.2 s more has arrived. The English model does that alone, because it is about five times faster. What finishes a sentence depends on what is said:
+
+- **English, no names sent.** The English model's words are final. The other model reads once, to tell the language.
+- **English, with names sent.** Both models read it, so names come out right. When that takes over 0.8 s, the English model's words stand.
+- **Another language.** After 1.5 s of it, both models do every read.
 
 | Sound | Both models | English model alone |
 |---|---|---|
@@ -288,7 +292,14 @@ The open sentence is read again from its start each time 0.2 s more has arrived.
 | 6 s | 0.30 s | 0.07 s |
 | 12 s | 0.91 s | 0.18 s |
 
-`python3 probe/hear/stream.py CLIP.wav --words "THE WORDS"` says a recording at speaking speed and prints when each word came. One computer voice of 12.7 s, on this Mac without a network: all 40 words were right in the three runs checked for words, and the first showed after 0.3 to 0.4 s. The last came 0.4 to 1.1 s after the end in ten of twelve runs and about 3 s after it in two, with the Mac busy with other work. The time went into the careful read by both models in the one slow run that was traced. Real voices, the phone's microphone and the network between are not tested.
+`python3 probe/hear/stream.py CLIP.wav --words "THE WORDS"` says a recording at speaking speed and prints when each word came. Measured on 24 December on this Mac, with the Mac very busy (load 34 to 41) and no network between:
+
+| 12 clips from six talks, 9 to 16 s each | First word | Last word after the end |
+|---|---|---|
+| No names sent | 0.4 to 1.1 s | 0 to 0.8 s in eleven, 1.1 s in one |
+| Six names sent, four of the clips | 0.5 to 1.2 s | 0.4 to 1.7 s |
+
+The first-word time counts from the start of the clip, the silence before the voice included. Against the talks' subtitles 16 of 421 words differ. Most are words spoken past the end of the subtitle, or changes its writer made; two look misheard. The phone's microphone, the network and Hindi are not tested.
 
 ### What is kept
 

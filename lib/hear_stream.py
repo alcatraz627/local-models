@@ -33,6 +33,7 @@ MAX_SECONDS = 600
 MORE = 6                                # frames of new sound worth another read of the open sentence
 FIRST = 10                              # frames of voice before the first read; on less the model invents a "Yeah"
 HUSH = 5                                # frames of quiet that may be the end of it, so it is read with care
+WAIT_S = 0.8                            # how long a finished sentence waits for the careful read before the quick one stands
 SURE = 50                               # frames that are enough to tell which language it is
 PING_S, IDLE_S = 15, 300
 WAKE_AGAIN_S = 300                      # how often talking renews the model's time in memory
@@ -272,8 +273,12 @@ class Dictation:
             loud_to = max((i for i in range(first, min(last, self.pauses.at)) if self.pauses.level[i] > 131.0), default=first)
             if kind == "final" and self.known and self.known[0] == first and self.known[1] > loud_to and self.known[3]:
                 text = self.known[2]            # nothing was said since the last read, so its words stand
+            elif kind == "quick" or self.plain():
+                text = self.words(first, last, True)
+            elif kind == "final" and self.language == "English":
+                text = self.words_in_time(first, last)
             else:
-                text = self.words(first, last, kind == "quick")
+                text = self.words(first, last, False)
             if self.cancelled:
                 break
             if kind == "final":
@@ -289,6 +294,23 @@ class Dictation:
 
     def ms(self, samples):
         return self.base + samples * 1000 // RATE
+
+    def plain(self):
+        """Whether the quick model's words are the final ones: the other model only tells the language and puts names right."""
+        return self.language == "English" and not self.names
+
+    def words_in_time(self, first, last):
+        """The careful read, or the quick one when a busy Mac makes the careful one late."""
+        quick, careful = self.words(first, last, True), []
+        def read():
+            try:
+                careful.append(self.words(first, last, False))
+            except Refused:
+                pass                # the quick words stand
+        reading = threading.Thread(target=read, daemon=True)
+        reading.start()
+        reading.join(WAIT_S)
+        return careful[0] if careful else quick
 
     def words(self, first, last, quick):
         with self.change:
