@@ -606,7 +606,7 @@ reason = "belongs to q again: show the plan and run nothing"
 
 [[exempt]]
 tool = "q"
-flags = ["--format", "--system", "--intent"]
+flags = ["--format", "--system", "--intent", "--messages"]
 reason = "the output schema, prompt text or job for one call"
 
 [[exempt]]
