@@ -168,7 +168,8 @@ SCREENS = [
          skip={f: "passed on to the studio on the serving side, not lm net's" for f in
                ("--from", "--loose", "--model", "--seed", "--tool", "--size", "--steps", "--style")}
          | {f: "passed on to q on the serving side, not lm net's" for f in
-            ("--no-settings", "--no-route", "--stream-json", "--system", "--timeout", "-m")}),
+            ("--no-settings", "--no-route", "--stream-json", "--system", "--timeout", "-m", "--direct", "--effort", "--messages",
+             "--no-fallback-local", "--no-fallthrough")}),
 ]
 
 # Screens that are pages, not tools: they print without -h and need not have every section.
