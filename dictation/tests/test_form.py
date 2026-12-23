@@ -32,6 +32,9 @@ class Filling(unittest.TestCase):
         fills, self.left = h.fill(fields, text, lambda *_: [{"said": s, "field": code.get(i, i), "value": v} for s, i, v in pairs], TODAY)
         return {f["id"]: f["value"] for f in fills}
 
+    def number(self, text, said):
+        return self.fill(text, (said, "n", said)).get("n")
+
     def test_each_kind_of_field_gets_a_value_it_can_hold(self):
         got = self.fill("The title is broken login. High severity, three people, due next Friday, an hour and a half, and it's urgent.",
                         ("The title is broken login", "t", "Broken login"), ("High severity", "sev", "B"), ("three people", "n", "three"),
@@ -107,9 +110,45 @@ class Filling(unittest.TestCase):
         for label, said in (("Agree with: Window sign", "Drop the poster. The window sign is lovely."), ("Remove duplicates", "Remove duplicates."), ("Agree with: Window sign", "Should we drop the window sign?")):
             self.assertEqual(ticks(label, said), [], said)
 
+    def test_a_no_to_dropping_a_thing_leaves_it(self):
+        """However the model answers, and however much of the sentence it quotes."""
+        fields, _ = h.read_fields([{"id": "x", "label": "Window sign", "type": "checkbox", "value": True}])
+        def ticks(said, *model):
+            return [f["value"] for f in h.fill(fields, said, lambda *_: [{"said": s, "field": "F1", "value": v} for s, v in model], TODAY)[0]]
+        for said in ("Do not remove the window sign.", "Don't drop the window sign.", "I don't want to remove the window sign.", "Do not, for any reason, remove the window sign."):
+            for model in ((), ((said, "true"),), ((said, "false"),), (("remove the window sign", "false"),), (("drop the window sign", "false"),)):
+                self.assertEqual(ticks(said, *model), [], (said, model))
+        self.assertEqual(ticks("No, remove the window sign.", ("No, remove the window sign", "false")), [False])
+        self.assertEqual(ticks("It has not a window sign.", ("a window sign", "true")), [False], "a not just before what the model quoted")
+
+    def test_a_choice_the_words_do_not_make_is_refused(self):
+        self.assertEqual(self.fill("Low severity.", ("Low severity", "sev", "B")), {}, "they name another one")
+        for said, quoted in (("Not high severity.", "Not high severity"), ("Not high severity.", "high severity"), ("Don't make it high.", "make it high"), ("It is not the second one.", "not the second one")):
+            self.assertEqual(self.fill(said, (quoted, "sev", "B")), {}, said)
+        for said in ("Not low, high.", "High, not low.", "No, make it high.", "It is the worst kind."):
+            self.assertEqual(self.fill(said, (said, "sev", "B")), {"sev": "3"}, said)
+        fields, _ = h.read_fields([{"id": "c", "label": "Class", "type": "radio", "options": ["Economy", "Premium economy", "Not decided"]}, {"id": "k", "label": "Skills", "type": "many", "options": ["Go", "SQL"]}])
+        got = lambda said, f, v: [x["value"] for x in h.fill(fields, said, lambda *_: [{"said": said, "field": f, "value": v}], TODAY)[0]]
+        self.assertEqual([got("premium economy", "F1", v) for v in "AB"], [[], ["Premium economy"]], "a longer name is not also the shorter one")
+        self.assertEqual(got("class not decided", "F1", "C"), ["Not decided"], "the not is part of its name")
+        self.assertEqual((got("Go but not SQL", "F2", "A, B"), got("Go but not SQL", "F2", "A")), ([], [["Go"]]))
+
+    def test_a_long_list_is_answered_by_number_after_the_letters_run_out(self):
+        names = [f"Country {chr(65 + n)}" for n in range(26)] + ["Kenya", "Nepal"]
+        def got(options, said, value):
+            fields, _ = h.read_fields([{"id": "c", "label": "Country", "type": "select", "options": options}])
+            return [f["value"] for f in h.fill(fields, said, lambda *_: [{"said": said, "field": "F1", "value": value}], TODAY)[0]]
+        self.assertEqual([got(names, "Kenya", v) for v in ("27", "Kenya")], [["Kenya"]] * 2)
+        numbered = [{"value": str(n), "label": name} for n, name in enumerate(names)]
+        self.assertEqual(got(numbered, "Kenya", "27"), ["26"], "the page's own number for Nepal is 27, which the model never saw")
+        minutes = [str(n) for n in range(60)]
+        self.assertEqual([got(minutes, "thirty minutes", v) for v in ("30", "31", "32")], [["30"], ["30"], []], "the number said, whether the model wrote it or its place")
+
     def test_a_postal_pin_code_is_not_a_secret(self):
         _, never = h.read_fields([{"id": x, "label": x} for x in ("PIN code", "Pin-code", "PIN", "Card PIN")])
         self.assertEqual(never, ["PIN", "Card PIN"])
+        _, never = h.read_fields([{"id": "a", "label": "Bank PIN code"}, {"id": "card_pin_code", "label": "Code"}, {"id": "c", "label": "PIN code", "group": "Your card"}, {"id": "d", "label": "PIN code", "group": "Postcard to"}])
+        self.assertEqual(never, ["a", "card_pin_code", "c"], "a bank's or a card's is one")
 
     def test_days_times_and_numbers_as_people_say_them(self):
         for said, want in {"tomorrow": "2026-12-23", "Friday": "2026-12-25", "next Monday": "2026-12-28", "the twenty eighth of December": "2026-12-28", "January third": "2027-01-03",
@@ -123,6 +162,25 @@ class Filling(unittest.TestCase):
         self.assertEqual([full for _, full in h.amounts("between eighteen and twenty five lakh")], [1800000, 2500000])
         self.assertEqual(h.settle({"kind": "email"}, "", "jo at example dot com", "jo at example dot com", TODAY), "jo@example.com")
         self.assertEqual(h.settle({"kind": "phone"}, "", "nine eight one double zero one two three four five", "", TODAY), "9810012345")
+
+    def test_a_time_counted_back_from_an_hour(self):
+        # "To" counts back from the hour that was named, so am and pm belong to that hour and a part of the day to the time itself.
+        for said, want in {"quarter to one": "12:45", "ten to one": "12:50", "twenty five to one": "12:35", "quarter to one PM": "12:45", "quarter to one in the afternoon": "12:45", "quarter to one AM": "00:45",
+                           "quarter to one in the morning": "00:45", "quarter to one at night": "00:45", "quarter to twelve": "11:45", "quarter to twelve PM": "11:45", "quarter to 12 pm": "11:45", "quarter to twelve AM": "23:45",
+                           "quarter to twelve in the morning": "11:45", "quarter to twelve at night": "23:45", "ten to noon": "11:50", "ten to midnight": "23:50", "half past midnight": "00:30", "half past noon": "12:30",
+                           "quarter to two": "13:45", "quarter to seven": "18:45", "quarter to eleven PM": "22:45", "quarter past twelve": "12:15", "quarter past twelve at night": "00:15", "half past twelve at night": "00:30", "half past twelve in the afternoon": "12:30", "noon": "12:00", "from nine to noon": "12:00"}.items():
+            self.assertEqual(h.time_of(said), want, said)
+
+    def test_a_minus_and_a_part_of_a_million_count(self):
+        for said, want in {"minus five": [-5], "-5": [-5], "negative 2.5": [-2.5], "18-25": [18, 25],
+                           "twenty-five": [25], "one point five million": [1500000], "two and a half million": [2500000], "minus one point two five": [-1.25], "the minus sign, five": [5]}.items():
+            self.assertEqual(h.numbers(said), want, said)
+        self.assertEqual(self.number("Set it to -5.", "-5"), "-5", "the model quoted the number alone")
+
+    def test_the_capitals_of_a_web_address_are_kept(self):
+        for said, want in {"https://example.com/ReleaseNotes": "https://example.com/ReleaseNotes", "Example dot com slash ReleaseNotes": "example.com/ReleaseNotes"}.items():
+            for wrote in (said, want.lower()):
+                self.assertEqual(h.settle({"kind": "url"}, wrote, said, said, TODAY), want, "the capitals of a page's address count, those of its site do not")
 
 
 class Command(unittest.TestCase):

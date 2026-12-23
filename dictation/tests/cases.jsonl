@@ -99,3 +99,6 @@
 {"id": "both-1", "heard": "First point, delete the cache. Second point, delete the logs. Actually, don't delete the logs.", "want": "1. Delete the cache\n2. Delete the logs. Actually, don't delete the logs.", "note": "An order is never turned round"}
 {"id": "both-2", "heard": "Push it to main when the tests pass. Actually, don't push it.", "want": "Push it to main when the tests pass. Actually, don't push it.", "note": "An order is never turned round"}
 {"id": "quick-1", "heard": "Tell me about the issue 20 minutes before the crash.", "want": "Tell me about the issue 20 minutes before the crash.", "note": "Talking about a mark does not set it off"}
+{"id": "neg-9", "heard": "Use 5 workers. No, not 10.", "want": "Use 5 workers. No, not 10.", "note": "An order is never turned round"}
+{"id": "back-not-1", "heard": "Keep the header. Don't scratch that.", "want": "Keep the header. Don't scratch that.", "note": "An order is never turned round"}
+{"id": "back-not-2", "heard": "Keep the header and do not scratch that.", "want": "Keep the header and do not scratch that.", "note": "An order is never turned round"}

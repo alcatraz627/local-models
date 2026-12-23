@@ -155,7 +155,7 @@ struct Open: View {
                     Image(systemName: m.stage.symbol).foregroundStyle(m.stage.tint)
                     Text(m.why).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    if m.edit != nil {
+                    if e.edit(m) != nil {
                         Button { d.turn(m) } label: { Label(m.press(on), systemImage: m.sign(on)) }.buttonStyle(Quiet(filled: true)).help("\(m.press(on))  U")
                     }
                 }.font(Look.small)
@@ -469,7 +469,7 @@ private struct ProofWay: View {
                             Text(m.isList || m.was.isEmpty || m.now.isEmpty ? m.title : "\(m.was) \(m.isDoubt && !on ? "or" : "→") \(m.now)").font(Look.strong).strikethrough(!on && !m.isDoubt).lineLimit(picked ? 4 : 1)
                         }
                         Text(m.why).font(Look.small).foregroundStyle(.secondary).padding(.leading, 14.pt)
-                        if picked && m.edit != nil {
+                        if picked && e.edit(m) != nil {
                             Button { d.turn(m) } label: { Label(m.press(on), systemImage: m.sign(on)) }.buttonStyle(Quiet()).font(Look.small).padding(.leading, 7.pt)
                         }
                     }

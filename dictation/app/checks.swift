@@ -452,6 +452,17 @@ func keys() {
     d.mark = "changes-e0"
     s.m = { var m = Machine(); _ = m.on(.start(0)); _ = m.on(.voice); return m }()
     hit(53); print("escape", let_go, d.mark == nil, separator: "|")
+    // Its steps worked out again with spoken marks off: the change that was number 1 is number 0 now.
+    let steps = #"{"steps": [{"id": "heard", "text": "Send it. Scratch that. Keep the the log."}, {"id": "changes", "text": "", "changes": [{"from": 5, "to": 7, "was": "the the", "now": "the", "kind": "twice", "edit": 0}]}], "typed": [], "preset": "usual"}"#
+    var old = Entry(id: "old", text: "Keep the log.", to: "Typed")
+    (old.before, old.edits) = ("Send it. Scratch that. Keep the the log.", [Edit(id: 0, kind: "back", spans: [.init(from: 0, to: 23, now: "")]), Edit(id: 1, kind: "twice", spans: [.init(from: 28, to: 35, now: "the")])])
+    let was = s.rows
+    s.take([old])
+    (d.chosen, d.flows["old"]) = ("old", try! JSONDecoder().decode(Flow.self, from: Data(steps.utf8)))
+    if let m = d.marks.first { d.turn(m) }
+    print("again-later", s.rows[0].text, separator: "|")
+    d.chosen = nil
+    s.take(was)
     // The history in the main window stays as it is while its owner is in another app.
     func away(_ open: Bool) -> String { (w.reading, s.picked, s.fixing) = ({ open }, "a", "a"); w.draw(Machine()); return "\(s.picked ?? "none") \(s.fixing ?? "none")" }
     print("away", away(true), away(false), separator: "|")

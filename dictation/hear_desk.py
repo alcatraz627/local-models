@@ -90,10 +90,15 @@ def places(projects):
     return out
 
 
+def named_places(text, table):
+    """Every place a sentence names."""
+    hit = {(n, slug) for slug, names in table.items() for n in names if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text.lower())}
+    return {slug for n, slug in hit if not any(n != m and n in m for m, _ in hit)}     # "chat bot" also holds "chat"
+
+
 def named_place(text, table):
     """The one place a sentence names outright, or "" when it names none or several."""
-    hit = {(n, slug) for slug, names in table.items() for n in names if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text.lower())}
-    slugs = {slug for n, slug in hit if not any(n != m and n in m for m, _ in hit)}     # "chat bot" also holds "chat"
+    slugs = named_places(text, table)
     return slugs.pop() if len(slugs) == 1 else ""
 
 
@@ -128,7 +133,7 @@ def sort_words(text, table):
     for group in matters(sentences(text), table):
         words = " ".join(group)
         place = named_place(words, table) or UNSORTED
-        if place == UNSORTED and out and opens_new(group[0]):
+        if not named_places(words, table) and out and opens_new(group[0]):
             place = out[-1]["place"]        # "Also the summary was too long" belongs where the thing before it went
         out.append({"text": words, "place": place,
                     "kind": "ask" if group[0].endswith("?") else "note" if REMARK.match(words) else "task"})
@@ -157,6 +162,8 @@ def lm_json(*args, feed=None, timeout=900):
 
 def words_of(a):
     """What was said: typed with --text, read from a recording, or recorded now."""
+    if getattr(a, "heard", ""):
+        return {"ok": True, **json.loads(a.heard)}
     if a.text:
         return {"ok": True, "text": a.text}
     known = names.known()
@@ -179,10 +186,11 @@ def main(argv):
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     ap.add_argument("--source", default="", help=argparse.SUPPRESS)
     ap.add_argument("--field", default="", help=argparse.SUPPRESS)      # where the cursor was: app, role, label, selected
+    ap.add_argument("--heard", default="", help=argparse.SUPPRESS)      # what the speech models made of the recording before, to fit the same words to another field
     ap.add_argument("--if-called", action="store_true", help=argparse.SUPPRESS)   # the dictation key: only words that open with "Hey Frontdesk"
     a = ap.parse_args(argv)
     heard = words_of(a)
-    if a.if_called and a.recording:
+    if a.if_called and a.recording and not a.heard:
         names.look_up_if_old()
     if not heard.get("ok"):
         if a.json:
@@ -211,6 +219,7 @@ def main(argv):
     if a.if_called and not for_desk:
         print(json.dumps(heard))
         return 0
+    cards = []
     try:
         cards = sort_words(heard["text"], places(desk("projects", "--json")))
         if not cards:
@@ -218,10 +227,13 @@ def main(argv):
         if not a.dry_run:
             save(cards)
     except DeskError as e:
+        # The drafts made before it stopped are named, and only the words of the others come back, so saying those again makes nothing twice.
+        made = [c for c in cards if "card" in c]
+        rest = {"text": " ".join(c["text"] for c in cards if "card" not in c), "said": heard.get("said") or heard["text"], "cards": made} if made else {"text": heard["text"]}
         if a.json:
-            print(json.dumps({"ok": False, "error": e.code, "message": e.message, "remedy": e.remedy, "text": heard["text"]}))
+            print(json.dumps({"ok": False, "error": e.code, "message": e.message, "remedy": e.remedy, **rest}))
         else:
-            print(f"lm hear desk: {e.message}" + (f"\n  fix: {e.remedy}" if e.remedy else "") + f"\n  words: {heard['text']}", file=sys.stderr)
+            print(f"lm hear desk: {e.message}" + (f"\n  fix: {e.remedy}" if e.remedy else "") + (f"\n  saved: {', '.join(c['card'] for c in made)}" if made else "") + f"\n  words: {rest['text']}", file=sys.stderr)
         return 10
     if a.json:
         print(json.dumps({"ok": True, **heard, "cards": cards, "saved": not a.dry_run}))

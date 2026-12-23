@@ -113,6 +113,15 @@ class Service(unittest.TestCase):
         self.lm("hear", "key", "f6")
         self.assertEqual(self.made("bootstrap"), 1)
 
+    def test_building_again_restarts_it_and_a_failed_build_leaves_it_able_to_start(self):
+        self.lm("hear", "key", "f6")
+        self.assertEqual((self.lm("hear", "key", "restart").returncode, self.made("bootstrap")), (0, 2), "nothing changed, and it still starts again")
+        with open(os.path.join(self.home, "built-from"), "w") as f:
+            f.write("older source")
+        self.env["LM_DICTATE_BUILD"] = self.script("swiftc-bad", "echo 'error: expected }' >&2; exit 1")
+        self.assertEqual(json.loads(self.lm("hear", "key", "restart", "--json").stdout)["error"], "build_failed")
+        self.assertTrue(os.path.exists(os.path.join(self.home, "config.json")), "the next login starts the app with it")
+
     def test_off_and_reset_take_it_out_of_login(self):
         for gone in (("hear", "key", "off"), ("settings", "reset", "hear.key"), ("settings", "reset", "all")):
             self.lm("hear", "key", "f6")
@@ -228,7 +237,7 @@ class Rules(unittest.TestCase):
         home = tempfile.mkdtemp(dir=self.tmp)
         lm, wav, config = (os.path.join(home, n) for n in ("lm", "said.wav", "config.json"))
         with open(lm, "w") as f:
-            f.write("#!/bin/sh\n[ $1 = hear ] && exec sleep 20\n" if answer == "SLOW" else f"#!/bin/sh\n[ $1 = hear ] && cat <<'EOF'\n{answer}\nEOF\nexit 0\n")
+            f.write(answer.replace("@HOME@", home) if answer.startswith("#!") else "#!/bin/sh\n[ $1 = hear ] && exec sleep 20\n" if answer == "SLOW" else f"#!/bin/sh\n[ $1 = hear ] && cat <<'EOF'\n{answer}\nEOF\nexit 0\n")
         os.chmod(lm, 0o755)
         with open(wav, "wb") as f:
             f.write(b"\0" * 100000)
@@ -273,6 +282,62 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.rehearse('{"ok": true, "text": "hello", "artifact": "/runs/1"}', "2", "voiced", "full")[2], ["rehearsal.wav"], "the words were not saved, so it stays")
         phase, rows, *_ = self.rehearse('{"ok": false, "error": "desk", "text": "buy milk", "artifact": "/runs/2"}', "2", "voiced")
         self.assertEqual((phase, rows[0]["text"], rows[0]["to"]), ("problem", "buy milk", "On the clipboard"))
+
+    def test_words_said_first_are_typed_first(self):
+        slow = """#!/bin/sh
+        [ "$1 $2" = "hear desk" ] || exit 0
+        case "$3" in *rehearsal.wav) sleep 1.5; echo '{"ok": true, "text": "Do not delete the database."}' ;; *) echo '{"ok": true, "text": "Delete the temporary files."}' ;; esac
+        """
+        _, rows, *_ = self.rehearse(slow, "2", "voiced", "--then", "second")
+        self.assertEqual([r["text"] for r in rows], ["Do not delete the database.", "Delete the temporary files."], "in the order they were said")
+        _, rows, *_ = self.rehearse(slow.replace("sleep 1.5", "exit 0"), "2", "voiced", "--then", "second")
+        self.assertEqual([(r["id"], r["text"]) for r in rows], [("rehearsal", ""), ("second", "Delete the temporary files.")], "a failed one does not stop the next")
+
+    def test_words_that_land_in_another_app_take_nothing_from_the_first(self):
+        """Its selected text and its preset stay behind, and the preset of the app in front counts: here, to wait."""
+        fits = f"""#!/bin/sh
+        [ "$1 $2" = "hear desk" ] || exit 0
+        shift 2
+        echo "$@" >> @HOME@/calls
+        echo '{{"presets": {{"messages": {{"after": "wait"}}}}}}' > @HOME@/presets.json
+        export LM_DICTATE_HOME=@HOME@ LM_HEAR_TIDY=false
+        exec {sys.executable} {ROOT}/dictation/hear_desk.py --heard '{{"text": "About this, why is it slow. Now.", "artifact": "/runs/1"}}' "$@"
+        """
+        field = json.dumps({"app": "com.apple.Notes", "role": "AXTextArea", "selected": "The salary is 90."})
+        _, rows, left, *_ = self.rehearse(fits, "2", "voiced", "--field", field, "--front", "com.apple.Notes")
+        self.assertEqual((rows[0]["text"], rows[0].get("waits")), ("> The salary is 90.\n\nWhy is it slow. Now.", None))
+        _, rows, left, home, _ = self.rehearse(fits, "2", "voiced", "--field", field, "--front", "com.tinyspeck.slackmacgap")
+        self.assertEqual((rows[0]["text"], rows[0].get("waits"), rows[0]["flow"]["preset"]), ("About this, why is it slow. Now", True, "messages"))
+        self.assertEqual((rows[0]["audio"], left), ("/runs/1/audio.wav", []), "its recording is still known, and let go")
+        with open(home + "/calls") as f:
+            self.assertEqual(["--heard" in line for line in f], [False, True], "the speech models run once")
+        _, rows, *_ = self.rehearse(fits.replace("        exec", """        case "$*" in *--heard*) exit 1 ;; esac\n        exec"""), "2", "voiced", "--field", field, "--front", "com.tinyspeck.slackmacgap")
+        self.assertEqual((rows[0]["text"], rows[0]["waits"], rows[0]["audio"]), ("About this, why is it slow. Now.", True, "/runs/1/audio.wav"), "when that fails the words wait as they were heard")
+
+    def test_a_word_put_right_while_frontdesk_works_stays_right(self):
+        desk = """#!/bin/sh
+        [ "$1 $2" = "hear desk" ] || exit 0
+        case "$3" in --text) sleep 0.5; echo '{"ok": true, "text": "x", "cards": [{"card": "FD-70", "place": "csync"}]}' ;; *) echo '{"ok": true, "text": "Ask see sync."}' ;; esac
+        """
+        _, rows, *_ = self.rehearse(desk, "2", "voiced", "--desk", "Ask csync.")
+        self.assertEqual((rows[0]["text"], rows[0]["to"]), ("Ask csync.", "Draft FD-70 · csync"))
+
+    def test_when_frontdesk_stops_halfway_the_row_holds_only_the_rest(self):
+        half = '{"ok": false, "error": "desk_refused", "text": "Also buy milk.", "said": "Frontdesk, call Sam. Also buy milk.", "cards": [{"card": "FD-70", "place": "unsorted"}]}'
+        want = ("Also buy milk.", "FD-70, the rest on the clipboard", "Frontdesk, call Sam. Also buy milk.")
+        phase, rows, *_ = self.rehearse(half, "2", "voiced")
+        self.assertEqual((phase, (rows[0]["text"], rows[0]["to"], rows[0]["said"])), ("problem", want))
+        words = "Frontdesk, call Sam. Also buy milk."
+        later = f"""#!/bin/sh
+        [ "$1 $2" = "hear desk" ] || exit 0
+        case "$3" in --text) echo '{half}' ;; *) echo '{json.dumps({"ok": True, "text": words})}' ;; esac
+        """
+        _, rows, *_ = self.rehearse(later, "2", "voiced", "--desk", words)
+        self.assertEqual((rows[0]["text"], rows[0]["to"], rows[0]["said"]), want, "sent from the panel")
+
+    def test_a_removed_recording_stays_removed_when_the_app_restarts(self):
+        said, *_ = self.rehearse("", "2", "voiced", "--remove")
+        self.assertEqual(said.split("\n")[:2], ["undone|1|true", "restarted|0"])
 
     def test_a_corrected_dictation_keeps_what_was_heard_and_shows_the_name_it_taught(self):
         said, rows, *_ = self.rehearse('{"ok": true, "text": "Ask telk sync.", "learned": ["csync"]}', "2", "--fix", "Ask csync.")
@@ -323,6 +388,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(out["play"], "turn,turn,play|none", "u in a box is a letter; space plays; escape lets go of the change")
         self.assertEqual((out["pages"], out["bench"], out["kept"]), ("pipeline,bench,history,presets", "5|0|false|test run", "my-1|test add,test run"))
         self.assertEqual(out["places"], "true|true")
+        self.assertEqual(out["again-later"], "Keep the the log.", "undo finds the same change, and what was taken back stays so")
         self.assertEqual(out["away"], "a a|none none", "a box open in its history stays open while another app is in front")
         self.assertEqual((out["arrows"], out["undo"]), ("t1|messages", "1|true"), "up and down choose, and a removal is put back once")
         self.assertEqual(out["history"], "true|pipeline a|send", "escape clears the search, return opens the row, and only with ⌘ is it typed")
@@ -338,10 +404,15 @@ class Rules(unittest.TestCase):
         for name, size in (("cut-off", 200000), ("blip", 9000)):
             with open(f"{home}/unwritten/{name}.wav", "wb") as f:
                 f.write(b"\0" * size)
+        def sound(name, *parts):    # after the header: seconds of silence, or of a loud tone
+            with open(f"{home}/unwritten/{name}.wav", "wb") as f:
+                f.write(b"\0" * 4096 + b"".join((b"\0\0" if quiet else b"\0\x20" * 20 + b"\0\xe0" * 20) * int(s * 16000 / (1 if quiet else 40)) for quiet, s in parts))
+        sound("word", (True, 0.2), (False, 0.3), (True, 0.1))
+        sound("click", (True, 0.2), (False, 0.02), (True, 0.3))
         for _ in range(2):          # a second start must not add it twice
             subprocess.run([self.program, "--rehearse", config], check=True, timeout=30, capture_output=True)
         with open(home + "/history.jsonl") as f:
-            self.assertEqual(sorted((r["id"], r["to"]) for r in map(json.loads, f)), [("cut-off", "Not written"), ("rehearsal", "No answer from lm hear")])
+            self.assertEqual(sorted((r["id"], r["to"]) for r in map(json.loads, f)), [("cut-off", "Not written"), ("rehearsal", "No answer from lm hear"), ("word", "Not written")], "a short word is kept, a tap of the key is not")
 
     def test_the_floater_drags_from_anywhere_and_a_drag_presses_nothing(self):
         for state, least in (("idle", 1), ("listening", 1), ("writing", 1), ("typed", 1), ("ready", 1), ("dropped", 1), ("playing", 0.8)):

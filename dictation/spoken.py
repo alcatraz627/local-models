@@ -91,7 +91,8 @@ def withdrawn(text, at=0):
     """What the first "scratch that" after AT takes back, as places in the text: the last order said before it, or the whole
     sentence when that holds only one. Empty when nothing was taken back."""
     mark = re.compile(rf"(?:^|(?<=[\s,]))(?:(?:{SMALL}),?\s+)*scratch that(?:(?=[.,!?])|\s*$|(?=\s+{ONLY_ORDERS}))", re.I)
-    m = next((m for m in mark.finditer(text, at) if not re.search(r"\b(?:can|could|to|should|you|we|i|let's|please)\s+$", text[:m.start()], re.I)), None)
+    talk = r"(?:\b(?:can|could|to|should|you|we|i|let's|please|not|never|cannot)|n['’]t)(?:\s+(?:ever|just|even))?\s+$"       # "do not scratch that" is an order to keep it
+    m = next((m for m in mark.finditer(text, at) if not re.search(talk, text[:m.start()], re.I)), None)
     if not m:
         return []
     # Words that only led up to it are not what is taken back: "Delete it. No, wait. Scratch that."

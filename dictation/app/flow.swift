@@ -75,7 +75,7 @@ struct Mark: Identifiable, Equatable {
 
 extension Entry {
     /// A change that was undone is still drawn, in grey.
-    func on(_ m: Mark) -> Bool { m.edit.flatMap { id in edits?.first { $0.id == id } }?.on ?? !m.isDoubt }
+    func on(_ m: Mark) -> Bool { edit(m)?.on ?? !m.isDoubt }
 }
 
 /// What the main window shows. The history, the panel and this read the same rows.
@@ -188,7 +188,7 @@ final class Studio: ObservableObject {
 
     /// Undo a change, or make it again.
     func turn(_ m: Mark) {
-        guard let e = entry, let edit = e.edits?.first(where: { $0.id == m.edit }) else { return }
+        guard let e = entry, let edit = e.edit(m) else { return }
         s.press(.turn(e, edit))
     }
 
