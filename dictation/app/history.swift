@@ -79,6 +79,17 @@ extension Entry {
         if let at, at < all.count { let rest = Self.words(all[at..<min(at + 24, all.count)]); out.append((at + 24 < all.count ? rest + "…" : rest, 0)) }
         return out
     }
+    /// The change this mark stands for. Steps worked out again after a preset changed count their changes anew, so a change is known by its kind and
+    /// the words it replaced, and its number only settles which of two alike is meant.
+    func edit(_ m: Mark) -> Edit? {
+        guard m.edit != nil, let edits else { return nil }
+        let all = letters
+        let same = edits.filter { e in
+            e.kind == m.first.kind && e.spans.count == m.places.count
+                && zip(e.spans, m.places).allSatisfy { s, c in s.from <= s.to && s.to <= all.count && Self.words(all[s.from..<s.to]) == c.was }
+        }
+        return same.first { $0.id == m.edit } ?? (same.count == 1 ? same[0] : nil)
+    }
     func was(_ e: Edit) -> String { e.spans.first.map { Self.words(letters[min($0.from, letters.count)..<min(max($0.to, $0.from), letters.count)]) }?.trimmingCharacters(in: CharacterSet(charactersIn: " ,")) ?? "" }
 }
 
