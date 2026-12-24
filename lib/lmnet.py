@@ -1214,6 +1214,42 @@ def make_handler(host):
             log_request(row["name"], path, "ok")
             self.reply(200, {"ok": True})
 
+        def hear_history(self, path):
+            """What this phone dictated here: a page of it, one dictation in full, or its sound. Only ever the asking device's own."""
+            name, secret, ip = self.who()
+            try:
+                row = host.admit(name, secret, ip, "/v1/hear/history")
+                asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                key, _, part = path[len("/v1/hear/history"):].strip("/").partition("/")
+                if not key:
+                    many = asked.get("many", ["50"])[0]
+                    out = phone_dictations.page(row["name"], asked.get("before", [""])[0], int(many) if many.isdigit() else 50)
+                elif part == "sound":
+                    found = phone_dictations.own(row["name"], key)
+                    out = found and phone_dictations.sound_of(found[0][0])
+                else:
+                    out = None if part else phone_dictations.one(row["name"], key)
+                if not out:
+                    raise NetError("no_such_dictation", "This Mac has no such dictation of yours.", 404)
+                if part == "sound":
+                    log_request(row["name"], "/v1/hear/history", "ok", detail="sound")
+                    return self.reply_file(out, "audio/wav")
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", "/v1/hear/history", "failed: " + err.code)
+                return self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+            log_request(row["name"], "/v1/hear/history", "ok")
+            self.reply(200, dict(out, ok=True))
+
+        def reply_file(self, path, kind):
+            with open(path, "rb") as f:
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+                self.end_headers()
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    shutil.copyfileobj(f, self.wfile)
+
         def oc_only(self):
             if self.path.startswith("/v1/oc/"):
                 return self.oc_proxy()
@@ -1229,6 +1265,8 @@ def make_handler(host):
                 return self.read_out(path)
             if path == "/v1/hear/stream":
                 return self.hear()
+            if path.rstrip("/") == "/v1/hear/history" or path.startswith("/v1/hear/history/"):
+                return self.hear_history(path)
             if path != "/v1/hello":
                 return self.reply(404, {"ok": False, "code": "not_found", "plain": "No such call."})
             name, secret, ip = self.who()

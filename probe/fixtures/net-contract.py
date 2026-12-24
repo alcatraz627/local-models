@@ -1336,6 +1336,37 @@ class Dictation(unittest.TestCase):
         self.assertEqual([(r["result"], r["phone"]["typed"]) for _, r in phone_dictations.rows() if r["id"] == "older"], [("hung_up", "hi")], "one dictation, one entry")
         self.assertEqual(self.tell({"id": "x"}, secret="z" * 32)[0], 403)
 
+    def test_a_phone_reads_back_its_own_dictations_and_nobody_elses(self):
+        def get(path, device="talker", secret="k" * 32):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_address[1]}/v1/hear/history{path}", headers={"Authorization": "Bearer " + secret, "X-LM-Device": device})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+        read = lambda path, **who: json.loads(get(path, **who)[1])
+        phone = self.phone()
+        phone.next()
+        phone.say({"type": "start", "id": "mine"})
+        phone.sound(QUIET * 10 + LOUD * 12)
+        phone.say({"type": "stop"})
+        phone.until("done")
+        folder = self.kept("mine")[0]
+        others = phone_dictations.keep("somebody", {"id": "theirs", "began": time.time(), "result": "ok", "words": "a secret", "seconds": 1}, LOUD)
+        first = read("?many=1")
+        self.assertEqual([(d["key"], d["id"], d["sound"]) for d in first["dictations"]], [(folder.name, "mine", True)])
+        self.assertNotIn("a secret", str(read("")))
+        if first["more"]:
+            self.assertLess(read(f"?before={first['more']}")["dictations"][0]["key"], folder.name, "the next page goes on where this one ended")
+        whole = read("/" + folder.name)
+        self.assertEqual((len(whole["levels"]), max(whole["levels"]), max(whole["levels"][:80])), (200, 100, 0), "the wave: quiet first, then a voice")
+        self.assertEqual(" ".join(x["text"] for x in whole["sentences"]), whole["words"])
+        self.assertTrue(0 <= whole["sentences"][0]["from_ms"] < whole["sentences"][-1]["to_ms"] <= 2200)
+        self.assertEqual(get(f"/{folder.name}/sound"), (200, (folder / "sound.wav").read_bytes()))
+        for path in (f"/{others.name}", f"/{others.name}/sound", "/none", f"/../{folder.name}", "/..%2f..%2fdevices.json", f"/{folder.name}/dictation.json"):
+            self.assertEqual(get(path)[0], 404, path)
+        self.assertEqual(get("", secret="z" * 32)[0], 403)
+
     def test_a_history_that_cannot_be_written_never_costs_a_dictation(self):
         real, phone_dictations.home = phone_dictations.home, lambda: pathlib.Path("/dev/null/nowhere")
         self.addCleanup(setattr, phone_dictations, "home", real)

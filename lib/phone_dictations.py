@@ -15,6 +15,7 @@ Everything stays on this Mac, readable by the owner only, and nothing is ever de
     lm hear phone 3 --play  its sound
 """
 import argparse
+import array
 import hashlib
 import json
 import os
@@ -118,6 +119,51 @@ def rows():
         except (OSError, ValueError):
             continue            # still being written
     return out
+
+
+# What a phone may read back: its own dictations and nobody else's. A key is a folder's name, and only ever compared with them.
+
+def own(device, key=None):
+    return [(folder, r) for folder, r in rows() if r.get("device") == device and key in (None, folder.name)]
+
+
+def page(device, before="", many=50):
+    """This device's dictations, newest first, those older than the key BEFORE. `more` is the key to ask on from, or None."""
+    all_of_them = own(device)
+    older = [(f, r) for f, r in all_of_them if not before or f.name < before]
+    shown = older[:max(1, min(many, 200))]
+    return {"kept": len(all_of_them), "more": shown[-1][0].name if len(older) > len(shown) else None,
+            "dictations": [{"key": f.name, "id": r["id"], "began": round(r["began"] * 1000), "seconds": r["seconds"], "result": r["result"],
+                            "words": words(r), "app": (r.get("phone") or {}).get("app") or r.get("app") or "", "sound": bool(sound_of(f))} for f, r in shown]}
+
+
+def one(device, key):
+    """All of one dictation, with what is needed to draw it: how loud it was from start to end, and when each sentence was said."""
+    for folder, r in own(device, key):
+        base = r.get("from_ms") or 0
+        said = [{"text": m["text"], "from_ms": m["from_ms"] - base, "to_ms": m["to_ms"] - base} for m in r.get("messages") or [] if m["type"] == "final"]
+        path = sound_of(folder)
+        return {"key": folder.name, **{k: v for k, v in r.items() if k not in ("device", "messages", "names", "load")}, "began": round(r["began"] * 1000),
+                "sentences": said, "sound": bool(path), "levels": levels(path) if path else []}
+    return None
+
+
+def sound_of(folder):
+    """The sound of one dictation: what this Mac heard, or what the phone heard alone."""
+    return next((folder / n for n in ("sound.wav", "phone-sound.wav") if (folder / n).exists()), None)
+
+
+def levels(path, many=200):
+    """How loud each of MANY equal parts is, 0 to 100. The loudest few may all be 100, so that one cough does not flatten the talk."""
+    with wave.open(str(path), "rb") as w:
+        sound = array.array("h", w.readframes(w.getnframes()))
+    if not sound:
+        return []
+    many = min(many, len(sound))
+    parts = [sound[i * len(sound) // many:(i + 1) * len(sound) // many] for i in range(many)]
+    loud = [(sum(x * x for x in part) / len(part)) ** 0.5 for part in parts]
+    top = sorted(loud)[many * 95 // 100] or max(loud) or 1
+    return [round(min(100, 100 * x / top)) for x in loud]
 
 
 def ended(r):

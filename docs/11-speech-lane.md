@@ -406,6 +406,16 @@ A phone tells its own side with `POST /v1/hear/told`, with the usual headers. Th
 
 Other fields are kept as they come. All but the sound may be 512 KB together. When the Mac heard the dictation too, both sides end up in one folder, whichever came first. `began` (ms since 1970) and `seconds` date a dictation the Mac did not hear.
 
+A phone reads its own dictations back, those it no longer has included, with the usual headers. Another device's are `404 no_such_dictation`.
+
+| Call | Answer |
+|---|---|
+| `GET /v1/hear/history?many=50&before=KEY` | `kept` (how many there are), `dictations` newest first, and `more`: the `before` of the next page, or null. Each has `key`, `id`, `began` (ms since 1970), `seconds`, `result`, `words`, `app`, `sound` (whether there is any). 200 a page at most |
+| `GET /v1/hear/history/KEY` | that one in full. `sentences`: `[{text, from_ms, to_ms}]` counted from the start of the sound. `levels`: 200 numbers from 0 to 100, how loud it was from start to end. `phone`: what the phone told |
+| `GET /v1/hear/history/KEY/sound` | the sound, a 16 kHz mono 16-bit WAV |
+
+`key` names one recording. A dictation that was picked up again after its line went has one `id` and two keys.
+
 ## Better words, or words while you talk (trial, 2026-12-12)
 
 30 clips of read English with known words (466 words, LibriSpeech). Scripts and figures:
