@@ -4,6 +4,7 @@
 A stand-in desk records what it is given, so nothing reaches the real Frontdesk. No model runs.
 Run: python3 dictation/tests/test_desk.py
 """
+import io
 import json
 import os
 import stat
@@ -13,6 +14,7 @@ import tempfile
 import time
 import unittest
 import unittest.mock
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -272,6 +274,8 @@ print(json.dumps([r["words"] for r in said]))
         text, cut = "Set the width to 10 and the height to 10. ", "Actually, make the {} 12."
         for name, want in (("width", "Set the width to 12 and the height to 10."), ("height", "Set the width to 10 and the height to 12.")):
             self.assertEqual(self.tidied(text + cut.format(name), ("changed", "10", "12", cut.format(name)))[0], want)
+        self.assertEqual(self.tidied("Use five workers. No, make it ten.", ("changed", "five", "ten", "make it ten."))[0], "Use ten workers.", "the No goes with it")
+        self.assertEqual(self.tidied("Use five workers. Sam said no, make it ten.", ("changed", "five", "ten", "make it ten."))[0], "Use ten workers. Sam said no.", "his No stays")
         text = "Set the width to 10 and the height to 20. Actually, make the width 12."
         self.assertEqual(self.tidied(text, ("changed", "20", "12", "Actually, make the width 12."))[0], text, "20 is the height")
 
@@ -289,6 +293,18 @@ print(json.dumps([r["words"] for r in said]))
         self.assertEqual(self.tidied("Wait for the build, then push it."), ("Wait for the build, then push it.", True))
         with unittest.mock.patch.dict(os.environ, OLLAMA_HOST="http://127.0.0.1:9"):
             self.assertEqual(edits.edits("Set it to 30. No, 60."), [], "no model, no change and no error")
+
+    def test_a_model_server_that_stopped_by_itself_is_started_again(self):
+        started, reply = [], io.BytesIO(json.dumps({"message": {"content": '{"edits": [{"kind": "changed", "old": "30", "new": "60", "cut": "No, 60."}]}'}}).encode())
+        def ask(request, timeout):
+            if not started:
+                raise urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+            return reply
+        with unittest.mock.patch.dict(os.environ), unittest.mock.patch.object(edits.urllib.request, "urlopen", ask), \
+                unittest.mock.patch.object(edits, "start_server", lambda: started.append(1)):
+            os.environ.pop("OLLAMA_HOST", None)
+            text = "Set it to 30. No, 60."
+            self.assertEqual((edits.splice(text, edits.edits(text)), started), ("Set it to 60.", [1]))
 
     def test_a_card_stays_on_one_line(self):
         r, _ = self.run_desk("--text", "Hey Frontdesk, robo should whisper. New line. Quietly.", "--if-called", "--json")

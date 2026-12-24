@@ -198,6 +198,8 @@ LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE
 LM_SEE_PAGE_LIMIT_S="${LM_SEE_PAGE_LIMIT_S:-}"
 # lm see: seconds before Apple's text reader is stopped and asked once more (empty means 20; 99 reads in 100 take under 1).
 LM_SEE_OCR_LIMIT_S="${LM_SEE_OCR_LIMIT_S:-}"
+# lm hear phone: where every dictation from a phone is kept (empty means outputs/hear/phone). Tests point it elsewhere.
+LM_HEAR_PHONE_HOME="${LM_HEAR_PHONE_HOME:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 

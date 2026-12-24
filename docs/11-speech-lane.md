@@ -150,6 +150,8 @@ On a 50-minute team call (2026-12-07), 7 voices were named with 6 people in the 
 
 Notes mode cuts your speech at the pauses. A short command needs a real pause (0.8 s) to end, so it stays whole. Once you have been talking for six seconds, the gap between two sentences is enough.
 
+The microphone is on before the speech model loads, so the first words are kept. When one person was talking, the whole of it is read again at the end and written out with lists laid out, on the screen and in `note.md`.
+
 Notes mode keeps the audio in the run folder. Afterwards, `lm hear call <that audio.wav>` adds speakers and a digest.
 
 What it has been tested on:
@@ -257,6 +259,7 @@ phone                                   Mac
 | Frame | Body | Notes |
 |---|---|---|
 | text | `{"type":"start","id":"UUID","from_ms":0,"context":["csync"]}` | `context` holds names to spell right: at most 50, optional. `from_ms` is for a dropped line |
+| | `"tidy":true,"app":"com.whatsapp","one_line":false` in the same `start` | optional. Asks for the whole text, laid out for that app. `one_line` true keeps lists as words |
 | binary | signed 16-bit little-endian sound, 16 kHz, mono | 50 or 100 ms a frame. Any even length up to 64 KB works, so kept sound can go in a burst |
 | text | `{"type":"stop"}` | reads what is left, then `done` |
 | text | `{"type":"cancel"}` | throws it away, then `done` with `cancelled` true |
@@ -268,10 +271,12 @@ phone                                   Mac
 | `ready` | `warm` | sent at once. With `warm` false the model is loading, and sound sent meanwhile is kept |
 | `partial` | `id`, `n`, `text`, `settled` | the open sentence so far, in place of the last partial. The first `settled` UTF-16 units were the same in two reads; draw the rest lighter |
 | `final` | `id`, `n`, `text`, `from_ms`, `to_ms` | sentence `n`, counted from 0. It never changes, and may correct words its partials called settled |
-| `done` | `id`, `to_ms`, `finals`, `cancelled` | everything is read, in `finals` sentences. Clear a partial that got no final |
+| `read` | `id`, `to_ms` | the Mac has dealt with the sound up to `to_ms`, new words or not. It comes after each read, and every 0.5 s of sound with nothing to read in it. Only its absence means the Mac is slow |
+| `tidying` | `id` | sent after `stop` when `tidy` was asked for: the sentences are all there, and the whole text is being made |
+| `done` | `id`, `to_ms`, `finals`, `cancelled`, `text` | everything is read, in `finals` sentences. Clear a partial that got no final. `text`, with `tidy`, goes in place of all the finals of this `start`. Without it they stand |
 | `error` | `id`, `code`, `plain`, `retry` | this dictation is over and the line stays open |
 
-Times are milliseconds of sound since the dictation began, counted in samples. Ignore fields you do not know.
+Times are milliseconds of sound since the dictation began, counted in samples. Ignore fields and types you do not know.
 
 | Error `code` | `retry` | When |
 |---|---|---|
@@ -312,9 +317,49 @@ The open sentence is read again from its start each time 0.2 s more has arrived.
 
 The first-word time counts from the start of the clip, the silence before the voice included. Against the talks' subtitles 16 of 421 words differ. Most are words spoken past the end of the subtitle, or changes its writer made; two look misheard. The phone's microphone, the network and Hindi are not tested.
 
+### The whole text, laid out
+
+With `tidy`, the sound is read again after `stop`, in stretches of up to 28 s that end at a pause, with this Mac's list of names. The words then go through the Mac's own dictation steps (`dictation/pipeline.py`): lists on lines of their own, "scratch that", changes of mind. The app's preset decides the rest (`lm hear presets`). Slash commands, paths and screenshots stay words, because they are the Mac's.
+
+| 136 clips of talks, 4,502 words (2026-12-24) | Wrong, clips alone | Wrong, joined to 45 s |
+|---|---|---|
+| sentence by sentence | 1.82% | 2.75% |
+| in one piece | 1.49% | 1.91% |
+| in stretches of up to 28 s | 1.49% | 1.75% |
+| the same, with lost sentences put back, as it runs | not run | 1.95% |
+
+A long read is compared with the sentences before it is used. One that lost a sentence, or loops, is read again sentence by sentence: a model that takes a stretch for English drops the Hindi in it. That happened in 7 of the 48 joined recordings.
+
+- A 55 s recording took 4.2 s after `stop` with the small model not loaded. The longest wait for that model is 12 s, and then the words come without the change. Each long read adds about 1.2 s, so 5 minutes can take 30 s.
+- `tidying` comes again after each long read. Hang up when none came for 20 s, not 20 s after the first.
+- `cancel` works until `done`. `text` can be empty: everything said was taken back, or was "um".
+- Wait for `done` while `tidying` was sent. 5.13 does not ask for it, because it hangs up 1.6 s after `stop`.
+
 ### What is kept
 
-No sound and no words. `lm net log` gets one row a dictation: the device, the seconds spoken, the time spent reading and the result.
+Everything, because the owner wants a history (2026-12-24). It stays on this Mac, in `outputs/hear/phone/`, readable by the owner only. Nothing deletes it. A minute of sound is about 2 MB.
+
+| File in a dictation's folder | Holds |
+|---|---|
+| `dictation.json` | the words, every message with its time, whether the model was loaded, the longest gap in the sound, how it ended and what the line said |
+| `sound.wav` | what the phone sent |
+| `phone-sound.wav` | sound the phone heard alone and sent later |
+
+`lm hear phone` lists them, `lm hear phone 3` shows one in full and `--play` plays it. `lm net log` still gets one row a dictation.
+
+A phone tells its own side with `POST /v1/hear/told`, with the usual headers. The Mac cannot see what was typed, so this is how a fault in the typing shows.
+
+| Field | Meaning |
+|---|---|
+| `id` | the dictation's id, as in `start`. The only field that must be there |
+| `typed` | the words that ended up in the box |
+| `app` | the app they went into |
+| `ended` | how it ended, in a few words: `stop`, `box changed`, `mac away` |
+| `states` | `[[ms, "Listening"], ...]`, each state shown and when |
+| `heard_by` | `["mac"]`, `["phone"]` or both |
+| `sound` | base64 of 16 kHz mono 16-bit sound, for a dictation the Mac did not hear |
+
+Other fields are kept as they come. All but the sound may be 512 KB together. When the Mac heard the dictation too, both sides end up in one folder, whichever came first. `began` (ms since 1970) and `seconds` date a dictation the Mac did not hear.
 
 ## Better words, or words while you talk (trial, 2026-12-12)
 

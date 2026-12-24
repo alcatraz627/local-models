@@ -1,0 +1,188 @@
+"""The history of what was dictated on the owner's phones: the words, the sound, and how each one went.
+
+A phone's keyboard sends its sound to this Mac and gets words back (hear_stream.py). The owner wants all of
+it kept, so that a dictation that broke can be read, heard and explained later. Each one is a folder:
+
+    outputs/hear/phone/20261224T151230-my-phone-3f9c1a20/
+        dictation.json      the words, every message with its time, how it ended; `phone` is the phone's own account
+        sound.wav           what the microphone sent
+        phone-sound.wav     sound the phone kept and heard alone, when it sent that later
+
+Everything stays on this Mac, readable by the owner only, and nothing is ever deleted here.
+
+    lm hear phone           the last 20
+    lm hear phone 3         number 3 in full
+    lm hear phone 3 --play  its sound
+"""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import threading
+import time
+import wave
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RATE = 16000
+writing = threading.Lock()          # the Mac's half and the phone's can come at the same moment
+ENDS = {"ok": "ok", "cancelled": "cancelled", "hung_up": "phone hung up"}
+
+
+def home():
+    return pathlib.Path(os.environ.get("LM_HEAR_PHONE_HOME") or ROOT / "outputs" / "hear" / "phone")
+
+
+def tag(device, dictation):
+    """The part of a folder's name that says whose dictation it is. Both come from a phone, so neither is used as it is."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", device)[:40] + "-" + hashlib.sha256(dictation.encode()).hexdigest()[:8]
+
+
+def write_sound(path, sound):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(sound[:len(sound) // 2 * 2])
+
+
+def write_json(path, value):
+    fresh = path.with_suffix(".new")
+    fresh.write_text(json.dumps(value, ensure_ascii=False, indent=1))
+    fresh.replace(path)
+
+
+def new_folder(device, dictation, began):
+    name = time.strftime("%Y%m%dT%H%M%S", time.localtime(began)) + "-" + tag(device, dictation)
+    for n in range(1, 100):
+        folder = home() / (name if n == 1 else f"{name}.{n}")
+        try:
+            folder.mkdir(parents=True, mode=0o700)
+            return folder
+        except FileExistsError:
+            continue            # the same dictation, picked up again within a second
+    raise OSError(f"no free name for {name}")
+
+
+def found(device, dictation):
+    """This dictation's newest folder and what is in it, or None. A folder with nothing readable in it was left by a full disk."""
+    for folder in sorted(home().glob("*-" + tag(device, dictation) + "*"), reverse=True):
+        try:
+            return folder, json.loads((folder / "dictation.json").read_text())
+        except (OSError, ValueError):
+            continue
+
+
+def keep(device, record, sound):
+    """Keep one dictation this Mac heard, with the phone's own account when that came first."""
+    record = {"device": device, **record}
+    with writing:
+        before = found(device, record["id"])
+        if before and before[1]["result"] == "not_heard_here":
+            folder, record["phone"] = before[0], before[1]["phone"]
+        else:
+            folder = new_folder(device, record["id"], record["began"])
+        # The words first: they are small, and worth more than the sound when the disk is nearly full.
+        write_json(folder / "dictation.json", record)
+    if sound:
+        write_sound(folder / "sound.wav", sound)
+    return folder
+
+
+def told(device, account, sound):
+    """Keep the phone's own account of a dictation, beside the Mac's when the Mac heard it too."""
+    with writing:
+        mine = found(device, account["id"])
+        if mine:
+            folder, record = mine
+        else:
+            began, seconds = account.get("began"), account.get("seconds")
+            began = began / 1000 if type(began) in (int, float) and 0 < began / 1000 <= time.time() else time.time()     # it may be told days later
+            folder = new_folder(device, account["id"], began)
+            record = {"id": account["id"], "began": began, "result": "not_heard_here", "words": "", "seconds": seconds if type(seconds) in (int, float) else 0}
+        write_json(folder / "dictation.json", {"device": device, **record, "phone": account})
+    if sound:
+        write_sound(folder / "phone-sound.wav", sound)
+    return folder
+
+
+def rows():
+    """Every dictation kept, newest first."""
+    out = []
+    for folder in sorted(home().glob("*T*-*"), reverse=True):
+        try:
+            out.append((folder, json.loads((folder / "dictation.json").read_text())))
+        except (OSError, ValueError):
+            continue            # still being written
+    return out
+
+
+def ended(r):
+    account = r.get("phone") or {}
+    said = "phone alone" if r["result"] == "not_heard_here" else ENDS.get(r["result"], r["result"].replace("_", " "))
+    return said + (f", {account['ended']}" if account.get("ended") else "")
+
+
+def words(r):
+    account = r.get("phone") or {}
+    return account.get("typed") or r.get("tidied") or r["words"] or r.get("open") or "no words"
+
+
+def line(n, r):
+    at = time.strftime("%d %b %H:%M", time.localtime(r["began"]))
+    text = " ".join(words(r).split())
+    return f"{n:>3}  {at}  {r['seconds']:>5.1f} s  {ended(r):<14}  {text[:80]}{'…' if len(text) > 80 else ''}"
+
+
+def whole(folder, r):
+    account = r.get("phone") or {}
+    out = [f"{time.strftime('%d %b %Y %H:%M:%S', time.localtime(r['began']))}   {r['device']}   {r['seconds']:.1f} s   {ended(r)}", ""]
+    out += ["The Mac heard", f"  {r['words'] or 'no words'}"]
+    if r.get("open"):
+        out.append(f"  not finished: {r['open']}")
+    if r.get("tidied"):
+        out += ["Tidied", *(f"  {x}" for x in r["tidied"].splitlines())]
+    if account:
+        out += ["The phone typed", f"  {account.get('typed') or 'nothing'}" + (f"   in {account['app']}" if account.get("app") else "")]
+    facts = [("Speech model", None if r.get("warm") is None else "loaded" if r["warm"] else "still loading"),
+             ("First words", f"{r['first_words_ms'] / 1000:.2f} s after the start" if r.get("first_words_ms") is not None else None),
+             ("Longest gap in the sound", f"{r['longest_gap_ms'] / 1000:.2f} s" if r.get("longest_gap_ms") is not None else None),
+             ("Mac load", r.get("load")), ("The line", r.get("line"))]
+    out += [""] + [f"{name}: {value}" for name, value in facts if value is not None]
+    return "\n".join(out + ["", str(folder)])
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="lm hear phone", description="what was dictated on your phones: the words, the sound and how each went")
+    ap.add_argument("number", nargs="?", type=int, help="show this one in full; 1 is the newest")
+    ap.add_argument("--play", action="store_true", help="play its sound")
+    ap.add_argument("--last", type=int, default=20, metavar="N", help="how many to list (default 20)")
+    ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    a = ap.parse_args(argv)
+    kept = rows()
+    if a.number is None:
+        shown = kept[:max(a.last, 0)]
+        if a.json:
+            print(json.dumps({"ok": True, "kept": len(kept), "dictations": [{"number": n, "folder": str(f), **r} for n, (f, r) in enumerate(shown, 1)]}, ensure_ascii=False))
+        else:
+            print("\n".join(line(n, r) for n, (_, r) in enumerate(shown, 1)) or "none yet")
+        return 0
+    if not 1 <= a.number <= len(kept):
+        print(json.dumps({"ok": False, "code": "no_such_dictation"}) if a.json else f"lm hear phone: there is no number {a.number}; {len(kept)} are kept", file=sys.stdout if a.json else sys.stderr)
+        return 12
+    folder, r = kept[a.number - 1]
+    print(json.dumps({"ok": True, "folder": str(folder), **r}, ensure_ascii=False) if a.json else whole(folder, r), flush=True)
+    if a.play:
+        for name in ("sound.wav", "phone-sound.wav"):
+            if (folder / name).exists():
+                return subprocess.run(["afplay", str(folder / name)]).returncode
+        print("lm hear phone: no sound was kept for it", file=sys.stderr)
+        return 12
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

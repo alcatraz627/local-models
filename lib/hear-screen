@@ -108,21 +108,24 @@ live() {
 listen() {
   local dir pid want=""
   dir=$(mktemp -d "${TMPDIR:-/tmp}/hear-live.XXXXXX")
-  "$HEAR" live --notes --state "$dir" "$@" >"$dir/out.json" 2>"$dir/err.log" &
+  "$HEAR" live --notes --json --state "$dir" "$@" >"$dir/out.json" 2>"$dir/err.log" &
   pid=$!
   trap 'printf "stop\n" >>"$dir/control" 2>/dev/null; wait "$pid" 2>/dev/null' EXIT INT TERM
   live "$dir"
   [ -f "$dir/want-digest" ] && want=digest
   printf 'stop\n' >>"$dir/control"
+  printf 'Writing it out.\n'
   wait "$pid" 2>/dev/null
   trap - EXIT INT TERM
   local folder
   folder=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("artifact",""))' "$dir/out.json" 2>/dev/null)
   if [ -z "$folder" ]; then
     printf 'Listening ended without saving.\n' >&2
-    sed -n '$p' "$dir/err.log" >&2
+    "$PY" -c 'import json,sys; r = json.load(open(sys.argv[1])); print("\n".join(filter(None, (r.get("message"), r.get("remedy")))))' "$dir/out.json" >&2 2>/dev/null \
+      || sed -n '$p' "$dir/err.log" >&2
     return 10
   fi
+  "$PY" -c 'import json,sys; n = json.load(open(sys.argv[1])).get("note"); print("\n" + n + "\n") if n else None' "$dir/out.json"
   printf 'Saved: %s\n' "$folder"
   if [ "$want" = digest ]; then
     printf 'Writing the digest, with speakers. This takes about a quarter of the length.\n'

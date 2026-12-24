@@ -11,6 +11,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -86,6 +88,42 @@ with av.open(sys.argv[1], "w") as box:
         box.mux(out.encode(f))
     box.mux(out.encode(None))
 """
+
+
+def live_screen_says_how_it_ended() -> None:
+    """The real screen script in a terminal of its own, with stand-ins for the listener and for fzf."""
+    import pty
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        for d in ("lib", "bin"):
+            (Path(td) / d).mkdir()
+        for f in ("hear-screen", "hear-screen-helper.py"):
+            shutil.copy(ROOT / "lib" / f, Path(td) / "lib" / f)
+        def stand_in(name, body):
+            (Path(td) / "bin" / name).write_text("#!/bin/bash\n" + body)
+            (Path(td) / "bin" / name).chmod(0o755)
+        stand_in("fzf", "cat >/dev/null\n")
+        for reply, want in (('{"ok": true, "artifact": "/runs/one", "note": "1. The tabs"}', "1. The tabs\r\n\r\nSaved: /runs/one"),
+                            ('{"ok": false, "error": "no_microphone", "message": "could not open the microphone", "remedy": "check Sound, Input"}',
+                             "could not open the microphone")):
+            # Like the real one: the object comes on stdout only when --json asks for it.
+            stand_in("hear", f"case \" $* \" in *' --json '*) echo '{reply}' ;; *) echo '[00:01] words' ;; esac\n")
+            ours, theirs = pty.openpty()
+            r = subprocess.Popen([str(Path(td) / "lib" / "hear-screen"), "live"], stdin=theirs, stdout=theirs, stderr=theirs,
+                                 env=dict(os.environ, PATH=f"{td}/bin:{os.environ['PATH']}", PYTHONPATH=str(ROOT / "lib"), TMPDIR=td))
+            r.wait(30)
+            os.set_blocking(ours, False)
+            said = b""
+            try:
+                while got := os.read(ours, 65536):
+                    said += got
+            except BlockingIOError:     # everything has been read
+                pass
+            os.close(theirs)            # only now: macOS throws away what is unread when this end closes
+            os.close(ours)
+            said = said.decode("utf-8", "replace")
+            check(f"live screen: it ends by saying {want!r}", want in said, said[-200:])
 
 
 def unit() -> None:
@@ -298,6 +336,42 @@ def unit() -> None:
     out_segs, stats = vp.merge_voices(segs_in, np.zeros(16000, dtype=np.float32) + 0.0)
     check("voices: a label too short to print is kept and counted", out_segs[0]["speaker"] == "0" and stats["unchecked"] == 1, str(stats))
 
+    # What is said while the model still loads is kept: the microphone is on before the load begins.
+    with tempfile.TemporaryDirectory() as td:
+        came = []
+        class NoMic:
+            stop = close = lambda self: None
+        def loading(kind):
+            came.append("load")
+            raise hear_live.hear.HearError("stand_in", "the load ends here")
+        real = hear_live.hear.load_model, hear_live.open_mic, hear_live.hear.OUT
+        hear_live.hear.load_model, hear_live.open_mic, hear_live.hear.OUT = loading, lambda *a: came.append("microphone") or NoMic(), Path(td)
+        try:
+            hear_live.notes(types.SimpleNamespace(state="", feed="", context="", seconds=0, json=True))
+        except hear_live.hear.HearError:
+            pass
+        finally:
+            hear_live.hear.load_model, hear_live.open_mic, hear_live.hear.OUT = real
+        check("live notes: the microphone is on before the model loads", came == ["microphone", "load"], str(came))
+        # Stopped before the model is up: what was said by then is still kept, sound and words.
+        sys.modules["voiceprint"], kept_vp = types.SimpleNamespace(split_at_voice_change=lambda a: [(0.0, a)], net=lambda: None, LiveVoices=lambda: types.SimpleNamespace(
+            speaker=lambda t: None, hear=lambda a: None)), sys.modules.get("voiceprint")
+        state, clip = Path(td) / "state", Path(td) / "said.wav"
+        state.mkdir()
+        hear_live.write_wav(clip, np.concatenate([np.random.default_rng(1).normal(0, 0.1, rate * 2).astype(np.float32), np.zeros(rate, dtype=np.float32)]))
+        real = hear_live.hear.load_model, hear_live.hear.run_model, hear_live.hear.unload, hear_live.tidied, hear_live.hear.OUT
+        hear_live.hear.load_model = lambda kind: (time.sleep(0.5), (state / "control").write_text("stop\n"))
+        hear_live.hear.run_model, hear_live.hear.unload, hear_live.tidied, hear_live.hear.OUT = lambda *a, **k: ([{"text": "all of it"}], False), lambda m: None, str, Path(td)
+        try:
+            got = hear_live.notes(types.SimpleNamespace(state=str(state), feed=str(clip), feed_speed=25.0, context="", seconds=0, json=True))
+        finally:
+            hear_live.hear.load_model, hear_live.hear.run_model, hear_live.hear.unload, hear_live.tidied, hear_live.hear.OUT = real
+            sys.modules.pop("voiceprint")
+            if kept_vp:
+                sys.modules["voiceprint"] = kept_vp
+        check("live notes: stopping before the model is up keeps what was said", got["seconds"] > 2 and got["text"] == "all of it", str(got))
+    live_screen_says_how_it_ended()
+
     # Past runs: numbering, the latest, a missing one, and where a run's audio is found.
     with tempfile.TemporaryDirectory() as td:
         kept_log, kept_out = hear.LOG, hear.OUT
@@ -372,7 +446,6 @@ def unit() -> None:
         finally:
             hear.LOG, hear.OUT, hear.transcribe = kept_log, kept_out, kept_transcribe
 
-    import types
     sys.path.insert(0, str(ROOT / "lib"))
     import hear_pair
     names = ["Frontdesk", "csync", "Cloud Run", "Qwen", "Claude"]

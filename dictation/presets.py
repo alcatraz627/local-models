@@ -28,13 +28,20 @@ USUAL = {
 BUILT_IN = [
     {**USUAL, "id": "prompts", "name": "Prompts", "symbol": "terminal",
      "apps": ["com.mitchellh.ghostty", "com.googlecode.iterm2", "com.apple.Terminal", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.anthropic.claudefordesktop"]},
-    {**USUAL, "id": "messages", "name": "Messages", "symbol": "bubble.left.and.bubble.right", "commands": False, "lists": False, "stop": False,
+    {**USUAL, "id": "messages", "name": "Messages", "symbol": "bubble.left.and.bubble.right", "commands": False, "stop": False,
      "apps": ["com.tinyspeck.slackmacgap", "net.whatsapp.WhatsApp", "com.apple.MobileSMS", "com.hnc.Discord", "ru.keepcoder.Telegram", "org.whispersystems.signal-desktop"]},
     {**USUAL, "id": "writing", "name": "Notes and mail", "symbol": "note.text", "commands": False,
      "apps": ["com.apple.Notes", "com.apple.mail", "com.apple.TextEdit", "com.apple.iWork.Pages", "md.obsidian"]},
     {**USUAL, "id": "asis", "name": "As I said it", "symbol": "quote.opening", **dict.fromkeys(SWITCHES, False), "stop": True},
     USUAL,
 ]
+
+
+# The phone's name for an app, and the Mac's name for the same one, so a preset holds on both.
+ON_A_PHONE = {"com.whatsapp": "net.whatsapp.WhatsApp", "com.whatsapp.w4b": "net.whatsapp.WhatsApp", "com.Slack": "com.tinyspeck.slackmacgap",
+              "com.google.android.apps.messaging": "com.apple.MobileSMS", "com.discord": "com.hnc.Discord", "org.telegram.messenger": "ru.keepcoder.Telegram",
+              "org.thoughtcrime.securesms": "org.whispersystems.signal-desktop", "com.google.android.gm": "com.apple.mail",
+              "com.google.android.keep": "com.apple.Notes", "com.anthropic.claude": "com.anthropic.claudefordesktop"}
 
 
 class PresetError(Exception):

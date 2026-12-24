@@ -10,6 +10,14 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - Another device's model screen can now show everything lm has: chat, picture, seeing and embedding models, what each can do, the memory it needs, what is loading now, the last 50 runs and every download. It can load a model for up to 4 hours, release one kept loaded, pause a download and change more settings.
 - A device can send pictures, tools and a thinking level with a question over `lm net`, and a long answer is no longer cut at 2 minutes.
 - `q --messages FILE` takes a whole conversation as JSON, for programs.
+- **`lm hear phone` is a history of what you dictate on your phone:** the words, the sound and how each one went. All of it stays on this Mac.
+- **Fixed: dictation stopped numbering lists and carrying out changes of mind** whenever the model server had gone to sleep. It wakes the server now, and waits up to 12 seconds for it.
+- **Fixed: `lm hear live --notes` lost what you said while the model loaded,** and said "without saving" about a run it had saved.
+- `lm hear live --notes` ends by writing out what one person said, with lists laid out. It reads longer stretches for that, which gets about three in ten fewer words wrong.
+- Lists are numbered in chats too, WhatsApp and Slack included. `lm hear presets set messages lists off` goes back.
+- "Use five. No, make it ten." no longer leaves a "No." behind.
+- A phone can ask for its dictation as one tidied text for the app it goes into. csync does not ask yet.
+- **Fixed: a phone could hang up in the middle of a dictation** when no new words came for a moment, because it took the Mac for slow. The Mac now says twice a second that it is keeping up.
 - **Fixed: `lm see` could wait for ever** when Apple's text reader hung. The reader is stopped after 20 seconds and asked once more.
 - The image test counts fingers with SAM 3, so a hand with four or six fails without anyone looking. A person still judges hands with five.
 - `lm see page` takes several addresses and names the buttons that are drawn or spelled two ways across them. It also points at a ring cut flat by its box, a pattern running behind words and two date orders on one page, and says what it could not check, such as a canvas.

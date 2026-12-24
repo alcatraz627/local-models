@@ -25,6 +25,9 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="lm-net-test-"))
@@ -100,7 +103,7 @@ FAKE_ROOM = stand_in("mem-room", f"""#!{sys.executable}
 import json, pathlib, sys
 print(json.loads(pathlib.Path({str(FAKE_STATE)!r}).read_text())["need"].get(sys.argv[2], 0))
 """)
-os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q), LM_NET_GEMINI=str(FAKE_GEMINI),
+os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / "host"), LM_NET_LOG=str(TMP / "net.jsonl"), LM_HEAR_PHONE_HOME=str(TMP / "phone"), LM_NET_SEE=str(STAND_IN), LM_NET_Q=str(FAKE_Q), LM_NET_GEMINI=str(FAKE_GEMINI),
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_SETTINGS_FILE=str(TMP / "settings.toml"), LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
@@ -113,6 +116,7 @@ import hear_stream  # noqa: E402
 import kit    # noqa: E402
 import lmnet  # noqa: E402
 import net_models  # noqa: E402
+import phone_dictations  # noqa: E402
 import stream  # noqa: E402  (the phone's end of a dictation)
 
 PICTURE = base64.b64encode(b"\x89PNG" + b"0" * 200).decode()
@@ -1020,6 +1024,81 @@ class Dictation(unittest.TestCase):
         self.assertEqual({k: got[-1][k] for k in ("finals", "cancelled", "id", "to_ms")}, {"finals": 2, "cancelled": False, "id": "one", "to_ms": 2700})
         self.assertEqual(set(self.names), {"Redmi,csync"})
 
+    def test_the_phone_hears_that_the_mac_keeps_up_when_there_are_no_new_words(self):
+        for sound, said in ((QUIET, "silence"), (LOUD, "the same words again")):
+            real, hear_stream.hear_serve.ask = hear_stream.hear_serve.ask, lambda m, timeout=0: (
+                {"ok": True} if m["op"] == "ping" else {"ok": True, "segments": [{"text": "um", "language": "English"}]})
+            phone = self.begin()
+            for _ in range(30):
+                phone.sound(sound)
+                time.sleep(0.02)
+            phone.say({"type": "stop"})
+            phone.until("done")
+            hear_stream.hear_serve.ask = real
+            gaps = [b - a for a, b in zip([0, *phone.reads], [*phone.reads, 3000])]
+            self.assertLess(max(gaps), 1200, f"{said}: a phone that hears nothing for 1.2 s of sound takes the Mac for slow")
+            self.assertGreaterEqual(min(gaps), 0, "it never goes back")
+
+    def test_a_phone_that_asks_gets_the_whole_text_laid_out_for_its_app(self):
+        said = "Send it to Sam. Scratch that. Bullet, the tabs. Bullet, the icons."
+        real = hear_stream.hear_serve.ask
+        hear_stream.hear_serve.ask = lambda m, timeout=0: {"ok": True} if m["op"] == "ping" else {"ok": True, "segments": [{"text": said, "language": "English"}]}
+        try:
+            for more, want in (({}, None), ({"tidy": True}, "- The tabs\n- The icons"), ({"tidy": True, "app": "com.whatsapp"}, "- The tabs\n- The icons"),
+                               ({"tidy": True, "one_line": True}, "Bullet, the tabs. Bullet, the icons.")):
+                phone = self.begin(**more)
+                phone.sound(LOUD * 6)
+                phone.say({"type": "stop"})
+                got = phone.until("done")
+                self.assertEqual(got[-1].get("text"), want, more)
+                self.assertEqual([m["text"] for m in got if m["type"] == "final"], [said], "the sentences come first, as they were said")
+                phone.close()
+            hear_stream.pipeline.run, run = None, hear_stream.pipeline.run      # whatever breaks, the phone still gets its done
+            try:
+                phone = self.begin(tidy=True)
+                phone.sound(LOUD * 6)
+                phone.say({"type": "stop"})
+                self.assertNotIn("text", phone.until("done")[-1])
+            finally:
+                hear_stream.pipeline.run = run
+        finally:
+            hear_stream.hear_serve.ask = real
+
+    def test_sentences_are_read_again_in_stretches_that_end_at_a_pause(self):
+        self.assertEqual(hear_stream.stretches([(0, 10), (12, 20), (22, 31), (40, 90), (91, 95)], 30), [[0, 1], [2], [3], [4]])
+
+    def test_a_long_read_never_costs_a_sentence(self):
+        spans, said = [(0, 10), (10, 20), (20, 30)], ["Please move the meeting.", "Kal subah doodh lana.", "The printer is upstairs."]
+        def again(whole, alone=lambda a: said[a // 10]):
+            return hear_stream.read_again(spans, said, 100, lambda a, b: whole if b - a > 10 else alone(a))
+        self.assertEqual(again("Please move that meeting. Kal subah doodh lana. The printer's upstairs."), "Please move that meeting. Kal subah doodh lana. The printer's upstairs.")
+        for lost in ("Please move the meeting. The printer is upstairs.", "", "Please move the meeting. " * 50):
+            self.assertEqual(again(lost), " ".join(said), "read one by one, the sentence in the other language with its own words")
+        self.assertEqual(again("", lambda a: "" if a == 10 else "and then " * 90), " ".join(said), "a sentence that comes out badly stays as it was")
+
+    def test_the_line_is_heard_while_the_text_is_laid_out(self):
+        real, held = hear_stream.tidied, threading.Event()
+        hear_stream.tidied = lambda *a: held.wait(20) and "late"
+        self.addCleanup(setattr, hear_stream, "tidied", real)
+        self.addCleanup(held.set)
+        phone = self.begin(tidy=True)
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        phone.until("tidying")
+        began = time.time()
+        phone.say({"type": "cancel"})
+        phone.say({"type": "start", "id": "two"})
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        first = phone.until("done")[-1]
+        self.assertEqual((first["id"], first["cancelled"], "text" in first), ("one", True, False))
+        second = phone.until("done")[-1]
+        phone.say({"type": "cancel"})                   # too late to matter, and no fault for the next one to trip over
+        phone.say({"type": "start", "id": "three"})
+        phone.say({"type": "stop"})
+        self.assertEqual((second["id"], phone.next()["id"]), ("two", "three"))
+        self.assertLess(time.time() - began, 5)
+
     def test_a_slow_careful_read_does_not_hold_up_the_end(self):
         phone = self.begin(context=["csync"])
         phone.sound(LOUD * 20)
@@ -1101,6 +1180,86 @@ class Dictation(unittest.TestCase):
         rows = [json.loads(r) for r in (TMP / "net.jsonl").read_text().splitlines()][-2:]
         self.assertEqual([(r["service"], r["verdict"]) for r in rows], [("/v1/hear", "cancelled"), ("/v1/hear", "stopped: hung up")])
 
+    def kept(self, dictation):
+        """The history's entry for one dictation, once it is written."""
+        for _ in range(100):
+            for folder, row in phone_dictations.rows():
+                if row["id"] == dictation:
+                    return folder, row
+            time.sleep(0.02)
+        self.fail(f"{dictation} was not kept")
+
+    def tell(self, body, secret="k" * 32):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_address[1]}/v1/hear/told", json.dumps(body).encode(),
+                                     {"Authorization": "Bearer " + secret, "X-LM-Device": "talker"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_every_dictation_is_kept_with_its_words_its_sound_and_how_it_ended(self):
+        phone = self.phone()
+        phone.next()
+        phone.say({"type": "start", "id": "kept-1", "context": ["csync"]})
+        phone.sound(LOUD * 12 + QUIET * 10)
+        phone.until("final")
+        phone.say({"type": "stop"})
+        phone.until("done")
+        folder, row = self.kept("kept-1")
+        self.assertEqual((row["device"], row["result"], row["seconds"], row["warm"]), ("talker", "ok", 2.2, True))
+        self.assertIn("w11", row["words"])
+        self.assertEqual([m["type"] for m in row["messages"] if m["type"] != "read"][-2:], ["final", "done"])
+        with wave.open(str(folder / "sound.wav")) as w:
+            self.assertEqual((w.getframerate(), w.getnframes()), (16000, 35200))
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700, "a voice is for its owner only")
+        phone.say({"type": "start", "id": "kept-2"})
+        phone.sound(LOUD * 12)
+        phone.until("partial")
+        phone.close()
+        row = self.kept("kept-2")[1]
+        self.assertEqual((row["result"], row["words"]), ("hung_up", ""))
+        self.assertIn("w", row["open"], "what was on the screen when the line went")
+        self.assertTrue(row["line"])
+
+    def test_the_phones_own_account_joins_the_macs_and_stands_alone_without_one(self):
+        phone = self.phone()
+        phone.next()
+        phone.say({"type": "start", "id": "both"})
+        phone.sound(LOUD * 6)
+        phone.say({"type": "stop"})
+        phone.until("done")
+        self.kept("both")
+        self.assertEqual(self.tell({"id": "both", "typed": "w0 w1", "app": "com.whatsapp", "ended": "stop"})[0], 200)
+        row = self.kept("both")[1]
+        self.assertEqual((row["result"], row["phone"]["typed"], row["phone"]["app"]), ("ok", "w0 w1", "com.whatsapp"))
+        alone = {"id": "../alone", "typed": "hello", "ended": "mac away", "sound": base64.b64encode(LOUD).decode()}
+        self.assertEqual(self.tell(alone)[0], 200)
+        folder, row = self.kept("../alone")
+        self.assertEqual((row["result"], row["phone"]["typed"], folder.parent), ("not_heard_here", "hello", phone_dictations.home()))
+        self.assertNotIn("sound", row["phone"], "the sound is its own file")
+        self.assertTrue((folder / "phone-sound.wav").exists())
+        self.assertEqual(self.tell({"typed": "no id"})[0], 400)
+        self.assertEqual(self.tell({"id": "x", "typed": ["a", "b"]})[0], 400, "the list of dictations could not show it")
+        self.assertEqual(self.tell({"id": "older", "typed": "hi", "began": (time.time() - 172800) * 1000, "seconds": 8.4})[0], 200)
+        row = self.kept("older")[1]
+        self.assertEqual((round((time.time() - row["began"]) / 86400), row["seconds"]), (2, 8.4), "dated when it was said")
+        phone_dictations.new_folder("talker", "full disk", time.time())      # nothing could be written into it
+        self.assertEqual(self.tell({"id": "full disk", "typed": "hi"})[0], 200)
+        phone_dictations.keep("talker", {"id": "older", "began": time.time(), "result": "hung_up", "words": "hi", "seconds": 8.4}, b"")
+        self.assertEqual([(r["result"], r["phone"]["typed"]) for _, r in phone_dictations.rows() if r["id"] == "older"], [("hung_up", "hi")], "one dictation, one entry")
+        self.assertEqual(self.tell({"id": "x"}, secret="z" * 32)[0], 403)
+
+    def test_a_history_that_cannot_be_written_never_costs_a_dictation(self):
+        real, phone_dictations.home = phone_dictations.home, lambda: pathlib.Path("/dev/null/nowhere")
+        self.addCleanup(setattr, phone_dictations, "home", real)
+        phone = self.begin()
+        for n in ("one", "two"):
+            phone.sound(LOUD * 6)
+            phone.say({"type": "stop"})
+            self.assertEqual(phone.until("done")[-1]["finals"], 1)
+            phone.say({"type": "start", "id": "two"})
+
     def test_each_fault_names_its_code_and_leaves_the_line_open(self):
         phone = self.begin()
         phone.sound(LOUD + b"\x01")
@@ -1127,6 +1286,10 @@ class Dictation(unittest.TestCase):
         self.assertEqual((third.next()["code"], first is second), ("busy", False))
         first.say({"type": "stop"})
         first.until("done")
+        for _ in range(100):                            # its place is free a moment after its done is sent
+            if self.host.dictations.open < 2:
+                break
+            time.sleep(0.02)
         third.say({"type": "start", "id": "again"})
         third.say({"type": "stop"})
         self.assertEqual(third.next()["type"], "done")

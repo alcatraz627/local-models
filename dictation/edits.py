@@ -23,7 +23,7 @@ sys.path[:0] = [str(ROOT / "dictation"), str(ROOT / "lib")]
 import hear_pair  # noqa: E402
 import spoken  # noqa: E402
 
-LONGEST = 6             # seconds to wait for the model before the words go out as they were said
+LONGEST = 12            # seconds to wait for the model, loading it included, before the words go out as they were said
 KEEP = "10m"            # how long it stays loaded after it was needed
 MARK = re.compile(r"\b(?:actually|sorry|no|wait|rather|i mean|i meant|make (?:that|it)|instead|correction)\b", re.I)
 FILLER = {"you know", "like", "i mean", "you know like", "basically", "sort of", "kind of"}
@@ -132,10 +132,23 @@ def changing(text):
     return bool(MARK.search(text) or re.search(r"\b(?:you know|basically|sort of|kind of)\b|, like,", text, re.I))
 
 
+def start_server():
+    """Start this Mac's own model server, which stops by itself after a few idle minutes."""
+    import download
+    download.ensure_server()
+
+
 def post(path, body, wait):
-    host = os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434"
-    r = urllib.request.Request(host.rstrip("/") + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=wait) as f:
+    host = os.environ.get("OLLAMA_HOST")
+    r = urllib.request.Request((host or "http://127.0.0.1:11434").rstrip("/") + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        f = urllib.request.urlopen(r, timeout=wait)
+    except urllib.error.URLError as e:
+        if host or not isinstance(e.reason, ConnectionRefusedError):
+            raise
+        start_server()
+        f = urllib.request.urlopen(r, timeout=wait)
+    with f:
         return json.load(f)
 
 
@@ -200,6 +213,9 @@ def changed(text, old, new, cut):
         return None
     start, end = found[0].span()
     start = re.search(r"(?:[\s,;-]|\b(?:hmm|well|oh|and)\b)*$", text[:start], re.I).start()
+    # "Use five. No, make it ten": the No goes too, when it opens the sentence. "Sam said no, make it ten" keeps his.
+    if text[start:start + 1] == "," and (no := re.search(r"(?:^|(?<=[.!?]\s))(?:(?:no|nope|sorry|wait|actually)(?:,\s*|$))+$", text[:start], re.I)):
+        start = len(text[:no.start()].rstrip())
     old, new = old.strip(" ,"), new.strip(" ,.")
     if reverses(text[:start], old, new, cut) or ruled_out(old, new, cut + re.match(r"[^.!?]*", text[end:])[0]):
         return None

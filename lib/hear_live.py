@@ -293,29 +293,39 @@ class Panel:
         return new
 
 
+def tidied(text: str) -> str:
+    """The words the way the dictation key would type them: things listed on lines of their own, changes of mind carried out."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dictation"))
+    import edits
+    import pipeline
+    return pipeline.run({"text": text}, tidy=edits.wanted())["text"].strip()
+
+
 def notes(a) -> dict:
     """Listen until stopped, printing each utterance as it ends and keeping the audio."""
     out = hear.OUT / f"{time.strftime('%Y%m%dT%H%M%S')}-live"
     out.mkdir(parents=True, exist_ok=True)
     panel = Panel(getattr(a, "state", ""))
     panel.show("starting", 0)
-    q = queue.Queue()
-    model = hear.load_model("words")
+    q, stop = queue.Queue(), {"now": False}
+
+    def ask_stop(signum, frame):
+        stop["now"] = True
+    signal.signal(signal.SIGINT, ask_stop)
+    signal.signal(signal.SIGTERM, ask_stop)   # a kill still closes the audio file properly
+    # The microphone goes on first: what is said while the model loads waits in the queue, and is read once it is up.
     stream = open_mic(q, a.feed, getattr(a, "feed_speed", 25.0))
+    panel.show("listening", 0)
+    model = hear.load_model("words")
     cutter, rows, heard_sound = Cutter(), [], False     # rows: each line heard, and the marks between them
     import voiceprint
+    from hear_stream import STRETCH_S, read_again
     voices, tickets = voiceprint.LiveVoices(), []       # one ticket a row, to ask again who it was
     voiceprint.net()   # load it now, so the first sentence is not the slow one
     full = wave.open(str(out / "audio.wav"), "wb")
     full.setnchannels(1)
     full.setsampwidth(2)
     full.setframerate(RATE)
-    stop = {"now": False}
-
-    def ask_stop(signum, frame):
-        stop["now"] = True
-    signal.signal(signal.SIGINT, ask_stop)
-    signal.signal(signal.SIGTERM, ask_stop)   # a kill still closes the audio file properly
 
     def take(utterance):
         # A quick exchange arrives as one stretch; give each speaker in it a line of their own.
@@ -348,11 +358,14 @@ def notes(a) -> dict:
         with (out / "transcript.md").open("a") as f:     # every line is on disk the moment it exists
             f.write(written(row) + "\n")
 
-    def take_one(start, audio):
+    def words_in(audio):
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             write_wav(Path(f.name), audio)
             segs, _ = hear.run_model(model, "words", Path(f.name), a.context)
-        text = " ".join(s["text"] for s in segs).strip()
+        return " ".join(s["text"] for s in segs).strip()
+
+    def take_one(start, audio):
+        text = words_in(audio)
         if text:
             # Who is talking, from this sentence's voice and those before it. The pass that
             # `lm hear call` runs afterwards over the whole recording is the firm one.
@@ -367,10 +380,22 @@ def notes(a) -> dict:
         """The words of the sentence still being spoken, for the screen to show before it ends."""
         if len(cutter.cur) * cutter.n < RATE:
             return ""
-        with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-            write_wav(Path(f.name), np.concatenate(cutter.cur))
-            segs, _ = hear.run_model(model, "words", Path(f.name), a.context)
-        return " ".join(s["text"] for s in segs).strip().rstrip(".")   # the model ends every guess with a full stop
+        return words_in(np.concatenate(cutter.cur)).rstrip(".")   # the model ends every guess with a full stop
+
+    def heard(block):
+        """Keep one block of sound, and write down each sentence that ended in it."""
+        nonlocal heard_sound
+        heard_sound = heard_sound or float(np.abs(block).max()) >= 1e-5
+        full.writeframes((np.clip(block, -1, 1) * 32767).astype(np.int16).tobytes())
+        ended = cutter.push(block)
+        for u in ended:
+            take(u)
+        return ended
+
+    def catch_up():
+        """Hear what was said before this moment and is still waiting, because a model was loading or reading."""
+        for _ in range(q.qsize()):
+            heard(q.get())
 
     try:
         while not stop["now"] and not (a.seconds and time.time() - t0 >= a.seconds):
@@ -378,6 +403,8 @@ def notes(a) -> dict:
                 if word == "stop":
                     stop["now"] = True
                 elif word in ("pause", "resume"):
+                    if word == "pause" and not panel.paused:
+                        catch_up()
                     panel.paused = word == "pause"
                     if panel.paused:
                         held = cutter.flush()      # what was being said when pause was pressed still counts
@@ -398,11 +425,7 @@ def notes(a) -> dict:
             if panel.paused:
                 panel.show("listening", cutter.t)
                 continue                            # a paused session hears nothing and records nothing
-            heard_sound = heard_sound or float(np.abs(block).max()) >= 1e-5
-            full.writeframes((np.clip(block, -1, 1) * 32767).astype(np.int16).tobytes())
-            ended = cutter.push(block)
-            for u in ended:
-                take(u)
+            ended = heard(block)
             if cutter.t - looked_at >= 0.5:
                 looked_at = cutter.t
                 for part in cutter.finished_parts(voiceprint.split_at_voice_change):
@@ -416,18 +439,39 @@ def notes(a) -> dict:
     finally:
         stream.stop()
         stream.close()
-        full.close()
+        try:
+            if not panel.paused:
+                catch_up()
+        finally:
+            full.close()
     last = cutter.flush()
     if last:
         take(last)
     panel.show("stopped", cutter.t)
-    hear.unload(model)
-    if not heard_sound:
-        raise mic_silent_error()
     lines = [r for r in rows if not r.get("mark")]
+    if not heard_sound:
+        hear.unload(model)
+        raise mic_silent_error()
     payload = {"ok": True, "verb": "live-notes", "seconds": round(cutter.t, 1), "segments": lines,
                "text": " ".join(s["text"] for s in lines), "artifact": str(out)}
     (out / "result.json").write_text(json.dumps(payload, indent=1))
+    if lines and len({r["speaker"] for r in lines if r.get("speaker") is not None}) < 2:
+        # One person talking is a note. All of it is saved by now, so whatever stops this, Ctrl-C included, costs nothing.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with wave.open(str(out / "audio.wav"), "rb") as w:
+                said = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+            note = tidied(read_again([(r["start"], r["end"]) for r in lines], [r["text"] for r in lines], STRETCH_S,
+                                     lambda s, e: words_in(said[int(s * RATE):int(e * RATE)])))
+            if note:
+                payload["note"] = note
+                (out / "note.md").write_text(note + "\n")
+                (out / "result.json").write_text(json.dumps(payload, indent=1))
+                if not a.json:
+                    print("\n" + note)
+        except (Exception, KeyboardInterrupt) as e:
+            print(f"hear: the note was not written out ({type(e).__name__}: {e})", file=sys.stderr)
+    hear.unload(model)
     print(f"hear: stopped after {hear.stamp(cutter.t)}. For speakers and a digest: lm hear call {out / 'audio.wav'}", file=sys.stderr)
     return payload
 

@@ -40,6 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hear_stream
 import models
 import net_models
+import phone_dictations
 
 try:
     import fcntl
@@ -54,6 +55,7 @@ RENDER_TIMEOUT_S = 900          # the largest image model takes minutes, not sec
 # A chat answer: how long it may be silent and how long it may take in all, how much of a conversation is
 # read, how much may be sent, how many pictures and tools it may hold, and how long a woken model stays.
 ASK_SILENT_S, ASK_LONGEST_S = 120, 1800
+TOLD_MAX = 512 * 1024                   # a phone's account of one dictation, its sound apart
 ASK_MAX_CHARS, ASK_MAX_BODY, ASK_MAX_PICTURES, ASK_MAX_TOOLS, ASK_LEASE_MIN = 60_000, 24 * 1024 * 1024, 4, 64, 30
 
 # Managing models from another device. A wake is always a timed lease of up to 4 hours, the longest the
@@ -1164,8 +1166,43 @@ def make_handler(host):
             def log(result, spoken, reading):
                 verdict = result if result in ("ok", "cancelled") else "stopped: hung up" if result == "hung_up" else "failed: " + result
                 log_request(row["name"], "/v1/hear", verdict, round(spoken), f"{spoken} s spoken, {reading} ms reading")
+
+            def keep(record, sound):
+                try:
+                    phone_dictations.keep(row["name"], record, sound)
+                except OSError as err:          # a full disk costs the history, never the dictation
+                    print(f"lm net: a dictation was not kept: {err}", file=sys.stderr)
             with contextlib.suppress(hear_stream.Gone):
-                host.dictations.talk(self.connection, log)
+                host.dictations.talk(self.connection, log, keep)
+
+        def hear_told(self):
+            """Take a phone's own account of a dictation: what it typed, where, how it ended, and any sound it heard alone."""
+            name, secret, ip = self.who()
+            path = "/v1/hear/told"
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= size <= MAX_BODY:
+                    raise NetError("too_big", "That is too much for one dictation.", 413)
+                raw = self.rfile.read(size)
+                row = host.admit(name, secret, ip, path)
+                account = json.loads(raw)
+                sound = base64.b64decode(account.pop("sound", ""), validate=True)
+                if not isinstance(account["id"], str) or not 0 < len(account["id"]) <= 64 or len(json.dumps(account)) > TOLD_MAX \
+                        or not all(isinstance(account.get(k) or "", str) for k in ("typed", "app", "ended")):
+                    raise ValueError
+                phone_dictations.told(row["name"], account, sound)
+            except NetError as err:
+                if err.code not in ("waiting", "switched_off"):
+                    log_request(name or "unknown", path, "failed: " + err.code)
+                return self.reply(err.status, {"ok": False, "code": err.code, "plain": err.plain})
+            except (ValueError, KeyError, TypeError, AttributeError):
+                log_request(name or "unknown", path, "failed: bad_request")
+                return self.reply(400, {"ok": False, "code": "bad_request", "plain": "The request could not be read."})
+            except OSError:
+                log_request(name or "unknown", path, "failed: not_kept")
+                return self.reply(507, {"ok": False, "code": "not_kept", "plain": "The Mac could not save it."})
+            log_request(row["name"], path, "ok")
+            self.reply(200, {"ok": True})
 
         def oc_only(self):
             if self.path.startswith("/v1/oc/"):
@@ -1215,6 +1252,8 @@ def make_handler(host):
                 return self.oc_proxy()
             if path == "/v1/ask":
                 return self.ask()
+            if path == "/v1/hear/told":
+                return self.hear_told()
             name, secret, ip = self.who()
             started = time.time()
             route = host.ROUTES.get(path)

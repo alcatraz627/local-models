@@ -2,14 +2,15 @@
 
 The phone holds one WebSocket open to lm net and sends sound as it is spoken. The open sentence is
 read again from its start every time more of it has arrived, by the quick English model, so its words
-show up as they are said. At each pause both models read it, and then it never changes again. No
-sound and no words are kept.
+show up as they are said. At each pause both models read it, and then it never changes again. The
+sound, the words and how it went are handed on when a dictation ends (phone_dictations.py keeps them).
 
 The messages both ways are in docs/11-speech-lane.md, "A phone talking to this Mac". Like the rest of
 lm net this needs only the standard library; the speech model runs in its own process (hear_serve.py).
 """
 import array
 import base64
+import difflib
 import hashlib
 import json
 import math
@@ -22,8 +23,16 @@ import tempfile
 import threading
 import time
 import wave
+from pathlib import Path
 
 import hear_serve
+
+sys.path.append(str(Path(__file__).resolve().parent.parent / "dictation"))
+import edits  # noqa: E402
+import hear_pair  # noqa: E402
+import names as known  # noqa: E402
+import pipeline  # noqa: E402
+import presets  # noqa: E402
 
 RATE = 16000
 FRAME = RATE * 30 // 1000               # samples judged at a time for loudness
@@ -34,7 +43,9 @@ MORE = 6                                # frames of new sound worth another read
 FIRST = 10                              # frames of voice before the first read; on less the model invents a "Yeah"
 HUSH = 5                                # frames of quiet that may be the end of it, so it is read with care
 WAIT_S = 0.8                            # how long a finished sentence waits for the careful read before the quick one stands
+SAY = 15                                # frames without a word after which the phone is told the Mac is keeping up
 SURE = 50                               # frames that are enough to tell which language it is
+STRETCH_S = 28                          # sentences read together at the end; the model cuts longer sound mid-phrase
 PING_S, IDLE_S = 15, 300
 WAKE_AGAIN_S = 300                      # how often talking renews the model's time in memory
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"   # fixed by the WebSocket standard
@@ -75,7 +86,7 @@ class Line:
             except OSError as e:
                 raise Gone(str(e))
             if not got:
-                raise Gone("closed")
+                raise Gone("dropped without a goodbye")
             self.unanswered = 0
             self.buf += got
         out = bytes(self.buf[:n])
@@ -100,7 +111,7 @@ class Line:
             op = a & 15
             if op == CLOSE:
                 self.close(1000)
-                raise Gone("closed")
+                raise Gone("closed by the phone" + (f", code {struct.unpack('>H', data[:2])[0]} {data[2:].decode('utf-8', 'replace')}".rstrip() if size >= 2 else ""))
             if op == PING:
                 self.send(data, PONG)
             elif op in (0, TEXT, BINARY):
@@ -168,19 +179,73 @@ class Pauses:
         return (start, at) if start is not None and loud >= self.MIN else None
 
 
+def stretches(spans, most):
+    """Which neighbouring (start, end) spans are read together: lists of their numbers, each no longer than MOST from end to end."""
+    out = []
+    for n, (_, end) in enumerate(spans):
+        if out and end - spans[out[-1][0]][0] <= most:
+            out[-1].append(n)
+        else:
+            out.append([n])
+    return out
+
+
+def holds(text, sentences):
+    """Whether a long read still has every one of these sentences, and not much besides. A model that takes a stretch for one
+    language drops or rewrites what was said in another, and one that loops says the same thing for ever."""
+    now, before = [hear_pair.bare(w) for w in text.split()], [[hear_pair.bare(w) for w in s.split()] for s in sentences]
+    flat = [w for s in before for w in s]
+    if len(now) > 1.5 * len(flat) + 5:
+        return False
+    kept = {i for b in difflib.SequenceMatcher(None, flat, now, False).get_matching_blocks() for i in range(b.a, b.a + b.size)}
+    at = 0
+    for s in before:
+        if sum(i in kept for i in range(at, at + len(s))) * 2 < len(s):
+            return False
+        at += len(s)
+    return True
+
+
+def read_again(spans, sentences, most, read, after=lambda: None):
+    """All that was said, read in long stretches, which gets about three in ten fewer words wrong than sentence by sentence. A stretch that
+    lost a sentence is read one sentence at a time, and a sentence that comes out badly stays as it was. `read(start, end)`
+    gives the words there; `after()` is called once a read, for whoever is waiting."""
+    def words(start, end):
+        try:
+            return read(start, end)
+        except (Refused, OSError):
+            return ""
+        finally:
+            after()
+    out = []
+    for group in stretches(spans, most):
+        whole = words(spans[group[0]][0], spans[group[-1]][1])
+        if holds(whole, [sentences[n] for n in group]):
+            out.append(whole)
+            continue
+        for n in group:
+            alone, had = words(*spans[n]) if len(group) > 1 else whole, len(sentences[n].split())
+            # A word or two by itself is too little to tell a language by.
+            out.append(alone if had > 2 and 0.5 * had <= len(alone.split()) <= 1.5 * had + 5 else sentences[n])
+    return " ".join(out)
+
+
 class Dictation:
     """One press of the microphone: its sound, its sentences, and the thread that reads them."""
 
-    def __init__(self, line, read, start):
-        self.line, self.read = line, read
+    def __init__(self, line, read, start, up):
+        self.line, self.read, self.up, self.warm = line, read, up, None
+        self.began, self.heard_at, self.gap, self.messages, self.why = time.time(), None, 0.0, [], None
         self.id, self.base = start["id"], start["from_ms"]
         self.names = ",".join(start["context"])
+        self.tidy, self.app, self.one_line, self.loading = start["tidy"] and edits.wanted(), start["app"], start["one_line"], False
         self.sound, self.judged, self.pauses = bytearray(), 0, Pauses()
         self.ended, self.stopped, self.cancelled, self.over = [], False, False, False
         self.n, self.known, self.before, self.shown = 0, None, [], None      # known: the open sentence's first and last frame read, its words, read with care
-        self.language = None
+        self.spans = []                         # each finished sentence, in frames
+        self.language, self.told = None, 0      # told: the frame the phone knows the Mac has got to
         self.took, self.code, self.fault = 0.0, "ok", None
-        self.change = threading.Condition()
+        self.change, self.closing = threading.Condition(), None        # closing: the thread that puts it away, once it was told to end
         self.thread = threading.Thread(target=self.work, daemon=True)
         self.thread.start()
 
@@ -190,6 +255,8 @@ class Dictation:
         if len(data) % 2:
             raise Refused("bad_sound", "The sound arrived cut in the middle of a sample.")
         with self.change:
+            before, self.heard_at = self.heard_at or self.began, time.time()
+            self.gap = max(self.gap, self.heard_at - before)
             self.sound += data
             if len(self.sound) > MAX_SECONDS * RATE * 2:
                 raise Refused("too_long", "One dictation can be ten minutes long.")
@@ -220,30 +287,54 @@ class Dictation:
             self.cancelled, self.fault = True, told
             self.change.notify()
 
+    def gone(self, why):
+        """The phone hung up. What it already has to the end stays a whole dictation."""
+        with self.change:
+            if not self.over:
+                self.code, self.why, self.cancelled = "hung_up", why, True
+                self.change.notify()
+
     # The reading side.
 
     def work(self):
         try:
+            self.warm = self.up()
             self.work_until_over()
         except Refused as e:
             self.fail(e)
-        except Gone:
-            self.code = "hung_up"
+        except Gone as e:
+            self.code, self.why = "hung_up", self.why or str(e)
         except Exception as e:          # a full disk, say: the phone must hear of it, or it waits for ever
             print(f"lm net: a dictation failed: {type(e).__name__}: {e}", file=sys.stderr)
             self.fail(Refused("model_failed", "The Mac could not read that.", retry=True))
         finally:
             self.over = True
 
+    def send(self, message):
+        self.messages.append({"at_ms": round((time.time() - self.began) * 1000), **{k: v for k, v in message.items() if k != "id"}})
+        self.line.send(message)
+
+    def record(self):
+        """Everything the history keeps of this dictation but its sound."""
+        finals = [m for m in self.messages if m["type"] == "final"]
+        shown = [m for m in self.messages if m["type"] == "partial" and m["n"] == self.n]
+        first = next((m["at_ms"] for m in self.messages if m["type"] in ("partial", "final")), None)
+        tidy = next((m["text"] for m in self.messages if m["type"] == "done" and "text" in m), None)
+        return {"id": self.id, **({"tidied": tidy} if tidy is not None else {}), "began": self.began, "from_ms": self.base, "result": self.code, "seconds": round(len(self.sound) / 2 / RATE, 1),
+                "words": " ".join(m["text"] for m in finals), "open": shown[-1]["text"] if shown else "", "language": self.language,
+                "names": self.names, "warm": self.warm, "first_words_ms": first, "longest_gap_ms": round(self.gap * 1000),
+                "reading_ms": round(self.took * 1000), "load": round(os.getloadavg()[0], 1), "line": self.why, "messages": self.messages}
+
     def fail(self, e):
         self.code, self.over = e.code, True
         try:
-            self.line.send({"type": "error", "id": self.id, "code": e.code, "plain": e.plain, "retry": e.retry})
+            self.send({"type": "error", "id": self.id, "code": e.code, "plain": e.plain, "retry": e.retry})
         except Gone:
             pass
 
     def next_piece(self):
-        """Wait for something worth reading: a finished sentence first, else the open one once it has grown."""
+        """Wait for something worth reading: a finished sentence first, else the open one once it has grown.
+        Sound with nothing to read in it comes back as "nothing", so the phone can be told."""
         with self.change:
             while True:
                 if self.cancelled:
@@ -262,6 +353,8 @@ class Dictation:
                     if new and p.at - seen >= MORE and p.loud >= FIRST:
                         unsure = not self.language and p.at - p.start >= SURE
                         return p.start, p.at, "careful" if unsure or self.language not in (None, "English") else "quick"
+                if p.at - self.told >= SAY:
+                    return self.told, p.at, "nothing"
                 self.change.wait()
 
     def work_until_over(self):
@@ -270,6 +363,9 @@ class Dictation:
             if piece is None:
                 break
             first, last, kind = piece
+            if kind == "nothing":
+                self.keeping_up(last)
+                continue
             loud_to = max((i for i in range(first, min(last, self.pauses.at)) if self.pauses.level[i] > 131.0), default=first)
             if kind == "final" and self.known and self.known[0] == first and self.known[1] > loud_to and self.known[3]:
                 text = self.known[2]            # nothing was said since the last read, so its words stand
@@ -281,16 +377,63 @@ class Dictation:
                 text = self.words(first, last, False)
             if self.cancelled:
                 break
+            self.expect(text)
             if kind == "final":
                 self.finish(first, last, text)
             else:
                 self.known = (first, last, text, kind == "careful")
                 self.show(text)
+            self.keeping_up(last)
         if self.fault:
             raise self.fault
-        self.line.send({"type": "done", "id": self.id, "to_ms": self.ms(len(self.sound) // 2), "finals": self.n, "cancelled": self.cancelled})
+        text = self.whole() if self.tidy and self.n and not self.cancelled else None
+        self.send({"type": "done", "id": self.id, "to_ms": self.ms(len(self.sound) // 2), "finals": self.n, "cancelled": self.cancelled, **({"text": text} if text is not None and not self.cancelled else {})})
         if self.cancelled and self.code == "ok":
             self.code = "cancelled"
+
+    def whole(self):
+        """The dictation as it should be typed: read again in long stretches, then laid out the way the Mac's own dictation
+        does. None when that fails or is no longer wanted; the sentences sent stand."""
+        def still():
+            """The phone hears after each read that the Mac is at it. Raises when nobody waits any more."""
+            if self.cancelled:
+                raise Gone(self.why or "cancelled")
+            self.send({"type": "tidying", "id": self.id})
+        spelled = ",".join(dict.fromkeys(n.strip() for n in [*self.names.split(","), *known.saved(), *known.known().split(",")] if n.strip()))
+        made = []
+
+        def lay_out(text):
+            try:
+                made.append(tidied(text, self.app, self.one_line))
+            except Exception as e:          # whatever went wrong, the words are already on the phone
+                print(f"lm net: a dictation was not tidied: {type(e).__name__}: {e}", file=sys.stderr)
+                made.append(None)
+            with self.change:
+                self.change.notify()
+        try:
+            still()
+            text = read_again(self.spans, [m["text"] for m in self.messages if m["type"] == "final"], STRETCH_S * RATE // FRAME,
+                              lambda a, b: self.read(bytes(self.sound[a * FRAME * 2:b * FRAME * 2]), spelled, False)[0], still)
+        except Gone:
+            if self.cancelled:
+                return None
+            raise
+        # On a thread of its own, so that a cancel does not wait for the model.
+        threading.Thread(target=lay_out, args=(text,), daemon=True).start()
+        with self.change:
+            self.change.wait_for(lambda: made or self.cancelled)
+        return made[0] if made else None
+
+    def expect(self, text):
+        """Load the small model while the person still talks, once they say something it will be asked about."""
+        if self.tidy and not self.loading and edits.needed(" ".join([*(m["text"] for m in self.messages if m["type"] == "final"), text])):
+            self.loading = True
+            threading.Thread(target=edits.ready, daemon=True).start()
+
+    def keeping_up(self, last):
+        """Tell the phone how far the Mac has got, new words or not. Without it a quiet Mac looks like a slow one."""
+        self.told = max(self.told, min(last, self.judged // 2 // FRAME))
+        self.send({"type": "read", "id": self.id, "to_ms": self.ms(self.told * FRAME)})
 
     def ms(self, samples):
         return self.base + samples * 1000 // RATE
@@ -325,8 +468,9 @@ class Dictation:
     def finish(self, first, last, text):
         self.known, self.before = None, []
         if text:
+            self.spans.append((first, last))
             last = min(last * FRAME, len(self.sound) // 2)
-            self.line.send({"type": "final", "id": self.id, "n": self.n, "text": text, "from_ms": self.ms(first * FRAME), "to_ms": self.ms(last)})
+            self.send({"type": "final", "id": self.id, "n": self.n, "text": text, "from_ms": self.ms(first * FRAME), "to_ms": self.ms(last)})
             self.n += 1
 
     def show(self, text):
@@ -341,7 +485,14 @@ class Dictation:
         if text and (self.n, text, settled) != self.shown:
             self.shown = (self.n, text, settled)
             shown = text[:settled].rstrip()
-            self.line.send({"type": "partial", "id": self.id, "n": self.n, "text": text, "settled": len(shown.encode("utf-16-le")) // 2})
+            self.send({"type": "partial", "id": self.id, "n": self.n, "text": text, "settled": len(shown.encode("utf-16-le")) // 2})
+
+
+def tidied(text, app, one_line):
+    """The words with lists laid out and changes of mind carried out, for this app on a phone. Slash commands, paths and
+    "this screenshot" are the Mac's own, so they stay words."""
+    app = presets.ON_A_PHONE.get(app, app)
+    return pipeline.run({"text": text}, {"app": app, **({"role": "AXTextField"} if one_line else {})}, when=1, preset={**presets.pick(app), "commands": False})["text"].strip()
 
 
 def read(sound, names, quick):
@@ -381,9 +532,15 @@ class Model:
 def parse_start(msg):
     context, at = msg.get("context") or [], msg.get("from_ms", 0)
     if not isinstance(msg.get("id"), str) or not 0 < len(msg["id"]) <= 64 or type(at) is not int or at < 0 \
-            or not isinstance(context, list) or len(context) > 50 or not all(isinstance(c, str) and len(c) <= 80 for c in context):
+            or not isinstance(context, list) or len(context) > 50 or not all(isinstance(c, str) and len(c) <= 80 for c in context) \
+            or not isinstance(msg.get("app") or "", str) or len(msg.get("app") or "") > 200:
         raise Refused("bad_order", "The first message of the dictation could not be read.")
-    return {"id": msg["id"], "from_ms": at, "context": [c.replace(",", " ") for c in context]}
+    try:
+        json.dumps(msg, ensure_ascii=False).encode()
+    except UnicodeEncodeError:              # half an emoji: it could be neither answered nor kept
+        raise Refused("bad_order", "The first message of the dictation could not be read.")
+    return {"id": msg["id"], "from_ms": at, "context": [c.replace(",", " ") for c in context],
+            "tidy": msg.get("tidy") is True, "app": msg.get("app") or "", "one_line": msg.get("one_line") is True}
 
 
 def accept_key(key):
@@ -406,22 +563,36 @@ class Room:
         with self.lock:
             self.open -= 1
 
-    def talk(self, conn, log):
-        """Carry one phone's line until it closes. `log(result, seconds of sound, milliseconds of reading)` once a dictation."""
+    def talk(self, conn, log, keep):
+        """Carry one phone's line until it closes. `log(result, seconds of sound, milliseconds of reading)` and
+        `keep(record, sound)` once a dictation."""
         line, now = Line(conn), None
         skipping = False        # a dictation ended in a fault, and its last sound may still be on the way
         line.send({"type": "ready", "warm": self.model.up()})
         self.renew()
 
-        def close():
-            nonlocal now
-            now.thread.join()
+        def put_away(over):
+            over.thread.join()
             self.leave()
-            log(now.code, round(len(now.sound) / 2 / RATE, 1), round(now.took * 1000))
+            log(over.code, round(len(over.sound) / 2 / RATE, 1), round(over.took * 1000))
+            keep(over.record(), bytes(over.sound))
+
+        def close():
+            """Put it away on a thread of its own once it has ended, so that the line is still heard while it is being read."""
+            if not now.closing:
+                now.closing = threading.Thread(target=put_away, args=(now,))
+                now.closing.start()
+
+        def done_with():
+            nonlocal now
+            close()
+            now.closing.join()
             now = None
 
         def take(kind, body):
             nonlocal now, skipping
+            if now and now.closing and not (kind == TEXT and b'"cancel"' in body):
+                done_with()             # whatever comes next is for the next dictation, and waits its turn
             if kind == BINARY:
                 if now:
                     now.hear(body)
@@ -436,35 +607,35 @@ class Room:
             if what == "start" and not now:
                 start = parse_start(msg)
                 self.enter()
-                now, skipping = Dictation(line, self.read, start), False
+                now, skipping = Dictation(line, self.read, start, self.model.up), False
                 self.renew()
-            elif what in ("stop", "cancel") and now:
-                now.stop() if what == "stop" else now.cancel()
-                close()
-            elif not (what in ("stop", "cancel") and skipping):
+            elif what in ("stop", "cancel"):
+                if now:                     # else it came just after the end, and there is nothing left to end
+                    now.stop() if what == "stop" else now.cancel()
+                    close()
+            else:
                 raise Refused("bad_order", "That message does not fit here.")
 
         try:
             while True:
                 kind, body = line.receive()
                 line.idle_since = time.time()
-                if now and now.over:            # it ended in a fault, which the phone has been told
-                    close()
-                    skipping = True
+                if now and now.over:
+                    skipping = not now.closing      # nobody told it to end, so it was a fault, which the phone has been told
+                    done_with()
                 try:
                     take(kind, body)
                 except Refused as e:
                     skipping = True
                     if now:
                         now.cancel(told=e)
-                        close()
+                        done_with()
                     else:
                         line.send({"type": "error", "id": None, "code": e.code, "plain": e.plain, "retry": e.retry})
-        except Gone:
+        except Gone as e:
             if now:
-                now.cancel()
-                now.code = "hung_up"
-                close()
+                now.gone(str(e))
+                done_with()
 
     def renew(self):
         """Load the model, or give it its full time again, without holding anybody up."""

@@ -29,6 +29,7 @@ show_help() {
   _cmd 'lm hear meeting turns DIR'    'read it back by --name, --grep or time'
   _cmd 'lm hear key [NAME|off]'       'the dictation key, and whether it is ready'
   _cmd 'lm hear names'                'the names it spells right: yours, the agents and the projects'
+  _cmd 'lm hear phone [N]'            'what you dictated on your phone: words, sound, and how it went'
   _cmd 'lm hear marked'               'dictations you marked as wrong, with your notes and the recordings'
   _cmd 'lm hear presets'              'how dictation writes in each app; set and use change it'
   _cmd 'lm hear test'                 'known sentences through dictation, and which came out wrong'
@@ -94,6 +95,7 @@ case "${1:-}" in
   key) shift; exec python3 "$DIR/dictation/dictate.py" "$@" ;;
   names) shift; exec python3 "$DIR/dictation/names.py" "$@" ;;
   follow) shift; exec "$DIR/.venv/bin/python" "$DIR/dictation/follow.py" "$@" ;;
+  phone) shift; exec python3 "$DIR/lib/phone_dictations.py" "$@" ;;
   presets) shift; exec python3 "$DIR/dictation/presets.py" "$@" ;;
   test) shift; exec python3 "$DIR/dictation/cases.py" "$@" ;;
   marked) exec python3 "$DIR/dictation/dictate.py" "$@" ;;

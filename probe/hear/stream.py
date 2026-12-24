@@ -40,6 +40,7 @@ class Phone:
                            f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n"
                            f"Authorization: Bearer {secret}\r\nX-LM-Device: {name}\r\n\r\n").encode())
         self.file = self.conn.makefile("rb")
+        self.reads = []                 # how far the Mac said it had kept up, in ms of sound
         status = int(self.file.readline().split()[1])
         heads = dict(line.decode().strip().lower().split(": ", 1) for line in iter(self.file.readline, b"\r\n"))
         if status != 101:
@@ -60,7 +61,7 @@ class Phone:
             self.frame(2, data[i:i + 32000])
 
     def next(self):
-        """The next message, or None when the Mac has closed the line."""
+        """The next message, or None when the Mac has closed the line. A `read` only goes on the list of reads."""
         while True:
             head = self.file.read(2)
             if len(head) < 2 or head[0] & 15 == 8:
@@ -72,7 +73,10 @@ class Phone:
             if head[0] & 15 == 9:
                 self.frame(10, data)
             elif head[0] & 15 == 1:
-                return json.loads(data)
+                message = json.loads(data)
+                if message["type"] != "read":
+                    return message
+                self.reads.append(message["to_ms"])
 
     def until(self, kind):
         """Every message up to and including the first of this kind."""
@@ -107,7 +111,7 @@ def wrong(said, heard):
     return row[-1]
 
 
-def dictate(phone, sound, names=(), step_ms=100, show=False):
+def dictate(phone, sound, names=(), step_ms=100, show=False, **more):
     """Say SOUND at speaking speed. Returns the words and the times, in seconds, that a person would feel."""
     step, got, done = 16000 * step_ms // 1000 * 2, [], threading.Event()
 
@@ -122,7 +126,7 @@ def dictate(phone, sound, names=(), step_ms=100, show=False):
             if m["type"] in ("done", "error"):
                 break
         done.set()
-    phone.say({"type": "start", "id": f"clip-{time.time()}", "context": list(names)})
+    phone.say({"type": "start", "id": f"clip-{time.time()}", "context": list(names), **more})
     began = time.time()
     threading.Thread(target=listen, daemon=True).start()
     for i in range(0, len(sound), step):
@@ -135,13 +139,14 @@ def dictate(phone, sound, names=(), step_ms=100, show=False):
     finals = [m["text"] for _, m in got if m["type"] == "final"]
     return {"text": " ".join(finals), "first_word_s": round(words[0][0] - began, 2) if words else None,
             "after_stop_s": round(max([t for t, m in got if m["type"] == "final"], default=ended) - ended, 2),
+            **({"tidied": got[-1][1]["text"], "tidied_after_stop_s": round(got[-1][0] - ended, 2)} if got and got[-1][1].get("text") else {}),
             "partials": sum(m["type"] == "partial" for _, m in got), "end": got[-1][1]["type"] if got else "nothing"}
 
 
 def own_server():
-    """A server on a spare port with a device list of its own, so the owner's list and log stay clean."""
+    """A server on a spare port with a device list of its own, so the owner's list, log and history stay clean."""
     home = Path(tempfile.mkdtemp(prefix="lm-hear-stream-"))
-    os.environ.update(LM_NET_HOME=str(home), LM_NET_LOG=str(home / "net.jsonl"))
+    os.environ.update(LM_NET_HOME=str(home), LM_NET_LOG=str(home / "net.jsonl"), LM_HEAR_PHONE_HOME=str(home / "phone"))
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
     import lmnet
     host = lmnet.Host(home, vouch=lambda ip: "")
@@ -157,6 +162,8 @@ def main():
     p.add_argument("clip")
     p.add_argument("--words", default="")
     p.add_argument("--names", default="")
+    p.add_argument("--tidy", action="store_true", help="ask for the whole text laid out, as csync does")
+    p.add_argument("--app", default="", help="the Android app it goes into, such as com.whatsapp")
     p.add_argument("--url", default="")
     p.add_argument("--device", default="probe")
     p.add_argument("--secret", default="p" * 32)
@@ -167,7 +174,7 @@ def main():
         sound = w.readframes(w.getnframes())
     phone = Phone(a.url or own_server(), a.device, a.secret, timeout=150)
     print("ready:", phone.next())
-    got = dictate(phone, sound, [n for n in a.names.split(",") if n], show=True)
+    got = dictate(phone, sound, [n for n in a.names.split(",") if n], show=True, tidy=a.tidy, app=a.app)
     phone.close()
     if a.words:
         said = plain(a.words)
