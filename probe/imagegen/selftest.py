@@ -226,6 +226,16 @@ check("vlm: no ANSWER line is no answer", checks.vlm_answer("yes, definitely") =
 check("vlm: an answer outside what was expected does not agree",
       checks.vlm_agrees("yes", ["Yes"]) and not checks.vlm_agrees("no", ["yes"]) and not checks.vlm_agrees("", ["yes"]))
 check("a check that crashes is 'cannot tell', not a pass", verdict("count", TMP / "missing.png", color="red", n=1)["pass"] is None)
+check("digits: with reads off no finger counter starts", "switched off" in verdict("digits", before, n=5)["detail"].get("why", ""))
+hand = {"task": "P1", "image": str(before), "checks": [{"type": "digits", "level": "vlm", "gate": True, "pass": False,
+                                                        "detail": {"counted": 4, "want": 5, "image_sha": harness.image_sha(str(before))}}]}
+got = harness.score(harness.load_spec(), dict(hand), vlm=False)
+check("digits: a hand counted at four is a model's no, and rescoring with reads off keeps the count",
+      got["status"] == "vlm-fail" and got["checks"][0]["detail"]["counted"] == 4, got)
+got = harness.score(harness.load_spec(), dict(hand), vlm=False, verdict="pass")
+check("digits: the owner's word on a hand outranks the counter", got["status"] == "human-pass", got)
+got = harness.score(harness.load_spec(), {**hand, "image": str(darker)}, vlm=False)
+check("digits: a count belongs to the picture it was made on", got["status"] == "needs-human", got)
 check("vlm: with reads off it cannot tell", verdict("vlm", before, question="?", expect=["yes"])["pass"] is None)
 
 # calibrations at the boundary: each picture sits just past a limit, so loosening the limit turns it green
@@ -535,6 +545,7 @@ check("status: a measured fail wins over everything", status([row("measured", Fa
 check("status: a measured 'cannot tell' is unmeasurable", status([row("measured", None), row("vlm", True)]) == "unmeasurable")
 check("status: a vision model can never produce a plain pass", status([row("measured", True), row("vlm", True)]) == "vlm-pass")
 check("status: a vision model's no is vlm-fail", status([row("vlm", False)]) == "vlm-fail")
+check("status: a person's verdict outranks a model's no", status([row("vlm", False), row("human", None)], "pass") == "human-pass")
 check("status: an advisory read does not decide", status([row("measured", True), row("vlm", False, gate=False)]) == "pass")
 check("status: a human slot waits for a person", status([row("vlm", True), row("human", None)]) == "needs-human")
 check("status: a recorded verdict is kept", status([row("human", None)], "fail") == "human-fail")
@@ -561,6 +572,12 @@ check("verdict: it applies to the image the person saw", harness.verdicts(vdir, 
                                      + json.dumps({"key": "K", "verdict": "pass", "image_sha": harness.image_sha(seen)}) + "\n")
 check("verdict: an agent's view, or one that does not say who gave it, is not a person's verdict",
       harness.verdicts(vdir, vrows) == {}, harness.verdicts(vdir, vrows))
+with tempfile.TemporaryDirectory() as said_dir:
+    said_dir = pathlib.Path(said_dir)
+    harness.write_row(said_dir, {**harness.score(harness.load_spec(), dict(hand), vlm=False), "key": "K"})
+    for by, word in (("owner", "pass"), ("agent", "fail")):
+        subprocess.run([sys.executable, str(HERE / "run.py"), "verdict", str(said_dir), "K", word, "--by", by], capture_output=True, text=True)
+    check("verdict: an agent's later view never undoes the owner's", harness.read_rows(said_dir)["K"]["status"] == "human-pass", harness.read_rows(said_dir)["K"]["status"])
 check("verdict: an agent's view is still kept, to show beside the image", harness.agent_views(vdir, vrows) == {"K": "pass"},
       harness.agent_views(vdir, vrows))
 vrows["K"]["image"] = str(TMP / "blank.png")

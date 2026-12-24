@@ -7,6 +7,8 @@ eval that grades it judge a picture the same way. This file re-exports all of it
 - `vlm`: a local vision model's answer to one closed question (level "vlm", never a plain pass)
 - `human`: a slot for a person's verdict (level "human")
 
+The kit's `digits` count is a learned detector's read too, so it obeys the same switch.
+
     run(check, image, ctx) -> {"type", "level", "gate", "pass", "detail"}
 
 `ctx["vlm"]` False switches the vision reads off.
@@ -58,12 +60,20 @@ def vlm_agrees(answer, expect):
     return answer in [re.sub(r"[^a-z0-9]", "", str(w).lower()) for w in expect]
 
 
+def check_digits(image, p, ctx):
+    """The kit's finger count, unless this run has its vision reads switched off."""
+    if not ctx.get("vlm", True):
+        return None, {"why": "vision reads were switched off for this run"}
+    return kit.check_digits(image, p, ctx)
+
+
 def check_human(image, p, ctx):
     """A slot for a person's verdict on what no instrument here can judge."""
     return None, {"ask": p.get("ask", "Does this look right?")}
 
 
 kit.add_check("vlm", check_vlm, "vlm")
+kit.add_check("digits", check_digits, "vlm")
 kit.add_check("human", check_human, "human")
 if set(LEVELS) != set(CHECKS):
     raise RuntimeError(f"check types without a trust level: {sorted(set(CHECKS) ^ set(LEVELS))}")

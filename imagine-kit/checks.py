@@ -304,8 +304,8 @@ def check_digits(image, p, ctx):
     """One hand has the asked number of digits, counted by SAM 3 as one mask per finger.
 
     SAM 3 is a learned detector, so this is a vision model's count (level vlm). Asked
-    for "finger" it matched all 12 owner-labelled renders, including four- and
-    six-digit hands that vision models read as five (docs/12-imagegen-eval.md).
+    for "finger" it matched all 12 owner-labelled renders and 12 drawn hands of three to
+    seven digits, many of which vision models read as five (docs/12-imagegen-eval.md).
     """
     if not SAM3_PYTHON.exists():
         return None, {"why": "the finger counter is not set up (./install.sh --sam3)"}
@@ -799,7 +799,7 @@ def status_of(results, verdict=None):
         return "fail"
     if any(r["pass"] is None for r in measured):
         return "unmeasurable"
-    if any(r["pass"] is False for r in vlm):
+    if any(r["pass"] is False for r in vlm) and not (human and verdict):
         return "vlm-fail"
     if human:
         return {"pass": "human-pass", "fail": "human-fail"}.get(verdict, "needs-human")

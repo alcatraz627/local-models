@@ -363,8 +363,15 @@ def score(spec, row, vlm, verdict=None):
         return row
     ctx = {"sources": row.get("sources_used") or [], "vlm": vlm, "pair": row.get("image_b")}
     old = {c["detail"].get("question"): c for c in row.get("checks", []) if c["type"] == "vlm"}
+    # A count belongs to the picture it was made on, as a verdict does.
+    sha = image_sha(row["image"])
+    counted = next((c for c in row.get("checks", []) if c["type"] == "digits" and "counted" in c["detail"] and c["detail"].get("image_sha") == sha), None)
     results = []
     for check in task["checks"]:
+        if check["type"] == "digits" and counted and not vlm:
+            n = counted["detail"]["counted"]
+            results.append({**counted, "gate": check.get("gate", True), "pass": n == check["n"], "detail": {**counted["detail"], "want": check["n"]}})
+            continue
         kept = old.get(check.get("question")) if check["type"] == "vlm" and not vlm else None
         if kept and kept["detail"].get("answer"):
             # Reads are off: keep the model's earlier answer, and judge it by today's task file.
@@ -374,6 +381,8 @@ def score(spec, row, vlm, verdict=None):
                             "detail": {**kept["detail"], "expect": check["expect"]}})
             continue
         results.append(checks.run(check, row["image"], ctx))
+        if check["type"] == "digits":
+            results[-1]["detail"]["image_sha"] = sha
     if row["task"] in spec.get("keeps", {}):
         results.append(prompt_keeps(spec["keeps"][row["task"]], row.get("prompt_used", "")))
     row["checks"], row["status"] = results, checks.status_of(results, verdict)
@@ -506,7 +515,7 @@ def cmd_verdict(args):
                              "image_sha": image_sha(rows[args.key].get("image")),
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
     # Only the owner's word becomes a human-pass or human-fail; an agent's view is kept and shown, not counted.
-    row = score(load_spec(), rows[args.key], vlm=False, verdict=args.verdict if args.by == "owner" else None)
+    row = score(load_spec(), rows[args.key], vlm=False, verdict=verdicts(run_dir, rows).get(args.key))
     write_row(run_dir, row)
     report(run_dir, quiet=True)
     print(f"{args.key}: {row['status']}")

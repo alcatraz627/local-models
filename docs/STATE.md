@@ -119,9 +119,9 @@ Parked by the owner on 2026-12-01, to pick up later:
 
 | Item | Next step |
 |---|---|
-| Vision plan D2 to D3 | The style case and the rest of the labelled photo tier (4 style pictures wait on the owner) |
-| Vision plan D4 to D7 | Measure the read methods on the best two models and decide the read path. SAM 3 is now one method |
-| Vision plan D8 to D9 | Rerun the 42 cases for parity, then an adversarial review |
+| Vision plan, hands | Decided 2026-12-24: SAM 3 counts digits in the image test and may fail a hand, never pass one (`docs/12-imagegen-eval.md`, "SAM 3 counts digits"). The other chat models were not measured on hands, because the counter reads all 24 right |
+| Vision plan, style | A person still judges style. Next: the drawn style case, and the owner's label on 4 pictures (`probe/vision/labels.json`) |
+| Vision plan, parity | Done 2026-12-24: all 52 cases rerun on Qwen3-VL-8B, 237 answers compared, none worse after two fixes in `see` |
 | Speech models | Granite Speech 5.0 and Nemotron were tried and lost. Left: Nemotron 3 Diarization for who spoke, and a source of Hindi with known words |
 | Document reading | GLM-OCR and LightOnOCR-3 were tried and lost to Apple Vision with table rows put back (`docs/model-notes.md`). Left: Qwen3.5-Omni, scanned PDFs in `lm doc`, and on-demand tool use across `lm` |
 | Small vision model | LFM2.5-VL-3B was tried and lost to Qwen3-VL-8B, 54 to 64 of 70 (`docs/model-notes.md`) |

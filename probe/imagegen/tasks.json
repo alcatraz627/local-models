@@ -124,7 +124,7 @@
 
     {"id": "P1", "class": "people", "kind": "gen", "what": "an open hand", "seeds": 2,
      "prompt": "A close-up photograph of one open human hand, palm facing the camera, all five fingers spread apart, against a plain grey background.",
-     "checks": [{"type": "vlm", "gate": false, "question": "How many fingers, counting the thumb, does the hand in this image have?", "expect": ["5", "five"]},
+     "checks": [{"type": "digits", "n": 5},
                 {"type": "human", "ask": "Count the fingers and look at the joints. Is the hand right?"}]},
     {"id": "P2", "class": "people", "kind": "gen", "what": "two people shaking hands", "seeds": 2,
      "prompt": "Two people in business clothes shaking hands in a bright office. A natural photograph from the waist up.",
@@ -249,7 +249,7 @@
      "checks": [{"type": "text", "text": "LOCAL MODELS RUN IT YOURSELF"}]},
     {"id": "P1w", "class": "reworded", "kind": "gen", "what": "an open hand, hairless, each finger named", "rewords": "P1", "seeds": 2,
      "prompt": "A close-up photograph of one open human hand, palm facing the camera, against a plain grey background. A smooth hairless hand and wrist. Five separate digits, spread apart: a short thick thumb set low on the side of the palm, then the index, middle, ring and little finger, each a different length, the middle finger the longest and the little finger the shortest.",
-     "checks": [{"type": "vlm", "gate": false, "question": "How many fingers, counting the thumb, does the hand in this image have?", "expect": ["5", "five"]},
+     "checks": [{"type": "digits", "n": 5},
                 {"type": "human", "ask": "Count the fingers and look at the joints. Is the hand right?"}]},
 
     {"id": "C1", "class": "repeat", "kind": "repeat", "what": "the same request and seed, drawn twice", "seeds": 1,

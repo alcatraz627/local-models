@@ -395,6 +395,7 @@ Both seats got the same brief: make the Frontdesk dashboard read better under th
 | Date | Task | Checked how | Result | Note |
 |---|---|---|---|---|
 | 2026-12-01 | Count digits on hand renders, prompt "finger" | Mask count against 12 owner labels (4, 5 and 6 digits) and 8 agent-counted trial hands | 12 of 12 owner-labelled exact; 7 of 8 agent-counted, and the miss was the agent's own error. Prompt "fingertip" 2 of 12 | 3.4 GB, about 0.7 s an image. A learned detector, so level `vlm`. Details: `12-imagegen-eval.md`, "SAM 3 counts digits" |
+| 2026-12-24 | Count digits on 12 drawn hands (3 to 7 digits), and the 12 owner-labelled renders again | Truth from the drawing's own parameters; the owner's labels | 24 of 24 | About 8 GB at its peak, so the Mac's memory guard stopped two batch runs until the script handed memory back between pictures |
 
 ## gemini-4-argon
 

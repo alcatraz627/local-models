@@ -99,7 +99,7 @@ The line each of these comes from is under Sources.
 | negation | N1 | a street with no people and no cars | a vision model's read |
 | text | X1 to X4 | one word, three words, a headline with a subtitle, a price | Apple Vision reads the words |
 | style | ST1 to ST3 | the watercolour, anime and photo styles | a vision model's read, then a person |
-| people | P1, P2 | an open hand; two people shaking hands | a person |
+| people | P1, P2 | an open hand; two people shaking hands | P1: SAM 3 counts the digits, and a hand with five waits for a person. P2: a person |
 | edit | E1 to E7 | recolour, add, remove, make it night, a large photo | colour inside the object's box, change outside it; a recolour must sit on the object's own shape and keep its shading, a removal must carry the surround's grain, night must be more than one brightness curve |
 | area | R1 to R4 | a change kept inside a marked box | zero changed pixels outside the box and its margin; an added object (R2, R4) waits for a person |
 | multi | M1, M2 | an object from one photo placed in another | the scene's edges kept, the object's colour present, then a person |
@@ -171,7 +171,7 @@ Two checks failed good images in the first run, and one passed a bad read. All t
 |---|---|---|
 | a red cube left of a blue sphere, joined by one soft shadow | no red object, no blue object | objects are found by colour, not by standing out from the background |
 | a street made dark, every building in place | layout lost | edges are measured against their own neighbourhood, so darkness does not hide them |
-| a hand with four fingers, and one with six | the vision model answered "5" both times | a vision model's read never decides a people or style task |
+| a hand with four fingers, and one with six | the vision model answered "5" both times | a question to that model never decides a people or style task; a count by SAM 3 may fail a hand (below) |
 
 The 2026-11-30 audit then scored crude fakes with the real task checks, and 7 of 9 passed on measurement. A second, third and fourth review built new fakes against the fixes, and some passed again each time; the table carries every round. Each fake is now a selftest picture that must not pass, and each new rule has its own fake that breaks only it.
 
@@ -314,11 +314,17 @@ SAM 3, a segmenter asked for "finger", returned one mask per digit on every owne
 |---|---|---|
 | 12 renders the owner labelled (four, five and six digits) | 12 of 12 exact | 2 of 12 |
 | 8 trial hands the main agent counted | 7 of 8; the miss was the agent's error | 2 of 8 |
+| 12 drawn hands, three to seven digits (2026-12-24) | 12 of 12 exact; lowest mask score over both sets 0.77 | not tried |
 
 - The one disagreement was klein's seed 102 in the HiDream trial. The main agent counted five from a contact sheet; SAM 3 counted six, and the full-size image has six.
 - It catches the renders the vision models misread: every four-digit hand that the default read called five.
 - Cost: 3.4 GB of weights (`mlx-community/sam3-image`), a runner from `github.com/Deekshith-Dade/mlx_sam3` in its own Python 3.13 environment, about 0.7 s an image once loaded, and a 6-minute first download.
+- Memory: about 8 GB at its peak on one picture, which is where this Mac's own memory guard (`zrecover`) stops a job. A batch must hand memory back between pictures (`mx.set_cache_limit`), or it is stopped at the second or third.
 - Not yet tried: real photographs, two hands in one picture, and hands holding things.
+
+**Decision (2026-12-24): SAM 3 may fail a hand on its count; it never passes one.** The bar was 90% of the drawn hands, every owner-labelled hand, and no "5" on a hand that is not five. It read 24 of 24 different hands (95% lower bound 86%). Qwen3-VL-8B, asked in words, read 9 of the 12 drawn hands with the neutral question and 3 of 12 with the test's own. So P1 and P1w use the count: a wrong number is `vlm-fail`, five waits for a person to judge the joints, and a person's verdict outranks the count.
+
+**Style stays with a person.** Four of the six style pictures have no owner label, and no other reader was measured on them.
 
 Colour and surface faults stay with the person: redness not spread through the fingers (r08), an oily sheen on the joints (r09), fingernails that differ on one hand (r25, r28).
 
