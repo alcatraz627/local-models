@@ -12,6 +12,7 @@ a real vision read, a real model load, and two machines on a real network.
 Run: python3 probe/fixtures/net-contract.py
 """
 import base64
+import contextlib
 import datetime
 import http.client
 import json
@@ -207,6 +208,47 @@ class Contract(unittest.TestCase):
         self.addCleanup(VOUCHED.clear)
         self.assertTrue(self.read()["ok"])
         self.assertEqual(self.host.devices.find("m5air")["state"], "approved")
+
+    def test_a_device_named_ahead_of_time_and_then_switched_off_is_not_let_in(self):
+        self.host.devices.decide("slate", "approved")
+        self.host.devices.mark("slate", True)
+        self.host.devices.decide("slate", "off")
+        VOUCHED["127.0.0.1"] = "slate"
+        self.addCleanup(VOUCHED.clear)
+        self.as_device("slate")
+        self.assertEqual(self.refusal().code, "waiting")
+        self.host.devices.forget("slate")
+        for answer in ("approved", "off", "approved"):          # the owner may change their mind before it connects
+            self.host.devices.decide("slate", answer)
+        self.assertTrue(self.read()["ok"])
+
+    def test_words_from_another_device_are_never_read_as_an_option(self):
+        self.as_device("asker")
+        self.refusal()
+        self.host.devices.decide("asker", "approved")
+        seen = []
+        self.host.see = lambda args: seen.append(args) or {"read": "x"}
+        self.addCleanup(self.host.__dict__.pop, "see")
+        self.ask("/v1/see/read", {"image": PICTURE, "name": "a.png", "question": "--menubar"})
+        self.ask("/v1/see/diff", {"a": PICTURE, "a_name": "a.png", "b": PICTURE, "b_name": "b.png", "focus": "--ui"})
+        self.assertEqual([a[-2:] for a in seen], [["--", "--menubar"], ["--", "--ui"]])
+        real, drawn = lmnet.subprocess.run, []
+        lmnet.subprocess.run = lambda args, **k: drawn.append(args) or real(args, **k)
+        self.addCleanup(setattr, lmnet.subprocess, "run", real)
+        self.ask("/v1/imagine/render", {"request": {"prompt": "--from=/etc/hosts"}})
+        self.assertEqual([a for a in drawn if "gen" in a][0][-2:], ["--", "--from=/etc/hosts"])
+
+    def test_a_question_that_waited_is_refused_when_the_owner_changed_their_mind_meanwhile(self):
+        fake()
+        self.as_manager("spender")
+        real, change = self.host.run, []
+        self.host.run = lambda job: (change[0](), real(job))[1]      # the owner's answer comes while it waits its turn
+        self.addCleanup(self.host.__dict__.pop, "run")
+        question = {"model": lmnet.models.config()["GEMINI_MODEL"], "messages": [{"role": "user", "text": "hello"}]}
+        change.append(lambda: self.host.devices.mark("spender", False))
+        self.assertEqual(self.refused("/v1/ask", question).code, "not_manager")
+        change[0] = lambda: self.host.devices.decide("spender", "off")
+        self.assertEqual(self.refused("/v1/ask", question).code, "switched_off")
 
     def test_a_refusal_reaches_a_device_that_was_sending_a_large_picture(self):
         self.as_device("uploader")
@@ -620,10 +662,11 @@ class Contract(unittest.TestCase):
         (logs / "q-history.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
             {"ts": utc(time.time() - 60), "model": SWEEP, "ms": 40, "prompt": "a private thing", "response": "secret"},
             {"ts": utc(time.time()), "model": SMALL, "ms": 50, "prompt": "a private thing", "error": "server_down"})))
+        (logs / "gpt-history.jsonl").write_text(json.dumps({"ts": utc(time.time() - 90), "model": "gpt", "ms": 30, "kind": "error", "response": "timeout: no reply"}) + "\n")
         net = TMP / "recent" / "net.jsonl"
         net.write_text(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "device": "phone", "service": "/v1/ask", "verdict": "ok", "secs": 1}) + "\n")
         got = net_models.recent("mac", net, TMP / "recent")
-        self.assertEqual([(r["device"], r["model"], r["ms"], r["ok"]) for r in got], [("phone", SMALL, 50, False), ("mac", SWEEP, 40, True)])
+        self.assertEqual([(r["device"], r["model"], r["ms"], r["ok"]) for r in got], [("phone", SMALL, 50, False), ("mac", SWEEP, 40, True), ("mac", "gpt", 30, False)])
         self.assertFalse("private" in json.dumps(got) or "secret" in json.dumps(got))
         self.as_device("looker")
         lmnet.call(self.url, "/v1/hello")
@@ -666,7 +709,8 @@ class Contract(unittest.TestCase):
             return real_now()
         lmnet.now = slow_now
         self.addCleanup(setattr, lmnet, "now", real_now)
-        self.read()
+        with contextlib.suppress(lmnet.NetError):       # answered or refused, as the owner's change lands before or after its turn
+            self.read()
         self.assertEqual(owner[0].wait(timeout=20), 0)
         self.assertEqual(self.host.devices.find("racer")["state"], "off")
         self.assertEqual(self.refusal().code, "switched_off")
@@ -1113,6 +1157,10 @@ class StandInOllama(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/api/chat":                     # an answer that stops halfway, as when the model is killed
+            self.send_response(200)
+            self.end_headers()
+            return self.wfile.write(json.dumps({"message": {"content": "The answer is "}, "done": False}).encode() + b"\n" + OLLAMA["ending"])
         if self.path != "/api/generate":
             return self.answer(200, {})                  # /api/show: nothing, so no memory grant is asked for
         OLLAMA["loads"] += 1
@@ -1161,6 +1209,15 @@ class WarmCodes(unittest.TestCase):
                              (exit_code, False, code, loads), load)
         got_exit, got = self.warm("ok", args=("sweep", "0x", "--json"))
         self.assertEqual((got_exit, got["code"], OLLAMA["loads"]), (2, "bad_lease", 0))
+
+    def test_an_answer_cut_off_halfway_is_a_failure_and_not_a_short_answer(self):
+        for ending, whole in ((b"", False), (b'{"error": "model runner has unexpectedly stopped"}\n', False),
+                              (b'{"message": {"content": "42"}, "done": true}\n', True)):
+            OLLAMA.update(installed=[SWEEP], load="ok", loads=0, ps=[], ending=ending)
+            out = subprocess.run([str(REPO / "bin" / "q"), "--no-settings", "--no-route", "--json", "-m", SWEEP, "what is it"], capture_output=True, text=True,
+                                 timeout=60, stdin=subprocess.DEVNULL, env=dict(os.environ, OLLAMA_HOST=self.url, NO_COLOR="1", LM_NO_HISTORY="1"))
+            got = json.loads(out.stdout.strip().splitlines()[-1])
+            self.assertEqual((got["ok"], out.returncode == 0), (whole, whole), (ending, got, out.stderr))
 
     def test_a_finished_load_answers_with_the_model_and_its_unload_time(self):
         got_exit, got = self.warm("ok")

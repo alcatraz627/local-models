@@ -177,7 +177,8 @@ def recent(here, net_log, root=REPO):
                 at = datetime.fromisoformat(r["ts"].replace("Z", "+00:00")).timestamp()
             except ValueError:
                 continue
-            ok = r.get("ok", not r.get("error") and not r.get("rc") and not r.get("exit"))
+            failed = r.get("error") or r.get("rc") or r.get("exit") or r.get("kind") == "error" or str(r.get("response") or "").startswith("(visual read failed")
+            ok = r.get("ok", not failed)
             runs.append({"at": at, "tool": tool, "model": r.get("model"), "device": here,
                          "ms": round(took * scale) if isinstance(took, (int, float)) else None, "ok": bool(ok)})
     for r in last_rows(net_log):

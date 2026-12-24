@@ -451,7 +451,7 @@ lm_timeline() {
     tl_src gemini  "$DIR/logs/gem-history.jsonl"        'row($ln; .kind; (.kind == "error"); flat(.prompt; 50)) | .code = ((.resp | capture("^(?<c>[a-z_]+):") | .c) // null)'
     tl_src hear    "$DIR/logs/hear-history.jsonl"       'row($ln; .verb; (.ok == false); flat(.snippet // ((.file // "") | split("/") | last); 56)) | .code = (.error // null)'
     tl_src gpt     "$DIR/logs/gpt-history.jsonl"        'row($ln; .kind; (.kind == "error"); flat(.prompt; 50)) | .code = ((.resp | capture("^(?<c>[a-z_]+):") | .c) // null)'
-    tl_src agent   "$DIR/logs/agent-history.jsonl"      'row($ln; (.result // "run"); ((.result // "") == "failed"); ((.model // "?") + "  " + (.steps // 0 | tostring) + " steps  " + ((.secs // 0) | tostring) + " s"))'
+    tl_src agent   "$DIR/logs/agent-history.jsonl"      'row($ln; (.result // "run"); ((.exit // 0) as $x | $x != 0 and $x != 4); ((.model // "?") + "  " + (.steps // 0 | tostring) + " steps  " + ((.secs // 0) | tostring) + " s"))'
     tl_src opencode "$DIR/logs/opencode-history.jsonl"  'row($ln; (.model // "session"); ((.rc // 0) != 0); (((.caller // "") | split("/") | last) + "  " + ((.secs // 0) | tostring) + " s"))'
   } | jq -cs --argjson n "$n" --argjson errors "$errors" --arg t "$LM_TTY" --arg s "$LM_SESSION" --argjson all "$all" "$JQ_HIST $JQ_REMEDY $JQ_MINE $JQ_LOCAL_TS"'
     map(. + {mine: mine($t; $s)})

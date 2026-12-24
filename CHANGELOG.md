@@ -15,6 +15,12 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm see page` says when it was sent to another page than the one asked for, such as from a sign-in page. It also points at values cut inside their field, a screen that opens mostly empty, a card that sticks out of its column, a sentence in another language than the page, and ages such as "20789926 days ago".
 - `lm see page` points at each cut title and says when that does not show the rest of it. It no longer calls words unseen on a page that redraws itself, or that hides lines as they pass under a bar.
 - **Fixed: `lm see --ocr` read tables one column at a time**, so a price lost the item it belongs to. Each row is now one line, its cells parted by tabs, with a gap where a number could not be read. `--json` adds `table_rows`.
+- **Fixed in `lm net`: a device's words could be read as options.** A question of `--menubar` pictured this Mac's own menu bar, and a drawing prompt could pull in a picture file from this Mac. Both now go in as words only.
+- **Fixed: `lm net off` did nothing for a device named ahead of time**, so it was let in on its first connection. Switching a device off, or taking its mark back, now also stops a question that is still waiting its turn.
+- `lm gpt` can no longer read the key this Mac shows other devices, and Gemini's file tools check the whole name of a file they search.
+- `q` says so when the model server stops halfway, where it used to return the first half as the answer.
+- `lm research` no longer marks a claim checked when the quote says the opposite. It accepts "10m", refuses a passphrase in a document, and does not ask a weaker model again when an answer was only too long.
+- `lm agent` keeps mail it read but did not answer, refuses a second follow-up while one is starting, prepares each helper's model, and counts each turn's tokens on their own.
 - `lm see video` starts with how smooth a recording is: pictures a second while something moves. It used to rate a slow scroll above a good one.
 - `lm see page` finds words cut through halfway down their letters by a fade.
 - `lm see page` finds a box whose size the browser ignores, so nothing of it shows.

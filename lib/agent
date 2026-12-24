@@ -13,7 +13,9 @@ continue can send it another turn and wake can hand it the mail waiting for NAME
 Design and limits: docs/opencode.md, section "lm agent".
 """
 import base64
+import contextlib
 import datetime
+import fcntl
 import fnmatch
 import http.client
 import json
@@ -419,7 +421,7 @@ def runs_using(model, but=None):
             continue
         spec = read_json(os.path.join(RUNS, n, "spec.json"), {})
         if any((m or {}).get("id") == model and (m or {}).get("kind") == "local"
-               for m in (spec.get("model"), spec.get("child_model"))):
+               for m in (spec.get("model"), spec.get("child_model"), *(spec.get("helpers") or []))):
             out.append(n)
     return out
 
@@ -795,6 +797,7 @@ class Runner:
         self.held_notes = []
         self.leases = []            # leases on local models this run took, and only those
         self.usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": None}
+        self.main_usage = None      # the same counts for the main session alone, all its turns together
         self.work_secs = 0.0        # time spent working, not waiting on the user
         self.guard = PathGuard(self.spec["cwd"], self.spec.get("dirs") or [])
         self.rejects = []           # (when, request, reason) refusals not sent yet
@@ -901,7 +904,7 @@ class Runner:
 
     def start(self, private):
         m = self.spec["model"]
-        models = [x for x in (m, self.spec.get("child_model")) if x]
+        models = [x for x in (m, self.spec.get("child_model"), *(self.spec.get("helpers") or [])) if x]
         self.guard.config_home = os.path.join(private, "config")
         for local in dict.fromkeys(x["id"] for x in models if x["kind"] == "local"):
             why = self.take_lease(local)
@@ -916,7 +919,7 @@ class Runner:
                 return "unavailable"
         try:
             self.server = Server(private, self.spec["cwd"], build_config(self.spec, private), skills=self.spec["skills"],
-                                 open_model=", ".join(dict.fromkeys(x["id"] for x in models + (self.spec.get("helpers") or []) if x["kind"] == "local")),
+                                 open_model=", ".join(dict.fromkeys(x["id"] for x in models if x["kind"] == "local")),
                                  ipc=self.keeps_session)
         except (RuntimeError, OSError) as e:
             self.errors.append(str(e))
@@ -1327,10 +1330,8 @@ class Runner:
                "secs": round(now() - self.t0, 1)}
         usage = dict(self.usage)
         if self.keeps_session:
-            # The session's counts run on across turns; this turn's row holds only its own.
-            base = self.state.get("usage_base") or {}
-            usage = {k: (v - base.get(k, 0) if k != "cost" else v) for k, v in self.usage.items()}
-            self.set_state(usage_base=self.usage)
+            usage, base = self.turn_usage(self.state.get("usage_base") or {})
+            self.set_state(usage_base=base)
             res["turn"] = self.turn["n"] if self.turn else 1
         write_json(os.path.join(self.run_dir, "result.json"), res)
         m = self.spec["model"]
@@ -1354,6 +1355,7 @@ class Runner:
                 st, body = self.server.call("GET", f"/api/experimental/session/{self.sid}/export")
                 if st == 200:
                     self.count_usage(body)
+                    self.main_usage = dict(self.usage)
                     text = json.dumps(body)
                     for secret in (self.server.password,):
                         text = text.replace(secret, "[redacted]")
@@ -1375,6 +1377,12 @@ class Runner:
             self.step("note", release_lease(lease, self.run_dir))
         self.leases = []
         self.set_state(leases=[])
+
+    def turn_usage(self, base):
+        """This turn's own counts, and what to take off the next turn's. The main session's counts run on
+        across turns; each turn's sub-agents start from nothing."""
+        usage = {k: v if v is None else max(0, round(v - (base.get(k) or 0), 6)) for k, v in self.usage.items()}
+        return usage, self.main_usage or base
 
     def count_usage(self, export):
         """Add one session's token counts, and its cost when opencode knows a price, to the run's total."""
@@ -1999,7 +2007,7 @@ def continue_problem(run_dir):
     if not spec.get("ipc"):
         return "not_kept", f"{name} was not started with --ipc, so its session was not kept and it cannot continue"
     st = read_json(os.path.join(run_dir, "state.json"), {})
-    if st.get("status") in ACTIVE and alive(st.get("runner_pid")):
+    if st.get("status") in ACTIVE and alive(st.get("runner_pid") or read_json(os.path.join(run_dir, "turn.json"), {}).get("pid")):
         word = "waiting on a question (lm agent answer)" if st["status"] == "waiting" else "still working"
         return "busy", f"{name} is {word}; it takes another turn when it has finished"
     if st.get("status") in ACTIVE:
@@ -2011,6 +2019,21 @@ def continue_problem(run_dir):
     return None
 
 
+@contextlib.contextmanager
+def one_turn_at_a_time(run_dir):
+    """Hold a run while a turn is checked for and started, so two calls together cannot both start one."""
+    with open(os.path.join(run_dir, "turn.lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def take_turn(run_dir, text):
+    """Start a follow-up turn when the run can take one. Returns (the runner's pid, None) or (None, why not)."""
+    with one_turn_at_a_time(run_dir):
+        problem = continue_problem(run_dir)
+        return (None, problem) if problem else (start_turn(run_dir, text), None)
+
+
 def start_turn(run_dir, text):
     """Start the runner for one follow-up turn on a kept session. Returns the runner's pid."""
     st = read_json(os.path.join(run_dir, "state.json"), {})
@@ -2018,12 +2041,14 @@ def start_turn(run_dir, text):
     result = os.path.join(run_dir, "result.json")
     if os.path.exists(result):
         os.replace(result, os.path.join(run_dir, f"result.{n - 1}.json"))   # a dead runner must not leave the last turn's verdict standing
-    write_json(os.path.join(run_dir, "turn.json"), {"text": text, "n": n, "started": now()})
+    turn = {"text": text, "n": n, "started": now()}
+    write_json(os.path.join(run_dir, "turn.json"), turn)
     keep = {k: st[k] for k in ("created", "session", "private_dir", "usage_base") if k in st}
     write_json(os.path.join(run_dir, "state.json"), {**keep, "status": "starting", "turns": n, "updated": utc()})
     log = open(os.path.join(run_dir, "runner.log"), "a")
     proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_turn", run_dir], stdin=subprocess.DEVNULL,
                             stdout=log, stderr=log, start_new_session=True, close_fds=True)
+    write_json(os.path.join(run_dir, "turn.json"), {**turn, "pid": proc.pid})   # until the runner says so itself in state.json
     return proc.pid
 
 
@@ -2038,10 +2063,9 @@ def cmd_continue(argv):
     run_dir, why, _ = find_run(argv[0])
     if not run_dir:
         return fail(why, "no_such_run", 12, as_json)
-    problem = continue_problem(run_dir)
+    pid, problem = take_turn(run_dir, " ".join(argv[1:]).strip())
     if problem:
         return fail(problem[1], problem[0], 12, as_json)
-    pid = start_turn(run_dir, " ".join(argv[1:]).strip())
     return attach(run_dir, as_json, runner_pid=pid, from_end=True)
 
 
@@ -2098,9 +2122,16 @@ def cmd_wake(argv):
     messages, why = inbox_messages(name)
     if why:
         return fail(why, "inbox_unreadable", EXIT["backend_failed"], as_json)
+    # Reading the mail takes it out of claude-ipc, so what is not answered yet is kept here for the next wake.
+    kept = os.path.join(run_dir, "mail.json")
+    messages = read_json(kept, []) + messages
+    write_json(kept, messages)
     handled, worst = [], 0
-    for m in messages:
-        pid = start_turn(run_dir, wake_text(m))
+    for i, m in enumerate(messages):
+        pid, problem = take_turn(run_dir, wake_text(m))
+        if problem:
+            return fail(problem[1], problem[0], 12, as_json)
+        write_json(kept, messages[i + 1:])
         res = finish_turn(run_dir, pid)
         row = {"id": m.get("id"), "from": m.get("fromAlias"), "result": res.get("result"), "exit": res.get("exit", 1),
                "answer": res.get("answer", "")}

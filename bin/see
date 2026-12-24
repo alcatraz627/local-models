@@ -364,7 +364,7 @@ fallback_read() { # REASON
   echo "see: $1, so reading with $VISION_MODEL instead" >&2
   # exec skips the EXIT trap; the re-run recaptures or recrops from the original args
   [ -n "${SEE_TMP:-}" ] && rm -rf "$SEE_TMP" 2>/dev/null
-  SEE_FALLBACK="$1" exec "$0" "${ORIG_ARGS[@]}" -m "$VISION_MODEL"
+  SEE_FALLBACK="$1" exec "$0" -m "$VISION_MODEL" "${ORIG_ARGS[@]}"   # first, as the call may end in -- and a question
 }
 
 # --mlx / -m mlx:<repo>: route to the mlx-vlm backend instead of ollama. The image

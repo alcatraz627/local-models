@@ -186,7 +186,7 @@ elif [ ! -t 0 ]; then CTX="$(cat)"; fi
 # command under its own sandbox-exec, and macOS refuses a second sandbox inside one.
 GPT_DENY_READ=(
   "~/.ssh" "~/.gnupg" "~/.aws" "~/.azure" "~/.config/gcloud" "~/.config/gh" "~/.gemini" "~/.docker" "~/.kube"
-  "~/.password-store" "~/Library/Keychains" "~/.codex/auth.json" "~/.claude.json" "~/.claude/.credentials.json"
+  "~/.password-store" "~/Library/Keychains" "~/.codex/auth.json" "~/.config/lm" "${LM_NET_HOME:-$HOME/.config/lm/net}" "~/.claude.json" "~/.claude/.credentials.json"
   "/**/.env" "/**/.env.*" "/**/*.env" "/**/.envrc" "/**/*.pem" "/**/*.key" "/**/*.p12" "/**/*.pfx" "/**/*.p8"
   "/**/*.keychain-db" "/**/*.tfstate" "/**/*.tfvars" "/**/id_rsa*" "/**/id_dsa*" "/**/id_ecdsa*" "/**/id_ed25519*"
   "/**/auth.json" "/**/credentials.json" "/**/.credentials.json" "/**/.netrc" "/**/.git-credentials"

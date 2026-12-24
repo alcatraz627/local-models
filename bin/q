@@ -1074,6 +1074,7 @@ body = json.dumps(payload).encode()
 req = urllib.request.Request(host.rstrip("/") + "/api/chat", data=body,
                             headers={"Content-Type": "application/json"})
 t0 = time.time(); parts = []
+whole = False        # the server's last line says the answer is finished
 in_thinking = False  # thinking streams in message.thinking, separate from content
 tok_in = tok_out = eval_ns = 0  # filled from the final done chunk's eval counts
 dim, rs = (("\033[2m", "\033[0m") if sys.stderr.isatty() and not __import__("os").environ.get("NO_COLOR")
@@ -1085,7 +1086,10 @@ try:
             if not line:
                 continue
             obj = json.loads(line)
+            if obj.get("error"):
+                emit_err("server_down", "ollama stopped the answer: %s" % str(obj["error"])[:160], 10)
             if obj.get("done"):  # final chunk carries the token tallies
+                whole = True
                 tok_in = obj.get("prompt_eval_count", 0)
                 tok_out = obj.get("eval_count", 0)
                 eval_ns = obj.get("eval_duration", 0)
@@ -1120,6 +1124,8 @@ except urllib.error.HTTPError as e:
 except OSError as e:
     # The pre-flight check covers a dead server; this covers it dying mid-request.
     emit_err("server_down", "lost the ollama server mid-request (%s)" % e, 10)
+if not whole:
+    emit_err("server_down", "the ollama server stopped before the answer was finished", 10)
 signal.setitimer(signal.ITIMER_REAL, 0)
 if in_thinking:
     sys.stderr.write(rs + "\n"); sys.stderr.flush()

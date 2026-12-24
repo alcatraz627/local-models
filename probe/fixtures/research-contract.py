@@ -353,6 +353,7 @@ check("the text dry run names them too", "dir-sec/.envrc" in out and "dir-sec/cf
 print("A2, A6, A7. the citation check: one contiguous passage, whole numbers with units, exact flags, and the claim itself")
 DOC = ("warm on 2h keeps the companion loaded for two hours.\nThe form is fine. Never pass -rf to it.\n"
        "Release 1.5.1 shipped. Storage is 150 GB in steady state, 200 GB absolute. The cap is 5.5 GB per file and 150,000 rows.\n"
+       "The default is 10m. The command must not delete files. It never asks; it writes the log.\n"
        "Use ls -a to list hidden files. vg grant list --all-projects shows every grant.\nvg grant list --all shows the grants.\n")
 A = "here/docs/a.md"
 cases = [  # item, value, quote, the statuses that are acceptable
@@ -368,6 +369,10 @@ cases = [  # item, value, quote, the statuses that are acceptable
      "warm on 2h keeps the companion loaded for two hours", {"quote_only", "unsure"}),
     ("an unbackticked command the quote lacks", "vg delete --all removes every grant", "vg grant list --all shows the grants",
      {"unsure"}),
+    ("the opposite of the quote", "the command must delete files", "The command must not delete files", {"quote_only", "unsure"}),
+    ("true: a no beside the claim, not in it", "it writes the log", "It never asks; it writes the log", {"checked"}),
+    ("true: the claim says no as the quote does", "the command must not delete files", "The command must not delete files", {"checked"}),
+    ("true: minutes as m", "the default is 10m", "The default is 10m", {"checked"}),
     ("true: whole number and unit", "150 GB in steady state", "Storage is 150 GB in steady state", {"checked"}),
     ("true: command, flag and claim", "`vg grant list --all` shows the grants", "vg grant list --all shows the grants", {"checked"}),
 ]
@@ -558,6 +563,7 @@ KEEP = {
     "scripts/mint.sh": '#!/bin/bash\nSECRET="GH_APP_PRIVATE_KEY"; echo "$SECRET"\n',
     "scripts/ask.sh": '#!/bin/bash\nmsg=1 token: "A reply that asks the owner for a token is held"\n',
     "features/ci.md": "| `id-token: write` | mint a short-lived token |\n",
+    "docs/login.md": 'password: "enter the one you were sent by mail"\n',
     "probe/t.sh": 'export GEMINI_API_KEY="not-a-real-key"\n',
 }
 wrongly = {k: R.deny_reason(k, v.encode()) for k, v in KEEP.items() if R.deny_reason(k, v.encode())}
@@ -565,6 +571,7 @@ check("lm's and gcc's own docs and scripts are kept", wrongly == {}, wrongly)
 REFUSE = {
     "tokens.txt": "a\n", "notes/session.json": "{}\n", "config/secrets.yaml": "a: 1\n", "sessions/2026-12-01.md": "# chat\n",
     "credentials": "a\n", "docs/setup.md": "password: hunter2\n", "cfg.json": '{"apiKey": "Fq9xLm2Rt7Vw"}\n',
+    "docs/access.md": 'password: "correct horse battery staple"\n',
     "config/app.yaml": 'password: "correct horse battery staple"\n',
 }
 let_through = [k for k, v in REFUSE.items() if not R.deny_reason(k, v.encode())]
@@ -660,6 +667,11 @@ runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
 check("an answer that hit the output cap is returned and marked, with no fall-through to another model",
       rc == 0 and d.get("truncated") is True and d.get("text") == "partial answer" and runs == 1 and "trying" not in err,
       f"rc={rc} runs={runs} {out[-200:]} {err[-200:]}")
+cnt = os.path.join(TMP, "count-cap-research")
+rc, out, err2 = run([LM, "research", "--json", "--only", "--no-web", "--dir", src, "disk budget?"], env=dict(PYENV, STUB_DIRECT="cap", STUB_COUNT=cnt))
+runs = len(open(cnt).read().split()) if os.path.exists(cnt) else 0
+check("a research reply cut off by the cap says so, and is not asked again of a weaker model",
+      rc == 10 and "output cap" in last_json(out).get("message", "") and runs == 1, f"rc={rc} runs={runs} {out[-300:]}")
 check("--direct says before the call that it has no file or web tools",
       "--direct: no file or web tools" in err, err[-300:])
 
@@ -712,13 +724,15 @@ write(os.path.join(repo, "app.py"), "NEEDLE in code\n")
 write(os.path.join(repo, "credentials.json"), "NEEDLE-SECRET\n")
 write(os.path.join(repo, ".AWS", "config"), "NEEDLE-AWS\n")
 write(os.path.join(repo, "outputs", "hear", "call.txt"), "NEEDLE-MEETING\n")
+write(os.path.join(repo, "public:token.txt"), "NEEDLE-SECRET\n")
+write(os.path.join(repo, ".codex", "auth.json"), "NEEDLE-SECRET\n")
 write(os.path.join(repo, ".gitignore"), "outputs/\n")
 git(repo, "init", "-q")
 fs = gd.Files([repo])
 hits = fs.grep("NEEDLE")["matches"]
 check("grep returns the plain file and none of the refused ones (a secret name, a case-changed key folder, a git-ignored folder)",
       "app.py" in hits and not any(s in hits for s in ("SECRET", "AWS", "MEETING")), hits)
-for p in (".AWS/config", "outputs/hear/call.txt"):
+for p in (".AWS/config", ".codex/auth.json", "outputs/hear/call.txt"):
     try:
         fs.read_file(p)
         check(f"read_file refuses {p}", False, "it was read")

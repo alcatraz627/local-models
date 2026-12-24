@@ -40,7 +40,7 @@ ATTACH_CAP = 20 * 2**20  # the API's inline limit for one request
 SECRET_RX = re.compile(r"(^\.env|\.env$|\.envrc$|\.pem$|\.key$|\.p12$|\.pfx$|\.keystore$|\.kdbx$|"
                        r"^id_(rsa|dsa|ecdsa|ed25519)|credential|secret|token|(^|[._-])creds?([._-]|$)|"
                        r"service.?account|htpasswd|pgpass|tfstate|tfvars|kubeconfig|"
-                       r"^\.netrc$|^\.npmrc$|^\.pypirc$)", re.I)
+                       r"^auth\.json$|^\.netrc$|^\.npmrc$|^\.pypirc$)", re.I)
 # Folders never entered, wherever they sit in a path. Compared case-folded: macOS disks ignore case.
 SECRET_DIRS = {".ssh", ".gnupg", ".aws", ".gcloud", ".kube", ".docker", ".password-store", ".git", "secrets"}
 HOME = os.path.realpath(os.path.expanduser("~"))
@@ -233,12 +233,12 @@ class Files:
         if not isinstance(pattern, str) or not pattern:
             raise ValueError("pattern must be non-empty text")
         real = self.resolve(path)
-        p = subprocess.Popen(["rg", "-n", "--no-heading", "--max-count", "20", "--max-columns", "300", "-e", pattern, real],
+        p = subprocess.Popen(["rg", "-n", "--null", "--no-heading", "--max-count", "20", "--max-columns", "300", "-e", pattern, real],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         kept, size, cut = [], 0, False
         try:
             for line in p.stdout:
-                file_part, sep, rest = line.rstrip("\n").partition(":")
+                file_part, sep, rest = line.rstrip("\n").partition("\0")     # a file's name may hold a colon
                 if not sep or self.refused(os.path.realpath(file_part)):
                     continue
                 entry = f"{self.show(os.path.realpath(file_part))}:{rest}"

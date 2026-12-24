@@ -8,9 +8,11 @@ the plan task it covers (H1 to H11). H12 needs the real key and is a live check.
 
 Run: python3 probe/fixtures/agent-contract.py   (about a minute; opencode must be installed)
 """
+import contextlib
 import importlib.machinery
 import types
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -671,6 +673,53 @@ class AgentContract(unittest.TestCase):
         self.assertEqual(r.returncode, 12, r.stderr)
         self.assertIn("session is gone", r.stderr)
 
+    def test_a_message_read_but_not_answered_waits_for_the_next_wake(self):
+        """The first message makes the run pause on a question; the second is already out of the mailbox."""
+        mod = self.load_agent()
+        run = tempfile.mkdtemp(dir=self.tmp)
+        mod.write_json(os.path.join(run, "spec.json"), {"ipc": {"name": "lmtest-mail"}})
+        mail, turns, ends = [[{"id": "m1", "body": "first"}, {"id": "m2", "body": "second"}], []], [], ["waiting", "passed"]
+        with unittest.mock.patch.object(mod, "find_run", lambda ref: (run, None, None)), \
+                unittest.mock.patch.object(mod, "continue_problem", lambda d: None), \
+                unittest.mock.patch.object(mod, "inbox_messages", lambda name: (mail.pop(0), None)), \
+                unittest.mock.patch.object(mod, "start_turn", lambda d, text: turns.append(text.split("\n")[0]) or 1), \
+                unittest.mock.patch.object(mod, "finish_turn", lambda d, pid: {"result": ends.pop(0), "exit": 0, "answer": ""}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            mod.cmd_wake(["x"])
+            self.assertEqual(turns, ["first"])
+            mod.cmd_wake(["x"])
+        self.assertEqual(turns, ["first", "second"], "the second message was lost")
+
+    def test_a_second_follow_up_while_the_first_is_starting_is_told_busy(self):
+        mod = self.load_agent()
+        run, private = tempfile.mkdtemp(dir=self.tmp), tempfile.mkdtemp(dir=self.tmp)
+        mod.write_json(os.path.join(run, "spec.json"), {"ipc": {"name": "lmtest-two"}})
+        mod.write_json(os.path.join(run, "state.json"), {"status": "done", "private_dir": private, "session": "s"})
+        child = subprocess.Popen(["sleep", "30"])       # a runner that has not said its own number yet
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        real = subprocess.Popen
+        with unittest.mock.patch.object(mod.subprocess, "Popen", lambda a, **k: child if "_turn" in a else real(a, **k)):
+            self.assertEqual(mod.take_turn(run, "one"), (child.pid, None))
+            pid, why = mod.take_turn(run, "two")
+        self.assertEqual((pid, why[0]), (None, "busy"))
+        self.assertTrue(os.path.isdir(private), "the second call deleted the kept session")
+
+    def test_each_turn_counts_only_its_own_tokens(self):
+        mod = self.load_agent()
+        export = lambda n: {"data": {"info": {"tokens": {"input": n}, "cost": n / 100}}}
+        base, seen = {}, []
+        for main, children in ((100, [200]), (150, [])):       # the main session's count runs on; a sub-agent's does not
+            r = mod.Runner.__new__(mod.Runner)
+            r.usage, r.main_usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": None}, None
+            r.count_usage(export(main))
+            r.main_usage = dict(r.usage)
+            for n in children:
+                r.count_usage(export(n))
+            turn, base = r.turn_usage(base)
+            seen.append((turn["input"], turn["cost"]))
+        self.assertEqual(seen, [(300, 3.0), (50, 0.5)])
+
     def test_a_lost_session_is_never_replaced_by_a_fresh_one(self):
         env, _, _, _ = self.ipc_standins()
         self.assertEqual(self.run_script("ipc_talk", "--ipc", "lmtest-9a8b", env=env).returncode, 0)
@@ -1039,9 +1088,9 @@ class AgentContract(unittest.TestCase):
         local = {"kind": "local", "provider": "ollama", "id": "gemma4:e4b-it-qat", "ref": "ollama/gemma4:e4b-it-qat"}
         cloud = {"kind": "cloud", "provider": "google", "id": "gemini-4-hydrogen", "ref": "google/gemini-4-hydrogen"}
         prepared = []
-        for parent, child in ((cloud, local), (local, cloud)):
+        for parent, child, helpers in ((cloud, local, []), (local, cloud, []), (cloud, None, [local]), (local, None, [cloud])):
             run = tempfile.mkdtemp(dir=self.tmp)
-            mod.write_json(os.path.join(run, "spec.json"), dict(spec, model=parent, child_model=child))
+            mod.write_json(os.path.join(run, "spec.json"), dict(spec, model=parent, child_model=child, helpers=helpers))
             r = mod.Runner(run)
             calls = []
             with unittest.mock.patch.object(mod, "ollama_expiry", lambda m: None), \
@@ -1051,6 +1100,7 @@ class AgentContract(unittest.TestCase):
             prepared.append(calls)
         self.assertEqual(prepared[0], [("on", "gemma4:e4b-it-qat", "60m"), "key"],
                          "a local child under a cloud parent was not leased")
+        self.assertEqual(prepared[2:], [prepared[0]] * 2, "a helper was not prepared as a child is")
         self.assertEqual(prepared[1], [("on", "gemma4:e4b-it-qat", "60m"), "key"],
                          "a cloud child under a local parent got no key")
 

@@ -119,6 +119,13 @@ NAMES_A_SECRET = re.compile(r"(?i)[_.\-](?:name|names|file|path|env|var|id|label
 QUANTITY = re.compile(r"^[~≈<>]?[\d.,–\-]+[A-Za-z%]{0,3}$")
 
 
+def passphrase(name, val):
+    """Whether a password field holds a run of plain words, as a passphrase does, and not a sentence about one."""
+    words = val.split()
+    return (bool(re.search(r"(?i)(?:passw(?:or)?d|passwd|passphrase|(?<![a-z])pwd)$", name))
+            and all(re.fullmatch(r"[a-z]{3,}", w) for w in words) and not any(w in STOP for w in words))
+
+
 def secret_field(text, ext):
     """The name of the first field that seems to hold a literal secret value, or None."""
     code = ext in CODE_EXT or text.startswith("#!")
@@ -147,7 +154,7 @@ def secret_field(text, ext):
         # In a script or a doc, a quoted sentence is a message, and a quoted UPPER_SNAKE word
         # is the name of a variable or a stored secret, not its value. Config and data files
         # do not get this pass: a passphrase there is a secret.
-        if quoted and (code or doc) and (len(val.split()) >= 4 or re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", val)):
+        if quoted and (code or doc) and ((len(val.split()) >= 4 and not passphrase(name, val)) or re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", val)):
             continue
         # Interpolations, environment lookups, plain URLs (a URL with a password is a key
         # shape above), file paths, and a value that is itself a key are not literal secrets.
@@ -592,7 +599,7 @@ def quote_in(quote, text):
 
 FLAG_RX = re.compile(r"(?<![\w/.-])--?[A-Za-z][\w-]*")
 UNITS = (r"[kmgtp]i?b|b|bytes?|ms|µs|ns|s|secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?|years?"
-         r"|px|%|x|k")
+         r"|px|%|x|k|m")
 NUM_RX = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)*)(?:\s?((?i:" + UNITS + r"))(?![A-Za-z]))?")
 STOP = set("a an the is are was were be been being to of in on at by for from with as and or but if then so that this "
            "these those it its into onto about up out via can could will would should may might must do does did done "
@@ -658,6 +665,18 @@ def value_tokens(value):
 def claim_words(text):
     return [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", FLAG_RX.sub(" ", text))
             if (len(w) >= 3 or w.lower() == "no") and w.lower() not in STOP]
+
+
+NOT_RX = re.compile(r"(?i)\b(?:not|never|no|cannot|without|neither|nor)\b|n['’]t\b")
+
+
+def denies(quote, value):
+    """Whether the sentence of the quote a claim rests on says no where the claim does not."""
+    said = {stem(w) for w in claim_words(norm(value))}
+    if not said or NOT_RX.search(value):
+        return False
+    near = [s for s in re.split(r"(?<=[.;!?])\s", quote) if len(said & {stem(w) for w in claim_words(s)}) * 2 > len(said)]
+    return bool(near) and all(NOT_RX.search(s) for s in near)
 
 
 def resolve_where(where, man):
@@ -732,6 +751,8 @@ def check_row(row, man):
     unsaid = [w for w in claim_words(norm(value)) if stem(w) not in said]
     if unsaid:
         return "quote_only", f"the quote is there, but it does not say: {', '.join(unsaid[:4])}"
+    if denies(nq, value):
+        return "quote_only", "the quote says not, and the claim does not"
     if not toks and not claim_words(norm(value)):
         return "quote_only", "quote found, claim not checked"
     return "checked", None

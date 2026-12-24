@@ -263,8 +263,14 @@ class Devices:
                     raise NetError("no_such_device", f"There is no device called {name}.")
                 row = {"name": name, "key": "", "state": "expected", "first_seen": now(), "note": "named ahead of time"}
                 rows.append(row)
-            elif row["state"] != "expected":
+            elif not row.get("key"):
+                row["state"] = "expected" if state == "approved" else "off"     # it has not connected yet
+            else:
                 row["state"] = state
+                if state == "off":      # the name given ahead of time must not let the device back in under a new key
+                    for d in rows:
+                        if not d.get("key") and d["name"].lower() == name.lower():
+                            d["state"] = "off"
                 if state == "approved":
                     spare = [d for d in rows if d is not row and not d.get("key")
                              and d["name"].lower() == name.lower()]
@@ -339,6 +345,14 @@ class Host:
         raise NetError("waiting", f"This device is waiting for approval on {host}. "
                        f"Its owner approves it once with: lm net approve {row['name']}", 403)
 
+    def still_welcome(self, row, service):
+        """The device's row as it is now, after a wait: the owner may have switched it off or taken its mark back."""
+        fresh = next((d for d in self.devices.all() if d.get("key") == row["key"]), None)
+        if not fresh or fresh["state"] != "approved":
+            log_request(row["name"], service, "refused: switched off while it waited")
+            raise NetError("switched_off", f"{self.name} has switched this device off for now.", 403)
+        return fresh
+
     def run(self, job):
         """Run one piece of work now, or wait behind a few others; refuse when too many wait or memory is short."""
         with self.count:
@@ -373,14 +387,14 @@ class Host:
         picture = save_picture(body.get("image"), body.get("name"), folder)
         if body.get("text"):
             return {"text": self.see([picture, "--ocr"]).get("text", "")}
-        got = self.see([picture, body.get("question") or "Describe this picture.", "--json"])
+        # The words go in after --, so a question is never taken for an option such as --menubar, which pictures this Mac.
+        got = self.see([picture, "--json", "--", str(body.get("question") or "Describe this picture.")])
         return {"answer": got.get("read") or got.get("answer") or got.get("text") or got}
 
     def see_diff(self, body, folder):
         a = save_picture(body.get("a"), body.get("a_name"), folder)
         b = save_picture(body.get("b"), body.get("b_name"), folder)
-        got = self.see(["diff", a, b, body.get("focus") or "What changed between the first and the second picture?",
-                        "--json"])
+        got = self.see(["diff", a, b, "--json", "--", str(body.get("focus") or "What changed between the first and the second picture?")])
         return {"answer": got.get("read") or got.get("judged") or got.get("prose") or got.get("text") or got,
                 "evidence_summary": got.get("summary")}
 
@@ -390,7 +404,7 @@ class Host:
         prompt = " ".join(str(req.get("prompt", "")).split())
         if not prompt:
             raise NetError("empty_prompt", "The request had no prompt.")
-        args = ["gen", prompt, "--json"]
+        args = ["gen", "--json"]
         for src in (body.get("sources") or [])[:4]:
             args += ["--from", save_picture(src.get("image"), src.get("name"), folder)]
         if req.get("use") == "start":
@@ -400,6 +414,7 @@ class Host:
                 args += [flag, str(req[key])]
         if req.get("width") and req.get("height"):
             args += ["--size", f"{int(req['width'])}x{int(req['height'])}"]
+        args += ["--", prompt]      # never read as an option, such as --from with a picture file of this Mac
         try:
             out = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("guard.py")), "run", "--tool", "net imagine", "--", Settings.imagine, *args], capture_output=True, text=True, timeout=RENDER_TIMEOUT_S,
                                  env=dict(os.environ, IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(self.devices.path.parent / "imagine")))
@@ -1111,7 +1126,7 @@ def make_handler(host):
                 body = json.loads(raw or b"{}")
                 if not isinstance(body, dict):
                     raise ValueError("the body is not a JSON object")
-                host.run(lambda: answer(body, row))
+                host.run(lambda: answer(body, host.still_welcome(row, "/v1/ask")))
             except NetError as err:
                 verdict = None if err.code in ("waiting", "switched_off") else "stopped: hung up" if err.code == "hung_up" else "failed: " + err.code
                 problem = {"ok": False, "code": err.code, "plain": err.plain, "error": err.plain}
@@ -1229,7 +1244,10 @@ def make_handler(host):
                         detail += ", left as is: " + out["why"]
                 else:
                     with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
-                        out = host.run(lambda: getattr(host, route[1])(body, folder))
+                        def work():
+                            host.still_welcome(row, path)
+                            return getattr(host, route[1])(body, folder)
+                        out = host.run(work)
                 secs = round(time.time() - started)
                 log_request(row["name"], path, "ok", secs, detail)
                 self.reply(200, dict(out, ok=True, seconds=secs))

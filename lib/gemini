@@ -525,7 +525,8 @@ if [ "$rc" -ne 0 ]; then
     # Opt-in degrade: answer on the local big tier rather than failing, for
     # callers that prefer a $0 offline answer over an error. The reply is
     # MARKED local — a silent swap would launder the trust posture.
-    if [ "$FALLBACK_LOCAL" = true ] && [ -x "$DIR/bin/q" ]; then
+    # Research and digest promise checked quotes, which this answer would not have.
+    if [ "$FALLBACK_LOCAL" = true ] && [ -x "$DIR/bin/q" ] && [ "$KIND" != research ] && [ "$KIND" != digest ]; then
       LTEXT="$( { [ -n "$CTX" ] && printf '%s' "$CTX"; } | "$DIR/bin/q" -m big --no-web --no-diy --raw "$PROMPT" 2>/dev/null || true)"
       if [ -n "$LTEXT" ]; then
         log_line "fallback-local" "$LTEXT" "$ms"
@@ -558,7 +559,7 @@ META="$(python3 "$STREAM_PY" meta "$STREAM" 2>/dev/null || echo '{}')"
 SERVED="$(printf '%s' "$META" | jq -r '(.served_by // []) | join(",")' 2>/dev/null || true)"
 STATUS="$(printf '%s' "$META" | jq -r '.status // empty' 2>/dev/null || true)"
 STREAM_TEXT="$(python3 "$STREAM_PY" text "$STREAM" 2>/dev/null || true)"
-CAPPED=false
+CAPPED=false; CAPPED_WHY="the answer hit the output cap and was cut off before it was whole; try --effort low or a narrower question"
 if [ "$(printf '%s' "$META" | jq -r '.events // 0' 2>/dev/null)" -gt 0 ]; then
   # Hitting the output cap is a long answer, not a broken model: a weaker model would not
   # do better, so there is no fall-through. Text that came back is kept and marked cut off.
@@ -588,6 +589,7 @@ fi
 # outright (fail closed, findings-gate style) — structure without truth.
 if [ "$KIND" = digest ]; then
   JSONTEXT="$(printf '%s' "$TEXT" | sed -E 's/^```(json)?//; s/```$//' | jq -c . 2>/dev/null || true)"
+  [ -n "$JSONTEXT" ] || ! $CAPPED || { rm -f "$DIGEST_CORPUS"; emit_error gemini_error "$CAPPED_WHY" 10; }
   [ -n "$JSONTEXT" ] || fall_through digest_malformed "reply was not JSON"
   [ -n "$JSONTEXT" ] || { rm -f "$DIGEST_CORPUS"; emit_error digest_malformed "digest reply was not parseable JSON (lm gemini show -1 for the raw text)" 10; }
   hits=0; misses=0
@@ -608,6 +610,7 @@ if [ "$KIND" = research ]; then
   _rawf="$RUN_DIR/reply.txt"; printf '%s' "$TEXT" > "$_rawf"
   CHECKED="$(python3 "$DIR/lib/research" _post "$RUN_DIR" "$_rawf" "${STREAM:-}")" || CHECKED=""
   if [ -z "$CHECKED" ]; then
+    ! $CAPPED || emit_error gemini_error "$CAPPED_WHY" 10
     fall_through research_malformed "reply was not JSON"
     emit_error research_malformed "the research reply was not JSON, so nothing could be checked (lm gemini show -1 has the steps)" 10
   fi
