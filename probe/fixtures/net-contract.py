@@ -108,6 +108,7 @@ os.environ.update(LM_OC_SERVE_HOME=str(TMP / "oc-serve"), LM_NET_HOME=str(TMP / 
                   LM_NET_WARM=str(FAKE_WARM), LM_NET_MEM_ROOM=str(FAKE_ROOM), LM_NET_LOAD_TIMEOUT="7",
                   LM_SETTINGS_FILE=str(TMP / "settings.toml"), LM_NET_NAME="testhost", IMAGINE_KIT_FAKE="1", IMAGINE_KIT_FAKE_STEP_S="0",
                   IMAGINE_KIT_FAKE_RAM_GB="64", IMAGINE_KIT_NO_EXAMPLES="1", IMAGINE_KIT_DATA=str(TMP / "kit-data"))
+os.environ["LM_TEST"] = "1"
 for tier_var in ("WARM_MODEL", "BIG_MODEL", "CODE_MODEL", "SWEEP_MODEL"):
     os.environ.pop(tier_var, None)
 sys.path.insert(0, str(REPO / "lib"))
@@ -698,7 +699,8 @@ class Contract(unittest.TestCase):
         utc = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
         (logs / "q-history.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
             {"ts": utc(time.time() - 60), "model": SWEEP, "ms": 40, "prompt": "a private thing", "response": "secret"},
-            {"ts": utc(time.time()), "model": SMALL, "ms": 50, "prompt": "a private thing", "error": "server_down"})))
+            {"ts": utc(time.time()), "model": SMALL, "ms": 50, "prompt": "a private thing", "error": "server_down"},
+            {"ts": utc(time.time()), "model": SMALL, "ms": 60, "session": "test"})))
         (logs / "gpt-history.jsonl").write_text(json.dumps({"ts": utc(time.time() - 90), "model": "gpt", "ms": 30, "kind": "error", "response": "timeout: no reply"}) + "\n")
         (logs / "see-history.jsonl").write_text("".join(json.dumps({"ts": utc(time.time() - 200), "model": m, "ms": 20, "rc": rc}) + "\n" for m, rc in (("none (--no-read)", 0), ("none (read failed)", 1))))
         net = TMP / "recent" / "net.jsonl"
@@ -1459,9 +1461,10 @@ class WarmCodes(unittest.TestCase):
                               (b'{"message": {"content": "42"}, "done": true}\n', True)):
             OLLAMA.update(installed=[SWEEP], load="ok", loads=0, ps=[], ending=ending)
             out = subprocess.run([str(REPO / "bin" / "q"), "--no-settings", "--no-route", "--json", "-m", SWEEP, "what is it"], capture_output=True, text=True,
-                                 timeout=60, stdin=subprocess.DEVNULL, env=dict(os.environ, OLLAMA_HOST=self.url, NO_COLOR="1", LM_NO_HISTORY="1"))
+                                 timeout=60, stdin=subprocess.DEVNULL, env=dict(os.environ, OLLAMA_HOST=self.url, NO_COLOR="1"))
             got = json.loads(out.stdout.strip().splitlines()[-1])
             self.assertEqual((got["ok"], out.returncode == 0), (whole, whole), (ending, got, out.stderr))
+            self.assertIn("test", [r.get("session") for r in net_models.last_rows(REPO / "logs" / "q-history.jsonl")[-3:]], "a test's own run is marked as one")
 
     def test_a_finished_load_answers_with_the_model_and_its_unload_time(self):
         got_exit, got = self.warm("ok")

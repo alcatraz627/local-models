@@ -10,6 +10,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - Another device's model screen can now show everything lm has: chat, picture, seeing and embedding models, what each can do, the memory it needs, what is loading now, the last 50 runs and every download. It can load a model for up to 4 hours, release one kept loaded, pause a download and change more settings.
 - A device can send pictures, tools and a thinking level with a question over `lm net`, and a long answer is no longer cut at 2 minutes.
 - `q --messages FILE` takes a whole conversation as JSON, for programs.
+- The list of recent runs another device shows leaves out the runs lm's own checks make.
 - **Another device can ask for an answer from this Mac only** (`"local": true` on `/v1/ask`): a cloud model is refused, whatever name it goes by.
 - **A phone number or a code said figure by figure is typed in figures:** "nine eight double seven ..." is 9877..., with no full stop when it is all you said. So is an email address the speech model left in words.
 - **Fixed: a phone with a quiet microphone lost most of what was said.** The Mac took a soft voice for silence. It now compares a voice with the quiet of its own room, on the phone and in `lm hear live`. A tap on the screen no longer turns into "Yeah", and stray words in a language you do not speak are gone.

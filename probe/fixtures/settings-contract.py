@@ -64,7 +64,7 @@ def bad(label, detail=""):
 
 
 # Variables lm sets for its own child processes, or that only a test sets: not settings, so not in config.sh.
-INTERNAL_VARS = {"LM_TTY", "LM_SESSION", "LM_HINTS", "LM_PICKS_SHOWN", "LM_QUIET", "LM_PROGRESS", "LM_SETTINGS_APPLIED", "LM_FORM_STATE",
+INTERNAL_VARS = {"LM_TTY", "LM_SESSION", "LM_TEST", "LM_HINTS", "LM_PICKS_SHOWN", "LM_QUIET", "LM_PROGRESS", "LM_SETTINGS_APPLIED", "LM_FORM_STATE",
                  "LM_BROWSE_FOUND", "LM_HEAR_SANDBOX", "LM_AGENT_RUNS", "LM_AGENT_HISTORY", "LM_AGENT_TEST", "LM_AGENT_TEST_PROVIDER",
                  "LM_AGENT_TEST_SHELL_ALLOW", "LM_RESEARCH_GCC_ROOT", "LM_RESEARCH_WORK_ROOT"}
 

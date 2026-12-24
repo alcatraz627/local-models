@@ -128,6 +128,7 @@ lm_identify() { # sets LM_TTY and LM_SESSION once per process
     LM_TTY="$t"
     LM_SESSION="${TERM_SESSION_ID:-${ITERM_SESSION_ID:-${WEZTERM_PANE:-${KITTY_WINDOW_ID:-${TMUX_PANE:-}}}}}"
   fi
+  [ -z "${LM_TEST:-}" ] || LM_SESSION=test     # the suite's own calls: kept in the history, and out of another device's list
   export LM_TTY LM_SESSION
 }
 # jq fragment for a history row's identity: use with --arg tty "$LM_TTY" --arg sess "$LM_SESSION".

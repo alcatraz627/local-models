@@ -480,7 +480,7 @@ def codes_of(text):
 
 DEAD = {"OLLAMA_HOST": "127.0.0.1:1"}
 EXIT_CASES = [
-    ("last", [LM, "last"], {}, 12),
+    ("last", [LM, "last"], {"LM_TEST": ""}, 12),
     ("help", [LM, "help", "nosuchjob"], {}, 2),
     ("how", [LM, "how", "--no-model", "zzz qqq xxyzzy"], {}, 12),
     ("timeline", [LM, "timeline", "--bogus"], {}, 2),
@@ -526,7 +526,7 @@ ENVELOPES = [
     ("lm models --bogus --json", [LM, "models", "--bogus", "--json"], {}),
     ("lm status --bogus --json", [LM, "status", "--bogus", "--json"], {}),
     ("lm timeline --bogus --json", [LM, "timeline", "--bogus", "--json"], {}),
-    ("lm last --json with no history", [LM, "last", "--json"], {}),
+    ("lm last --json with no history", [LM, "last", "--json"], {"LM_TEST": ""}),
     ("lm how --json with no request", [LM, "how", "--json"], {}),
     ("lm rag --json", [LM, "rag", "--json"], {}),
     ("lm fleet --json", [LM, "fleet", "--json"], {}),

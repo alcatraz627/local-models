@@ -186,7 +186,7 @@ def recent(here, net_log, root=REPO):
     for tool, (path, key, scale) in HISTORIES.items():
         for r in last_rows(root / path):
             model = str(r.get("model") or "")
-            if model in ("measure", "none (--no-read)"):         # see page, see video and a picture only measured run no model
+            if r.get("session") == "test" or model in ("measure", "none (--no-read)"):   # the suite's own; see page, see video and a picture only measured run no model
                 continue
             took = r.get(key)
             try:

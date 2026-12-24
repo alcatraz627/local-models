@@ -25,6 +25,8 @@ export LM_SETTINGS_FILE="${TMPDIR:-/tmp}/lm-verify-$$.toml"
 export LM_HEAR_HOME="/tmp/lm-verify-hear-$$"
 # And its guard rows stay out of the owner's audit log.
 export LM_GUARD_LOG="${TMPDIR:-/tmp}/lm-verify-guard-$$.jsonl"
+# And its calls are marked, so a phone's list of recent runs shows only the owner's.
+export LM_TEST=1
 PASS=0; FAIL=0
 # colour only on a terminal, so a captured or piped run stays plain text
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then cG=$'\033[32m'; cR=$'\033[31m'; cD=$'\033[2m'; c0=$'\033[0m'; else cG= cR= cD= c0=; fi
