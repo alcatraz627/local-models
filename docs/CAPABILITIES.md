@@ -502,6 +502,7 @@ code. Hanging up stops the model, and so do 2 minutes of silence or 30 minutes i
 | `"images": [base64]` in a message | up to 4 PNG, JPEG or WebP pictures read by a model with `vision` |
 | `"tools": [{"name", "description", "parameters"}]` | `{"tool_call": {"id", "name", "args"}}` lines. The asker runs the tool; lm never does |
 | `{"role": "model", "tool_call": {...}}`, then `{"role": "tool", "tool_result": {"id", "name", "text"}}` | the answer that uses the tool's result |
+| `"local": true` | an answer from this Mac or none. A cloud model, by any name or alias, is refused with `leaves_mac`; a name this Mac does not have with `model_missing`. Nothing else is tried |
 
 A model that cannot do what is asked is refused with `cannot_do` before it loads. A Gemini model answers a managing
 device only, in words only and in one piece, because it spends the owner's credit. A GPT model answers no other device.

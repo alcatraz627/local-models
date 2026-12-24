@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 import wave
@@ -484,6 +485,38 @@ class Contract(unittest.TestCase):
         self.assertEqual(asked["words"], "User: hi")
         gpt = lmnet.models.config()["GPT_MODEL"]
         self.assertEqual(self.lines({"model": gpt, "messages": [{"role": "user", "text": "hi"}]})[1][0]["code"], "cannot_answer")
+
+    def test_a_question_kept_to_this_mac_reaches_no_cloud_model_by_any_name(self):
+        fake()
+        self.asker("chatprivate", manage=True)
+        rows = [r for r in self.host.chat_rows() if r["kind"] in ("gemini", "gpt")]
+        say = {"messages": [{"role": "user", "text": "hi"}], "local": True}
+        ASKED.unlink(missing_ok=True)
+        for name in [n for r in rows for n in (r["name"], *r["aliases"])]:
+            status, got = self.lines({**say, "model": name})
+            self.assertEqual((status, got[0]["code"], len(got)), (403, "leaves_mac", 1), name)
+        for name, code in (("Neon", "model_missing"), ("no-such-model", "model_missing")):
+            self.assertEqual(self.lines({**say, "model": name})[1][0]["code"], code)
+        self.assertEqual(self.lines({**say, "local": "yes"})[1][0]["code"], "bad_request")
+        self.assertEqual((ASKED.exists(), warm_calls("on")), (False, []), "nothing was asked and nothing woken")
+        for model in ({}, {"model": "small"}, {"model": SMALL}):
+            self.assertTrue(self.lines({**say, **model})[1][-1].get("done"), model)
+
+    def test_a_cloud_model_in_the_model_servers_own_list_is_not_called_local(self):
+        fake()
+        store = TMP / "store"
+        for name, settings in (("mine", {"remote_host": "https://example.com"}), ("here", {"model_format": "gguf"})):
+            made = store / "manifests/registry.ollama.ai/library" / name / "latest"
+            made.parent.mkdir(parents=True)
+            made.write_text(json.dumps({"config": {"digest": "sha256:" + name}, "layers": []}))
+            (store / "blobs").mkdir(exist_ok=True)
+            (store / "blobs" / ("sha256-" + name)).write_text(json.dumps(settings))
+        self.asker("chatcopy", manage=True)
+        with unittest.mock.patch.dict(os.environ, OLLAMA_MODELS=str(store)):
+            rows = {r["name"]: r for r in self.host.models({"manage": True})["models"]}
+            self.assertEqual([(rows[n]["leaves_mac"], rows[n]["answers"]) for n in ("mine", "here")], [(True, False), (False, True)])
+            for name in ("mine", "mine:latest"):
+                self.assertEqual(self.lines({"model": name, "local": True, "messages": [{"role": "user", "text": "hi"}]})[1][0]["code"], "leaves_mac")
 
     def test_a_silent_model_is_stopped_and_a_slow_one_that_talks_is_not(self):
         fake()

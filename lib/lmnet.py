@@ -440,11 +440,18 @@ class Host:
         A local model that is not loaded is woken for a chat's length when the device may manage models;
         otherwise only the small one answers, and it unloads again afterwards. A Gemini model spends the
         owner's credit, so only a managing device may ask one. `gone()` says the asker has hung up,
-        which stops the model.
+        which stops the model. With `local` true the words stay here: any name that is not one of this
+        Mac's own models is refused.
         """
         talk = conversation(body)
-        model = body.get("model") or "small"
-        kind, name = next(((r["kind"], r["name"]) for r in self.chat_rows() if model in (r["name"], *r["aliases"])), ("local", None))
+        model, only_here = body.get("model") or "small", body.get("local", False)
+        if not isinstance(only_here, bool):
+            raise NetError("bad_request", "local is true or false.")
+        kind, name = next(((r["kind"], r["name"]) for r in self.chat_rows() if model in (r["name"], r["name"] + ":latest", *r["aliases"])), ("local", None))
+        if only_here and kind != "local":
+            raise NetError("leaves_mac", f"{name} runs in a cloud, and this question was to stay on {self.name}.", 403)
+        if only_here and name is None:
+            raise refusal("model_missing", self.name)
         with tempfile.TemporaryDirectory(prefix="lm-net-") as folder:
             if kind == "local":
                 model = pick_model({"model": model})
@@ -466,9 +473,12 @@ class Host:
 
     def chat_rows(self):
         """The models a question can name, as lib/models.py lists them."""
-        cfg, rows = models.config(), {}
+        cfg, rows, away = models.config(), {}, net_models.run_elsewhere()
         for tool in ("q", "gemini", "gpt"):
             for r in models.catalog(cfg, tool)[0]:
+                if r["name"] in away:
+                    r["kind"] = "cloud"
+                    rows.setdefault(r["name"], r)
                 if models.takes(tool, r) and r["kind"] in ("local", "gemini", "gpt", "cloud"):
                     rows.setdefault(r["name"], r)
         return list(rows.values())

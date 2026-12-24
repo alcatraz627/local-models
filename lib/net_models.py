@@ -94,6 +94,21 @@ def other_models(cfg):
              "size_gb": None, "needs_gb": None, "loaded": None, "max_minutes": None, "unloads_in_min": None, "pinned": False, **r} for r in rows]
 
 
+def run_elsewhere():
+    """The model server's own names for models that answer from another company's computers. They sit in its list like
+    any local model, under any name they were copied to, but their settings file names the host that runs them."""
+    base, out = pathlib.Path(os.environ.get("OLLAMA_MODELS") or pathlib.Path.home() / ".ollama/models"), set()
+    for f in (base / "manifests").glob("*/*/*/*"):
+        try:
+            digest = json.loads(f.read_text())["config"]["digest"]
+            if json.loads((base / "blobs" / digest.replace(":", "-")).read_text()).get("remote_host"):
+                owner = "" if f.parent.parent.name == "library" else f.parent.parent.name + "/"
+                out.add(models.bare(f"{owner}{f.parent.name}:{f.name}"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def weights():
     """{a weights file's name: the models that use it}, from the manifests on disk. Two models may share one file."""
     base = pathlib.Path(os.environ.get("OLLAMA_MODELS") or pathlib.Path.home() / ".ollama/models") / "manifests"
