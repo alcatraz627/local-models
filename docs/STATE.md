@@ -120,7 +120,7 @@ Parked by the owner on 2026-12-01, to pick up later:
 | Item | Next step |
 |---|---|
 | Vision plan, hands | Decided 2026-12-24: SAM 3 counts digits in the image test and may fail a hand, never pass one (`docs/12-imagegen-eval.md`, "SAM 3 counts digits"). The other chat models were not measured on hands, because the counter reads all 24 right |
-| Vision plan, style | A person still judges style. Next: the drawn style case, and the owner's label on 4 pictures (`probe/vision/labels.json`) |
+| Vision plan, style | Decided 2026-12-24: a person judges style. With all pictures named by the owner, the vision model still calls the anime one a render (`docs/12-imagegen-eval.md`) |
 | Vision plan, parity | Done 2026-12-24: all 52 cases rerun on Qwen3-VL-8B, 237 answers compared, none worse after two fixes in `see` |
 | Speech models | Granite Speech 5.0 and Nemotron were tried and lost. Left: Nemotron 3 Diarization for who spoke, and a source of Hindi with known words |
 | Document reading | GLM-OCR and LightOnOCR-3 were tried and lost to Apple Vision with table rows put back (`docs/model-notes.md`). Left: Qwen3.5-Omni, scanned PDFs in `lm doc`, and on-demand tool use across `lm` |

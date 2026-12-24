@@ -324,7 +324,7 @@ SAM 3, a segmenter asked for "finger", returned one mask per digit on every owne
 
 **Decision (2026-12-24): SAM 3 may fail a hand on its count; it never passes one.** The bar was 90% of the drawn hands, every owner-labelled hand, and no "5" on a hand that is not five. It read 24 of 24 different hands (95% lower bound 86%). Qwen3-VL-8B, asked in words, read 9 of the 12 drawn hands with the neutral question and 3 of 12 with the test's own. So P1 and P1w use the count: a wrong number is `vlm-fail`, five waits for a person to judge the joints, and a person's verdict outranks the count.
 
-**Style stays with a person.** Four of the six style pictures have no owner label, and no other reader was measured on them.
+**Decision (2026-12-24): style stays with a person.** The bar was every owner-named style picture read right. The six files are three different pictures, because baseline1 and round2 are pixel for pixel the same. Qwen3-VL-8B reads the watercolour and the photograph right and calls the anime lighthouse a "render", so it misses the bar. No other reader was measured.
 
 Colour and surface faults stay with the person: redness not spread through the fingers (r08), an oily sheen on the joints (r09), fingernails that differ on one hand (r25, r28).
 
