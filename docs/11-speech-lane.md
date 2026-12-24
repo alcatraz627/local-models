@@ -335,6 +335,20 @@ A long read is compared with the sentences before it is used. One that lost a se
 - `cancel` works until `done`. `text` can be empty: everything said was taken back, or was "um".
 - Wait for `done` while `tidying` was sent. 5.13 does not ask for it, because it hangs up 1.6 s after `stop`.
 
+### Telling a voice from the room
+
+A phone's microphone can be thirty times quieter than another's. The owner's sends a voice at a level of 60 to 340 in 16-bit sound, where the first rule wanted 131, so most of it was taken for silence. A voice is now anything three times louder than the quietest moment of the last five seconds, and at least 20 (`hear_stream.Background`, also used by live notes).
+
+| Words wrong, sentence by sentence | Before | Now |
+|---|---|---|
+| 136 clips of talks as recorded | 1.82% | 1.82% |
+| 20 of them, a tenth as loud | 5.4% | 1.6% |
+| 20 of them, a thirtieth as loud | 49.8% | 1.9% |
+| 20 s of plain noise at six levels | one false sentence | none |
+
+- A piece shorter than 1.35 s is read by both models with every name. The English model alone hears "Yeah" in a tap on the screen. 18 of 18 one-word answers in three made voices still came through.
+- A read in a language outside `hear.languages` is read again as English.
+
 ### What is kept
 
 Everything, because the owner wants a history (2026-12-24). It stays on this Mac, in `outputs/hear/phone/`, readable by the owner only. Nothing deletes it. A minute of sound is about 2 MB.

@@ -985,6 +985,11 @@ class Dictation(unittest.TestCase):
         real = hear_stream.hear_serve.ask
         hear_stream.hear_serve.ask = ask
         self.addCleanup(setattr, hear_stream.hear_serve, "ask", real)
+        # The names and languages set on this Mac are its owner's, and no part of a test.
+        for module, name, stand_in in ((hear_stream.known, "known", lambda: "local-models"), (hear_stream.known, "saved", lambda: []),
+                                       (hear_stream.edits, "setting", lambda key: "English, Hindi" if key == "hear.languages" else True)):
+            self.addCleanup(setattr, module, name, getattr(module, name))
+            setattr(module, name, stand_in)
         # A line renews the model on a thread of its own. Let it end here, or its load is counted by the next test.
         self.addCleanup(lambda: [t.join(10) for t in threading.enumerate() if "quietly" in t.name])
         self.host.devices.meet("talker", "k" * 32, "127.0.0.1", "")
@@ -1022,7 +1027,7 @@ class Dictation(unittest.TestCase):
         got = phone.until("done")
         self.assertEqual([(m["n"]) for m in got if m["type"] == "final"], [1])
         self.assertEqual({k: got[-1][k] for k in ("finals", "cancelled", "id", "to_ms")}, {"finals": 2, "cancelled": False, "id": "one", "to_ms": 2700})
-        self.assertEqual(set(self.names), {"Redmi,csync"})
+        self.assertEqual(set(self.names), {"Redmi,csync", "Redmi,csync,local-models"}, "a piece of a word or two is read with every name")
 
     def test_the_phone_hears_that_the_mac_keeps_up_when_there_are_no_new_words(self):
         for sound, said in ((QUIET, "silence"), (LOUD, "the same words again")):
@@ -1063,6 +1068,30 @@ class Dictation(unittest.TestCase):
                 hear_stream.pipeline.run = run
         finally:
             hear_stream.hear_serve.ask = real
+
+    def test_a_voice_is_heard_however_quiet_the_phone_is(self):
+        def found(*levels):
+            pauses, out = hear_stream.Pauses(), []
+            for level in levels:
+                out.append(pauses.add([level, -level] * 240))
+            return [o for o in out if o], pauses.said
+        talk = [30, 90, 60, 100, 8, 70, 110, 40] * 12
+        for loud in (0.5, 1, 30):                       # one phone sends a voice at 30 to 100, another at 3,000
+            sentences, said = found(*[int(x * loud) for x in [4] * 5 + talk + [4] * 40])
+            self.assertEqual((len(sentences), sentences[0][0] <= 6, abs(said - 101) < 4), (1, True, True), loud)
+        for room in (0, 3, 30, 130, 600):
+            self.assertEqual(found(*[room, room + 2, room + 1] * 200)[0][1:], [], "a steady room is no voice, once it has been heard")
+
+    def test_a_tap_and_a_language_nobody_speaks_here_give_no_stray_words(self):
+        said = {}
+        hear_stream.hear_serve.ask = lambda m, timeout=0: {"ok": True} if m["op"] == "ping" else {"ok": True, "segments": [
+            {"text": t, "language": tongue} for t, tongue in [said[m["quick"]]] if t]}
+        for careful, want in ((("", None), []), (("não", "Portuguese"), ["Yeah."]), (("हाँ", "Hindi"), ["हाँ"])):
+            said.update({True: ("Yeah.", "English"), False: careful})
+            phone = self.begin()
+            phone.sound(LOUD * 2)
+            phone.say({"type": "stop"})
+            self.assertEqual([m["text"] for m in phone.until("done") if m["type"] == "final"], want)
 
     def test_sentences_are_read_again_in_stretches_that_end_at_a_pause(self):
         self.assertEqual(hear_stream.stretches([(0, 10), (12, 20), (22, 31), (40, 90), (91, 95)], 30), [[0, 1], [2], [3], [4]])

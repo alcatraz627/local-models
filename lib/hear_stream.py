@@ -10,6 +10,7 @@ lm net this needs only the standard library; the speech model runs in its own pr
 """
 import array
 import base64
+import collections
 import difflib
 import hashlib
 import json
@@ -44,6 +45,7 @@ FIRST = 10                              # frames of voice before the first read;
 HUSH = 5                                # frames of quiet that may be the end of it, so it is read with care
 WAIT_S = 0.8                            # how long a finished sentence waits for the careful read before the quick one stands
 SAY = 15                                # frames without a word after which the phone is told the Mac is keeping up
+BRIEF = 45                              # frames of a piece so short that it may be a tap on the screen
 SURE = 50                               # frames that are enough to tell which language it is
 STRETCH_S = 28                          # sentences read together at the end; the model cuts longer sound mid-phrase
 PING_S, IDLE_S = 15, 300
@@ -137,6 +139,28 @@ class Line:
             pass
 
 
+class Background:
+    """Tells a voice from the room it is in, by how much louder it is than the quietest moment of the last five seconds.
+
+    A phone can be thirty times quieter than a Mac's microphone, so no fixed level will do. Levels are those of 16-bit sound.
+    """
+
+    LEAST = 20.0                # below this nobody is talking, however quiet the room
+    USUAL = 44.0                # the room, until it has been heard
+
+    def __init__(self):
+        self.last, self.lately = collections.deque(maxlen=3), collections.deque([self.USUAL], maxlen=170)
+
+    def above(self):
+        """The level a voice is above."""
+        return max(self.LEAST, min(self.lately) * 3)
+
+    def voice(self, level):
+        self.last.append(level)
+        self.lately.append(sum(self.last) / len(self.last))
+        return level > self.above()
+
+
 class Pauses:
     """Finds sentences in sound as it arrives, by the pauses between them.
 
@@ -147,7 +171,7 @@ class Pauses:
     END, SHORT_END, SETTLED, MIN, LEAD, MAX = 27, 11, 200, 3, 10, 930      # in frames of 30 ms
 
     def __init__(self):
-        self.level, self.at, self.quiet = [], 0, 131.0
+        self.level, self.at, self.room, self.said = [], 0, Background(), 0       # said: one past the last frame with a voice in it
         self.start, self.last_loud, self.loud, self.ended = None, 0, 0, 0
 
     def add(self, samples):
@@ -155,10 +179,11 @@ class Pauses:
         level = math.sqrt(sum(s * s for s in samples) / len(samples))
         self.level.append(level)
         now, self.at = self.at, self.at + 1
-        loud = level > max(131.0, self.quiet * 3)
+        loud = self.room.voice(level)
+        if loud:
+            self.said = now + 1
         if self.start is None:
             if not loud:
-                self.quiet = 0.95 * self.quiet + 0.05 * level
                 return None
             self.start, self.loud = max(self.ended, now - self.LEAD), 0
         if loud:
@@ -238,6 +263,7 @@ class Dictation:
         self.began, self.heard_at, self.gap, self.messages, self.why = time.time(), None, 0.0, [], None
         self.id, self.base = start["id"], start["from_ms"]
         self.names = ",".join(start["context"])
+        self.languages = {n.strip() for n in edits.setting("hear.languages").split(",") if n.strip()}
         self.tidy, self.app, self.one_line, self.loading = start["tidy"] and edits.wanted(), start["app"], start["one_line"], False
         self.sound, self.judged, self.pauses = bytearray(), 0, Pauses()
         self.ended, self.stopped, self.cancelled, self.over = [], False, False, False
@@ -366,8 +392,9 @@ class Dictation:
             if kind == "nothing":
                 self.keeping_up(last)
                 continue
-            loud_to = max((i for i in range(first, min(last, self.pauses.at)) if self.pauses.level[i] > 131.0), default=first)
-            if kind == "final" and self.known and self.known[0] == first and self.known[1] > loud_to and self.known[3]:
+            if kind == "final" and last - first <= BRIEF:
+                text = self.brief(first, last)
+            elif kind == "final" and self.known and self.known[0] == first and self.known[1] >= min(self.pauses.said, last) and self.known[3]:
                 text = self.known[2]            # nothing was said since the last read, so its words stand
             elif kind == "quick" or self.plain():
                 text = self.words(first, last, True)
@@ -399,8 +426,7 @@ class Dictation:
             if self.cancelled:
                 raise Gone(self.why or "cancelled")
             self.send({"type": "tidying", "id": self.id})
-        spelled = ",".join(dict.fromkeys(n.strip() for n in [*self.names.split(","), *known.saved(), *known.known().split(",")] if n.strip()))
-        made = []
+        spelled, made = self.every_name(), []
 
         def lay_out(text):
             try:
@@ -460,10 +486,26 @@ class Dictation:
             sound = bytes(self.sound[first * FRAME * 2:last * FRAME * 2])
         t = time.time()
         text, language = self.read(sound, self.names, quick)
+        if not quick and self.foreign(language):
+            text, language = self.read(sound, self.names, True)[0], None
         if not quick and last - first >= SURE:
             self.language = language or self.language
         self.took += time.time() - t
         return text
+
+    def every_name(self):
+        """The names this Mac spells right, after the ones the phone sent."""
+        return ",".join(dict.fromkeys(n.strip() for n in [*self.names.split(","), *known.saved(), *known.known().split(",")] if n.strip()))
+
+    def brief(self, first, last):
+        """A word or two, or nothing: the English model hears "Yeah" in a tap on the screen, and the other one does not."""
+        sound = bytes(self.sound[first * FRAME * 2:last * FRAME * 2])
+        text, language = self.read(sound, self.every_name(), False)
+        return self.read(sound, self.names, True)[0] if text and self.foreign(language) else text
+
+    def foreign(self, language):
+        """Whether this is a language the owner does not speak, so it was misheard."""
+        return bool(language and self.languages and language not in self.languages)
 
     def finish(self, first, last, text):
         self.known, self.before = None, []

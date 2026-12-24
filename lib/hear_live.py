@@ -23,6 +23,9 @@ import numpy as np
 
 # Use the module that is already running as `lm hear`, so its error type is the one
 # its own handler catches. A second import would give a look-alike class that slips past.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hear_stream  # noqa: E402
+
 hear = sys.modules["__main__"] if hasattr(sys.modules["__main__"], "HearError") else __import__("hear")
 
 RATE = 16000
@@ -33,16 +36,14 @@ class Cutter:
 
     Feed it audio as it arrives; it hands back each stretch of speech once the
     speaker has been quiet for `end_silence_s`. Loudness is judged against the
-    room: the quiet level is tracked while nobody talks, and speech is anything
-    well above it. A stretch longer than `max_s` is cut anyway so text keeps
+    room, the way hear_stream.Background does it. A stretch longer than `max_s` is cut anyway so text keeps
     coming during a monologue.
     """
 
-    def __init__(self, rate=RATE, frame_ms=30, loud_factor=3.0, floor=0.004,
+    def __init__(self, rate=RATE, frame_ms=30,
                  end_silence_s=0.8, max_s=28.0, min_s=0.35, lead_in_s=0.3,
                  settle_s=6.0, short_silence_s=0.33):
         self.rate, self.n = rate, int(rate * frame_ms / 1000)
-        self.loud_factor, self.floor = loud_factor, floor
         self.end_frames = int(end_silence_s * 1000 / frame_ms)
         # A short command should stay whole, so it needs a real pause to end. Once
         # someone has been talking a while, the gap between two sentences is enough.
@@ -53,7 +54,7 @@ class Cutter:
         self.min_frames = int(min_s * 1000 / frame_ms)
         self.lead_frames = int(lead_in_s * 1000 / frame_ms)
         self.rest = np.zeros(0, dtype=np.float32)
-        self.quiet = floor            # running estimate of the room's quiet level
+        self.room = hear_stream.Background()
         self.lead, self.cur, self.loud, self.silent = [], [], 0, 0
         self.t = 0.0                  # seconds of audio seen so far
         self.start = 0.0
@@ -65,7 +66,7 @@ class Cutter:
         while len(buf) >= self.n:
             frame, buf = buf[:self.n], buf[self.n:]
             level = float(np.sqrt(np.mean(frame * frame)))
-            is_loud = level > max(self.floor, self.quiet * self.loud_factor)
+            is_loud = self.room.voice(level * 32768)
             if not self.cur:
                 if is_loud:
                     self.start = self.t - len(self.lead) * self.n / self.rate
@@ -73,7 +74,6 @@ class Cutter:
                     self.levels = [0.0] * len(self.lead) + [level]
                     self.lead = []
                 else:
-                    self.quiet = 0.95 * self.quiet + 0.05 * level
                     self.lead = (self.lead + [frame])[-self.lead_frames:]
             else:
                 self.cur.append(frame)
@@ -98,7 +98,7 @@ class Cutter:
                         done.append(out)
                     self.start = began + at * self.n / self.rate
                     self.cur, self.levels = tail, tail_levels
-                    self.loud = sum(lv > max(self.floor, self.quiet * self.loud_factor) for lv in tail_levels)
+                    self.loud = sum(lv * 32768 > self.room.above() for lv in tail_levels)
                     self.silent = 0
             self.t += self.n / self.rate
         self.rest = buf
@@ -117,7 +117,7 @@ class Cutter:
         done = [(self.start + offset, audio) for offset, audio in parts[:-1]]
         self.start += at * self.n / self.rate
         self.cur, self.levels = self.cur[at:], self.levels[at:]
-        self.loud = sum(lv > max(self.floor, self.quiet * self.loud_factor) for lv in self.levels)
+        self.loud = sum(lv * 32768 > self.room.above() for lv in self.levels)
         return done
 
     def _end(self):
@@ -319,7 +319,6 @@ def notes(a) -> dict:
     model = hear.load_model("words")
     cutter, rows, heard_sound = Cutter(), [], False     # rows: each line heard, and the marks between them
     import voiceprint
-    from hear_stream import STRETCH_S, read_again
     voices, tickets = voiceprint.LiveVoices(), []       # one ticket a row, to ask again who it was
     voiceprint.net()   # load it now, so the first sentence is not the slow one
     full = wave.open(str(out / "audio.wav"), "wb")
@@ -461,7 +460,7 @@ def notes(a) -> dict:
         try:
             with wave.open(str(out / "audio.wav"), "rb") as w:
                 said = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-            note = tidied(read_again([(r["start"], r["end"]) for r in lines], [r["text"] for r in lines], STRETCH_S,
+            note = tidied(hear_stream.read_again([(r["start"], r["end"]) for r in lines], [r["text"] for r in lines], hear_stream.STRETCH_S,
                                      lambda s, e: words_in(said[int(s * RATE):int(e * RATE)])))
             if note:
                 payload["note"] = note
