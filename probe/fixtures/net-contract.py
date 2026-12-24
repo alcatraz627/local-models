@@ -1119,6 +1119,11 @@ class Dictation(unittest.TestCase):
             self.assertEqual(found(*[room, room + 2, room + 1] * 200)[0][1:], [], "a steady room is no voice, once it has been heard")
         for talk in (range(600, 1301, 100), range(60, 161, 20)):
             self.assertEqual(found(*[*talk] * 60)[1], len(talk) * 60, "nobody has to stop for breath to be heard to the end")
+        for start in ([5] * 34, [5] * 34 + [12, 19, 26, 32, 39, 46, 53]):
+            talk = [60 + 100 * (i * 6 // 10 % 8) // 7 for i in range(480)]
+            self.assertEqual(found(*start, *talk)[1], len(start) + len(talk), "a soft voice after a quiet moment, sudden or rising, is not taken for the room")
+        room, word = [39, 57, 86, 48, 61, 44], [240, 400, 350, 300] * 8
+        self.assertEqual(len(found(25, 2, 0, 0, 0, 2, 31, *(room * 32 + word) * 3, *room * 12)[0][1:]), 2, "the silence of a microphone switching on is not the room")
         self.assertEqual(found(*([55] * 3 + [5] * 30) * 20)[0], [], "a clock that ticks says nothing")
 
     def test_a_tap_and_a_language_nobody_speaks_here_give_no_stray_words(self):

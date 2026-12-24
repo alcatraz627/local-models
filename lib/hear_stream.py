@@ -144,17 +144,19 @@ class Background:
     """Tells a voice from the room it is in, by how much louder it is than the quietest moment of the last five seconds.
 
     A phone can be thirty times quieter than a Mac's microphone, so no fixed level will do. Levels are those of 16-bit sound.
-    Someone may talk for five seconds without a gap, so a quietest moment more than twice as loud as the room known so far is
-    taken for their voice. A sound that stays the same, such as a fan, is the room at any level.
+    Someone may talk for five seconds without a gap, so the room is not taken to be more than twice as loud as it is known to
+    be. A sound that stays the same, such as a fan, is the room at any level.
     """
 
     LEAST = 20.0                # below this nobody is talking, however quiet the room
-    USUAL = 44.0                # the room, until it has been heard
+    USUAL, UNHEARD = 44.0, 30.0 # the room until it has been heard, and what it is known to be: a first room up to twice that is believed
     STEADY, ALIKE = 100, 1.35   # frames of one sound that make it the room, and how far its loudest may be from its quietest
+    HELD = 8                    # frames a quiet lasts before it is known: a microphone switching on is silent for less
+    APART = 30                  # frames between two such quiet moments, before the room is known to be louder than it was
 
     def __init__(self):
-        self.last, self.lately = collections.deque(maxlen=3), collections.deque(maxlen=170)
-        self.room, self.known = self.USUAL, self.LEAST
+        self.last, self.lately = collections.deque(maxlen=self.HELD), collections.deque(maxlen=170)
+        self.room, self.known = self.USUAL, self.UNHEARD
 
     def above(self):
         """The level a voice is above."""
@@ -162,16 +164,25 @@ class Background:
 
     def voice(self, level):
         self.last.append(level)
-        self.lately.append(sum(self.last) / len(self.last))
-        quiet, late = min(self.lately), list(self.lately)[-self.STEADY:]
-        if len(late) == self.STEADY and max(late) <= min(late) * self.ALIKE:
-            self.room = min(late)
-        elif quiet <= self.known * 2:
-            self.room = quiet if len(self.lately) == self.lately.maxlen else min(quiet, self.USUAL)
-        else:
+        if len(self.last) < 3:
             return level > self.above()
-        self.known = max(self.room, self.LEAST)
+        self.lately.append(sum(list(self.last)[-3:]) / 3)
+        full, quiet, late = len(self.lately) == self.lately.maxlen, min(self.lately), list(self.lately)[-self.STEADY:]
+        if len(late) == self.STEADY and max(late) <= min(late) * self.ALIKE:
+            self.room = self.known = min(late)
+        elif quiet <= self.known or not full and quiet <= self.known * 2:
+            self.room = min(quiet, self.USUAL) if not full else quiet
+        elif quiet <= self.known * 2 and self.returns_to(quiet):
+            self.room = self.known = quiet
+        if len(self.last) == self.HELD:
+            self.known = min(self.known, max(self.last))
+        self.known = max(self.known, self.LEAST)
         return level > self.above()
+
+    def returns_to(self, quiet):
+        """Whether the sound was this quiet more than once. The start of a voice passes each level on its way up only once."""
+        near = [i for i, x in enumerate(self.lately) if x <= quiet * self.ALIKE]
+        return near[-1] - near[0] >= self.APART
 
 
 class Pauses:

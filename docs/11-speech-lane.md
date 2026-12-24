@@ -339,7 +339,7 @@ A long read is compared with the sentences before it is used. One that lost a se
 
 A phone's microphone can be thirty times quieter than another's. The owner's sends a voice at a level of 60 to 340 in 16-bit sound, where the first rule wanted 131, so most of it was taken for silence. A voice is now anything three times louder than the quietest moment of the last five seconds, and at least 20 (`hear_stream.Background`, also used by live notes). Two limits on that:
 
-- Someone may talk for five seconds without a gap. A quietest moment more than twice as loud as the room known so far is their voice, and the room stays as it was. The first rule lost everything after 5 s of that. Cuts in the owner's recordings and in 136 clips of talks stayed the same.
+- Someone may talk for five seconds without a gap, so a quietest moment more than twice as loud as the known room is their voice. The room is known from a quiet held for 0.24 s (a Mac's microphone gives 0.1 to 0.2 s of pure silence while it switches on, which is no room), and is known to be louder only once the sound has returned to that level a second apart. Without that second test the start of a soft voice was learned as the room step by step, and everything after 5 s was lost. Against the rule before it, 299 recordings differ in 489 of 268,185 frames, and no phone recording in its sentences by more than a frame.
 - A sound that keeps within a third of one level for 3 s, such as a fan, is the room.
 
 A sentence needs four loud frames, 0.12 s. The shortest one-word answers in three made voices ("it") had five.
