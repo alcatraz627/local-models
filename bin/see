@@ -25,6 +25,22 @@ lm_identify
 SEE_TMP=""
 trap '{ [ -t 1 ] && printf "\033[?25h"; [ -t 2 ] && printf "\033[?25h" >&2; } 2>/dev/null; [ -n "$SEE_TMP" ] && rm -rf "$SEE_TMP" 2>/dev/null; true' EXIT INT TERM
 
+# The exact text on a picture, from Apple Vision. Apple's reader now and then hangs for good on a picture
+# it reads in a fifth of a second the next time, so it is stopped after a limit and asked once more.
+# Takes mac-ocr's own arguments; exit 124 means it hung twice. What a hung try had written is dropped.
+read_text() {
+  local try rc out
+  for try in 1 2; do
+    rc=0
+    out="$(perl -e 'my ($s, $late) = (shift, 0); $s = 20 unless $s >= 1; my $p = fork; if (!$p) { exec @ARGV; exit 127 }
+             $SIG{ALRM} = sub { $late = 1; kill "KILL", $p }; alarm $s;
+             1 while waitpid($p, 0) == -1 && $!{EINTR};
+             exit($late ? 124 : $? & 127 ? 128 + ($? & 127) : $? >> 8)' "${LM_SEE_OCR_LIMIT_S:-20}" mac-ocr "$@")" || rc=$?
+    [ "$rc" -eq 124 ] || { printf '%s\n' "$out"; return "$rc"; }
+  done
+  return "$rc"
+}
+
 MODEL="$VISION_MODEL"
 MODEL_SET=false
 MODE=text
@@ -40,6 +56,7 @@ REGION=""
 EVIDENCE=""        # diff mode: the vis-compare evidence pack JSON (empty otherwise)
 VLM_FAILED=false   # diff mode: the VLM prose read was skipped/failed — pack still ships
 OCR_MISSING=false  # diff mode: mac-ocr absent — E1 text lane skipped, recorded as a failure
+OCR_FAILED=false   # diff mode: mac-ocr failed or hung on a side — likewise
 ONLY=""            # diff --only E5,E6 → slice rerun (no model), returns the delta
 NO_MEASURE=false   # --no-measure: skip the exact-first step and go straight to the model read
 NO_READ=false      # diff --no-read → skip the VLM prose seat (loop-round default)
@@ -176,6 +193,7 @@ diff_summary() {
            + (if $vs >= 0.85 and $hs < 0.5 then ", a tall strip" elif $hs >= 0.85 and $vs < 0.5 then ", a wide strip" else "" end)
            + " (about \(.grid_heat.hot_cell_pct // 0)% of the image differs)" end),
       (if ([.failures[]? | select(.code == "ocr_missing")] | length) > 0 then "Text: not compared (Apple Vision OCR is not installed)"
+       elif ([.failures[]? | select(.code == "ocr_failed")] | length) > 0 then "Text: not compared (Apple Vision did not answer)"
        else ((.text_diff.removed // []) + (.text_diff.added // []) + (.text_diff.moved // [])) as $t
          | if ($t | length) == 0 then "Text: unchanged"
            else "Text: \((.text_diff.added // []) | length) added, \((.text_diff.removed // []) | length) removed, \((.text_diff.moved // []) | length) moved" end end),
@@ -508,7 +526,7 @@ if ! $DIFF && ! $MEASURE && ! $OCR && ! $UI && ! $NO_MEASURE && [ -n "$QUERY" ] 
       fi ;;
     *exactly*|*" id"*|*"build id"*|*"serial"*|*"version"*|*"which number"*|*"what number"*|*"phone"*|*"code"*)
       if command -v mac-ocr >/dev/null 2>&1; then
-        _ocr_txt="$(mac-ocr "$IMG" 2>/dev/null | head -c 1500)" || _ocr_txt=""
+        _ocr_txt="$(read_text "$IMG" 2>/dev/null | head -c 1500)" || _ocr_txt=""
         if [ -n "$_ocr_txt" ]; then
           # On stderr: stdout is the answer, and callers that keep its first line must get the answer.
           printf 'Exact text on the image (Apple Vision):\n%s\n\n' "$_ocr_txt" >&2
@@ -611,8 +629,9 @@ elif $OCR; then
   t0=$(python3 -c 'import time; print(int(time.time()*1000))')
   set +e
   # jsonl carries each piece of text with its place (normalized, top-left origin).
-  OCR_RAW="$(mac-ocr --format jsonl "$IMG" 2>&1)"
+  OCR_RAW="$(read_text --format jsonl "$IMG" 2>&1)"
   rc=$?
+  [ "$rc" -ne 124 ] || OCR_RAW="Apple Vision stopped answering, twice"
   set -e
   [ "$rc" -eq 0 ] || emit_error ocr_failed "${OCR_RAW:-Apple Vision OCR failed}" 10
   # Apple reads a table one column at a time; the places put each row back on one line, cells parted by tabs.
@@ -669,8 +688,8 @@ if $DIFF; then
   [ -n "$SEE_TMP" ] || SEE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/see-run.XXXXXX")"
   VENV_PY="$DIR/.venv/bin/python"
   if command -v mac-ocr >/dev/null 2>&1; then
-    mac-ocr --format jsonl "$IMG"   > "$SEE_TMP/a.jsonl" 2>/dev/null || true
-    mac-ocr --format jsonl "$IMG_B" > "$SEE_TMP/b.jsonl" 2>/dev/null || true
+    read_text --format jsonl "$IMG"   > "$SEE_TMP/a.jsonl" 2>/dev/null || { OCR_FAILED=true; : > "$SEE_TMP/a.jsonl"; }
+    read_text --format jsonl "$IMG_B" > "$SEE_TMP/b.jsonl" 2>/dev/null || { OCR_FAILED=true; : > "$SEE_TMP/b.jsonl"; }
   else
     OCR_MISSING=true
   fi
@@ -764,7 +783,7 @@ elif [ -n "$QUERY" ]; then
   if command -v mac-ocr >/dev/null 2>&1; then
     case "$(printf '%s' "$QUERY" | tr 'A-Z' 'a-z')" in
       *text*|*say*|*says*|*written*|*word*|*read*|*label*|*caption*)
-        OCR_HINT="$(mac-ocr "$IMG" 2>/dev/null | head -c 4000)" || OCR_HINT=""
+        OCR_HINT="$(read_text "$IMG" 2>/dev/null | head -c 4000)" || OCR_HINT=""
         if [ -n "$OCR_HINT" ]; then
           USER="$QUERY
 
@@ -914,15 +933,18 @@ ms=$(( end - t0 ))
 if $DIFF && [ -n "$EVIDENCE" ]; then
   _vf=false; $VLM_FAILED && _vf=true
   _om=false; $OCR_MISSING && _om=true
+  _of=false; $OCR_FAILED && _of=true
   _nr=false; $NO_READ && _nr=true
   _vfix="start ollama, or ignore — the evidence layer is model-independent"
   if $MLX && $VLM_FAILED; then _vfix="mlx-vlm failed ($(tail -n 1 "$SEE_TMP/mlx.err" 2>/dev/null | head -c 160 || true)); check the repo id, or ignore — the evidence layer is model-independent"; fi
-  EVIDENCE="$(printf '%s' "$EVIDENCE" | jq -c --arg m "$MODEL" --argjson vms "$ms" --argjson vf "$_vf" --argjson om "$_om" --argjson nr "$_nr" --arg vfix "$_vfix" \
+  EVIDENCE="$(printf '%s' "$EVIDENCE" | jq -c --arg m "$MODEL" --argjson vms "$ms" --argjson vf "$_vf" --argjson om "$_om" --argjson of "$_of" --argjson nr "$_nr" --arg vfix "$_vfix" \
     'if $nr then .   # --no-read: deliberate skip — no model call, no failure entry
      elif $vf then (.failures += [{stage:"vlm", code:"vlm_unavailable", retriable:true, fix:$vfix}])
      else (.cost.model_calls = [{seat:"local-read", model:$m, ms:$vms}]) end
      | (if $om then (.failures += [{stage:"E1", code:"ocr_missing", retriable:true,
                                     fix:"npm install -g mac-ocr"}]) else . end)
+     | (if $of then (.failures += [{stage:"E1", code:"ocr_failed", retriable:true,
+                                    fix:"Apple Vision did not answer, so the text was not compared; run it again"}]) else . end)
      | .cost.wall_ms = ((.cost.extractors_ms // 0) + $vms)' 2>/dev/null || printf '%s' "$EVIDENCE")"
 fi
 

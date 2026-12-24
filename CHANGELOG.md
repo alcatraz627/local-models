@@ -6,10 +6,12 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 
 - `lm see page` finds more real faults: words and icons nobody can see, buttons cut or covered, pictures that did not load, `NaN` and raw markup, layouts that break between phone and desktop width, and what a late script lays over the page. It says when a page never changed theme. It no longer complains about outlined buttons.
 - **Fixed: `lm see page` could run for ever** on a page holding a frame that had not loaded. It skips such a frame now, and gives up on any page that stops answering.
-- `lm see diff` lists every place that changed, however small, with the row it is in: "green became red, in the row of Run 6". It used to say nothing differs.
+- `lm see diff` lists every place that changed, however small, with the row it is in: "green became red, in the row of Run 6". It used to say nothing differs. Saving a picture as JPEG does not count as a change.
 - Another device's model screen can now show everything lm has: chat, picture, seeing and embedding models, what each can do, the memory it needs, what is loading now, the last 50 runs and every download. It can load a model for up to 4 hours, release one kept loaded, pause a download and change more settings.
 - A device can send pictures, tools and a thinking level with a question over `lm net`, and a long answer is no longer cut at 2 minutes.
 - `q --messages FILE` takes a whole conversation as JSON, for programs.
+- **Fixed: `lm see` could wait for ever** when Apple's text reader hung. The reader is stopped after 20 seconds and asked once more.
+- The image test counts fingers with SAM 3, so a hand with four or six fails without anyone looking. A person still judges hands with five.
 - `lm see page` takes several addresses and names the buttons that are drawn or spelled two ways across them. It also points at a ring cut flat by its box, a pattern running behind words and two date orders on one page, and says what it could not check, such as a canvas.
 - A page that scrolls inside a panel is pictured whole, so every numbered box is on the picture.
 - `lm see page` says when it was sent to another page than the one asked for, such as from a sign-in page. It also points at values cut inside their field, a screen that opens mostly empty, a card that sticks out of its column, a sentence in another language than the page, and ages such as "20789926 days ago".

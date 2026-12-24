@@ -97,6 +97,33 @@ with tempfile.TemporaryDirectory() as d:
     small = Image.open(base).resize((300, 130))
     small.save(d + "/s.png")
     check("F14 patches: pictures of two sizes are not laid over each other", "patches" not in run(base, d + "/s.png"))
+    page = Image.open(_p("f4-a.png")).convert("RGB")
+    for q in (90, 75):
+        page.save(d + "/j.jpg", quality=q)
+        got = run("f4-a.png", d + "/j.jpg")["patches"]
+        check(f"F14 patches: saving as JPEG at {q} is not a change", got["count"] == 0, str(got["lines"]))
+    # Each of these is held by one limit of the noise rule, so loosening that limit loses it.
+    for name, draw in (("thin grey line", lambda c: c.line((250, 150, 370, 150), fill="#a8a8a8")), ("small red dot on green", lambda c: c.ellipse((300, 170, 304, 174), fill="#dc3c3c")),
+                       ("pale grey bar", lambda c: c.rectangle((250, 150, 370, 153), fill="#d3d3d3")), ("pale yellow fill", lambda c: c.rectangle((250, 100, 370, 136), fill="#ffffe0"))):
+        first, second = page.copy(), page.copy()
+        if "green" in name:
+            ImageDraw.Draw(first).ellipse((300, 170, 304, 174), fill="#288c3c")
+        draw(ImageDraw.Draw(second))
+        first.save(d + "/k-a.png")
+        second.save(d + "/k.jpg", quality=90)
+        got = run(d + "/k-a.png", d + "/k.jpg")["patches"]
+        check(f"F14 patches: a {name} is still the one change when the picture was also saved as JPEG", got["count"] == 1, str(got["lines"]))
+    tinted = page.point(lambda v: min(v, 252))
+    ImageDraw.Draw(tinted).rounded_rectangle((250, 100, 370, 136), radius=8, fill="#dcdcdc")
+    tinted.save(d + "/m.png")
+    got = run("f4-a.png", d + "/m.png")["patches"]
+    check("F14 patches: a pale button is a change on a page whose white also shifted a little", got["count"] == 1, str(got["lines"]))
+    for name, draw in (("line", lambda c: c.line((20, 200, 220, 200), fill="#dddddd")), ("word", lambda c: c.text((250, 200), "off", fill="#cccccc"))):
+        drawn = page.copy()
+        draw(ImageDraw.Draw(drawn))
+        drawn.save(d + "/l.png")
+        got = run("f4-a.png", d + "/l.png")["patches"]
+        check(f"F14 patches: a pale {name} drawn cleanly is a change", got["count"] == 1, str(got["lines"]))
 
 # F3 · identical pair — THE FABRICATION GUARD: every signal exactly zero
 p = run("f3-a.png", "f3-b.png")

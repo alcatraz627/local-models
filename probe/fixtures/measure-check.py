@@ -168,6 +168,40 @@ prose = [[(x, 100 + 40 * i, f"line {i} of the {side} column has seven words") fo
 r = read_page(prose)
 check("see --ocr: two columns of prose are read one after the other", r["table_rows"] == 0 and r["text"].split("\n") == [t for col in prose for _, _, t in col], r["text"])
 
+
+def stalled_reader(stalls, *args):
+    """`see` with a text reader that hangs its first few times, half an answer written, as Apple Vision sometimes does."""
+    with tempfile.TemporaryDirectory() as d:
+        reader, tally = os.path.join(d, "mac-ocr"), os.path.join(d, "tally")
+        with open(reader, "w") as f:
+            f.write(f"""#!{sys.executable}
+import json, os, time
+open({tally!r}, "a").write(f"{{os.getpid()}}\\n")
+if len(open({tally!r}).readlines()) <= {stalls}:
+    print('{{"text": "To', flush=True)
+    time.sleep(60)
+print(json.dumps({{"text": "Total 40", "width": 100, "height": 100, "observations": [{{"text": "Total 40", "confidence": 1, "boundingBox": {{"x": 0.1, "y": 0.1, "width": 0.3, "height": 0.1}}}}]}}))
+""")
+        os.chmod(reader, 0o755)
+        env = dict(os.environ, PATH=d + ":" + os.environ["PATH"], LM_SEE_OCR_LIMIT_S="1")
+        try:
+            out = subprocess.run([SEE, *(args or (str(dots), "--ocr")), "--json"], capture_output=True, text=True, env=env, timeout=12)
+            reply = json.loads(out.stdout)
+        except subprocess.TimeoutExpired:
+            return {"ok": None}, 0, []
+        pids = [int(x) for x in open(tally).read().split()]
+        return reply, out.returncode, [x for x in pids if subprocess.run(["ps", "-p", str(x)], capture_output=True).returncode == 0]
+
+
+r, code, left = stalled_reader(1)
+check("see --ocr: a text reader that hangs once is stopped and asked again", r["ok"] is True and "Total 40" in r["text"], str(r))
+r, code, left = stalled_reader(9)
+check("see --ocr: one that keeps hanging gives an error and leaves nothing running", r["ok"] is False and r.get("code") == "ocr_failed" and code == 10 and not left, f"{r} exit {code} left {left}")
+r, code, left = stalled_reader(9, "diff", str(dots), str(hand_img), "--no-read")
+check("see diff: a reader that keeps hanging is named as a failure, not passed over", "ocr_failed" in json.dumps(r) and not left, f"{str(r)[:300]} left {left}")
+r, code, left = stalled_reader(1, "diff", str(dots), str(dots), "--no-read")
+check("see diff: half an answer from a reader that hung never counts as text", "no text-layer differences" in r.get("evidence", {}).get("text_summary", ""), r.get("evidence", {}).get("text_summary"))
+
 failed = [c for c in CHECKS if not c[1]]
 for name, good, detail in CHECKS:
     print(("ok   " if good else "FAIL ") + name + ("" if good or not detail else "  [" + detail + "]"))

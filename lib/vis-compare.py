@@ -22,6 +22,7 @@ Output: evidence-pack JSON on stdout (schema: docs/10 §5).
 """
 import argparse
 import colorsys
+import functools
 import hashlib
 import json
 import math
@@ -304,7 +305,7 @@ def e1_text_diff(a_jsonl, b_jsonl):
 
 # ── E9 · every changed patch, at full size ───────────────────────────────────
 TILE = 8            # px; changes closer than one tile are one patch
-SEEN_STEP = 24      # of 255 in any channel; below it is font smoothing and compression
+SEEN_STEP = 24      # of 255 in any channel; below it is font smoothing
 PATCHES_SHOWN = 12
 
 
@@ -334,6 +335,38 @@ def colour_word(rgb):
     return next(n for top, n in names if hue < top)
 
 
+# Saving 15 test screens as JPEG at quality 75 to 95 stayed under every one of these limits, and more than
+# 6 in 100 pixels just outside each place it touched had changed a little as well. Each limit is a radius in
+# pixels to average over, brightness or colour, and the step of 255 that only a real change reaches: a thin
+# dark mark, a pale grey fill, a small coloured mark, a pale coloured fill.
+NOISE_LIMITS = ((0, "light", 48), (3, "light", 22), (3, "colour", 40), (8, "colour", 24))
+NOISE_BORDER = 0.06
+
+
+def _compression_noise(a, b, step):
+    """A test that says whether a changed place is only what saving as JPEG does to a picture.
+
+    JPEG blurs colour across the edges of coloured shapes, by up to 140 of 255 at one pixel, so the size
+    of the step alone cannot tell. But it barely moves brightness, it evens out over a few pixels, and it
+    leaves faint traces outside the place too, where a clean edit leaves next to none."""
+    def averaged(radius, of):
+        pair = [im.convert("L") if of == "light" else im for im in (a, b)]
+        bands = ImageChops.difference(*(im.filter(ImageFilter.BoxBlur(radius)) for im in pair)).split()
+        return functools.reduce(ImageChops.lighter, bands)
+    steps = [(averaged(radius, of), limit) for radius, of, limit in NOISE_LIMITS]
+
+    def traces(box):
+        return sum(step.crop(box).histogram()[1:])
+
+    def noise(box):
+        if any(moved.crop(box).getextrema()[1] >= limit for moved, limit in steps):
+            return False
+        wide = (max(0, box[0] - TILE), max(0, box[1] - TILE), min(a.width, box[2] + TILE), min(a.height, box[3] + TILE))
+        border = (wide[2] - wide[0]) * (wide[3] - wide[1]) - (box[2] - box[0]) * (box[3] - box[1])
+        return border > 0 and (traces(wide) - traces(box)) / border >= NOISE_BORDER
+    return noise
+
+
 def e9_patches(a, b, boxes_a, boxes_b):
     """Each place where two pictures of the same size differ, however small, largest first.
 
@@ -343,7 +376,9 @@ def e9_patches(a, b, boxes_a, boxes_b):
     if a.size != b.size:
         return None
     r, g, bl = ImageChops.difference(a, b).split()
-    mask = ImageChops.lighter(ImageChops.lighter(r, g), bl).point(lambda v: 255 if v >= SEEN_STEP else 0)
+    step = ImageChops.lighter(ImageChops.lighter(r, g), bl)
+    mask = step.point(lambda v: 255 if v >= SEEN_STEP else 0)
+    noise = _compression_noise(a, b, step)
     tw, th = -(-a.width // TILE), -(-a.height // TILE)
     padded = Image.new("L", (tw * TILE, th * TILE))
     padded.paste(mask, (0, 0))
@@ -365,6 +400,8 @@ def e9_patches(a, b, boxes_a, boxes_b):
             continue
         box = (x0 + inner[0], y0 + inner[1], x0 + inner[2], y0 + inner[3])
         here = mask.crop(box)
+        if noise(box):
+            continue
         was, now = (tuple(round(v) for v in ImageStat.Stat(im.crop(box), here).mean) for im in (a, b))
         inside = [" ".join(t[4] for t in sorted(bs, key=lambda t: (round(t[1] / 8), t[0])) if t[0] < box[2] and t[2] > box[0] and t[1] < box[3] and t[3] > box[1]) for bs in (boxes_a, boxes_b)]
         mid = (box[1] + box[3]) / 2

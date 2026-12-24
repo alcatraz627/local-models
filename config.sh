@@ -196,6 +196,8 @@ LM_DICTATE_AGENTS="${LM_DICTATE_AGENTS:-}"; LM_DICTATE_HOME="${LM_DICTATE_HOME:-
 LM_DICTATE_LAUNCHCTL="${LM_DICTATE_LAUNCHCTL:-}"; LM_DICTATE_BUILD="${LM_DICTATE_BUILD:-}"; LM_DICTATE_APPS="${LM_DICTATE_APPS:-}"
 # lm see page: seconds before it gives up on a page that stopped answering (empty means 45 a view, and 45 to start).
 LM_SEE_PAGE_LIMIT_S="${LM_SEE_PAGE_LIMIT_S:-}"
+# lm see: seconds before Apple's text reader is stopped and asked once more (empty means 20; 99 reads in 100 take under 1).
+LM_SEE_OCR_LIMIT_S="${LM_SEE_OCR_LIMIT_S:-}"
 # Tests: non-empty puts a stand-in where the speech model would load.
 LM_HEAR_FAKE="${LM_HEAR_FAKE:-}"
 

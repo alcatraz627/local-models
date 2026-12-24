@@ -131,6 +131,8 @@ in the skill docs, not new binaries.
 **Surface & artifacts**
 - **E9 · changed patches** (`patches` in the pack, same-size pairs only): every place that differs by 24 of 255 or more, with its
   box, the colour or words before and after, and the text that starts its row. The grid of E5 averages a 10 px dot away.
+  Traces of saving as JPEG are left out down to quality 75; a few still show, more at 60. The cost: one very pale character
+  (`#ddd` on white) that changes alone can be missed, and so can a 1 px line that only changes colour in a JPEG.
 - `see diff A B` keeps its verb. `--json` returns the full evidence pack (schema
   §5). Text mode: current sections + MEASURED DELTAS + COLOR + SHAPE sections,
   each machine-labeled.
