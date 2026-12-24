@@ -390,7 +390,7 @@ Everything, because the owner wants a history (2026-12-24). It stays on this Mac
 | `sound.wav` | what the phone sent |
 | `phone-sound.wav` | sound the phone heard alone and sent later |
 
-`lm hear phone` lists them, `lm hear phone 3` shows one in full and `--play` plays it. `lm net log` still gets one row a dictation.
+`lm hear phone` lists them, `lm hear phone 3` shows one in full and `--play` plays it. With more than one phone, `--from NAME` keeps to one. `lm net log` still gets one row a dictation.
 
 A phone tells its own side with `POST /v1/hear/told`, with the usual headers. The Mac cannot see what was typed, so this is how a fault in the typing shows.
 
@@ -406,7 +406,7 @@ A phone tells its own side with `POST /v1/hear/told`, with the usual headers. Th
 
 Other fields are kept as they come. All but the sound may be 512 KB together. When the Mac heard the dictation too, both sides end up in one folder, whichever came first. `began` (ms since 1970) and `seconds` date a dictation the Mac did not hear.
 
-A phone reads its own dictations back, those it no longer has included, with the usual headers. Another device's are `404 no_such_dictation`.
+A phone reads its own dictations back, those it no longer has included, with the usual headers. Another device's are `404 no_such_dictation`. An app installed again counts as a new device and waits for the owner's approval; after that it also gets what it dictated before, because it comes from the same Tailscale address under the same name.
 
 | Call | Answer |
 |---|---|

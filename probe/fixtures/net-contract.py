@@ -272,6 +272,21 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.refusal().code, "waiting")
         self.assertEqual(self.host.devices.find("tablet-2")["state"], "pending")
 
+    def test_an_app_installed_again_keeps_its_name_and_its_history_and_shares_neither(self):
+        devices = lmnet.Devices(TMP / "installs")
+        meet = lambda name, secret, ip: devices.meet(name, secret * 16, ip)
+        first, again, third = (meet("pixel", s, "100.80.0.1") for s in "abc")
+        self.assertEqual([r["name"] for r in (first, again, third)], ["pixel", "pixel-2", "pixel-3"], "each can be approved by its own name")
+        self.assertEqual(devices.installs(third), {"pixel", "pixel-2", "pixel-3"})
+        self.assertEqual(devices.installs(meet("pixel", "d", "100.80.0.2")), {"pixel-4"}, "another device that uses the name")
+        self.assertEqual(devices.installs(meet("other app", "e", "100.80.0.1")), {"other app"})
+        for ip in ("127.0.0.1", "192.168.1.5"):      # shared by everything on this machine, and handed out again by a router
+            meet("lan", "f", ip)
+            self.assertEqual(devices.installs(meet("lan", "g", ip)), {"lan-2"}, ip)
+        self.assertEqual(devices.installs(third, here="100.80.0.1"), {"pixel-3"}, "emulators here all share this machine's address")
+        phone_dictations.keep("pixel", {"id": "before", "began": time.time(), "result": "ok", "words": "before", "seconds": 1}, b"")
+        self.assertEqual([d["id"] for d in phone_dictations.page(devices.installs(third))["dictations"]], ["before"])
+
     def test_a_request_with_no_identity_is_refused(self):
         with self.assertRaises(lmnet.NetError) as err:
             self.host.admit("", "", "127.0.0.1", "see")

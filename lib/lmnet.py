@@ -15,6 +15,7 @@ import base64
 import contextlib
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import pathlib
@@ -144,6 +145,9 @@ def free_gb():
     return 999.0
 
 
+TAILNET = ipaddress.ip_network("100.64.0.0/10")     # the addresses Tailscale hands out, one device each
+
+
 def tailnet_name(ip):
     """The name Tailscale vouches for at this address, or "" when it cannot vouch for one."""
     if not shutil.which("tailscale"):
@@ -240,14 +244,30 @@ class Devices:
                     row = expected
                     row.update(key=key, state="approved", note="approved ahead of time, confirmed by Tailscale")
                 else:
-                    taken = any(d["name"].lower() == name.lower() and d.get("key") for d in rows)
-                    row = {"name": name + ("-2" if taken else ""), "key": key, "state": "pending", "first_seen": now(),
+                    names = {d["name"].lower() for d in rows if d.get("key")}
+                    taken = name.lower() in names
+                    free = next(n for n in (name, *(f"{name}-{i}" for i in range(2, len(rows) + 3))) if n.lower() not in names)
+                    row = {"name": free, "key": key, "state": "pending", "first_seen": now(),
                            "note": "uses a name another device already has" if taken else
                                    ("named ahead of time, but the network could not confirm it" if expected else "")}
                     rows.append(row)
-            row.update(last_seen=now(), ip=ip)
+            row.update(last_seen=now(), ip=ip, calls_itself=name)
             self._save(rows)
             return dict(row)
+
+    def installs(self, row, here=""):
+        """The names this device has gone by: its own, and those of the same app installed on it before.
+
+        An app installed again comes with a new secret, so it is a new row here. What ties the two together is the
+        Tailscale address, which belongs to one device, and the name the app gives itself. HERE is this machine's own
+        address: everything that runs on this machine shares it, so it ties nothing together.
+        """
+        names, ip = {row["name"]}, row.get("ip", "")
+        with contextlib.suppress(ValueError):
+            if ip != here and ipaddress.ip_address(ip) in TAILNET:
+                called = lambda d: d.get("calls_itself", d["name"]).lower()
+                names |= {d["name"] for d in self.all() if d.get("key") and d.get("ip") == ip and called(d) == called(row)}
+        return names
 
     def decide(self, name, state):
         """The owner's answer for a device: approved or off. Naming an unknown device expects it.
@@ -1221,14 +1241,15 @@ def make_handler(host):
                 row = host.admit(name, secret, ip, "/v1/hear/history")
                 asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 key, _, part = path[len("/v1/hear/history"):].strip("/").partition("/")
+                mine = host.devices.installs(row, self.connection.getsockname()[0])
                 if not key:
                     many = asked.get("many", ["50"])[0]
-                    out = phone_dictations.page(row["name"], asked.get("before", [""])[0], int(many) if many.isdigit() else 50)
+                    out = phone_dictations.page(mine, asked.get("before", [""])[0], int(many) if many.isdigit() else 50)
                 elif part == "sound":
-                    found = phone_dictations.own(row["name"], key)
+                    found = phone_dictations.own(mine, key)
                     out = found and phone_dictations.sound_of(found[0][0])
                 else:
-                    out = None if part else phone_dictations.one(row["name"], key)
+                    out = None if part else phone_dictations.one(mine, key)
                 if not out:
                     raise NetError("no_such_dictation", "This Mac has no such dictation of yours.", 404)
                 if part == "sound":

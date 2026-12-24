@@ -17,8 +17,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - **Fixed: a phone with a quiet microphone lost most of what was said.** The Mac took a soft voice for silence. It now compares a voice with the quiet of its own room, on the phone and in `lm hear live`. A tap on the screen no longer turns into "Yeah", and stray words in a language you do not speak are gone.
 - **Fixed: talk for more than 5 seconds without a gap and the rest could be lost,** because the voice was measured against itself. That holds for a soft voice in a quiet room too. A fan is told apart by its steady sound, and a ticking clock is no longer taken for a word.
 - **Fixed: another device was told a loaded model takes 0.3 GB** when it takes 6, and was shown a stopped download for a model that is complete. `lm download clear` removes such a leftover.
-- A phone can read back everything it dictated, words and sound, with what is needed to draw it. Only its own. csync does not ask yet.
-- **`lm hear phone` is a history of what you dictate on your phone:** the words, the sound and how each one went. All of it stays on this Mac.
+- A phone can read back everything it dictated, words and sound, with what is needed to draw it. Only its own, also after the app is installed again. csync does not ask yet.
+- **`lm hear phone` is a history of what you dictate on your phone:** the words, the sound and how each one went. All of it stays on this Mac. `--from` keeps to one phone.
 - **Fixed: dictation stopped numbering lists and carrying out changes of mind** whenever the model server had gone to sleep. It wakes the server now, and waits up to 12 seconds for it.
 - **Fixed: `lm hear live --notes` lost what you said while the model loaded,** and said "without saving" about a run it had saved.
 - `lm hear live --notes` ends by writing out what one person said, with lists laid out. It reads longer stretches for that, which gets about three in ten fewer words wrong.

@@ -10,9 +10,10 @@ it kept, so that a dictation that broke can be read, heard and explained later. 
 
 Everything stays on this Mac, readable by the owner only, and nothing is ever deleted here.
 
-    lm hear phone           the last 20
-    lm hear phone 3         number 3 in full
-    lm hear phone 3 --play  its sound
+    lm hear phone                 the last 20
+    lm hear phone 3               number 3 in full
+    lm hear phone 3 --play        its sound
+    lm hear phone --from pixel    one phone's, by the start of its name
 """
 import argparse
 import array
@@ -123,13 +124,14 @@ def rows():
 
 # What a phone may read back: its own dictations and nobody else's. A key is a folder's name, and only ever compared with them.
 
-def own(device, key=None):
-    return [(folder, r) for folder, r in rows() if r.get("device") == device and key in (None, folder.name)]
+def own(names, key=None):
+    """The dictations of one device, which may have gone by several NAMES."""
+    return [(folder, r) for folder, r in rows() if r.get("device") in names and key in (None, folder.name)]
 
 
-def page(device, before="", many=50):
+def page(names, before="", many=50):
     """This device's dictations, newest first, those older than the key BEFORE. `more` is the key to ask on from, or None."""
-    all_of_them = own(device)
+    all_of_them = own(names)
     older = [(f, r) for f, r in all_of_them if not before or f.name < before]
     shown = older[:max(1, min(many, 200))]
     return {"kept": len(all_of_them), "more": shown[-1][0].name if len(older) > len(shown) else None,
@@ -137,9 +139,9 @@ def page(device, before="", many=50):
                             "words": words(r), "app": (r.get("phone") or {}).get("app") or r.get("app") or "", "sound": bool(sound_of(f))} for f, r in shown]}
 
 
-def one(device, key):
+def one(names, key):
     """All of one dictation, with what is needed to draw it: how loud it was from start to end, and when each sentence was said."""
-    for folder, r in own(device, key):
+    for folder, r in own(names, key):
         base = r.get("from_ms") or 0
         said = [{"text": m["text"], "from_ms": m["from_ms"] - base, "to_ms": m["to_ms"] - base} for m in r.get("messages") or [] if m["type"] == "final"]
         path = sound_of(folder)
@@ -177,10 +179,11 @@ def words(r):
     return account.get("typed") or r.get("tidied") or r["words"] or r.get("open") or "no words"
 
 
-def line(n, r):
+def line(n, r, whose=0):
     at = time.strftime("%d %b %H:%M", time.localtime(r["began"]))
     text = " ".join(words(r).split())
-    return f"{n:>3}  {at}  {r['seconds']:>5.1f} s  {ended(r):<14}  {text[:80]}{'…' if len(text) > 80 else ''}"
+    phone = f"{r['device'][:whose]:<{whose}}  " if whose else ""
+    return f"{n:>3}  {at}  {phone}{r['seconds']:>5.1f} s  {ended(r):<14}  {text[:80]}{'…' if len(text) > 80 else ''}"
 
 
 def whole(folder, r):
@@ -205,16 +208,19 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="lm hear phone", description="what was dictated on your phones: the words, the sound and how each went")
     ap.add_argument("number", nargs="?", type=int, help="show this one in full; 1 is the newest")
     ap.add_argument("--play", action="store_true", help="play its sound")
+    ap.add_argument("--from", dest="phone", default="", metavar="PHONE", help="only this phone's, by the start of its name")
     ap.add_argument("--last", type=int, default=20, metavar="N", help="how many to list (default 20)")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     a = ap.parse_args(argv)
-    kept = rows()
+    kept = [(f, r) for f, r in rows() if r["device"].lower().startswith(a.phone.lower())]
     if a.number is None:
         shown = kept[:max(a.last, 0)]
         if a.json:
             print(json.dumps({"ok": True, "kept": len(kept), "dictations": [{"number": n, "folder": str(f), **r} for n, (f, r) in enumerate(shown, 1)]}, ensure_ascii=False))
         else:
-            print("\n".join(line(n, r) for n, (_, r) in enumerate(shown, 1)) or "none yet")
+            names = {r["device"] for _, r in shown}
+            whose = min(16, max(map(len, names))) if len(names) > 1 else 0
+            print("\n".join(line(n, r, whose) for n, (_, r) in enumerate(shown, 1)) or "none yet")
         return 0
     if not 1 <= a.number <= len(kept):
         print(json.dumps({"ok": False, "code": "no_such_dictation"}) if a.json else f"lm hear phone: there is no number {a.number}; {len(kept)} are kept", file=sys.stdout if a.json else sys.stderr)
