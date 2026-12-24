@@ -41,6 +41,9 @@ TEXT_MODE_CASES = ("HF1", "HF1n", "HF2", "C01", "C03", "T01", "T05", "K04", "K05
 
 def resident_big_ollama():
     """The `ollama ps` line of a resident model of 7 GB or more, else None."""
+    # Ask the server first: with none running, `ollama ps` would start the Ollama app.
+    if subprocess.run(["curl", "-s", "-m", "3", "http://127.0.0.1:11434/api/version"], capture_output=True).returncode == 7:
+        return None
     out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=15)
     if out.returncode:
         raise RuntimeError("`ollama ps` failed, so resident memory is unknown; not starting an MLX run")

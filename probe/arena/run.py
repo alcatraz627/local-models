@@ -189,6 +189,9 @@ def big_ollama_model(base_url):
     if urllib.parse.urlsplit(base_url).port == 11434:
         return None
     try:
+        # Ask the server first: with none running, `ollama ps` would start the Ollama app.
+        if subprocess.run(["curl", "-s", "-m", "3", "http://127.0.0.1:11434/api/version"], capture_output=True).returncode:
+            return None
         out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=15).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None

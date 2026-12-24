@@ -50,6 +50,9 @@ def disk_kib():
 
 
 def resident_models():
+    # Ask the server first: with none running, `ollama ps` would start the Ollama app.
+    if subprocess.run(["curl", "-s", "-m", "3", "http://127.0.0.1:11434/api/version"], capture_output=True).returncode:
+        return []
     run = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=3)
     if run.returncode:
         return []
