@@ -269,11 +269,21 @@ with tempfile.TemporaryDirectory() as d:
     old = time.time() - 600
     os.utime(hf / "part.incomplete", (old, old))
 
+    spare = hf / "whole.b6a6cf95.incomplete"
+    spare.write_bytes(b"x" * 70)
+    os.utime(spare, (old, old))
+    check("a part whose whole file has come is no unfinished download", listed(env)["org/half"]["done"] == 50, listed(env))
     p = run(env, "clear", "--yes")
+    check("clear removes a part whose whole file has come", not spare.exists(), p.stdout)
     check("clear succeeds", p.returncode == 0, p.stderr)
     check("clear frees loose and part files", not loose.exists() and not list(blobs.glob("*.tmp"))
           and not (hf / "part.incomplete").exists(), p.stdout)
     check("clear keeps finished files", kept.exists() and (hf / "whole").exists())
+
+    # A phone's page asks for the list twice as it opens.
+    many = [subprocess.Popen([sys.executable, str(ROOT / "lib" / "download.py"), "list", "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(12)]
+    ends = [(q.communicate()[1][-300:], q.returncode) for q in many]
+    check("the list can be read many times at once", all(c == 0 for _, c in ends), ends)
 
     # The command and its worker save one record at the same moment.
     code = "import sys; sys.path.insert(0, sys.argv[1]); import download\nfor n in range(400): download.save({'name': 'two:1b', 'done': n})"

@@ -169,10 +169,13 @@ def being_written(loose):
     return not any(newest <= stopped + 2 for stopped in stops)
 
 
-def hf_parts():
-    """{repo: [its unfinished files]} across the Hugging Face cache."""
+def hf_parts(spare=False):
+    """{repo: [its unfinished files]} across the Hugging Face cache. `spare` gives the ones left behind by a try that
+    a later one finished: their whole file is there, so they are no download, only space."""
     out = {}
     for p in glob.glob(os.path.join(hub_dir(), "models--*", "blobs", "*.incomplete")):
+        if os.path.exists(os.path.join(os.path.dirname(p), os.path.basename(p).split(".")[0])) != spare:
+            continue
         repo = p.split(os.sep)[-3].removeprefix("models--").replace("--", "/")
         out.setdefault(repo, []).append(p)
     return out
@@ -574,9 +577,11 @@ def clear(names, dry, yes, as_json=False):
     for r in targets:
         if r["store"] == "huggingface" and r["status"] != "done":
             files.update({p: os.path.getsize(p) for p in parts.get(r["name"], [])})
+    if not names:
+        files.update({p: os.path.getsize(p) for left in hf_parts(spare=True).values() for p in left if not fresh([p])})
     for note in notes:
         say(f"  {note}")
-    if not targets:
+    if not targets and not files:
         say("nothing to clear")
         return report(False)
     gain = sum(files.values())
@@ -670,9 +675,10 @@ def note_readings(now):
         kept[r["name"]] = seen + [[at, r["done"]]]
     os.makedirs(state_dir(), exist_ok=True)
     path = os.path.join(state_dir(), "screen-readings")
-    with open(path + ".tmp", "w") as f:
+    tmp = f"{path}.{os.getpid()}.tmp"       # its own file: two may read the list at the same time
+    with open(tmp, "w") as f:
         json.dump(kept, f)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
 
 
 def speed_bps(name):

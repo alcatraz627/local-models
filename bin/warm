@@ -311,10 +311,12 @@ case "$cmd" in
     if [ "${2:-}" = "--json" ]; then
       # Machine view: what is loaded and when each model expires (far-future = pinned).
       # installed is null when the server is down, because only the server can list its models.
+      # The server leaves the weights it reads straight from disk out of a loaded model's size, so the size is never less than the file.
       if ps_json="$(curl -s -m 3 "$OLLAMA_HOST/api/ps")" && printf '%s' "$ps_json" | jq -e . >/dev/null 2>&1; then
-        installed="$(curl -s -m 3 "$OLLAMA_HOST/api/tags" | jq -c '[.models[]?.name]' 2>/dev/null)" || installed=null
-        [ -n "$installed" ] || installed=null
-        printf '%s' "$ps_json" | jq -c --argjson inst "$installed" --argjson hear "$(hear_serve status --json)" '{server: "up", resident: [.models[]? | {name, size, expires_at}], installed: $inst, hear: $hear}'
+        tags="$(curl -s -m 3 "$OLLAMA_HOST/api/tags" | jq -c '[.models[]? | {key: .name, value: (.size // 0)}] | from_entries' 2>/dev/null)" || tags=null
+        [ -n "$tags" ] || tags=null
+        printf '%s' "$ps_json" | jq -c --argjson files "$tags" --argjson hear "$(hear_serve status --json)" \
+          '{server: "up", resident: [.models[]? | {name, size: ([.size // 0, ($files // {})[.name] // 0] | max), expires_at}], installed: ($files | if . then keys_unsorted else null end), hear: $hear}'
       else
         jq -cn --argjson hear "$(hear_serve status --json)" '{server: "down", resident: [], installed: null, hear: $hear}'
       fi
