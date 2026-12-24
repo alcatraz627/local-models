@@ -13,6 +13,8 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - **Another device can ask for an answer from this Mac only** (`"local": true` on `/v1/ask`): a cloud model is refused, whatever name it goes by.
 - **A phone number or a code said figure by figure is typed in figures:** "nine eight double seven ..." is 9877..., with no full stop when it is all you said. So is an email address the speech model left in words.
 - **Fixed: a phone with a quiet microphone lost most of what was said.** The Mac took a soft voice for silence. It now compares a voice with the quiet of its own room, on the phone and in `lm hear live`. A tap on the screen no longer turns into "Yeah", and stray words in a language you do not speak are gone.
+- **Fixed: talk for more than 5 seconds without a gap and the rest could be lost,** because the voice was measured against itself. A fan is told apart by its steady sound, and a ticking clock is no longer taken for a word.
+- **Fixed: another device was told a loaded model takes 0.3 GB** when it takes 6, and was shown a stopped download for a model that is complete. `lm download clear` removes such a leftover.
 - **`lm hear phone` is a history of what you dictate on your phone:** the words, the sound and how each one went. All of it stays on this Mac.
 - **Fixed: dictation stopped numbering lists and carrying out changes of mind** whenever the model server had gone to sleep. It wakes the server now, and waits up to 12 seconds for it.
 - **Fixed: `lm hear live --notes` lost what you said while the model loaded,** and said "without saving" about a run it had saved.

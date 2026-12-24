@@ -252,7 +252,8 @@ def unit() -> None:
     open_cut.push(np.concatenate([quiet(1.0), speech(1.0)]))
     check("live cutter: speech still open when the stream stops is not lost", open_cut.flush() is not None)
     long_cut, pieces = hear_live.Cutter(max_s=5.0), []
-    pieces += long_cut.push(np.concatenate([quiet(1.0), speech(12.0)]))
+    rises = (0.4 + 0.6 * np.abs(np.sin(np.arange(int(rate * 12.0)) * 2 * np.pi * 2 / rate))).astype(np.float32)
+    pieces += long_cut.push(np.concatenate([quiet(1.0), speech(12.0) * rises]))     # a voice rises and falls; a steady hiss is a fan
     check("live cutter: a long monologue is cut so text keeps coming", len(pieces) >= 2, str(len(pieces)))
     # Someone talking for a while, with a short gap between sentences and a dip mid-way.
     talk = np.concatenate([quiet(1.0), speech(7.0), quiet(0.45), speech(3.0), quiet(1.5)])

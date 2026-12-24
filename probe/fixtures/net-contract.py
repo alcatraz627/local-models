@@ -700,10 +700,11 @@ class Contract(unittest.TestCase):
             {"ts": utc(time.time() - 60), "model": SWEEP, "ms": 40, "prompt": "a private thing", "response": "secret"},
             {"ts": utc(time.time()), "model": SMALL, "ms": 50, "prompt": "a private thing", "error": "server_down"})))
         (logs / "gpt-history.jsonl").write_text(json.dumps({"ts": utc(time.time() - 90), "model": "gpt", "ms": 30, "kind": "error", "response": "timeout: no reply"}) + "\n")
+        (logs / "see-history.jsonl").write_text("".join(json.dumps({"ts": utc(time.time() - 200), "model": m, "ms": 20, "rc": rc}) + "\n" for m, rc in (("none (--no-read)", 0), ("none (read failed)", 1))))
         net = TMP / "recent" / "net.jsonl"
         net.write_text(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "device": "phone", "service": "/v1/ask", "verdict": "ok", "secs": 1}) + "\n")
         got = net_models.recent("mac", net, TMP / "recent")
-        self.assertEqual([(r["device"], r["model"], r["ms"], r["ok"]) for r in got], [("phone", SMALL, 50, False), ("mac", SWEEP, 40, True), ("mac", "gpt", 30, False)])
+        self.assertEqual([(r["device"], r["model"], r["ms"], r["ok"]) for r in got], [("phone", SMALL, 50, False), ("mac", SWEEP, 40, True), ("mac", "gpt", 30, False), ("mac", None, 20, False)])
         self.assertFalse("private" in json.dumps(got) or "secret" in json.dumps(got))
         self.as_device("looker")
         lmnet.call(self.url, "/v1/hello")
@@ -1114,6 +1115,9 @@ class Dictation(unittest.TestCase):
             self.assertEqual((len(sentences), sentences[0][0] <= 6, abs(said - 101) < 4), (1, True, True), loud)
         for room in (0, 3, 30, 130, 600):
             self.assertEqual(found(*[room, room + 2, room + 1] * 200)[0][1:], [], "a steady room is no voice, once it has been heard")
+        for talk in (range(600, 1301, 100), range(60, 161, 20)):
+            self.assertEqual(found(*[*talk] * 60)[1], len(talk) * 60, "nobody has to stop for breath to be heard to the end")
+        self.assertEqual(found(*([55] * 3 + [5] * 30) * 20)[0], [], "a clock that ticks says nothing")
 
     def test_a_tap_and_a_language_nobody_speaks_here_give_no_stray_words(self):
         said = {}
@@ -1463,6 +1467,12 @@ class WarmCodes(unittest.TestCase):
         got_exit, got = self.warm("ok")
         self.assertEqual((got_exit, got["ok"], got["model"], got["keep_alive"]), (0, True, SWEEP, "1m"))
         self.assertTrue(got["expires_at"])
+
+    def test_a_loaded_model_is_never_said_to_be_smaller_than_its_file(self):
+        OLLAMA.update(installed=[SWEEP, SMALL], load="ok", loads=0, ps=[{"name": SWEEP, "size": 0, "expires_at": PINNED}, {"name": SMALL, "size": 9 * 2**40, "expires_at": PINNED}])
+        out = subprocess.run([str(REPO / "bin" / "warm"), "status", "--json"], capture_output=True, text=True, timeout=30, env=dict(os.environ, OLLAMA_HOST=self.url))
+        got = json.loads(out.stdout)
+        self.assertEqual(([r["size"] for r in got["resident"]], got["installed"]), ([1, 9 * 2**40], [SWEEP, SMALL]))
 
     def test_several_models_load_in_one_call_and_a_set_too_big_loads_none(self):
         small = "gemma4-e4b-warm"

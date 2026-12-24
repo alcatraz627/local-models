@@ -144,21 +144,33 @@ class Background:
     """Tells a voice from the room it is in, by how much louder it is than the quietest moment of the last five seconds.
 
     A phone can be thirty times quieter than a Mac's microphone, so no fixed level will do. Levels are those of 16-bit sound.
+    Someone may talk for five seconds without a gap, so a quietest moment more than twice as loud as the room known so far is
+    taken for their voice. A sound that stays the same, such as a fan, is the room at any level.
     """
 
     LEAST = 20.0                # below this nobody is talking, however quiet the room
     USUAL = 44.0                # the room, until it has been heard
+    STEADY, ALIKE = 100, 1.35   # frames of one sound that make it the room, and how far its loudest may be from its quietest
 
     def __init__(self):
-        self.last, self.lately = collections.deque(maxlen=3), collections.deque([self.USUAL], maxlen=170)
+        self.last, self.lately = collections.deque(maxlen=3), collections.deque(maxlen=170)
+        self.room, self.known = self.USUAL, self.LEAST
 
     def above(self):
         """The level a voice is above."""
-        return max(self.LEAST, min(self.lately) * 3)
+        return max(self.LEAST, self.room * 3)
 
     def voice(self, level):
         self.last.append(level)
         self.lately.append(sum(self.last) / len(self.last))
+        quiet, late = min(self.lately), list(self.lately)[-self.STEADY:]
+        if len(late) == self.STEADY and max(late) <= min(late) * self.ALIKE:
+            self.room = min(late)
+        elif quiet <= self.known * 2:
+            self.room = quiet if len(self.lately) == self.lately.maxlen else min(quiet, self.USUAL)
+        else:
+            return level > self.above()
+        self.known = max(self.room, self.LEAST)
         return level > self.above()
 
 
@@ -166,10 +178,10 @@ class Pauses:
     """Finds sentences in sound as it arrives, by the pauses between them.
 
     The numbers are those of hear_live.Cutter, which needs numpy; lm net runs without it. One differs:
-    a sentence needs only a tenth of a second of voice, because "no" is a whole answer on a phone.
+    a sentence needs only an eighth of a second of voice, because "no" is a whole answer on a phone.
     """
 
-    END, SHORT_END, SETTLED, MIN, LEAD, MAX = 27, 11, 200, 3, 10, 930      # in frames of 30 ms
+    END, SHORT_END, SETTLED, MIN, LEAD, MAX = 27, 11, 200, 4, 10, 930      # in frames of 30 ms
 
     def __init__(self):
         self.level, self.at, self.room, self.said = [], 0, Background(), 0       # said: one past the last frame with a voice in it
