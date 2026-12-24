@@ -12,6 +12,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `q --messages FILE` takes a whole conversation as JSON, for programs.
 - The list of recent runs another device shows leaves out the runs lm's own checks make.
 - **Another device can ask for an answer from this Mac only** (`"local": true` on `/v1/ask`): a cloud model is refused, whatever name it goes by.
+- "Point one, ... Point two, ..." is a numbered list, and what you say after the last point ("anyway", "let me know", "so, yeah") goes below it. "Comma", said after a short pause, is typed as one.
 - **A phone number or a code said figure by figure is typed in figures:** "nine eight double seven ..." is 9877..., with no full stop when it is all you said. So is an email address the speech model left in words.
 - **Fixed: a phone with a quiet microphone lost most of what was said.** The Mac took a soft voice for silence. It now compares a voice with the quiet of its own room, on the phone and in `lm hear live`. A tap on the screen no longer turns into "Yeah", and stray words in a language you do not speak are gone.
 - **Fixed: talk for more than 5 seconds without a gap and the rest could be lost,** because the voice was measured against itself. That holds for a soft voice in a quiet room too. A fan is told apart by its steady sound, and a ticking clock is no longer taken for a word.

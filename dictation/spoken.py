@@ -129,10 +129,23 @@ def emails(text):
     return AN_EMAIL.sub(written, text)
 
 
+def commas(text):
+    """"Buy milk, comma. Then bread." as "Buy milk, then bread." Only where the speech model set the word apart, and never beside
+    the name of another mark: "a dash, comma, or colon" talks about them."""
+    other = r"(?:dash|dot|period|(?:semi-?)?colon|hyphen|slash|apostrophe|quotes?|brackets?|stop|marks?|space|or|and)"
+
+    def written(m):
+        after = m[4]
+        if re.fullmatch(other, m[1], re.I) or re.fullmatch(other, after, re.I):
+            return m[0]
+        return m[1] + "," + m[3] + (after if after == "I" or not hear_pair.ordinary(after.lower()) else after[:1].lower() + after[1:])
+    return re.sub(r"(\w+)([,.])\s+comma(?:[,.]+(?=\s|$)|$)(\s*)(\w*)", written, text, flags=re.I)
+
+
 def exact(text):
-    """The parts of a dictation that must be typed to the letter: numbers said figure by figure, email addresses. One that is all
-    there is takes no full stop."""
-    text = figures(emails(text))
+    """The parts of a dictation that must be typed to the letter: numbers said figure by figure, email addresses, a comma asked
+    for. One that is all there is takes no full stop."""
+    text = figures(emails(commas(text)))
     return re.sub(r"\.$", "", text) if re.fullmatch(r"\s*(?:[\w.+-]+@)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?\.", text) and re.search(r"[a-z]", text, re.I) else text
 
 
@@ -262,11 +275,11 @@ def in_order(text):
 
 
 def counted(text):
-    """Where 1, 2, 3 open their items, in order; as figures, "One, ... Two, ..." or "Number one, ..."."""
+    """Where 1, 2, 3 open their items, in order; as figures, "One, ... Two, ...", "Number one, ..." or "Point one, ..."."""
     words = "one two three four five six seven eight nine ten".split()
     out, at = [], 0
     for n, word in enumerate(words, 1):
-        m = re.compile(rf"(?:^|(?<=[.!?:;,]\s)|(?<=\n))(?:{n}[.)]|{word},|(?:(?:point|item|thing) )?number (?:{n}|{word})\b[,:.]?)\s+(?=\w)", re.I).search(text, at)
+        m = re.compile(rf"(?:^|(?<=[.!?:;,]\s)|(?<=\n))(?:{n}[.)]|{word},|(?:(?:point|item|thing) )?number (?:{n}|{word})\b[,:.]?|(?:and )?(?:point|item|step) (?:{n}|{word})[,:.])\s+(?=\w)", re.I).search(text, at)
         if not m:
             break
         if out and not re.search(r"\w", text[out[-1][1]:m.start()]):
@@ -276,12 +289,19 @@ def counted(text):
     return out
 
 
+# How people go on after a list without saying that it is over.
+OVER = re.compile(r"(?<=[.!?]\s)(?=(?:(?:and|but|so|okay|ok|well|now),? )*(?:yeah,|anyways?\b|that['’]s (?:all|it)\b|thanks\b|thank you\b|let me know\b|i hope\b))", re.I)
+
+
 def items(text, marks):
-    """The words cut at these marks, each piece on a line of its own; "end list" goes back to ordinary words."""
+    """The words cut at these marks, each piece on a line of its own. "End list" goes back to ordinary words, and so does a
+    sentence after the last item that signs off: "Anyway, ...", "Let me know ...", "So, yeah, ..."."""
     head = text[:marks[0][0]].rstrip(" ,\n")
     out = [head] if head else []
     for (_, start, sign), end in zip(marks, [m[0] for m in marks[1:]] + [len(text)]):
         piece, _, after = re.sub(r"\b[,.]?\s*end (?:of )?(?:the )?list\b[,.]?\s*", "\0", text[start:end], count=1, flags=re.I).partition("\0")
+        if end == len(text) and not after and (over := OVER.search(piece)):
+            piece, after = piece[:over.start()], piece[over.start():]
         piece = piece.strip(" ,\n")
         if not re.search(r"[.!?]\s", piece):
             piece = piece.rstrip(".")

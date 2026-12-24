@@ -103,8 +103,9 @@ that got no words shows at the top, with "Write It". ⌘/ lists the keys of each
 |---|---|
 | "new line", "new paragraph" | the break, as shift+return, so it sends nothing |
 | "bullet, check the logs. Bullet, restart it." | a `-` list, one item to a line |
-| "one, the tabs. Two, the icons.", "number one, ..." | a numbered list; "end list" goes back to ordinary words |
+| "one, the tabs. Two, the icons.", "number one, ...", "point one, ..." | a numbered list; "end list" goes back to ordinary words, and so does signing off with "anyway", "thanks", "let me know", "I hope" or "so, yeah" |
 | "first point, the tabs. Second point, the icons. And third, the docs." | the same numbered list. "First line, ... Second line, ..." gives plain lines |
+| "milk, comma, then bread", with a short pause before "comma" | `milk, then bread` |
 | "open bracket only on the Mac close bracket" | `(only on the Mac)` |
 | "quote nothing heard unquote" | `"nothing heard"` |
 | "idle arrow armed arrow listening" | `idle -> armed -> listening`; one arrow alone stays a word |

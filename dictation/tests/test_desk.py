@@ -461,6 +461,10 @@ class AsTyped(unittest.TestCase):
                 "Send it to Sam. Scratch that. Send it to Ana.": "Send it to Ana.", "Fix it. Delete the logs. No, wait. Scratch that.": "Fix it.",
                 "Do not push, and email Sam. Scratch that, email Ana.": "Do not push, and email Ana.", "Fix it and email Sam. Scratch that. Run it.": "Fix it. Run it.",
                 "Send it to Sam scratch that send it to Ana.": "Send it to Ana.", "First point, the tabs. Second is the icons.": "1. The tabs\n2. The icons",
+                "Make a list. Point one, the tabs. Point two, the icons. And point 3, the docs.": "Make a list.\n1. The tabs\n2. The icons\n3. The docs",
+                "Point one, the tabs. Point two, the icons. They are small. So, yeah, that is it. Bye.": "1. The tabs\n2. The icons. They are small.\n\nSo, yeah, that is it. Bye.",
+                "One, book the hall. Two, order food. It must be hot. Let me know by Friday.": "1. Book the hall\n2. Order food. It must be hot.\n\nLet me know by Friday.",
+                "Bring milk, comma. Then bread, comma. I pay.": "Bring milk, then bread, I pay.",
                 "Number one, the tabs. Number 2: the icons.": "1. The tabs\n2. The icons", "Go left. New line. Stop.": "Go left.\nStop.", "Uh, can you test, um, that? Uh, yes.": "Can you test that? Yes."}.items():
             self.assertEqual(sn.as_typed(said, self.NAMES), want)
 
@@ -468,7 +472,8 @@ class AsTyped(unittest.TestCase):
         for said in ("Add a new line at the end.", "First, open the file. Second, read it.", "First, open the file. Secondly, read it.", "First line is too long. Second line, fine.", "The dropdown arrow is too small and the arrow key does nothing.", "Move the arrow heads and arrow labels.", "Bullet points are missing.",
                      "Scratch that idea off the list.", "Titles in all caps look bad.", "The title is all caps and it is wrong.", "Make it all caps, never bold.", "Add new line after each item.", "It prints new line twice.",
                      "The big arrow and the small arrow differ.", "Make the back arrow big and the next arrow small.", "The open bracket is there but the close bracket is missing.",
-                     "I opened the PR 12 days ago.", "Testing, one, two, three.", "You can scratch that send button.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works."):
+                     "I opened the PR 12 days ago.", "Testing, one, two, three.", "You can scratch that send button.", "One tab is wrong. Two are missing.", "Give read slash write access to it.", "It took 1. 5 seconds.", "Uh-huh, that works.",
+                     "It typed a full stop instead of a comma. Odd.", "Use a dash, comma, or colon.", "At point one, he left. At point two, she did.", "The point one release is out."):
             self.assertEqual(sn.as_typed(said, self.NAMES + ["write-docs"]), said)
 
     def test_a_screenshot_is_named_when_there_is_a_recent_one(self):
