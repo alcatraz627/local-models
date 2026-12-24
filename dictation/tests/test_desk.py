@@ -241,6 +241,18 @@ print(json.dumps([r["words"] for r in said]))
             self.assertEqual(laid("First thing, robo is slow today. Second thing, /plan the next one.", ["First thing, robo is", "Second thing, /plan the"]), "1. robo is slow today\n2. /plan the next one")
         self.assertNotIn("\n", laid("Two things. The search is slow, and the box is too small.", ["The search is slow", "the box is too small"], lines=False), "a box of one line")
 
+    def test_a_number_or_an_address_is_typed_to_the_letter(self):
+        for said, want in (("Nine eight seven six five four three two one zero.", "9876543210"), ("Four one five, five five five oh one three two.", "4155550132"),
+                           ("Plus nine one nine eight double seven five four triple zero one.", "+919877540001"), ("The code is four eight two nine one six.", "The code is 482916."),
+                           ("Ninety eight seventy six five four three two one zero.", "9876543210"), ("Call me on nine eight seven six five four after six.", "Call me on 987654 after six."),
+                           ("987-654-3210.", "9876543210"), ("Nine eight seven.", "987"), ("sam.lee@example.com.", "sam.lee@example.com"),
+                           ("My email is joe underscore park twenty four at gmail dot com.", "My email is joe_park24@gmail.com."), ("Sam dot lee at example dot com.", "sam.lee@example.com")):
+            self.assertEqual(sn.exact(said), want)
+        for said in ("One, two, three, four, testing.", "Ten, nine, eight, seven, six, five.", "I have two or three questions about five people.", "Use five workers. No, not ten.",
+                     "In nineteen ninety eight we had two.", "Set it to twenty five.", "Two hundred.", "Call me on 987-654-3210 after 6.", "It is version 1.2.3 and 4 5 6 7 of them.",
+                     "Meet me at example dot com.", "Look at the dot in the corner.", "I need one two inch pipe.", "3.5.", "9 p.m.", "Meet at 10, 11, 12 or 13.", "The four 0904 builds.", "2, 2, 2", "Okay."):
+            self.assertEqual(sn.exact(said), said)
+
     def test_items_of_one_word_are_a_list_once_three_are_counted_out(self):
         for text, items, want in (("Shopping list. First, milk. Second, bread. Third, eggs.", ["First, milk", "Second, bread", "Third, eggs"], "Shopping list.\n1. Milk\n2. Bread\n3. Eggs"),
                                   ("The second one is dark, the third one is fine, and the last one is broken.", ["The second one is", "the third one is", "and the last one is"],

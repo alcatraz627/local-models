@@ -34,6 +34,7 @@ import hear_pair  # noqa: E402
 import names as known  # noqa: E402
 import pipeline  # noqa: E402
 import presets  # noqa: E402
+import spoken  # noqa: E402
 
 RATE = 16000
 FRAME = RATE * 30 // 1000               # samples judged at a time for loudness
@@ -268,7 +269,7 @@ class Dictation:
         self.sound, self.judged, self.pauses = bytearray(), 0, Pauses()
         self.ended, self.stopped, self.cancelled, self.over = [], False, False, False
         self.n, self.known, self.before, self.shown = 0, None, [], None      # known: the open sentence's first and last frame read, its words, read with care
-        self.spans = []                         # each finished sentence, in frames
+        self.spans, self.heard = [], []         # each finished sentence: its frames, and its words before numbers became figures
         self.language, self.told = None, 0      # told: the frame the phone knows the Mac has got to
         self.took, self.code, self.fault = 0.0, "ok", None
         self.change, self.closing = threading.Condition(), None        # closing: the thread that puts it away, once it was told to end
@@ -438,7 +439,7 @@ class Dictation:
                 self.change.notify()
         try:
             still()
-            text = read_again(self.spans, [m["text"] for m in self.messages if m["type"] == "final"], STRETCH_S * RATE // FRAME,
+            text = read_again(self.spans, self.heard, STRETCH_S * RATE // FRAME,
                               lambda a, b: self.read(bytes(self.sound[a * FRAME * 2:b * FRAME * 2]), spelled, False)[0], still)
         except Gone:
             if self.cancelled:
@@ -511,8 +512,9 @@ class Dictation:
         self.known, self.before = None, []
         if text:
             self.spans.append((first, last))
+            self.heard.append(text)
             last = min(last * FRAME, len(self.sound) // 2)
-            self.send({"type": "final", "id": self.id, "n": self.n, "text": text, "from_ms": self.ms(first * FRAME), "to_ms": self.ms(last)})
+            self.send({"type": "final", "id": self.id, "n": self.n, "text": spoken.exact(text), "from_ms": self.ms(first * FRAME), "to_ms": self.ms(last)})
             self.n += 1
 
     def show(self, text):
@@ -526,8 +528,12 @@ class Dictation:
         self.before = words
         if text and (self.n, text, settled) != self.shown:
             self.shown = (self.n, text, settled)
-            shown = text[:settled].rstrip()
-            self.send({"type": "partial", "id": self.id, "n": self.n, "text": text, "settled": len(shown.encode("utf-16-le")) // 2})
+            # Words that may yet turn into a number are not settled: "seven two five" is 725 only once the rest has come.
+            sure = re.sub(rf"(?:^|(?<=\s))(?:plus|{spoken.FIGURE})(?:[ ,-]+{spoken.FIGURE})*$", "", text[:settled].rstrip(), flags=re.I)
+            now, sure = spoken.exact(text), spoken.exact(sure).rstrip()
+            same = next((i for i, (a, b) in enumerate(zip(now, sure)) if a != b), min(len(now), len(sure)))
+            shown = now[:same].rstrip()
+            self.send({"type": "partial", "id": self.id, "n": self.n, "text": now, "settled": len(shown.encode("utf-16-le")) // 2})
 
 
 def tidied(text, app, one_line):

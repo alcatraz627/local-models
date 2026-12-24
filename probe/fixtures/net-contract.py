@@ -1093,6 +1093,19 @@ class Dictation(unittest.TestCase):
             phone.say({"type": "stop"})
             self.assertEqual([m["text"] for m in phone.until("done") if m["type"] == "final"], want)
 
+    def test_a_number_said_figure_by_figure_is_typed_as_one(self):
+        words = "nine eight seven six five four three two one zero".split()
+        hear_stream.hear_serve.ask = lambda m, timeout=0: {"ok": True} if m["op"] == "ping" else {"ok": True, "segments": [
+            {"text": " ".join(words[:max(1, (os.path.getsize(m["wav"]) - 44) // 6400)]).capitalize() + ".", "language": "English"}]}
+        phone = self.begin()                            # as csync 5.13 does, without asking for tidy
+        for _ in range(20):
+            phone.sound(LOUD)
+            time.sleep(0.02)
+        phone.say({"type": "stop"})
+        got = phone.until("done")
+        self.assertEqual([m["text"] for m in got if m["type"] == "final"], ["9876543210"])
+        self.assertEqual({m["settled"] for m in got if m["type"] == "partial"}, {0}, "no figure is settled while more may come")
+
     def test_sentences_are_read_again_in_stretches_that_end_at_a_pause(self):
         self.assertEqual(hear_stream.stretches([(0, 10), (12, 20), (22, 31), (40, 90), (91, 95)], 30), [[0, 1], [2], [3], [4]])
 

@@ -111,6 +111,8 @@ that got no words shows at the top, with "Write It". ⌘/ lists the keys of each
 | "all caps not optional" | `NOT optional`; only for not, never, only, must, always and the like |
 | "Send it to Sam. Scratch that. Send it to Ana." | the last sentence only. In "fix it and email Sam. Scratch that", only the email goes. Each is listed in the panel with its undo |
 | "slash adversarial review" | `/adversarial-review`, for any skill in `~/.claude/skills` and Claude Code's own commands |
+| "nine eight double seven five four", four figures or more, three when that is all | `987754`; counting aloud and ordinary numbers stay words |
+| "joe underscore park at gmail dot com" | `joe_park@gmail.com` |
 | "PR number 471", "FD 75" | `PR #471`, `FD-75` |
 | "tilde slash code slash local models" | `~/Code/local-models`, when it is really there |
 | "ipc equals csync", "dash dash force" | `ipc=csync`, `--force` |

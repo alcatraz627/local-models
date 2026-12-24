@@ -349,6 +349,10 @@ A phone's microphone can be thirty times quieter than another's. The owner's sen
 - A piece shorter than 1.35 s is read by both models with every name. The English model alone hears "Yeah" in a tap on the screen. 18 of 18 one-word answers in three made voices still came through.
 - A read in a language outside `hear.languages` is read again as English.
 
+### Numbers said figure by figure
+
+Partials, finals and the tidied text all write them in figures (`spoken.exact`), with no `tidy` needed. While a number may still go on, its words count as not settled. Of 18,762 past prompts it would have changed none.
+
 ### What is kept
 
 Everything, because the owner wants a history (2026-12-24). It stays on this Mac, in `outputs/hear/phone/`, readable by the owner only. Nothing deletes it. A minute of sound is about 2 MB.

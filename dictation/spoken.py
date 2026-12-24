@@ -58,10 +58,82 @@ def as_typed(text, names=None, lines=True, when=None, hums=True, marks=True, typ
     if not marks:
         return text
     text = references(text)
+    text = exact(text)
     text = screenshots(text, now=when)
     text = pairs(text)
     text = emphasis(text)
     return listed(broken(text)) if lines else text
+
+
+DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine".split())} | {"oh": "0", "o": "0"}
+TEENS = {w: str(n) for n, w in enumerate("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 10)}
+TENS = {w: str(n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+FIGURE = rf"(?:(?:double|triple)[ ](?:{'|'.join(DIGITS)}|\d)|{'|'.join([*DIGITS, *TEENS, *TENS])}|\d+)"
+IN_FIGURES = re.compile(rf"(?<![\w.@/#$-])(?:plus[ ,]+)?{FIGURE}(?:(?:, ?| |-){FIGURE})*(?![\w@/-]|\.\d|[ ](?:hundred|thousand|million|lakh|crore|percent|point|and a half)\b)", re.I)
+MAIL = "gmail|googlemail|outlook|hotmail|yahoo|icloud|proton|protonmail|live|me"
+AN_EMAIL = re.compile(rf"\b\w+(?:[ ](?:dot|period|underscore|dash|hyphen)[ ]\w+)*(?:[ ]{FIGURE})*[ ]+at[ ]+(?:(?:{MAIL})[ ]+dot[ ]+\w+|(?<=[ ]at[ ])\w+[ ]+dot[ ]+\w+)(?:[ ]+dot[ ]+\w+)*", re.I)
+
+
+def digits(run):
+    """The figures in a run of spoken ones, and how many were said one by one: "nine double seven" is 977, all of it."""
+    out, singly, words = "", 0, re.findall(r"[a-z]+|\d+", run.lower())
+    for n, w in enumerate(words):
+        last = words[n - 1] if n else ""
+        if w in ("double", "triple"):
+            continue
+        one = DIGITS.get(w) or (w if w.isdigit() else "")
+        if one:
+            if last in TENS and w not in ("zero", "oh", "o") and len(one) == 1 and not w.isdigit():
+                out, one = out[:-1], one                # "ninety eight" is 98
+            else:
+                singly += len(one) * {"double": 2, "triple": 3}.get(last, 1)
+            out += one * {"double": 2, "triple": 3}.get(last, 1)
+        else:
+            out += TEENS.get(w) or TENS[w] + "0"
+    return out, singly
+
+
+def figures(text):
+    """"Nine eight seven six" as 9876, for a phone number or a code said figure by figure. Four or more, or three when nothing
+    else is said. Counting aloud ("one, two, three, four") and ordinary numbers stay words."""
+    alone = not re.sub(IN_FIGURES, "", text).strip(" .,!?")
+
+    def written(m):
+        run = m[0]
+        got, singly = digits(re.sub(r"^plus\W+", "", run, flags=re.I))
+        spelled = re.search(r"[a-z]", run, re.I)
+        if not spelled and ("," in run or not alone) or spelled and not alone and re.search(r"\d\d", run):
+            return run                                  # the speech model wrote it already, its own way
+        each = [int(digits(w)[0]) for w in re.findall(r"[a-z]+|\d+", run.lower()) if w not in ("plus", "double", "triple")]
+        counting = "," in run and {b - a for a, b in zip(each, each[1:])} in ({1}, {-1})
+        if singly < (3 if alone else 4) or counting:
+            return run
+        return ("+" if re.match(r"plus\b", run, re.I) and len(got) > 9 else "plus " if re.match(r"plus\b", run, re.I) else "") + got
+    text = IN_FIGURES.sub(written, text)
+    if alone and re.search(r"\d{3}", text) and not re.search(r"[a-z]", text, re.I):
+        return re.sub(r"(?<=\d)[ ,-]+(?=\d)", "", text).strip(" .,")    # a number by itself is no sentence
+    return text
+
+
+def emails(text):
+    """"Sam dot lee at gmail dot com" as sam.lee@gmail.com, where the speech model left it in words. "At" needs a mail service after it,
+    or a name with a dot or an underscore before it, so "meet me at example dot com" stays."""
+    def written(m):
+        name, _, site = re.sub(r"[ ]+", " ", m[0]).rpartition(" at ")
+        if not re.match(rf"(?:{MAIL})\b", site, re.I) and not re.search(r"[ ](?:dot|period|underscore|dash|hyphen)[ ]", name, re.I):
+            return m[0]
+        name = re.sub(rf"[ ]({FIGURE}(?:[ ]{FIGURE})*)$", lambda n: digits(n[1])[0], name, flags=re.I)
+        for words, mark in (("dot|period", "."), ("underscore", "_"), ("dash|hyphen", "-")):
+            name, site = (re.sub(rf"[ ]?\b(?:{words})\b[ ]?", mark, x, flags=re.I) for x in (name, site))
+        return f"{name}@{site}".lower()
+    return AN_EMAIL.sub(written, text)
+
+
+def exact(text):
+    """The parts of a dictation that must be typed to the letter: numbers said figure by figure, email addresses. One that is all
+    there is takes no full stop."""
+    text = figures(emails(text))
+    return re.sub(r"\.$", "", text) if re.fullmatch(r"\s*(?:[\w.+-]+@)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?\.", text) and re.search(r"[a-z]", text, re.I) else text
 
 
 def capital(text):
