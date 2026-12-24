@@ -354,6 +354,28 @@ A sentence needs four loud frames, 0.12 s. The shortest one-word answers in thre
 - A piece shorter than 1.35 s is read by both models with every name. The English model alone hears "Yeah" in a tap on the screen. 18 of 18 one-word answers in three made voices still came through.
 - A read in a language outside `hear.languages` is read again as English.
 
+### Beside Gboard, and on open speech sets
+
+Six clips of talks played aloud by the Mac to a Redmi Note 10 Pro beside it, 24 Dec 2026, 196 words:
+
+| Keyboard | Words wrong | First word, middle of the clips it heard |
+|---|---|---|
+| csync voice, through this Mac | 6 | 1.1 s |
+| Gboard's microphone | 165; nothing at all on three clips | 1.45 s |
+
+csync voice was a test build, and its button was pressed by hand where it had opened without listening.
+
+`probe/hear/sets.py` fetches and measures two open sets through the phone's own path:
+
+| Set, 120 clips each | Every word | Without fillers |
+|---|---|---|
+| `disfluency`: hesitating, self-correcting speech, one speaker | 7.6% wrong | 4.8% |
+| `edacc-indian`: casual conversation, three speakers of Indian English | 12.0% wrong | 9.7% |
+
+- Tidying brought 10 of the 120 hesitating clips nearer to what was meant and none further: 201 words off as heard, 184 once tidied.
+- Most of the words counted wrong are "you know" and the like, which the speech model leaves out. Some of EdAcc's own transcripts are wrong.
+- 0.3 s of silence after the end does not help: 357 words wrong without it, 362 with it, over both sets. A last word that is missing was cut by the clip.
+
 ### Numbers said figure by figure
 
 Partials, finals and the tidied text all write them in figures (`spoken.exact`), with no `tidy` needed. While a number may still go on, its words count as not settled. Of 18,762 past prompts it would have changed none.
