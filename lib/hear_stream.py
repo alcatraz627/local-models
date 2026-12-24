@@ -322,7 +322,7 @@ class Dictation:
         tidy = next((m["text"] for m in self.messages if m["type"] == "done" and "text" in m), None)
         return {"id": self.id, **({"tidied": tidy} if tidy is not None else {}), "began": self.began, "from_ms": self.base, "result": self.code, "seconds": round(len(self.sound) / 2 / RATE, 1),
                 "words": " ".join(m["text"] for m in finals), "open": shown[-1]["text"] if shown else "", "language": self.language,
-                "names": self.names, "warm": self.warm, "first_words_ms": first, "longest_gap_ms": round(self.gap * 1000),
+                "names": self.names, "app": self.app, "one_line": self.one_line, "warm": self.warm, "first_words_ms": first, "longest_gap_ms": round(self.gap * 1000),
                 "reading_ms": round(self.took * 1000), "load": round(os.getloadavg()[0], 1), "line": self.why, "messages": self.messages}
 
     def fail(self, e):

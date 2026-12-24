@@ -133,7 +133,7 @@ See what some words become with `python3 dictation/spoken.py "words"`. What coul
 **Changes of mind and lists** are the two things a model helps with: the small local one, on this Mac. The model is asked only when the words hold a
 sign such as "actually", "sorry", "no" or "I mean", which is about one in eight of your prompts, and it adds about a second. It only
 suggests: [`edits.py`](edits.py) rejects an edit that is not in what you said, adds a word you did not say, or would lose something you
-asked for. An order turned round ("push it. Actually, don't push it") goes out as you said it, and so does a rule that would be narrowed. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". A phrase started over, "can we make, can we make", is said once. No answer in 12 seconds, and the words go out as you said them. In 70 of your past prompts that held such a sign it changed
+asked for. An order turned round ("push it. Actually, don't push it") goes out as you said it, and so does a rule that would be narrowed. Three small ones need no model: "um", a word said twice, and "open sub agent", which becomes "Opus sub agent". A phrase started over, "can we make, can we make", is said once. No answer in 12 seconds, and the words go out as you said them. A message of more than 40 words is asked about a few sentences at a time, around each sign, because the small model misses a change inside a long one. In 70 of your past prompts that held such a sign it changed
 none. "Tidy what I say" in Settings turns both off (`hear.tidy`).
 
 A list needs no set words. "So the first thing is ... The other issue ... And the last thing is that ..." and "Two questions. Why ... And do we ..."

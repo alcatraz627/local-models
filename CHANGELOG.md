@@ -15,6 +15,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - **Fixed: `lm hear live --notes` lost what you said while the model loaded,** and said "without saving" about a run it had saved.
 - `lm hear live --notes` ends by writing out what one person said, with lists laid out. It reads longer stretches for that, which gets about three in ten fewer words wrong.
 - Lists are numbered in chats too, WhatsApp and Slack included. `lm hear presets set messages lists off` goes back.
+- A change of mind is found inside a long message too, and "First, milk. Second, bread. Third, eggs" becomes a numbered list.
 - "Use five. No, make it ten." no longer leaves a "No." behind.
 - A phone can ask for its dictation as one tidied text for the app it goes into. csync does not ask yet.
 - **Fixed: a phone could hang up in the middle of a dictation** when no new words came for a moment, because it took the Mac for slow. The Mac now says twice a second that it is keeping up.

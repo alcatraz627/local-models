@@ -24,6 +24,7 @@ import hear_pair  # noqa: E402
 import spoken  # noqa: E402
 
 LONGEST = 12            # seconds to wait for the model, loading it included, before the words go out as they were said
+SHORT = 40              # words; a longer message is asked about in parts
 KEEP = "10m"            # how long it stays loaded after it was needed
 MARK = re.compile(r"\b(?:actually|sorry|no|wait|rather|i mean|i meant|make (?:that|it)|instead|correction)\b", re.I)
 FILLER = {"you know", "like", "i mean", "you know like", "basically", "sort of", "kind of"}
@@ -121,10 +122,11 @@ def needed(text):
 
 def listing(text):
     """Whether several things seem to be listed, in words that are not laid out yet."""
-    if re.search(r"^(?:\d+\.|-) ", text, re.M) or len(text.split()) < 10:
+    if re.search(r"^(?:\d+\.|-) ", text, re.M):
         return False
     opens = [0, *(m.end() for m in re.finditer(r"[.!?;:,]\s+|\band\s+", text))]
-    return len({m.end() for i in opens if (m := COUNT.match(text, i))}) > 1 or bool(ANNOUNCED.search(text))
+    counted = len({m.end() for i in opens if (m := COUNT.match(text, i))})
+    return counted > 2 or len(text.split()) >= 10 and (counted > 1 or bool(ANNOUNCED.search(text)))
 
 
 def changing(text):
@@ -136,6 +138,23 @@ def start_server():
     """Start this Mac's own model server, which stops by itself after a few idle minutes."""
     import download
     download.ensure_server()
+
+
+def around(text):
+    """What to ask about a change of mind: in a long message only the sentences around each sign of one, where the small model finds
+    it. Asked about the whole, it says that nothing changed."""
+    if len(text.split()) <= SHORT:
+        return [text]
+    ends = [0, *(m.end() for m in re.finditer(r"[.!?]\s+", text)), len(text)]
+    said = [text[a:b] for a, b in zip(ends, ends[1:])]
+    groups = []
+    for n in (n for n, s in enumerate(said) if changing(s)):
+        if groups and n == groups[-1][1] + 1:           # "No, wait. Actually, make it five": one change
+            groups[-1][1] = n
+        else:
+            groups.append([max(n - 2, 0), n])
+    # A sign that stands alone, "No, wait.", is about what comes after it.
+    return ["".join(said[a:b + (2 if len(said[b].split()) < 4 else 1)]).strip() for a, b in groups]
 
 
 def post(path, body, wait):
@@ -212,6 +231,8 @@ def changed(text, old, new, cut):
     if set(said) - SPENT - set(words(new)) - set(words(text[:found[0].start()] + text[found[0].end():])):
         return None
     start, end = found[0].span()
+    if re.match(r"\W*(?:(?:and|so|also|but|well|okay)\W+)*by\b[^.!?]{1,60}\bI (?:\w+ )?(?:mean|meant)\b", re.split(r"[.!?]\s", text[:start])[-1] + re.split(r"[.!?]", text[start:end])[0], re.I):
+        return None                         # "by notes I mean the audio" says what a word means
     start = re.search(r"(?:[\s,;-]|\b(?:hmm|well|oh|and)\b)*$", text[:start], re.I).start()
     # "Use five. No, make it ten": the No goes too, when it opens the sentence. "Sam said no, make it ten" keeps his.
     if text[start:start + 1] == "," and (no := re.search(r"(?:^|(?<=[.!?]\s))(?:(?:no|nope|sorry|wait|actually)(?:,\s*|$))+$", text[:start], re.I)):
@@ -362,7 +383,10 @@ def laid_out(text, items, after):
         m = re.compile(as_said(after), re.I).search(text, at)
         end = m.start() if m and re.search(r"[.!?]\s*$", text[:m.start()]) else end
     pieces = [text[b:e].strip(" ,;") for (_, b), e in zip(starts, [s for s, _ in starts[1:]] + [end])]
-    if len(starts) < 2 or any(len(words(p)) < 2 for p in pieces):
+    # "First, milk. Second, bread. Third, eggs": one word is enough for an item once three or more are counted out with a pause.
+    # "The second one is fine" says something about a second one, and lists nothing.
+    paused = len(starts) > 2 and all(re.search(r"[,:]\s*$", text[a:b]) for a, b in starts)
+    if len(starts) < 2 or any(len(words(p)) < (1 if paused else 2) for p in pieces):
         return None
     spans = []
     for n, (start, begin) in enumerate(starts, 1):
@@ -396,7 +420,7 @@ def edits(text, ask=ask, ask_lists=ask_lists, lines=True, back=True):
     until = time.monotonic() + LONGEST        # one limit for both questions
     made = by_rule(text, back)
     if changing(text):
-        made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for e in within(until, ask, text) or []]
+        made += [changed(text, e["old"], e["new"], e["cut"]) if e["kind"] == "changed" else filler(text, e["old"]) for part in around(text) for e in within(until, ask, part) or []]
     if lines and (asked := asked_for(text)):
         made.append(asked)
     elif lines and listing(text):

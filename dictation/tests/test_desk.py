@@ -208,6 +208,7 @@ print(json.dumps([r["words"] for r in said]))
     def test_an_edit_that_loses_or_invents_something_is_refused(self):
         for text, said in (("We need three tabs. Make that four, add about.", ("changed", "three", "four", "Make that four, add about.")),
                            ("Use the blue one. Actually, make that green.", ("changed", "blue one", "purple one", "Actually, make that green.")),
+                           ("By notes, I mean the audio, so keep it.", ("changed", "notes", "the audio", "I mean the audio")),
                            ("Set it to 30. No, 60.", ("changed", "40", "60", "No, 60.")), ("Set it to 30. No, 60.", ("changed", "30", "60", "No, 90.")),
                            ("I mean it, do not touch the phone.", ("filler", "I mean", "", "")), ("Actually, that works.", ("changed", "that works", "", "Actually, that works."))):
             self.assertEqual(self.tidied(text, said)[0], text, said)
@@ -239,6 +240,23 @@ print(json.dumps([r["words"] for r in said]))
         with unittest.mock.patch.object(names, "known", lambda: "phone-app, robo"):
             self.assertEqual(laid("First thing, robo is slow today. Second thing, /plan the next one.", ["First thing, robo is", "Second thing, /plan the"]), "1. robo is slow today\n2. /plan the next one")
         self.assertNotIn("\n", laid("Two things. The search is slow, and the box is too small.", ["The search is slow", "the box is too small"], lines=False), "a box of one line")
+
+    def test_items_of_one_word_are_a_list_once_three_are_counted_out(self):
+        for text, items, want in (("Shopping list. First, milk. Second, bread. Third, eggs.", ["First, milk", "Second, bread", "Third, eggs"], "Shopping list.\n1. Milk\n2. Bread\n3. Eggs"),
+                                  ("The second one is dark, the third one is fine, and the last one is broken.", ["The second one is", "the third one is", "and the last one is"],
+                                   "The second one is dark, the third one is fine, and the last one is broken."),
+                                  ("First, milk. Second, bread.", ["First, milk", "Second, bread"], "First, milk. Second, bread.")):
+            self.assertEqual(edits.splice(text, edits.edits(text, lambda t: [], lambda t: {"items": items, "after": ""})), want)
+
+    def test_a_long_message_is_asked_about_around_the_change(self):
+        text = "The floor has to dry for two days. " * 6 + "The plumber comes on Tuesday. No, on Wednesday. " + "The shelves are for later. " * 6
+        asked = []
+        def ask(part):
+            asked.append(part)
+            return [{"kind": "changed", "old": "on Tuesday", "new": "on Wednesday", "cut": "No, on Wednesday."}]
+        got = edits.splice(text, edits.edits(text, ask, lambda t: {"items": [], "after": ""}))
+        self.assertIn("The plumber comes on Wednesday. The shelves", got)
+        self.assertEqual(asked, ["The floor has to dry for two days. The plumber comes on Tuesday. No, on Wednesday. The shelves are for later."])
 
     def test_two_questions_to_a_model_that_hangs_share_one_limit(self):
         text = "Two things. The search is slow, and the box is too small. Actually, make that big."
