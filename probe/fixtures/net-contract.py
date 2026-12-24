@@ -981,6 +981,8 @@ class Dictation(unittest.TestCase):
         real = hear_stream.hear_serve.ask
         hear_stream.hear_serve.ask = ask
         self.addCleanup(setattr, hear_stream.hear_serve, "ask", real)
+        # A line renews the model on a thread of its own. Let it end here, or its load is counted by the next test.
+        self.addCleanup(lambda: [t.join(10) for t in threading.enumerate() if "quietly" in t.name])
         self.host.devices.meet("talker", "k" * 32, "127.0.0.1", "")
         self.host.devices.decide("talker", "approved")
 
