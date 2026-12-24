@@ -216,7 +216,18 @@ Held, idle: 1.84 GB of memory and 0.01 processor-seconds in a minute. Loading it
 
 ## A phone talking to this Mac
 
-A phone sends sound while the person talks and gets the words back as they are said: `GET /v1/hear/stream` on `lm net`, upgraded to a WebSocket. The Mac side is built (`lib/hear_stream.py`). The phone side is csync's and is not built yet.
+A phone sends sound while the person talks and gets the words back as they are said: `GET /v1/hear/stream` on `lm net`, upgraded to a WebSocket. The Mac side is built (`lib/hear_stream.py`). The phone side is csync's: a keyboard and a recogniser other apps can pick, running on the Redmi and not released yet.
+
+Measured on the Redmi over Wi-Fi on 24 December, through the live service, with the 12 public clips (421 words) handed to the phone as sound files at speaking speed. The word counts were scored again here from the raw texts.
+
+| Who hears | First word: middle, worst | After the end: middle, worst | Words wrong |
+|---|---|---|---|
+| This Mac, run 1 | 0.67 s, 1.06 s | 0.12 s, 0.40 s | 16 |
+| This Mac, run 2 | 0.68 s, 1.09 s | 0.15 s, 0.34 s | 16 |
+| The phone's own recogniser | 0.96 s, 1.21 s | 0.17 s, 0.21 s | 109 |
+| Gboard | not measured: it needs the clips played aloud | | |
+
+A crowded Mac is slower: with the load above 100, the first word took 1.4 s in the middle and the last came 1.2 s after the end. The phone then shows its own words until the Mac's arrive. Not measured: a person at the real microphone, noise, and mobile data.
 
 ```
 phone                                   Mac

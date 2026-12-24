@@ -25,7 +25,7 @@ Newest first, by date. The toolkit version is in `VERSION`. History before Decem
 - `lm see page` finds words cut through halfway down their letters by a fade.
 - `lm see page` finds a box whose size the browser ignores, so nothing of it shows.
 - `lm opencode` starts on Glimmer by default for the owner.
-- New on `lm net`: `GET /v1/hear/stream` turns a phone's sound into words while the person is still talking. csync's phone keyboard will use it; that half is not built yet.
+- New on `lm net`: `GET /v1/hear/stream` turns a phone's sound into words while the person is still talking. csync's keyboard on the Redmi uses it: 16 words wrong of 421, where the phone's own recogniser gets 109 wrong. That keyboard is not released yet.
 - **Fixed: dictation could still do what you said not to.** "Don't scratch that" took the words out, and "Use 5. No, not 10" could type 10. Both now go out as you said them.
 - Two dictations close together are typed in the order you said them.
 - Switch apps while dictation writes, and the words are fitted to the app you are in now. Text selected in the first app stays there, and a preset that says to wait is obeyed.
