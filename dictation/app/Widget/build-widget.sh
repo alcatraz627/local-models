@@ -21,6 +21,8 @@ W_ID=com.alcatraz.gcc-lm-dictate.widget
 W_NAME="zdictator"
 W_VERSION="$(tr -d '[:space:]' < "${ROOT}/../../VERSION")"
 W_WORK="${W_WORK:-${TMPDIR:-/tmp}/dictation-widget}"
+# dictate.py draws the icon into the app; the pictures borrow the installed one.
+W_ICON="${HOME}/Applications/zdictator.app/Contents/Resources/AppIcon.icns"
 W_READS=("/Library/Application Support/zdictator/widget/" "/Library/Application Support/sys-monitor/shared/")
 W_INTENTS=()
 W_SOURCES=("${ROOT}/Widget/VoiceWidget.swift" "${ROOT}/Widget/VoiceState.swift" "${KIT}/WidgetParts.swift" "${COST}")

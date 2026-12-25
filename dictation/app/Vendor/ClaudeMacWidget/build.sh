@@ -16,6 +16,8 @@
 #   W_WORK      a folder for build products
 #   W_SOURCES   the Swift files, with the kit's WidgetParts.swift and AppCost.swift
 #   W_READS     folders it may read, from the home folder: "/Library/.../"
+#   W_ICON      the app's icon for the mark in the corner, .icns or .png; needed only for
+#               the images and for an app that has none in its Resources yet
 #   W_INTENTS   its buttons, "TypeName|Title", or empty
 #
 # Sign the app after this, because the bundle changes.
@@ -25,16 +27,31 @@ widget_swiftc() {
         -sdk "${SDKROOT:-$(xcrun --show-sdk-path)}" "$@"
 }
 
+# The app's icon, small, as the picture WidgetBrand shows: widget_brand <folder> <icon...>
+widget_brand() {
+    local into="$1" icon; shift
+    for icon in "$@"; do
+        [[ -f "${icon}" ]] || continue
+        sips -s format png -z 72 72 "${icon}" --out "${into}/Brand.png" >/dev/null && return 0
+    done
+    echo "[widget] no icon found, so nothing marks whose widget this is" >&2
+    return 1
+}
+
 widget_preview() {
     mkdir -p "$1" "${W_WORK}"
+    widget_brand "${W_WORK}" "${W_ICON:-}" || true
     widget_swiftc -Onone -D WIDGET_PREVIEW "${W_SOURCES[@]}" "$2" -o "${W_WORK}/widget-preview" || return 1
     "${W_WORK}/widget-preview" "$1"
 }
 
 widget_build() {
-    local appex="$1/Contents/PlugIns/${W_MODULE}.appex" c
+    # Made beside the app and put in once it is whole, so a failure leaves the app as it was.
+    local appex="${W_WORK}/${W_MODULE}.appex" into="$1/Contents/PlugIns" c
     c="${appex}/Contents"
+    rm -rf "${appex}"
     mkdir -p "${c}/MacOS" "${c}/Resources" "${W_WORK}"
+    widget_brand "${c}/Resources" "$1/Contents/Resources/AppIcon.icns" "${W_ICON:-}" || return 1
     widget_plist > "${c}/Info.plist"
     widget_entitlements > "${W_WORK}/widget.entitlements"
     # Restricted to what an extension may call. The entry point hands control
@@ -45,7 +62,12 @@ widget_build() {
     plutil -lint -s "${c}/Info.plist" || return 1
     # macOS only loads a widget that is sandboxed.
     codesign --force --sign "${W_SIGN:--}" --entitlements "${W_WORK}/widget.entitlements" "${appex}" || return 1
-    echo "[widget] built -> ${appex}"
+    rm -rf "${into}/${W_MODULE}.appex"
+    mkdir -p "${into}"
+    cp -R "${appex}" "${into}/" || { rm -rf "${into}/${W_MODULE}.appex"; return 1; }
+    # Left here it would be a second widget of the same name to macOS.
+    rm -rf "${appex}"
+    echo "[widget] built -> ${into}/${W_MODULE}.appex"
 }
 
 widget_plist() {

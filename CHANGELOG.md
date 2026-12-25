@@ -2,6 +2,10 @@
 
 Newest first, by date. The toolkit version is in `VERSION`. History before December 2026 is in `docs/LEDGER.md`.
 
+## 2026-12-25
+
+- zdictator's desktop widget says whose it is: its icon in the top right corner and its name in the last line, as every app's widget does now.
+
 ## 2026-12-24
 
 - `lm see page` finds more real faults: words and icons nobody can see, buttons cut or covered, pictures that did not load, `NaN` and raw markup, layouts that break between phone and desktop width, and what a late script lays over the page. It says when a page never changed theme. It no longer complains about outlined buttons.

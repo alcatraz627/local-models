@@ -28,6 +28,16 @@ struct VoiceProvider: TimelineProvider {
     }
 }
 
+extension WidgetBrand {
+    /// The bars of a voice, as in Settings.
+    static let app = WidgetBrand(name: "zdictator", tint: Color(red: 0.36, green: 0.66, blue: 1)) { c, size in
+        for (i, high) in [12.0, 26, 18, 30, 22, 28, 14, 20, 10, 16].enumerated() {
+            let bar = CGRect(x: size.width - 12 - Double(i) * 12, y: 23 - high / 2, width: 4, height: high)
+            c.fill(Path(roundedRect: bar, cornerRadius: 2), with: .color(.blue.opacity(0.75)))
+        }
+    }
+}
+
 struct VoiceView: View {
     let family: WidgetFamily
     let entry: VoiceEntry
@@ -48,7 +58,7 @@ struct VoiceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .widget(of: .app)
     }
 
     private func small(_ s: VoiceState) -> some View {
